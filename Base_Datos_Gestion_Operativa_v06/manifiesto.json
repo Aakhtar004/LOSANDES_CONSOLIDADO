@@ -1,0 +1,38 @@
+[
+  {
+    "archivo": "base-datos/migraciones/20261005185116_01_identidad.sql",
+    "huella_sha256": "f88766f78e4c6ae9af8fca344e64119be2a033e7e8b8e7ab8d63ef06751348ac"
+  },
+  {
+    "archivo": "base-datos/migraciones/20261005185128_02_documentos.sql",
+    "huella_sha256": "db96efbb7132630f0b1e0c8419f5a4e92d14b5fa2096e1ae21190408699f27c3"
+  },
+  {
+    "archivo": "base-datos/migraciones/20261005185138_03_deposito.sql",
+    "huella_sha256": "e8a6e65df93a12d3436e62e906a9ca92a5e389d38216a6c0a30be38d9679ee33"
+  },
+  {
+    "archivo": "base-datos/migraciones/20261005185151_04_finanzas_gastos.sql",
+    "huella_sha256": "dd91af9edf81a3dc3678197edcf1857d8a2f99622da834872485165bc47fd215"
+  },
+  {
+    "archivo": "base-datos/migraciones/20261005185203_05_asistencia_acceso.sql",
+    "huella_sha256": "bbb3aa3754be47d03be625ae4afd3668cf6c1df4cfeaed04cd5631106ccf23d3"
+  },
+  {
+    "archivo": "base-datos/migraciones/20261005185213_06_expedientes_archivos.sql",
+    "huella_sha256": "2909372fdd7b9576e7b4614930105fed8fa43ae022b106c8ecab4d2a9b48ad48"
+  },
+  {
+    "archivo": "base-datos/migraciones/20261005185222_07_seguridad.sql",
+    "huella_sha256": "53190e24bcd77c3b6eb11ef7000b7272d5d39fdb4bae1ca5829d6ef0471d7d79"
+  },
+  {
+    "archivo": "base-datos/migraciones/20261005185235_08_indices_reportes.sql",
+    "huella_sha256": "4956420c6c817a692954d3f68cb7cab4b28a52bd204cef89d445a8e3b7960cae"
+  },
+  {
+    "archivo": "base-datos/migraciones/20261005185357_09_indices_relaciones.sql",
+    "huella_sha256": "076626013715b64d6de1ffc9081ec1a502ed90226da018bb63c959326cefe42a"
+  }
+]

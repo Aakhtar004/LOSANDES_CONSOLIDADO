@@ -1,0 +1,19 @@
+{
+  "motor": "PGlite PostgreSQL",
+  "alcance": "DDL y permisos sin datos operativos; Sin dependencias de Supabase, usuarios ni datos operativos. Docker y API no ejecutados.",
+  "tablas": {
+    "total": 62
+  },
+  "sinRls": [],
+  "funcionesPublicas": [],
+  "hashesExpuestos": {
+    "expuestos": false
+  },
+  "dependenciasExternas": {
+    "total": 0
+  },
+  "rechazoSinSesion": true,
+  "filasSinSesion": {
+    "total": 0
+  }
+}

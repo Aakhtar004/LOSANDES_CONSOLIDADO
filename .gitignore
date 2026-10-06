@@ -1,0 +1,38 @@
+# Dependencias
+node_modules/
+.pnpm-store/
+.venv/
+__pycache__/
+*.pyc
+
+# Variables y secretos
+.env
+.env.local
+.env.*.local
+*.secret
+secretos/
+**/secretos/*
+!**/secretos/.gitkeep
+
+# Datos locales y almacenamiento privado de archivos
+datos/archivos/
+**/datos/archivos/*
+!**/datos/archivos/.gitkeep
+datos-postgresql/
+
+# Compilados y artefactos de desarrollo
+.next/
+dist/
+out/
+build/
+coverage/
+*.log
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# IDE y sistema operativo
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

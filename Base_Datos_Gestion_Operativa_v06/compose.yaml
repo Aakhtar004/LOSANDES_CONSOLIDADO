@@ -1,0 +1,27 @@
+name: gestion-operativa-local
+services:
+  base-datos:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: gestion_operativa
+      POSTGRES_USER: administrador_bd
+      POSTGRES_PASSWORD_FILE: /run/secrets/contrasena_bd
+      POSTGRES_INITDB_ARGS: --encoding=UTF8 --auth-host=scram-sha-256
+    ports:
+      - "127.0.0.1:${PUERTO_BD_LOCAL:-5433}:5432"
+    volumes:
+      - datos-postgresql:/var/lib/postgresql/data
+    secrets:
+      - contrasena_bd
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U administrador_bd -d gestion_operativa"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+secrets:
+  contrasena_bd:
+    file: ./secretos/contrasena-bd.txt
+volumes:
+  datos-postgresql:
