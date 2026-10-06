@@ -103,6 +103,13 @@ export class ClienteApi {
     });
   }
 
+  static put<T>(endpoint: string, body?: any): Promise<T> {
+    return this.peticion<T>(urlSinDobleBarra(endpoint), {
+      method: 'PUT',
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+  }
+
   static delete<T>(endpoint: string): Promise<T> {
     return this.peticion<T>(urlSinDobleBarra(endpoint), { method: 'DELETE' });
   }
