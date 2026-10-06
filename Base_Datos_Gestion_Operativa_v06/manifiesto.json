@@ -34,5 +34,9 @@
   {
     "archivo": "base-datos/migraciones/20261005185357_09_indices_relaciones.sql",
     "huella_sha256": "076626013715b64d6de1ffc9081ec1a502ed90226da018bb63c959326cefe42a"
+  },
+  {
+    "archivo": "base-datos/migraciones/20261006190000_10_ampliaciones_cam007.sql",
+    "huella_sha256": "90786c8fd9b1e30ea19b0082b684290e8dd5a3870bd2bbeb58d3f72e2169816b"
   }
 ]

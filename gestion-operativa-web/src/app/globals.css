@@ -1,0 +1,64 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --color-fondo: #f8fafc;
+  --color-superficie: #ffffff;
+  --color-superficie-hover: #f1f5f9;
+  --color-borde: #e2e8f0;
+  --color-texto-principal: #0f172a;
+  --color-texto-secundario: #64748b;
+  --color-texto-apagado: #94a3b8;
+  --color-acento: #2563eb;
+  --color-acento-hover: #1d4ed8;
+  --color-acento-fondo: #eff6ff;
+  --color-exito: #16a34a;
+  --color-exito-fondo: #f0fdf4;
+  --color-advertencia: #d97706;
+  --color-advertencia-fondo: #fffbeb;
+  --color-error: #dc2626;
+  --color-error-fondo: #fef2f2;
+}
+
+.dark {
+  --color-fondo: #090d16;
+  --color-superficie: #111827;
+  --color-superficie-hover: #1f2937;
+  --color-borde: #1f2937;
+  --color-texto-principal: #f8fafc;
+  --color-texto-secundario: #94a3b8;
+  --color-texto-apagado: #64748b;
+  --color-acento: #3b82f6;
+  --color-acento-hover: #60a5fa;
+  --color-acento-fondo: #172554;
+  --color-exito: #22c55e;
+  --color-exito-fondo: #052e16;
+  --color-advertencia: #f59e0b;
+  --color-advertencia-fondo: #451a03;
+  --color-error: #ef4444;
+  --color-error-fondo: #450a0a;
+}
+
+body {
+  background-color: var(--color-fondo);
+  color: var(--color-texto-principal);
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+/* Scrollbars estilizadas */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--color-borde);
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--color-texto-secundario);
+}

@@ -1,0 +1,23 @@
+import { Module } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
+import { DatabaseModule } from './infraestructura/base-datos/database.module';
+import { AutenticacionModule } from './modulos/autenticacion/autenticacion.module';
+import { AuditoriaModule } from './modulos/auditoria/auditoria.module';
+import { NotificacionesModule } from './modulos/notificaciones/notificaciones.module';
+import { AlmacenesModule } from './modulos/almacenes/almacenes.module';
+import { InicioModule } from './modulos/inicio/inicio.module';
+import { AlmacenamientoModule } from './servicios-compartidos/almacenamiento-documentos/almacenamiento.module';
+
+@Module({
+  imports: [
+    ConfigModule.forRoot({ isGlobal: true }),
+    DatabaseModule,
+    AutenticacionModule,
+    AuditoriaModule,
+    NotificacionesModule,
+    AlmacenesModule,
+    InicioModule,
+    AlmacenamientoModule,
+  ],
+})
+export class AppModule {}
