@@ -11,6 +11,7 @@ import { FinanzasModule } from './modulos/finanzas/finanzas.module';
 import { GastosModule } from './modulos/gastos/gastos.module';
 import { AsistenciaModule } from './modulos/asistencia/asistencia.module';
 import { ControlAccesoModule } from './modulos/control-acceso/control-acceso.module';
+import { ExpedientesModule } from './modulos/expedientes/expedientes.module';
 import { AlmacenamientoModule } from './servicios-compartidos/almacenamiento-documentos/almacenamiento.module';
 
 @Module({
@@ -26,6 +27,7 @@ import { AlmacenamientoModule } from './servicios-compartidos/almacenamiento-doc
     GastosModule,
     AsistenciaModule,
     ControlAccesoModule,
+    ExpedientesModule,
     InicioModule,
     AlmacenamientoModule,
   ],
