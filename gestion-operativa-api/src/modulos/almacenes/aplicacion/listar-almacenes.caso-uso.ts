@@ -9,8 +9,8 @@ import { ErrorDominio } from '@compartido/errores/errores';
 export class ListarAlmacenesCasoUso {
   constructor(private readonly repositorio: AlmacenesRepositorio) {}
 
-  async ejecutar(organizacionId: UUID): Promise<AlmacenItem[]> {
-    return await this.repositorio.listarAlmacenes(organizacionId);
+  async ejecutar(contexto: ContextoUsuario): Promise<AlmacenItem[]> {
+    return await this.repositorio.listarAlmacenes(contexto);
   }
 }
 
@@ -26,7 +26,7 @@ export class CrearAlmacenCasoUso {
       ? dto.codigo.toUpperCase().trim()
       : `ALM-${Math.floor(1000 + Math.random() * 90000)}`;
 
-    const existe = await this.repositorio.buscarPorCodigo(contexto.organizacionId, codigoFinal);
+    const existe = await this.repositorio.buscarPorCodigo(contexto, codigoFinal);
     if (existe) {
       throw new ErrorDominio(`Ya existe un almacén registrado con el código ${codigoFinal}`);
     }

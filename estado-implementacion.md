@@ -33,4 +33,6 @@
 - **Suite E2E M04 Control Acceso** (`test-e2e-m04.py`): 13/13 aserciones exitosas.
 - **Suite E2E M05 Expedientes SUNAT** (`test-e2e-m05.py`): 9/9 aserciones exitosas.
 - **Suite E2E M06 Archivo Documental** (`test-e2e-m06.py`): 10/10 aserciones exitosas.
-- **TOTAL SUITE INTEGRAL:** **99 / 99 PRUEBAS APROBADAS (100%)**
+| **M03 Rediseño y Plano Principal** | **Completado** | Visualización interactiva de planos como vista central y principal de `/inventario-deposito`. Selector de almacén dinámico con carga en vivo, controles de zoom (+/-), inspección de mercadería por celda al hacer clic, panel lateral de asignación con selección y pintado de celdas por color aleatorio/distintivo, validación estricta de no sobreposición en celdas ocupadas, y reporte de llenado por almacén con porcentaje estimado y barra de progreso. | Compilación limpia de Next.js (20 rutas estáticas OK), build NestJS OK, verificación de API con 27 almacenes bajo RLS. | `feature/lay02-06-deposito-plano` |
+| **TOTAL SUITE INTEGRAL:** **99 / 99 PRUEBAS APROBADAS (100%)**
+

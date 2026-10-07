@@ -17,7 +17,7 @@ export class AlmacenesController {
   @Get()
   async listar(@Req() req: any) {
     const usuario = req.usuario as ContextoUsuario;
-    return await this.listarAlmacenesCasoUso.ejecutar(usuario.organizacionId);
+    return await this.listarAlmacenesCasoUso.ejecutar(usuario);
   }
 
   @PermisoRequerido('M03', 'configurar')
