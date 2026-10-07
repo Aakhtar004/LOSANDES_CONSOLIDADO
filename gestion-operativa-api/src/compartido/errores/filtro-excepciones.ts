@@ -83,17 +83,21 @@ export class FiltroExcepcionesGlobal implements ExceptionFilter {
         codigo = 'CONFLICTO_UNICIDAD';
         mensaje = exception.message || 'Ya existe un registro con estos datos clave';
       } else if (
-        errCualquiera.routine &&
-        (exception.message.includes('Existencias') ||
-          exception.message.includes('insuficiente') ||
-          exception.message.includes('plano') ||
-          exception.message.includes('geometria') ||
-          exception.message.includes('borrador') ||
-          exception.message.includes('partida') ||
-          exception.message.includes('bloqueo') ||
-          exception.message.includes('motivo') ||
-          exception.message.includes('Ubicaciones') ||
-          exception.message.includes('serie'))
+        errCualquiera.code === 'P0001' ||
+        (errCualquiera.routine &&
+          (exception.message.includes('Existencias') ||
+            exception.message.includes('insuficiente') ||
+            exception.message.includes('plano') ||
+            exception.message.includes('geometria') ||
+            exception.message.includes('borrador') ||
+            exception.message.includes('partida') ||
+            exception.message.includes('bloqueo') ||
+            exception.message.includes('motivo') ||
+            exception.message.includes('Ubicaciones') ||
+            exception.message.includes('aprobacion') ||
+            exception.message.includes('gasto') ||
+            exception.message.includes('Transicion') ||
+            exception.message.includes('serie')))
       ) {
         status = HttpStatus.BAD_REQUEST;
         codigo = 'ERROR_REGLA_NEGOCIO';
