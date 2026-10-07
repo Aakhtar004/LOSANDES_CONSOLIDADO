@@ -7,6 +7,7 @@ import { NotificacionesModule } from './modulos/notificaciones/notificaciones.mo
 import { AlmacenesModule } from './modulos/almacenes/almacenes.module';
 import { InicioModule } from './modulos/inicio/inicio.module';
 import { InventariosModule } from './modulos/inventarios/inventarios.module';
+import { FinanzasModule } from './modulos/finanzas/finanzas.module';
 import { AlmacenamientoModule } from './servicios-compartidos/almacenamiento-documentos/almacenamiento.module';
 
 @Module({
@@ -18,6 +19,7 @@ import { AlmacenamientoModule } from './servicios-compartidos/almacenamiento-doc
     NotificacionesModule,
     AlmacenesModule,
     InventariosModule,
+    FinanzasModule,
     InicioModule,
     AlmacenamientoModule,
   ],
