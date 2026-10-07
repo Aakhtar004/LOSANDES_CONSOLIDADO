@@ -88,3 +88,15 @@
 - **Sin datos ficticios:** No se crearán usuarios "demo", almacenes falsos ni saldos hardcodeados.
 - **Alta Administrativa Real:** Se provee el mecanismo para registrar la organización y administrador inicial mediante el comando de alta segura o el endpoint de inicialización protegido.
 - **Pruebas Automatizadas Unitarias/Integración:** Usan datos puramente técnicos y estructuras de entrada de algoritmos sin sembrar registros de negocio de muestra en la base de datos de trabajo.
+
+---
+
+## 6. Actualización Incremental — M03 Layout Interactivo y Operación por Celdas (7 de octubre de 2026)
+
+De acuerdo con la especificación `Prompt_Layout_Interactivo.md` v1.0:
+- **Alta progresiva de almacenes:** Formulario con nombre obligatorio, código editable/auto-generado y dimensiones base (largo, ancho, alto en metros) para crear de inmediato el nivel PB y el borrador de plano inicial.
+- **Editor de plano físico:** Soporte de niveles múltiples con cotas reales, herramientas visibles con botón "Finalizar Contorno", zonas con tipología física (almacenamiento, recepción, despacho, pasillos no almacenables, muros, huecos).
+- **Cuadrícula de celdas físicas:** Generación de cuadrícula por zona (`ladoCeldaMetros`), con cálculo de celdas contenidas excluyendo obstáculos y dejando remanentes de borde sin celda ficticia.
+- **Separación de dimensiones de estado:** Disponibilidad (`habilitada`, `bloqueada` con motivo, `inhabilitada`) y Ocupación (`libre`, `parcial`, `llena`).
+- **Operación en mapa:** Modos "Navegar" vs "Seleccionar/Pincel", operaciones atómicas de ubicación multicelda (cantidad total una sola vez), retiro, traslado atómico correlacionado y bloqueo/liberación.
+- **Interacción y accesibilidad:** Soporte para Pointer Events (móvil y desktop), botones táctiles de 44×44 px, buscador rápido y vista alternativa en lista.
