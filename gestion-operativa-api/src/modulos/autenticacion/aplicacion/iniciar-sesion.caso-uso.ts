@@ -11,6 +11,8 @@ export interface RespuestaInicioSesion {
     correo: string;
     nombreCompleto: string;
     requiereCambioContrasena: boolean;
+    roles: string[];
+    permisos: Array<{ modulo: string; accion: string; alcance: 'propios' | 'todos' }>;
   };
   organizaciones: Array<{
     organizacionId: string;
@@ -125,6 +127,8 @@ export class IniciarSesionCasoUso {
         correo: usuario.correo,
         nombreCompleto: usuario.nombreCompleto,
         requiereCambioContrasena: usuario.requiereCambio,
+        roles: organizaciones[0]?.roles || [],
+        permisos: organizaciones[0]?.permisos || [],
       },
       organizaciones,
       organizacionActivaId: organizaciones[0].organizacionId,

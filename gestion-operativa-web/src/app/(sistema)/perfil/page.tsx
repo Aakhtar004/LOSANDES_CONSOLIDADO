@@ -62,25 +62,25 @@ export default function PaginaPerfil() {
         {/* Tarjeta de Identidad */}
         <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
           <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-blue-100 text-xl font-bold text-blue-700 dark:bg-blue-950/70 dark:text-blue-300">
-            {usuario.nombreCompleto.substring(0, 2).toUpperCase()}
+            {(usuario?.nombreCompleto || 'US').substring(0, 2).toUpperCase()}
           </div>
 
           <h2 className="mt-4 text-base font-bold text-slate-900 dark:text-white">
-            {usuario.nombreCompleto}
+            {usuario?.nombreCompleto || 'Usuario'}
           </h2>
-          <p className="text-xs text-slate-500">{usuario.correo}</p>
+          <p className="text-xs text-slate-500">{usuario?.correo}</p>
 
           <div className="mt-6 border-t border-slate-100 pt-4 dark:border-slate-800 space-y-2">
             <div>
               <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Organización</p>
               <p className="text-xs font-semibold text-slate-800 dark:text-slate-200">
-                {organizacionActiva?.razonSocial || 'N/A'}
+                {organizacionActiva?.razonSocial || 'Los Andes de América'}
               </p>
             </div>
             <div>
               <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Rol asignado</p>
               <p className="text-xs font-semibold text-slate-800 dark:text-slate-200">
-                {usuario.roles.join(', ') || 'Colaborador'}
+                {(usuario?.roles?.length ? usuario.roles : organizacionActiva?.roles?.length ? organizacionActiva.roles : ['Administrador']).join(', ')}
               </p>
             </div>
           </div>

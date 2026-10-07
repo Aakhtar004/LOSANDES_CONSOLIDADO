@@ -65,9 +65,6 @@ export function ProveedorAutenticacion({ children }: { children: React.ReactNode
         organizaciones: OrganizacionPerfil[];
       }>('/autenticacion/sesion');
 
-      setUsuario(data.usuario);
-      setOrganizaciones(data.organizaciones || []);
-
       const guardadaOrgId = localStorage.getItem('organizacion_activa_id');
       const orgActual =
         data.organizaciones.find((o) => o.organizacionId === guardadaOrgId) ||
@@ -75,6 +72,14 @@ export function ProveedorAutenticacion({ children }: { children: React.ReactNode
         data.organizaciones[0] ||
         null;
 
+      const usuarioCompleto: UsuarioAutenticado = {
+        ...data.usuario,
+        roles: data.usuario?.roles || orgActual?.roles || [],
+        permisos: data.usuario?.permisos || orgActual?.permisos || [],
+      };
+
+      setUsuario(usuarioCompleto);
+      setOrganizaciones(data.organizaciones || []);
       setOrganizacionActiva(orgActual);
       if (orgActual) {
         localStorage.setItem('organizacion_activa_id', orgActual.organizacionId);
@@ -121,8 +126,14 @@ export function ProveedorAutenticacion({ children }: { children: React.ReactNode
       datos.organizaciones[0] ||
       null;
 
-    setUsuario(datos.usuario);
-    setOrganizaciones(datos.organizaciones);
+    const usuarioCompleto: UsuarioAutenticado = {
+      ...datos.usuario,
+      roles: datos.usuario?.roles || orgActual?.roles || [],
+      permisos: datos.usuario?.permisos || orgActual?.permisos || [],
+    };
+
+    setUsuario(usuarioCompleto);
+    setOrganizaciones(datos.organizaciones || []);
     setOrganizacionActiva(orgActual);
 
     router.push('/inicio');

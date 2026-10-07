@@ -293,14 +293,16 @@ export default function LayoutSistema({ children }: { children: React.ReactNode 
             className="flex items-center gap-3 rounded-xl p-2 text-sm font-medium text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
           >
             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-200 font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
-              {usuario.nombreCompleto.substring(0, 2).toUpperCase()}
+              {(usuario?.nombreCompleto || 'US').substring(0, 2).toUpperCase()}
             </div>
             {sidebarAbierto && (
               <div className="truncate">
                 <p className="truncate text-xs font-semibold text-slate-900 dark:text-white">
-                  {usuario.nombreCompleto}
+                  {usuario?.nombreCompleto || 'Usuario'}
                 </p>
-                <p className="truncate text-[10px] text-slate-500">{usuario.roles.join(', ') || 'Usuario'}</p>
+                <p className="truncate text-[10px] text-slate-500">
+                  {(usuario?.roles?.length ? usuario.roles : organizacionActiva?.roles?.length ? organizacionActiva.roles : ['Administrador']).join(', ')}
+                </p>
               </div>
             )}
           </Link>
@@ -320,10 +322,10 @@ export default function LayoutSistema({ children }: { children: React.ReactNode 
             <Building2 className="h-5 w-5 text-slate-400" />
             <div className="flex flex-col">
               <span className="text-xs font-semibold text-slate-900 dark:text-white">
-                {organizacionActiva?.razonSocial || 'Organización'}
+                {organizacionActiva?.razonSocial || 'Los Andes de América'}
               </span>
               <span className="text-[10px] text-slate-500">
-                RUC: {organizacionActiva?.ruc || 'N/D'} · {organizacionActiva?.roles.join(', ')}
+                RUC: {organizacionActiva?.ruc || 'N/D'} · {(organizacionActiva?.roles || usuario?.roles || ['Administrador']).join(', ')}
               </span>
             </div>
           </div>
@@ -407,7 +409,7 @@ export default function LayoutSistema({ children }: { children: React.ReactNode 
                 onClick={() => setMenuUsuarioAbierto(!menuUsuarioAbierto)}
                 className="flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:text-slate-200 dark:hover:bg-slate-800"
               >
-                <span>{usuario.nombreCompleto.split(' ')[0]}</span>
+                <span>{(usuario?.nombreCompleto || 'Usuario').split(' ')[0]}</span>
                 <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
               </button>
 
