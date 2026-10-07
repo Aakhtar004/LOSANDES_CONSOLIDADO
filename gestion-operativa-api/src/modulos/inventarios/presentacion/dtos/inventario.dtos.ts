@@ -1,0 +1,348 @@
+import {
+  IsString,
+  IsNotEmpty,
+  IsOptional,
+  IsUUID,
+  IsInt,
+  Min,
+  Max,
+  IsNumber,
+  IsBoolean,
+  IsIn,
+  IsDateString,
+  ValidateNested,
+  IsArray,
+} from 'class-validator';
+import { Type } from 'class-transformer';
+
+// --- CATEGORÍAS ---
+export class CrearCategoriaDto {
+  @IsString()
+  @IsNotEmpty()
+  nombre!: string;
+}
+
+export class CategoriaResponseDto {
+  id!: string;
+  nombre!: string;
+  fechaCreacion!: Date;
+  versionFila!: number;
+}
+
+// --- UNIDADES DE MEDIDA ---
+export class CrearUnidadMedidaDto {
+  @IsString()
+  @IsNotEmpty()
+  codigo!: string;
+
+  @IsString()
+  @IsNotEmpty()
+  nombre!: string;
+
+  @IsInt()
+  @Min(0)
+  @Max(6)
+  decimalesPermitidos!: number;
+}
+
+export class UnidadMedidaResponseDto {
+  id!: string;
+  codigo!: string;
+  nombre!: string;
+  decimalesPermitidos!: number;
+  fechaCreacion!: Date;
+  versionFila!: number;
+}
+
+// --- PROPIETARIOS DE MERCANCÍA ---
+export class CrearPropietarioDto {
+  @IsString()
+  @IsNotEmpty()
+  nombre!: string;
+
+  @IsString()
+  @IsOptional()
+  tipoDocumento?: string;
+
+  @IsString()
+  @IsOptional()
+  numeroDocumento?: string;
+}
+
+export class PropietarioResponseDto {
+  id!: string;
+  nombre!: string;
+  tipoDocumento?: string | null;
+  numeroDocumento?: string | null;
+  fechaCreacion!: Date;
+  versionFila!: number;
+}
+
+// --- PRODUCTOS ---
+export class CrearProductoDto {
+  @IsString()
+  @IsNotEmpty()
+  codigoProducto!: string;
+
+  @IsString()
+  @IsNotEmpty()
+  nombre!: string;
+
+  @IsUUID()
+  @IsOptional()
+  categoriaId?: string;
+
+  @IsUUID()
+  @IsNotEmpty()
+  unidadMedidaId!: string;
+
+  @IsNumber()
+  @IsOptional()
+  @Min(0.000001)
+  pesoUnitarioKg?: number;
+
+  @IsNumber()
+  @IsOptional()
+  @Min(0.000001)
+  volumenUnitarioM3?: number;
+
+  @IsBoolean()
+  @IsOptional()
+  requiereLote?: boolean;
+
+  @IsBoolean()
+  @IsOptional()
+  requiereSerie?: boolean;
+}
+
+export class ActualizarProductoDto {
+  @IsString()
+  @IsOptional()
+  nombre?: string;
+
+  @IsUUID()
+  @IsOptional()
+  categoriaId?: string;
+
+  @IsUUID()
+  @IsOptional()
+  unidadMedidaId?: string;
+
+  @IsNumber()
+  @IsOptional()
+  @Min(0.000001)
+  pesoUnitarioKg?: number;
+
+  @IsNumber()
+  @IsOptional()
+  @Min(0.000001)
+  volumenUnitarioM3?: number;
+
+  @IsBoolean()
+  @IsOptional()
+  requiereLote?: boolean;
+
+  @IsBoolean()
+  @IsOptional()
+  requiereSerie?: boolean;
+
+  @IsBoolean()
+  @IsOptional()
+  estaActivo?: boolean;
+}
+
+export class ProductoResponseDto {
+  id!: string;
+  codigoProducto!: string;
+  nombre!: string;
+  categoriaId?: string | null;
+  categoriaNombre?: string | null;
+  unidadMedidaId!: string;
+  unidadMedidaCodigo!: string;
+  unidadMedidaNombre!: string;
+  decimalesPermitidos!: number;
+  pesoUnitarioKg?: number | null;
+  volumenUnitarioM3?: number | null;
+  requiereLote!: boolean;
+  requiereSerie!: boolean;
+  estaActivo!: boolean;
+  fechaCreacion!: Date;
+  versionFila!: number;
+}
+
+// --- PARTIDAS DE MERCANCÍA ---
+export class CrearPartidaDto {
+  @IsUUID()
+  @IsNotEmpty()
+  productoId!: string;
+
+  @IsUUID()
+  @IsOptional()
+  propietarioId?: string;
+
+  @IsString()
+  @IsOptional()
+  numeroLote?: string;
+
+  @IsString()
+  @IsOptional()
+  numeroSerie?: string;
+
+  @IsDateString()
+  @IsOptional()
+  fechaVencimiento?: string;
+}
+
+export class PartidaResponseDto {
+  id!: string;
+  productoId!: string;
+  codigoProducto!: string;
+  nombreProducto!: string;
+  propietarioId?: string | null;
+  nombrePropietario?: string | null;
+  numeroLote?: string | null;
+  numeroSerie?: string | null;
+  fechaVencimiento?: string | null;
+  fechaCreacion!: Date;
+  versionFila!: number;
+}
+
+// --- MOVIMIENTOS Y ASIENTOS ---
+export class RegistrarMovimientoDto {
+  @IsString()
+  @IsIn(['ingreso', 'salida', 'traslado', 'ajuste'])
+  tipo!: 'ingreso' | 'salida' | 'traslado' | 'ajuste';
+
+  @IsUUID()
+  @IsNotEmpty()
+  partidaMercanciaId!: string;
+
+  @IsNumber()
+  @Min(0.000001)
+  cantidad!: number;
+
+  @IsUUID()
+  @IsOptional()
+  ubicacionOrigenId?: string;
+
+  @IsUUID()
+  @IsOptional()
+  ubicacionDestinoId?: string;
+
+  @IsString()
+  @IsNotEmpty()
+  motivo!: string;
+
+  @IsUUID()
+  @IsNotEmpty()
+  claveIdempotencia!: string;
+
+  @IsString()
+  @IsOptional()
+  referencia?: string;
+
+  @IsUUID()
+  @IsOptional()
+  documentoId?: string;
+}
+
+export class AsientoResponseDto {
+  id!: string;
+  movimientoId!: string;
+  partidaMercanciaId!: string;
+  codigoProducto?: string;
+  nombreProducto?: string;
+  ubicacionId!: string;
+  codigoUbicacion?: string;
+  almacenNombre?: string;
+  cantidad!: number;
+  fechaCreacion!: Date;
+  versionFila!: number;
+}
+
+export class MovimientoResponseDto {
+  id!: string;
+  tipo!: 'ingreso' | 'salida' | 'traslado' | 'ajuste';
+  fechaOperacion!: Date;
+  claveIdempotencia!: string;
+  motivo!: string;
+  referencia?: string | null;
+  documentoId?: string | null;
+  fechaCreacion!: Date;
+  usuarioCreacionId!: string;
+  usuarioCreacionNombre?: string;
+  versionFila!: number;
+  asientos?: AsientoResponseDto[];
+}
+
+// --- BLOQUEOS DE INVENTARIO ---
+export class RegistrarBloqueoDto {
+  @IsUUID()
+  @IsNotEmpty()
+  partidaMercanciaId!: string;
+
+  @IsUUID()
+  @IsNotEmpty()
+  ubicacionId!: string;
+
+  @IsNumber()
+  @Min(0.000001)
+  cantidad!: number;
+
+  @IsString()
+  @IsNotEmpty()
+  motivo!: string;
+}
+
+export class LiberarBloqueoDto {
+  @IsString()
+  @IsNotEmpty()
+  motivoLiberacion!: string;
+}
+
+export class BloqueoResponseDto {
+  id!: string;
+  partidaMercanciaId!: string;
+  productoId?: string;
+  codigoProducto?: string;
+  nombreProducto?: string;
+  ubicacionId!: string;
+  codigoUbicacion?: string;
+  almacenId?: string;
+  almacenNombre?: string;
+  cantidad!: number;
+  motivo!: string;
+  fechaLiberacion?: Date | null;
+  usuarioLiberacionId?: string | null;
+  usuarioLiberacionNombre?: string | null;
+  motivoLiberacion?: string | null;
+  fechaCreacion!: Date;
+  usuarioCreacionId!: string;
+  usuarioCreacionNombre?: string;
+  versionFila!: number;
+  estaActivo!: boolean;
+}
+
+// --- DISPONIBILIDAD Y EXISTENCIAS ---
+export class DisponibilidadInventarioDto {
+  almacenId!: string;
+  almacenNombre!: string;
+  zonaId!: string;
+  zonaCodigo!: string;
+  zonaNombre!: string;
+  ubicacionId!: string;
+  ubicacionCodigo!: string;
+  partidaMercanciaId!: string;
+  productoId!: string;
+  codigoProducto!: string;
+  nombreProducto!: string;
+  unidadMedidaCodigo!: string;
+  propietarioId?: string | null;
+  propietarioNombre?: string | null;
+  numeroLote?: string | null;
+  numeroSerie?: string | null;
+  fechaVencimiento?: string | null;
+  cantidadTotal!: number;
+  cantidadBloqueada!: number;
+  cantidadDisponible!: number;
+}

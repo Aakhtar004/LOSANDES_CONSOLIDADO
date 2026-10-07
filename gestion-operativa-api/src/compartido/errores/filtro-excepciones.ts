@@ -73,7 +73,34 @@ export class FiltroExcepcionesGlobal implements ExceptionFilter {
       codigo = exception.codigo;
       mensaje = exception.message;
     } else if (exception instanceof Error) {
-      this.logger.error(`Error no controlado: ${exception.message}`, exception.stack);
+      const errCualquiera = exception as any;
+      if (errCualquiera.code === '42501') {
+        status = HttpStatus.FORBIDDEN;
+        codigo = 'ACCESO_DENEGADO';
+        mensaje = exception.message || 'Permisos insuficientes para realizar esta operación';
+      } else if (errCualquiera.code === '23505') {
+        status = HttpStatus.CONFLICT;
+        codigo = 'CONFLICTO_UNICIDAD';
+        mensaje = exception.message || 'Ya existe un registro con estos datos clave';
+      } else if (
+        errCualquiera.routine &&
+        (exception.message.includes('Existencias') ||
+          exception.message.includes('insuficiente') ||
+          exception.message.includes('plano') ||
+          exception.message.includes('geometria') ||
+          exception.message.includes('borrador') ||
+          exception.message.includes('partida') ||
+          exception.message.includes('bloqueo') ||
+          exception.message.includes('motivo') ||
+          exception.message.includes('Ubicaciones') ||
+          exception.message.includes('serie'))
+      ) {
+        status = HttpStatus.BAD_REQUEST;
+        codigo = 'ERROR_REGLA_NEGOCIO';
+        mensaje = exception.message;
+      } else {
+        this.logger.error(`Error no controlado: ${exception.message}`, exception.stack);
+      }
     }
 
     response.status(status).json({
