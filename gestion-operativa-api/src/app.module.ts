@@ -12,6 +12,7 @@ import { GastosModule } from './modulos/gastos/gastos.module';
 import { AsistenciaModule } from './modulos/asistencia/asistencia.module';
 import { ControlAccesoModule } from './modulos/control-acceso/control-acceso.module';
 import { ExpedientesModule } from './modulos/expedientes/expedientes.module';
+import { ArchivoModule } from './modulos/archivo/archivo.module';
 import { AlmacenamientoModule } from './servicios-compartidos/almacenamiento-documentos/almacenamiento.module';
 
 @Module({
@@ -28,6 +29,7 @@ import { AlmacenamientoModule } from './servicios-compartidos/almacenamiento-doc
     AsistenciaModule,
     ControlAccesoModule,
     ExpedientesModule,
+    ArchivoModule,
     InicioModule,
     AlmacenamientoModule,
   ],
