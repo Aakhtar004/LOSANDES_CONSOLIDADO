@@ -88,22 +88,9 @@ export class ObtenerResumenInicioCasoUso {
 
     return [
       {
-        codigo: 'M03',
-        nombre: 'Depósito e Inventario',
-        etapa: 'Sprint 1',
-        disponible: true,
-        ruta: '/inventario-deposito',
-        metricas: {
-          etiquetaPrincipal: 'Almacenes activos',
-          valorPrincipal: totalAlmacenes > 0 ? `${totalAlmacenes} configurado(s)` : 'Sin configurar',
-          detalleSecundario: totalAlmacenes > 0 ? 'Módulo prioritario activo' : 'Requiere configuración inicial',
-          estadoVacio: totalAlmacenes === 0,
-        },
-      },
-      {
         codigo: 'M00',
         nombre: 'Ingresos y Egresos',
-        etapa: 'Sprint 1',
+        etapa: 'Operativo',
         disponible: true,
         ruta: '/ingresos-egresos',
         metricas: {
@@ -116,7 +103,7 @@ export class ObtenerResumenInicioCasoUso {
       {
         codigo: 'M01',
         nombre: 'Gastos de Usuarios',
-        etapa: 'Sprint 1',
+        etapa: 'Operativo',
         disponible: true,
         ruta: '/gastos-usuarios',
         metricas: {
@@ -129,7 +116,7 @@ export class ObtenerResumenInicioCasoUso {
       {
         codigo: 'M02',
         nombre: 'Asistencia Laboral',
-        etapa: 'Sprint 1',
+        etapa: 'Operativo',
         disponible: true,
         ruta: '/asistencia',
         metricas: {
@@ -140,9 +127,22 @@ export class ObtenerResumenInicioCasoUso {
         },
       },
       {
+        codigo: 'M03',
+        nombre: 'Depósito e Inventario',
+        etapa: 'Operativo',
+        disponible: true,
+        ruta: '/inventario-deposito',
+        metricas: {
+          etiquetaPrincipal: 'Almacenes activos',
+          valorPrincipal: totalAlmacenes > 0 ? `${totalAlmacenes} configurado(s)` : 'Sin configurar',
+          detalleSecundario: totalAlmacenes > 0 ? 'Módulo activo' : 'Requiere configuración inicial',
+          estadoVacio: totalAlmacenes === 0,
+        },
+      },
+      {
         codigo: 'M04',
         nombre: 'Acceso al Depósito',
-        etapa: 'Sprint 1',
+        etapa: 'Operativo',
         disponible: true,
         ruta: '/acceso-deposito',
         metricas: {
