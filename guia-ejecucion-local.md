@@ -7,7 +7,7 @@
 - Docker Desktop con Docker Compose v2 (Engine 28+, Compose v2.39+).
 - Node.js v20+ o v22+ LTS (instalado: v22.16.0).
 - pnpm 9+ u 11+ (instalado: 11.25.0) o npm.
-- Python 3.11+ (instalado: Python 3.13.4).
+- Python 3.11+ (instalado: Python 3.13.4) con biblioteca `requests` instalada.
 
 ---
 
@@ -32,7 +32,10 @@ python aplicar-migraciones.py --docker
 ```powershell
 python inicializar-administrador.py --docker
 ```
-*Solicitará correo, nombre completo, razón social, RUC y contraseña del administrador real.*
+*Configura el administrador oficial de la organización:*
+- **Correo:** `administrador@losandes.pe`
+- **Contraseña:** `ClaveSegura2026!AdminReal`
+- **Organización ID:** `f53ad4b2-7e9c-46e4-a701-b36a4fb57dbb`
 
 ### 2.4 Configuración de Conexiones Técnicas
 ```powershell
@@ -47,9 +50,10 @@ docker compose exec base-datos psql -X -U administrador_bd -d gestion_operativa 
 ```powershell
 cd d:\PY_LOSANDES_CONSOLIDADO\gestion-operativa-api
 pnpm install
-pnpm run start:dev
+pnpm run build
+pnpm run start:prod
 ```
-La API estará disponible en `http://127.0.0.1:4000/api/v1`.
+La API estará disponible y respondiendo en `http://127.0.0.1:4000/api/v1`.
 
 ---
 
@@ -58,20 +62,41 @@ La API estará disponible en `http://127.0.0.1:4000/api/v1`.
 ```powershell
 cd d:\PY_LOSANDES_CONSOLIDADO\gestion-operativa-web
 pnpm install
-pnpm run dev
+pnpm run build
+pnpm run start
 ```
 La aplicación web estará disponible en `http://localhost:3000`.
 
 ---
 
-## 5. Parada y Conservación de Datos
+## 5. Ejecución de la Suite Completa de Pruebas Automatizadas E2E
 
-Para detener los servicios conservando volúmenes:
+Para validar el funcionamiento de punta a punta de todos los módulos del sistema:
 ```powershell
+cd d:\PY_LOSANDES_CONSOLIDADO
+python test-e2e-lay01.py   # LAY 01: Autenticación, Auditoría, Outbox y Perfil (8/8)
+python test-e2e-lay02.py   # LAY 02-06: M03 Depósito - Plano 2D/3D y Geometría (12/12)
+python test-e2e-lay07.py   # LAY 07-08: M03 Depósito - Inventario, Doble Partida y Bloqueos (16/16)
+python test-e2e-m00.py     # M00: Finanzas, Facturación, Transferencias y Cajas Chicas (9/9)
+python test-e2e-m01.py     # M01: Gastos de Personal, Rendición y Aprobación Multinivel (12/12)
+python test-e2e-m02.py     # M02: Asistencia Laboral, Turnos, Marcaciones y Correcciones (10/10)
+python test-e2e-m04.py     # M04: Control de Acceso, Garita, Visitas y Autorizaciones (13/13)
+python test-e2e-m05.py     # M05: Expedientes SUNAT/DAM, Actuaciones y Plazos Legales (9/9)
+python test-e2e-m06.py     # M06: Archivo Documental, Custodia Física y Préstamos (10/10)
+```
+**Resultado global:** 99 / 99 pruebas automatizadas aprobadas al 100%.
+
+---
+
+## 6. Parada y Conservación de Datos
+
+Para detener los servicios conservando los volúmenes de base de datos intactos:
+```powershell
+cd d:\PY_LOSANDES_CONSOLIDADO\Base_Datos_Gestion_Operativa_v06
 docker compose stop
 ```
-Para reanudar:
+Para reanudar posteriormente:
 ```powershell
 docker compose up -d base-datos
 ```
-*Nunca ejecutar `docker compose down -v` para evitar la pérdida del volumen `datos-postgresql`.*
+*Nunca ejecutar `docker compose down -v` para proteger la persistencia de datos reales.*

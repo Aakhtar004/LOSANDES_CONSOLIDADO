@@ -1,4 +1,7 @@
-# Matriz de Trazabilidad
+# Matriz de Trazabilidad Integral
+
+**Proyecto:** Sistema de Gestión Operativa — Los Andes de América  
+**Versión:** 0.7 (CAM 007)
 
 | Requisito / Caso de Uso | Módulo / Migración | Entidades / Modelos | Endpoint API | Pantalla Web | Permiso | Evidencia Auditada | Notificación | Prueba / Verificación | Estado |
 |---|---|---|---|---|---|---|---|---|---|
@@ -28,3 +31,24 @@
 | Rechazo Formal con Motivo Obligatorio | 04, M01 | `gastos_usuarios`, `decisiones_gastos` | `POST /api/v1/gastos/:id/rechazar` | `/gastos-usuarios` | `M01.aprobar` | `eventos_auditoria` + `decisiones_gastos` | Outbox gasto rechazado | `test-e2e-m01.py` | Completado |
 | Contabilización y Desembolso Financiero | 04, M01, M00 | `gastos_usuarios`, `movimientos_financieros`, `decisiones_gastos` | `POST /api/v1/gastos/:id/contabilizar` | `/gastos-usuarios` | `M00.contabilizar` | `eventos_auditoria` + movimiento egreso | Outbox gasto contabilizado | `test-e2e-m01.py` | Completado |
 | Resumen y Métricas de Rendición | 04, M01 | `gastos_usuarios` | `GET /api/v1/gastos/resumen` | `/gastos-usuarios` | `M01.consultar` | N/A (Consulta) | N/A | `test-e2e-m01.py` | Completado |
+| Horarios Laborales y Asignaciones | 05, M02 | `horarios_asistencia`, `asignaciones_horarios` | `GET/POST /api/v1/asistencia/horarios`, `POST .../asignaciones` | `/asistencia` | `M02.consultar`, `M02.gestionar` | `eventos_auditoria` | N/A | `test-e2e-m02.py` (10/10) | Completado |
+| Excepciones de Asistencia y Feriados | 05, M02 | `excepciones_asistencia` | `GET/POST /api/v1/asistencia/excepciones` | `/asistencia` | `M02.consultar`, `M02.gestionar` | `eventos_auditoria` | N/A | `test-e2e-m02.py` | Completado |
+| Marcación de Entrada y Salida (Jornadas) | 05, M02 | `jornadas_asistencia` | `POST /api/v1/asistencia/jornadas/marcar` | `/asistencia` | `M02.marcar` | `eventos_auditoria` | Alerta si tardanza | `test-e2e-m02.py` | Completado |
+| Prevención de Doble Jornada Abierta | 05, M02 | `jornadas_asistencia` | `POST /api/v1/asistencia/jornadas/marcar` | `/asistencia` | `M02.marcar` | `eventos_seguridad` | N/A | `test-e2e-m02.py` | Completado |
+| Correcciones Auditadas de Marcación | 05, M02 | `correcciones_asistencia`, `jornadas_asistencia` | `POST /api/v1/asistencia/jornadas/:id/corregir` | `/asistencia` | `M02.gestionar` | `eventos_auditoria` (motivo obligatorio) | N/A | `test-e2e-m02.py` | Completado |
+| Resumen Diario y Métricas de Asistencia | 05, M02 | `jornadas_asistencia` | `GET /api/v1/asistencia/resumen` | `/asistencia` | `M02.consultar` | N/A (Consulta) | N/A | `test-e2e-m02.py` | Completado |
+| Padrón de Personas de Acceso | 06, M04 | `personas_acceso` | `GET/POST /api/v1/acceso/personas` | `/acceso-deposito` | `M04.consultar`, `M04.gestionar` | `eventos_auditoria` | N/A | `test-e2e-m04.py` (13/13) | Completado |
+| Padrón de Vehículos | 06, M04 | `vehiculos` | `GET/POST /api/v1/acceso/vehiculos` | `/acceso-deposito` | `M04.consultar`, `M04.gestionar` | `eventos_auditoria` | N/A | `test-e2e-m04.py` | Completado |
+| Autorizaciones y Pases de Seguridad | 06, M04 | `autorizaciones_acceso` | `GET/POST /api/v1/acceso/autorizaciones`, `PATCH .../revocar` | `/acceso-deposito` | `M04.gestionar` | `eventos_auditoria` | Outbox pase revocado | `test-e2e-m04.py` | Completado |
+| Bitácora de Garita (Ingresos y Salidas) | 06, M04 | `visitas_deposito` | `GET/POST /api/v1/acceso/visitas/ingreso`, `POST .../:id/salida` | `/acceso-deposito` | `M04.garita` | `eventos_auditoria` | Outbox ingreso registrado | `test-e2e-m04.py` | Completado |
+| Validación de Vigencia e Inmutabilidad Garita | 06, M04 | `visitas_deposito`, trigger `validar_autorizacion_visita` | `POST /api/v1/acceso/visitas/ingreso` | `/acceso-deposito` | `M04.garita` | `eventos_seguridad` / BD Exception | Alerta si pase vencido | `test-e2e-m04.py` | Completado |
+| Expedientes Aduaneros / DAM | 07, M05 | `expedientes_aduaneros` | `GET/POST/PATCH /api/v1/expedientes` | `/expedientes-sunat` | `M05.consultar`, `M05.gestionar` | `eventos_auditoria` | Outbox expediente creado | `test-e2e-m05.py` (9/9) | Completado |
+| Actuaciones Oficiales Inmutables | 07, M05 | `actuaciones_expedientes` | `GET/POST /api/v1/expedientes/:id/actuaciones` | `/expedientes-sunat` | `M05.gestionar` | `eventos_auditoria` (trigger inmutable) | Outbox actuación registrada | `test-e2e-m05.py` | Completado |
+| Inmovilizaciones y Bloqueos de Expediente | 07, M05 | `bloqueos_expedientes`, `bloqueos_inventario` | `POST /api/v1/expedientes/:id/bloqueos` | `/expedientes-sunat` | `M05.gestionar` | `eventos_auditoria` | Outbox bloqueo aduanero | `test-e2e-m05.py` | Completado |
+| Plazos Legales y Control de Vencimientos | 07, M05 | `plazos_expedientes` | `POST/PATCH /api/v1/expedientes/:id/plazos` | `/expedientes-sunat` | `M05.gestionar` | `eventos_auditoria` | Alerta plazo próximo/vencido | `test-e2e-m05.py` | Completado |
+| Ubicaciones Físicas de Archivo (Estanterías/Cajas) | 08, M06 | `ubicaciones_archivo` | `GET/POST /api/v1/archivo/ubicaciones` | `/archivo-documental` | `M06.consultar`, `M06.gestionar` | `eventos_auditoria` | N/A | `test-e2e-m06.py` (10/10) | Completado |
+| Catálogo y Registro Documental | 08, M06 | `registros_archivo` | `GET/POST/PATCH /api/v1/archivo/registros` | `/archivo-documental` | `M06.consultar`, `M06.gestionar` | `eventos_auditoria` (REVOKE DELETE) | N/A | `test-e2e-m06.py` | Completado |
+| Préstamos y Devoluciones Conformes | 08, M06 | `prestamos_archivo`, `registros_archivo` | `POST /api/v1/archivo/prestamos`, `POST .../:id/devolucion` | `/archivo-documental` | `M06.gestionar` | `eventos_auditoria` | Outbox préstamo otorgado | `test-e2e-m06.py` | Completado |
+| Traslados Físicos y Movimientos Inmutables | 08, M06 | `movimientos_archivo`, `registros_archivo` | `POST /api/v1/archivo/registros/:id/trasladar` | `/archivo-documental` | `M06.gestionar` | `eventos_auditoria` (trigger inmutable) | Outbox custodia trasladada | `test-e2e-m06.py` | Completado |
+| Clave SOL (Pantalla Informativa) | N/A, M07 | N/A (Sin persistencia) | N/A (Estado estático) | `/pendientes/clave-sol` | Autenticado | N/A | N/A | Verificación UI Informativa | Completado |
+| Declaraciones Simplificadas (Informativa) | N/A, M08 | N/A (Sin persistencia) | N/A (Estado estático) | `/pendientes/simplificadas` | Autenticado | N/A | N/A | Verificación UI Informativa | Completado |

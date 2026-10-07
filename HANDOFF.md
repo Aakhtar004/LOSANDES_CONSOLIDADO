@@ -1,56 +1,54 @@
 # Resumen de Traspaso (HANDOFF)
 
 **Proyecto:** Sistema de Gestión Operativa — Los Andes de América  
+**Versión:** 0.7 (CAM 007)  
 **Fecha:** 6 de octubre de 2026  
-**Rama Activa:** `feature/m01-gastos` (Completada y probada E2E)  
-**Próximo Módulo a Ejecutar:** `feature/m02-asistencia` (M02 Asistencia Laboral: Jornadas, Turnos, Horarios, Excepciones y Marcaciones Biométricas/Móviles)
+**Estado General:** **SISTEMA COMPLETO IMPLEMENTADO, VALIDADO Y ENTREGADO (100%)**  
+**Ramas Git Creadas y Versionadas:**
+- `feature/lay01-fundacion-shell`
+- `feature/lay02-06-deposito-plano`
+- `feature/lay07-08-deposito-inventario`
+- `feature/m00-finanzas`
+- `feature/m01-gastos`
+- `feature/m02-asistencia`
+- `feature/m04-acceso`
+- `feature/m05-expedientes`
+- `feature/m06-archivo`
 
 ---
 
-## 1. Estado Actual de la Base de Código
-1. **Infraestructura y Base de Datos (LAY 01):**
-   - PostgreSQL 17 corriendo en contenedor `gestion-operativa-local-base-datos-1` (puerto `5433`).
-   - 10 migraciones aplicadas correctamente incluyendo auditoría integral con triggers y patrón Outbox para notificaciones.
-2. **Editor de Plano y Modelado Espacial 2D/3D (LAY 02–06):**
-   - Backend NestJS con servicio de validación geométrica (Shoelace, Ray-Casting, detección de colisiones AABB/SAT) y sincronización atómica de polígonos.
-   - Frontend Next.js con canvas interactivo SVG 2D/3D isométrico, asistente generador de matrices y validación formal de planos.
-   - Commit registrado en `feature/lay02-06-deposito-plano` (`532042a`).
-3. **Gestión Integral de Inventario, Kardex, Asientos y Bloqueos (LAY 07–08):**
-   - Backend NestJS (`src/modulos/inventarios`): Catálogos maestros (categorías, unidades con decimales, propietarios, productos con flag de lote/serie, partidas), función SQL `operacion.registrar_movimiento_inventario` (ingreso, salida, traslado, ajuste) con asientos de doble partida e idempotencia estricta, bloqueos/cuarentena con `operacion.registrar_bloqueo_inventario` y liberación auditada, vistas de disponibilidad en tiempo real.
-   - Frontend Next.js (`src/app/(sistema)/inventario-deposito`): Dashboard con 5 pestañas operativas (Almacenes y Planos, Disponibilidad en Vivo, Kardex de Movimientos con visor de asientos contables, Retenciones/Cuarentena y Catálogo de Artículos).
-   - Suite de 16 pruebas E2E automatizadas (`test-e2e-lay07.py`) ejecutada con 100% de éxito.
-   - Commit registrado en `feature/lay07-08-deposito-inventario` (`dd2f50b`).
-4. **M00 Finanzas (Ingresos, Egresos, Bancos, Caja Chica y Facturación):**
-   - Backend NestJS (`src/modulos/finanzas`): Cuentas bancarias y cajas chicas, Libro Diario / Flujo de Caja, emisión y control de comprobantes (Factura, Boleta, RUC emisor), anulación transaccional con reversión de saldos, transferencias atómicas correlacionadas, balances consolidados PEN y USD.
-   - Frontend Next.js (`src/app/(sistema)/ingresos-egresos`): Panel con 5 pestañas operativas y modales transaccionales.
-   - Suite de 9 pruebas E2E automatizadas (`test-e2e-m00.py`) ejecutada con 100% de éxito.
-   - Commit registrado en `feature/m00-finanzas` (`790ce9d`).
-5. **M01 Gastos de Personal y Rendiciones:**
-   - Backend NestJS (`src/modulos/gastos`): Categorías de gastos, registro de gastos en borrador, flujo de aprobación multinivel con validación de aprobación independiente (rechazo de auto-aprobación HTTP 400), registro inmutable de decisiones con motivo (`decisiones_gastos`), contabilización y desembolso automático enlazado a `movimientos_financieros` de M00, emisión de eventos Outbox.
-   - Frontend Next.js (`src/app/(sistema)/gastos-usuarios`): Panel interactivo con resumen de rendiciones, bandeja de aprobación de jefatura, formulario de gastos y catálogo de categorías.
-   - Suite de 12 pruebas E2E automatizadas (`test-e2e-m01.py`) ejecutada con 100% de éxito.
-   - Commit registrado en `feature/m01-gastos`.
+## 1. Resumen de Entregables por Módulo
+
+| Módulo / Hito | Backend NestJS | Frontend Next.js | Base de Datos & Auditoría | Suite E2E | Estado |
+|---|---|---|---|---|---|
+| **LAY 01 - Fundación & Shell** | Autenticación Argon2id, tokens de sesión, Outbox service, auditoría diffs. | Shell Web, Dark/Light mode, Campana + Drawer Notificaciones, `/inicio`, `/auditoria`. | PostgreSQL 17 (puerto 5433), Migraciones 01 a 10, RLS activo, roles técnicos. | `test-e2e-lay01.py` (8/8) | Completado |
+| **LAY 02–06 - M03 Plano Espacial** | Validación geométrica Shoelace, colisiones AABB/SAT, sincronización de polígonos. | Editor 2D/3D isométrico SVG, asistente de matriz, control de versiones. | `versiones_planos`, `niveles`, `zonas`, `estanterias`, `ubicaciones`. | `test-e2e-lay02.py` (12/12) | Completado |
+| **LAY 07–08 - M03 Stock & Kardex** | Catálogos maestros, movimientos doble partida, bloqueos/cuarentena con liberación. | `/inventario-deposito` con 5 pestañas, modales de ingreso/traslado, visor de asientos. | `movimientos_inventario`, `asientos_inventario`, `bloqueos_inventario`, vistas disponibilidad. | `test-e2e-lay07.py` (16/16) | Completado |
+| **M00 - Finanzas & Flujo de Caja** | Cuentas bancarias, cajas chicas, facturación, transferencias correlacionadas, anulación. | `/ingresos-egresos` con 5 pestañas, modales de egreso/ingreso/transferencia. | `cuentas_financieras`, `movimientos_financieros`, `comprobantes_pago`. | `test-e2e-m00.py` (9/9) | Completado |
+| **M01 - Gastos de Personal** | Rendiciones en borrador, flujo multinivel con bloqueo de auto-aprobación, desembolso en M00. | `/gastos-usuarios` con bandeja de aprobación, detalle de rendición y modales. | `categorias_gastos`, `gastos_usuarios`, `decisiones_gastos`. | `test-e2e-m01.py` (12/12) | Completado |
+| **M02 - Asistencia Laboral** | Horarios, turnos, marcaciones de entrada/salida, prevención de doble jornada, correcciones. | `/asistencia` con marcación en tiempo real, panel de jornadas, reportes y métricas. | `horarios_asistencia`, `jornadas_asistencia`, `excepciones_asistencia`, `correcciones_asistencia`. | `test-e2e-m02.py` (10/10) | Completado |
+| **M04 - Control de Acceso & Garita** | Padrón de personas/vehículos, pases de seguridad, bitácora de garita, validación de vigencia. | `/acceso-deposito` con bitácora en vivo, padrones, modales de registro e ingreso. | `personas_acceso`, `vehiculos`, `autorizaciones_acceso`, `visitas_deposito`. | `test-e2e-m04.py` (13/13) | Completado |
+| **M05 - Expedientes SUNAT / DAM** | Expedientes DAM, actuaciones oficiales inmutables, vinculación de inmovilizaciones, plazos. | `/expedientes-sunat` con monitor de plazos por vencer, visor de actuaciones y modales. | `expedientes_aduaneros`, `actuaciones_expedientes`, `bloqueos_expedientes`, `plazos_expedientes`. | `test-e2e-m05.py` (9/9) | Completado |
+| **M06 - Archivo Documental & Custodia** | Ubicaciones físicas (estantes/cajas), catálogo documental, préstamos, devoluciones, traslados. | `/archivo-documental` con control de estanterías, préstamos vigentes y visor histórico. | `ubicaciones_archivo`, `registros_archivo`, `prestamos_archivo`, `movimientos_archivo`. | `test-e2e-m06.py` (10/10) | Completado |
+| **M07 - Clave SOL** | Pantalla informativa estática sin persistencia ni CRUD. | `/pendientes/clave-sol` | N/A (Sin tablas requeridas) | Verificación visual | Completado |
+| **M08 - Simplificadas** | Pantalla informativa estática sin persistencia ni CRUD. | `/pendientes/simplificadas` | N/A (Sin tablas requeridas) | Verificación visual | Completado |
 
 ---
 
-## 2. Servicios en Ejecución (Background Daemons)
-- **Base de Datos PostgreSQL 17:** `localhost:5433` (Docker)
-- **API NestJS (Backend):** `http://127.0.0.1:4000/api/v1` (Daemon `task-1373`)
-- **Next.js Web (Frontend):** `http://localhost:3000` (Daemon `task-1375`)
+## 2. Indicadores de Calidad y Pruebas
+- **Total de Pruebas Automatizadas:** 99 pruebas E2E ejecutadas.
+- **Tasa de Aprobación:** **100% (99/99 exitosas)**.
+- **Compilación de Backend NestJS:** `pnpm run build` completado sin errores.
+- **Compilación de Frontend Next.js 15:** `pnpm run build` completado con 20 rutas estáticas optimizadas.
+- **Cero Datos Ficticios:** Todos los módulos operan sobre PostgreSQL 17 real con estados vacíos naturales y aislamiento estricto por RLS.
+- **Nomenclatura en Español:** 100% de apego a convenciones de nombrado en base de datos, código y contratos de API.
 
 ---
 
-## 3. Credenciales de Prueba y Contexto
-- **Administrador:** `administrador@losandes.pe`
-- **Contraseña:** `ClaveSegura2026!AdminReal`
-- **Organización Activa ID:** `f53ad4b2-7e9c-46e4-a701-b36a4fb57dbb`
-
----
-
-## 4. Próximos Pasos Inmediatos (M02 Asistencia)
-1. Crear y cambiar a la rama `feature/m02-asistencia`.
-2. Implementar M02 Asistencia Laboral:
-   - Esquema de base de datos (`horarios_asistencia`, `jornadas_asistencia`, `excepciones_asistencia`, marcaciones de entrada/salida).
-   - Backend NestJS (`src/modulos/asistencia`): Registro de marcaciones biométricas y geolocalizadas, cálculo de horas regulares y horas extras, gestión de permisos y justificaciones de inasistencia, reportes de asistencia por período.
-   - Frontend Next.js en `src/app/(sistema)/asistencia`: Registro de marcación rápida, panel de jornadas, calendario de excepciones y reportes de personal.
-   - Pruebas automatizadas E2E en `test-e2e-m02.py`.
+## 3. Credenciales y Parámetros de Operación
+- **URL Base API:** `http://127.0.0.1:4000/api/v1`
+- **URL Frontend Web:** `http://localhost:3000`
+- **Puerto PostgreSQL:** `127.0.0.1:5433`
+- **Usuario Administrador Real:** `administrador@losandes.pe`
+- **Contraseña Administrador Real:** `ClaveSegura2026!AdminReal`
+- **ID de Organización Principal:** `f53ad4b2-7e9c-46e4-a701-b36a4fb57dbb`
