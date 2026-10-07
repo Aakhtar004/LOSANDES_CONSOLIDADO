@@ -58,6 +58,18 @@ export function ProveedorAutenticacion({ children }: { children: React.ReactNode
   const pathname = usePathname();
 
   const recargarSesion = useCallback(async () => {
+    const token = typeof window !== 'undefined' ? localStorage.getItem('sesion_token') : null;
+    if (!token) {
+      setUsuario(null);
+      setOrganizaciones([]);
+      setOrganizacionActiva(null);
+      setCargando(false);
+      if (pathname && !pathname.startsWith('/iniciar-sesion')) {
+        router.replace('/iniciar-sesion');
+      }
+      return;
+    }
+
     try {
       const data = await ClienteApi.get<{
         usuario: UsuarioAutenticado;
@@ -92,7 +104,7 @@ export function ProveedorAutenticacion({ children }: { children: React.ReactNode
       localStorage.removeItem('organizacion_activa_id');
 
       if (pathname && !pathname.startsWith('/iniciar-sesion')) {
-        router.push('/iniciar-sesion');
+        router.replace('/iniciar-sesion');
       }
     } finally {
       setCargando(false);

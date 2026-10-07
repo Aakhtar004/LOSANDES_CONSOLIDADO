@@ -58,7 +58,7 @@ export default function LayoutSistema({ children }: { children: React.ReactNode 
 
   useEffect(() => {
     if (!cargando && !usuario) {
-      router.push('/iniciar-sesion');
+      router.replace('/iniciar-sesion');
     }
   }, [cargando, usuario, router]);
 
