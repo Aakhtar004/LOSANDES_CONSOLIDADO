@@ -1,969 +1,2042 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { createPortal } from 'react-dom';
+import { useRouter } from 'next/navigation';
 import { ClienteApi } from '@/compartido/cliente-api';
 import { useAutenticacion } from '@/proveedores/proveedor-autenticacion';
+import { VisorPdfModal, ArchivoPdfInfo } from '@/compartido/componentes/visor-pdf-modal';
 import {
-  Archive,
-  FolderLock,
-  Layers,
+  FileText,
+  FileCheck2,
   Clock,
-  CheckCircle2,
-  AlertCircle,
-  Plus,
+  ArrowRightLeft,
   Search,
   Filter,
-  RefreshCw,
-  Building2,
-  ArrowRightLeft,
-  Share2,
-  RotateCcw,
+  Plus,
+  Download,
+  Trash2,
+  Edit,
   Eye,
-  X,
-  History,
   MapPin,
-  FileText,
   Calendar,
+  Building,
+  AlertCircle,
+  CheckCircle2,
+  X,
+  Upload,
+  RefreshCw,
+  FolderOpen,
+  ChevronLeft,
+  ChevronRight,
+  ShieldAlert,
+  HelpCircle,
+  FileUp,
+  History,
+  UploadCloud,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 
-interface ResumenArchivo {
-  totalRegistros: number;
-  disponibles: number;
-  enPrestamo: number;
-  archivados: number;
-  prestamosVencidos: number;
-  totalUbicaciones: number;
+// ============================================================================
+// TIPOS Y MODELOS DE DATOS
+// ============================================================================
+
+export type TipoMovimiento = 'ingreso' | 'salida';
+export type EstadoDocumentacion = 'archivado_fisico' | 'pendiente' | 'traspaso';
+
+export interface VersionItem {
+  id: string;
+  numeroVersion: number;
+  nombreOriginal: string;
+  tamanoBytes: number;
+  tipoMime?: string;
+  fechaCreacion: string;
+  usuarioCreacionNombre?: string;
 }
 
-interface UbicacionArchivo {
+export interface AdjuntoItem {
   id: string;
-  codigo: string;
-  descripcion: string;
+  documentoId: string;
+  nombreArchivo: string;
+  tamanoBytes: number;
+  tipoMime: string;
+  versionArchivo: number;
+  fechaCreacion: string;
+  usuarioCreacionNombre?: string;
+  rutaObjeto?: string;
+  versiones?: VersionItem[];
 }
 
-interface RegistroArchivo {
+export interface ExpedienteDocumental {
   id: string;
-  codigo: string;
-  titulo: string;
-  clasificacion: string;
+  tipoMovimiento: TipoMovimiento;
+  numeroDocumento: string;
+  anio: number;
+  clienteId: string | null;
+  clienteNombre: string;
+  procedencia: string;
+  lugar: string;
+  almacenId: string | null;
+  almacenNombre?: string;
+  movimientoOperativoId: string | null;
   fechaDocumento: string;
-  ubicacionFisicaId: string | null;
-  ubicacionCodigo?: string;
-  ubicacionDescripcion?: string;
-  conservarHasta: string | null;
-  estado: 'disponible' | 'en_prestamo' | 'archivado';
+  numeroParte: number;
+  totalPartes: number;
+  parteFormateada: string;
+  estado: EstadoDocumentacion;
+  motivoPendiente: string | null;
+  ubicacionFisica: string | null;
+  fechaArchivoFisico: string | null;
+  observaciones: string | null;
+  versionFila: number;
   fechaCreacion: string;
+  usuarioCreacionNombre?: string;
+  fechaModificacion?: string;
+  usuarioModificacionNombre?: string;
+  adjuntos?: AdjuntoItem[];
 }
 
-interface MovimientoArchivo {
+export interface KpisDocumentales {
+  total: number;
+  archivados: number;
+  pendientes: number;
+  traspasos: number;
+}
+
+export interface AlmacenRef {
   id: string;
-  tipo: 'entrada' | 'salida' | 'devolucion' | 'traslado';
-  fechaOperacion: string;
-  destinatario: string | null;
-  finalidad: string;
-  ubicacionOrigenCodigo?: string;
-  ubicacionDestinoCodigo?: string;
-  creadorNombre?: string;
+  codigo: string;
+  nombre: string;
 }
 
-interface PrestamoArchivo {
+export interface ClienteRef {
   id: string;
-  registroArchivoId: string;
-  nombrePrestatario: string;
-  fechaLimite: string;
-  fechaDevolucion: string | null;
-  estaDevuelto: boolean;
-  estaVencido: boolean;
-  fechaCreacion: string;
+  nombre: string;
+  numeroDocumento?: string;
 }
 
-interface DetalleRegistro extends RegistroArchivo {
-  movimientos: MovimientoArchivo[];
-  prestamos: PrestamoArchivo[];
-}
-
-export default function PaginaArchivoDocumental() {
+export default function PaginaControlDocumental() {
+  const router = useRouter();
   const { organizacionActiva } = useAutenticacion();
+  const [montado, setMontado] = useState(false);
 
-  // Estados principales
-  const [tabActiva, setTabActiva] = useState<'catalogo' | 'prestamos' | 'ubicaciones' | 'movimientos'>('catalogo');
+  useEffect(() => {
+    setMontado(true);
+  }, []);
+
+  // Estados de datos
+  const [expedientes, setExpedientes] = useState<ExpedienteDocumental[]>([]);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [mensajeExito, setMensajeExito] = useState<string | null>(null);
 
-  const [resumen, setResumen] = useState<ResumenArchivo>({
-    totalRegistros: 0,
-    disponibles: 0,
-    enPrestamo: 0,
+  // Catálogos auxiliares reales
+  const [almacenes, setAlmacenes] = useState<AlmacenRef[]>([]);
+  const [clientes, setClientes] = useState<ClienteRef[]>([]);
+
+  // KPIs
+  const [kpis, setKpis] = useState<KpisDocumentales>({
+    total: 0,
     archivados: 0,
-    prestamosVencidos: 0,
-    totalUbicaciones: 0,
+    pendientes: 0,
+    traspasos: 0,
   });
 
-  const [registros, setRegistros] = useState<RegistroArchivo[]>([]);
-  const [ubicaciones, setUbicaciones] = useState<UbicacionArchivo[]>([]);
-  const [filtroEstado, setFiltroEstado] = useState('');
-  const [filtroClasificacion, setFiltroClasificacion] = useState('');
+  // Filtros
   const [busqueda, setBusqueda] = useState('');
+  const [filtroTipo, setFiltroTipo] = useState<string>('');
+  const [filtroEstado, setFiltroEstado] = useState<string>('');
+  const [filtroAlmacen, setFiltroAlmacen] = useState<string>('');
+  const [filtroAnio, setFiltroAnio] = useState<string>(new Date().getFullYear().toString());
+  const [filtroFechaDesde, setFiltroFechaDesde] = useState<string>('');
+  const [filtroFechaHasta, setFiltroFechaHasta] = useState<string>('');
+  const [pagina, setPagina] = useState(1);
+  const limite = 20;
+  const [totalItems, setTotalItems] = useState(0);
 
-  // Detalle & Modales
-  const [registroSeleccionado, setRegistroSeleccionado] = useState<DetalleRegistro | null>(null);
-  const [cargandoDetalle, setCargandoDetalle] = useState(false);
+  // Modales
+  const [modalNuevo, setModalNuevo] = useState(false);
+  const [modalEditar, setModalEditar] = useState<ExpedienteDocumental | null>(null);
+  const [modalDetalle, setModalDetalle] = useState<ExpedienteDocumental | null>(null);
+  const [pdfVisorActivo, setPdfVisorActivo] = useState<ArchivoPdfInfo | null>(null);
+  const [modalEliminar, setModalEliminar] = useState<{ id: string; numero: string } | null>(null);
+  const [motivoEliminacion, setMotivoEliminacion] = useState('');
 
-  const [modalNuevoRegistro, setModalNuevoRegistro] = useState(false);
-  const [modalNuevaUbicacion, setModalNuevaUbicacion] = useState(false);
-  const [modalPrestar, setModalPrestar] = useState<{ abierto: boolean; registro: RegistroArchivo | null }>({ abierto: false, registro: null });
-  const [modalDevolver, setModalDevolver] = useState<{ abierto: boolean; prestamoId: string | null }>({ abierto: false, prestamoId: null });
-  const [modalTrasladar, setModalTrasladar] = useState<{ abierto: boolean; registro: RegistroArchivo | null }>({ abierto: false, registro: null });
+  // Gestión de versiones de documentos digitales
+  const [historialVersionesAbierto, setHistorialVersionesAbierto] = useState<Record<string, boolean>>({});
+  const [modalSubirVersionDoc, setModalSubirVersionDoc] = useState<AdjuntoItem | null>(null);
+  const [archivoNuevaVer, setArchivoNuevaVer] = useState<{ nombre: string; base64: string; tamano: number } | null>(null);
+  const [motivoNuevaVer, setMotivoNuevaVer] = useState('');
+  const [subiendoNuevaVer, setSubiendoNuevaVer] = useState(false);
 
-  // Formularios
-  const [formRegistro, setFormRegistro] = useState({
-    codigo: '',
-    titulo: '',
-    clasificacion: 'CONTABILIDAD_FINANZAS',
-    fechaDocumento: new Date().toISOString().slice(0, 10),
-    ubicacionFisicaId: '',
-    conservarHasta: '',
-  });
+  // Formulario nuevo/editar
+  const [formTipo, setFormTipo] = useState<TipoMovimiento>('ingreso');
+  const [formNumero, setFormNumero] = useState('');
+  const [formAnio, setFormAnio] = useState(new Date().getFullYear());
+  const [formClienteId, setFormClienteId] = useState('');
+  const [formClienteNombre, setFormClienteNombre] = useState('');
+  const [formProcedencia, setFormProcedencia] = useState('');
+  const [formLugar, setFormLugar] = useState('Almacén Principal');
+  const [formAlmacenId, setFormAlmacenId] = useState('');
+  const [formFechaDoc, setFormFechaDoc] = useState(new Date().toISOString().slice(0, 10));
+  const [formParte, setFormParte] = useState(1);
+  const [formTotalPartes, setFormTotalPartes] = useState(1);
+  const [formEstado, setFormEstado] = useState<EstadoDocumentacion>('archivado_fisico');
+  const [formMotivoPendiente, setFormMotivoPendiente] = useState('');
+  const [formUbicacionFisica, setFormUbicacionFisica] = useState('Archivador A-01 / Estante 1');
+  const [formObservaciones, setFormObservaciones] = useState('');
 
-  const [formUbicacion, setFormUbicacion] = useState({
-    codigo: '',
-    descripcion: '',
-  });
+  // Adjunto PDF en formulario
+  const [archivoPdf, setArchivoPdf] = useState<{
+    nombre: string;
+    base64: string;
+    tamano: number;
+  } | null>(null);
+  const [subiendoPdf, setSubiendoPdf] = useState(false);
 
-  const [formPrestamo, setFormPrestamo] = useState({
-    nombrePrestatario: '',
-    fechaLimite: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString().slice(0, 16),
-    finalidad: '',
-  });
+  // ============================================================================
+  // CARGA DE DATOS
+  // ============================================================================
 
-  const [formDevolucion, setFormDevolucion] = useState({
-    observaciones: '',
-  });
+  const cargarCatalogos = useCallback(async () => {
+    try {
+      // 1. Almacenes reales
+      const resAlm = await ClienteApi.get<AlmacenRef[]>('/almacenes');
+      if (resAlm && Array.isArray(resAlm)) {
+        setAlmacenes(resAlm);
+        if (resAlm.length > 0 && !formAlmacenId) {
+          setFormAlmacenId(resAlm[0].id);
+        }
+      }
+    } catch {
+      // Si falla, no rompemos el formulario
+    }
 
-  const [formTraslado, setFormTraslado] = useState({
-    ubicacionDestinoId: '',
-    finalidad: '',
-  });
+    try {
+      // 2. Clientes / Propietarios reales
+      const resCli = await ClienteApi.get<any[]>('/deposito/propietarios');
+      if (resCli && Array.isArray(resCli)) {
+        setClientes(resCli);
+      }
+    } catch {
+      // Mantener entrada manual si no hay catálogo
+    }
+  }, [formAlmacenId]);
 
-  const cargarDatos = async () => {
+  const cargarExpedientes = useCallback(async () => {
     setCargando(true);
     setError(null);
     try {
-      const resResumen = await ClienteApi.get<ResumenArchivo>('/archivo/resumen');
-      setResumen(resResumen);
+      const params = new URLSearchParams();
+      if (busqueda.trim()) params.append('busqueda', busqueda.trim());
+      if (filtroTipo) params.append('tipoMovimiento', filtroTipo);
+      if (filtroEstado) params.append('estado', filtroEstado);
+      if (filtroAlmacen) params.append('almacenId', filtroAlmacen);
+      if (filtroAnio) params.append('anio', filtroAnio);
+      if (filtroFechaDesde) params.append('fechaDesde', filtroFechaDesde);
+      if (filtroFechaHasta) params.append('fechaHasta', filtroFechaHasta);
+      params.append('pagina', pagina.toString());
+      params.append('limite', limite.toString());
 
-      const resUbc = await ClienteApi.get<UbicacionArchivo[]>('/archivo/ubicaciones');
-      setUbicaciones(resUbc || []);
+      const res = await ClienteApi.get<{
+        items: ExpedienteDocumental[];
+        total: number;
+        pagina: number;
+        limite: number;
+        kpis: KpisDocumentales;
+      }>(`/archivo/expedientes-documentales?${params.toString()}`);
 
-      const resReg = await ClienteApi.get<RegistroArchivo[]>('/archivo/registros', {
-        estado: filtroEstado || undefined,
-        clasificacion: filtroClasificacion || undefined,
-        busqueda: busqueda || undefined,
-      });
-      setRegistros(resReg || []);
-
-      if (registroSeleccionado) {
-        await recargarDetalle(registroSeleccionado.id);
+      if (res) {
+        setExpedientes(res.items || []);
+        setTotalItems(res.total || 0);
+        setKpis(res.kpis || { total: 0, archivados: 0, pendientes: 0, traspasos: 0 });
       }
     } catch (err: any) {
-      setError(err.message || 'Error al cargar datos del archivo documental');
+      setError(err?.message || 'Error al consultar expedientes documentales');
     } finally {
       setCargando(false);
     }
-  };
-
-  const recargarDetalle = async (id: string) => {
-    setCargandoDetalle(true);
-    try {
-      const det = await ClienteApi.get<DetalleRegistro>(`/archivo/registros/${id}`);
-      setRegistroSeleccionado(det);
-    } catch (err: any) {
-      setError(err.message || 'Error al cargar detalle del registro');
-    } finally {
-      setCargandoDetalle(false);
-    }
-  };
+  }, [
+    busqueda,
+    filtroTipo,
+    filtroEstado,
+    filtroAlmacen,
+    filtroAnio,
+    filtroFechaDesde,
+    filtroFechaHasta,
+    pagina,
+  ]);
 
   useEffect(() => {
-    if (organizacionActiva) {
-      cargarDatos();
-    }
-  }, [organizacionActiva, filtroEstado, filtroClasificacion]);
+    cargarCatalogos();
+  }, [cargarCatalogos]);
 
-  // Manejadores
-  const handleCrearRegistro = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError(null);
+  useEffect(() => {
+    cargarExpedientes();
+  }, [cargarExpedientes]);
+
+  const recargarExpedienteDetalle = useCallback(async (expId: string) => {
     try {
-      await ClienteApi.post('/archivo/registros', {
-        ...formRegistro,
-        ubicacionFisicaId: formRegistro.ubicacionFisicaId || undefined,
-        conservarHasta: formRegistro.conservarHasta || undefined,
+      const act = await ClienteApi.get<ExpedienteDocumental>(`/archivo/expedientes-documentales/${expId}`);
+      if (act) {
+        setModalDetalle(act);
+        cargarExpedientes();
+      }
+    } catch {
+      cargarExpedientes();
+    }
+  }, [cargarExpedientes]);
+
+  const handleGuardarNuevaVersionDoc = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!modalSubirVersionDoc || !archivoNuevaVer) return;
+
+    setSubiendoNuevaVer(true);
+    try {
+      await ClienteApi.post(`/documentos/${modalSubirVersionDoc.documentoId}/versiones`, {
+        archivoBase64: archivoNuevaVer.base64,
+        nombreArchivo: archivoNuevaVer.nombre,
+        motivoCambio: motivoNuevaVer.trim() || undefined,
+        tipoMime: 'application/pdf',
       });
-      setMensajeExito('Expediente físico catalogado e ingresado a custodia');
-      setModalNuevoRegistro(false);
-      setFormRegistro({
-        codigo: '',
-        titulo: '',
-        clasificacion: 'CONTABILIDAD_FINANZAS',
-        fechaDocumento: new Date().toISOString().slice(0, 10),
-        ubicacionFisicaId: '',
-        conservarHasta: '',
+
+      setMensajeExito(`Nueva versión de ${archivoNuevaVer.nombre} guardada exitosamente.`);
+      setModalSubirVersionDoc(null);
+      setArchivoNuevaVer(null);
+      setMotivoNuevaVer('');
+
+      if (modalDetalle) {
+        await recargarExpedienteDetalle(modalDetalle.id);
+      } else {
+        cargarExpedientes();
+      }
+    } catch (err: any) {
+      console.error('Error subiendo nueva versión:', err);
+      alert(err?.message || 'Error al guardar la nueva versión');
+    } finally {
+      setSubiendoNuevaVer(false);
+    }
+  };
+
+  // Limpiar mensaje de éxito después de 4s
+  useEffect(() => {
+    if (mensajeExito) {
+      const t = setTimeout(() => setMensajeExito(null), 4000);
+      return () => clearTimeout(t);
+    }
+  }, [mensajeExito]);
+
+  // Manejador de selección de archivo PDF
+  const handleSeleccionarPdf = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (file.type !== 'application/pdf') {
+      alert('Solo se admiten documentos en formato PDF (.pdf)');
+      return;
+    }
+
+    if (file.size > 20 * 1024 * 1024) {
+      alert('El archivo no debe exceder 20 MB');
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      const base64 = reader.result as string;
+      setArchivoPdf({
+        nombre: file.name, // "lo chapa directamente del pdf"
+        base64,
+        tamano: file.size,
       });
-      cargarDatos();
-    } catch (err: any) {
-      setError(err.message || 'Error al crear registro de archivo');
-    }
+    };
+    reader.readAsDataURL(file);
   };
 
-  const handleCrearUbicacion = async (e: React.FormEvent) => {
+  // Guardar nuevo expediente
+  const handleCrearExpediente = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError(null);
-    try {
-      await ClienteApi.post('/archivo/ubicaciones', formUbicacion);
-      setMensajeExito('Ubicación física de archivo creada');
-      setModalNuevaUbicacion(false);
-      setFormUbicacion({ codigo: '', descripcion: '' });
-      cargarDatos();
-    } catch (err: any) {
-      setError(err.message || 'Error al crear ubicación');
+    if (!formNumero.trim()) {
+      alert('El número de documento es obligatorio (ej. 0501/26)');
+      return;
     }
-  };
+    if (!formClienteNombre.trim()) {
+      alert('El nombre del cliente o empresa es obligatorio');
+      return;
+    }
+    if (formEstado === 'pendiente' && !formMotivoPendiente.trim()) {
+      alert('Debe especificar obligatoriamente el motivo por el cual la documentación está pendiente');
+      return;
+    }
+    if (formParte > formTotalPartes) {
+      alert('El número de parte no puede ser superior al total de partes');
+      return;
+    }
 
-  const handlePrestar = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!modalPrestar.registro) return;
+    setSubiendoPdf(true);
     setError(null);
     try {
-      await ClienteApi.post(`/archivo/registros/${modalPrestar.registro.id}/prestamos`, {
-        ...formPrestamo,
-        fechaLimite: new Date(formPrestamo.fechaLimite).toISOString(),
+      await ClienteApi.post('/archivo/expedientes-documentales', {
+        tipoMovimiento: formTipo,
+        numeroDocumento: formNumero.trim(),
+        anio: Number(formAnio),
+        clienteId: formClienteId || undefined,
+        clienteNombre: formClienteNombre.trim(),
+        procedencia: formProcedencia.trim() || 'Nacional / Local',
+        lugar: formLugar.trim() || 'Almacén Principal',
+        almacenId: formAlmacenId || undefined,
+        fechaDocumento: formFechaDoc,
+        numeroParte: Number(formParte),
+        totalPartes: Number(formTotalPartes),
+        estado: formEstado,
+        motivoPendiente: formEstado === 'pendiente' ? formMotivoPendiente.trim() : undefined,
+        ubicacionFisica: formEstado === 'archivado_fisico' ? formUbicacionFisica.trim() : undefined,
+        observaciones: formObservaciones.trim() || undefined,
+        nombreArchivoAdjunto: archivoPdf ? archivoPdf.nombre : undefined,
+        archivoBase64: archivoPdf ? archivoPdf.base64 : undefined,
       });
-      setMensajeExito('Préstamo registrado exitosamente');
-      setModalPrestar({ abierto: false, registro: null });
-      setFormPrestamo({
-        nombrePrestatario: '',
-        fechaLimite: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString().slice(0, 16),
-        finalidad: '',
+
+      setMensajeExito(`Expediente ${formNumero} registrado exitosamente`);
+      setModalNuevo(false);
+      resetearFormulario();
+      cargarExpedientes();
+    } catch (err: any) {
+      alert(`Error al registrar expediente: ${err?.message || 'Error del servidor'}`);
+    } finally {
+      setSubiendoPdf(false);
+    }
+  };
+
+  // Guardar edición
+  const handleGuardarEdicion = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!modalEditar) return;
+
+    if (formEstado === 'pendiente' && !formMotivoPendiente.trim()) {
+      alert('El motivo es obligatorio cuando el estado es pendiente');
+      return;
+    }
+
+    try {
+      await ClienteApi.patch(`/archivo/expedientes-documentales/${modalEditar.id}`, {
+        tipoMovimiento: formTipo,
+        numeroDocumento: formNumero.trim(),
+        anio: Number(formAnio),
+        clienteId: formClienteId ? formClienteId : null,
+        clienteNombre: formClienteNombre.trim(),
+        procedencia: formProcedencia.trim(),
+        lugar: formLugar.trim(),
+        almacenId: formAlmacenId ? formAlmacenId : null,
+        fechaDocumento: formFechaDoc,
+        numeroParte: Number(formParte),
+        totalPartes: Number(formTotalPartes),
+        estado: formEstado,
+        motivoPendiente: formEstado === 'pendiente' ? formMotivoPendiente.trim() : null,
+        ubicacionFisica: formEstado === 'archivado_fisico' ? formUbicacionFisica.trim() : null,
+        observaciones: formObservaciones.trim() || null,
+        versionFila: modalEditar.versionFila,
       });
-      cargarDatos();
+
+      // Si se seleccionó un PDF nuevo para adjuntar en la edición
+      if (archivoPdf) {
+        await ClienteApi.post(`/archivo/expedientes-documentales/${modalEditar.id}/adjuntos`, {
+          nombreArchivo: archivoPdf.nombre,
+          archivoBase64: archivoPdf.base64,
+        });
+      }
+
+      setMensajeExito(`Expediente ${formNumero} actualizado correctamente`);
+      setModalEditar(null);
+      resetearFormulario();
+      cargarExpedientes();
     } catch (err: any) {
-      setError(err.message || 'Error al registrar préstamo');
+      alert(`Error al actualizar expediente: ${err?.message || 'Error del servidor'}`);
     }
   };
 
-  const handleDevolver = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!modalDevolver.prestamoId) return;
-    setError(null);
+  // Eliminar lógicamente (soft-delete)
+  const handleConfirmarEliminar = async () => {
+    if (!modalEliminar) return;
+    if (!motivoEliminacion.trim()) {
+      alert('Debe ingresar obligatoriamente un motivo para la eliminación');
+      return;
+    }
+
     try {
-      await ClienteApi.post(`/archivo/prestamos/${modalDevolver.prestamoId}/devolucion`, formDevolucion);
-      setMensajeExito('Devolución conforme de expediente procesada');
-      setModalDevolver({ abierto: false, prestamoId: null });
-      setFormDevolucion({ observaciones: '' });
-      cargarDatos();
+      await ClienteApi.delete(`/archivo/expedientes-documentales/${modalEliminar.id}`, {
+        motivoEliminacion: motivoEliminacion.trim(),
+      });
+      setMensajeExito(`Expediente ${modalEliminar.numero} eliminado lógicamente`);
+      setModalEliminar(null);
+      setMotivoEliminacion('');
+      cargarExpedientes();
     } catch (err: any) {
-      setError(err.message || 'Error al registrar devolución');
+      alert(`Error al eliminar: ${err?.message || 'Error del servidor'}`);
     }
   };
 
-  const handleTrasladar = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!modalTrasladar.registro) return;
-    setError(null);
-    try {
-      await ClienteApi.post(`/archivo/registros/${modalTrasladar.registro.id}/traslado`, formTraslado);
-      setMensajeExito('Traslado físico de custodia ejecutado');
-      setModalTrasladar({ abierto: false, registro: null });
-      setFormTraslado({ ubicacionDestinoId: '', finalidad: '' });
-      cargarDatos();
-    } catch (err: any) {
-      setError(err.message || 'Error al registrar traslado');
-    }
+  const abrirEdicion = (exp: ExpedienteDocumental) => {
+    setModalEditar(exp);
+    setFormTipo(exp.tipoMovimiento);
+    setFormNumero(exp.numeroDocumento);
+    setFormAnio(exp.anio);
+    setFormClienteId(exp.clienteId || '');
+    setFormClienteNombre(exp.clienteNombre);
+    setFormProcedencia(exp.procedencia);
+    setFormLugar(exp.lugar);
+    setFormAlmacenId(exp.almacenId || '');
+    setFormFechaDoc(exp.fechaDocumento ? exp.fechaDocumento.slice(0, 10) : '');
+    setFormParte(exp.numeroParte);
+    setFormTotalPartes(exp.totalPartes);
+    setFormEstado(exp.estado);
+    setFormMotivoPendiente(exp.motivoPendiente || '');
+    setFormUbicacionFisica(exp.ubicacionFisica || '');
+    setFormObservaciones(exp.observaciones || '');
+    setArchivoPdf(null);
   };
+
+  const resetearFormulario = () => {
+    setFormTipo('ingreso');
+    setFormNumero('');
+    setFormAnio(new Date().getFullYear());
+    setFormClienteId('');
+    setFormClienteNombre('');
+    setFormProcedencia('');
+    setFormLugar('Almacén Principal');
+    setFormFechaDoc(new Date().toISOString().slice(0, 10));
+    setFormParte(1);
+    setFormTotalPartes(1);
+    setFormEstado('archivado_fisico');
+    setFormMotivoPendiente('');
+    setFormUbicacionFisica('Archivador A-01 / Estante 1');
+    setFormObservaciones('');
+    setArchivoPdf(null);
+  };
+
+  // Exportar CSV
+  const handleExportarCsv = () => {
+    const params = new URLSearchParams();
+    if (busqueda.trim()) params.append('busqueda', busqueda.trim());
+    if (filtroTipo) params.append('tipoMovimiento', filtroTipo);
+    if (filtroEstado) params.append('estado', filtroEstado);
+    if (filtroAlmacen) params.append('almacenId', filtroAlmacen);
+    if (filtroAnio) params.append('anio', filtroAnio);
+    if (filtroFechaDesde) params.append('fechaDesde', filtroFechaDesde);
+    if (filtroFechaHasta) params.append('fechaHasta', filtroFechaHasta);
+
+    const baseUrl = process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:4000/api/v1';
+    window.open(`${baseUrl}/archivo/expedientes-documentales/exportar?${params.toString()}`, '_blank');
+  };
+
+  // Redirección directa al mapa del depósito con datos vinculados completos
+  const redirigirADeposito = (exp: ExpedienteDocumental) => {
+    const params = new URLSearchParams({
+      ingreso: exp.numeroDocumento,
+      cliente: exp.clienteNombre || '',
+    });
+    if (exp.almacenId) {
+      params.append('almacenId', exp.almacenId);
+    }
+    router.push(`/inventario-deposito?${params.toString()}`);
+  };
+
+  const totalPaginas = Math.ceil(totalItems / limite) || 1;
 
   return (
-    <div className="space-y-6">
-      {/* Encabezado */}
-      <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
+    <div className="space-y-6 pb-12">
+      {/* ==================================================================== */}
+      {/* CABECERA PRINCIPAL */}
+      {/* ==================================================================== */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-border pb-5">
         <div>
-          <div className="flex items-center gap-2">
-            <span className="rounded bg-teal-100 px-2 py-0.5 text-xs font-semibold text-teal-800 dark:bg-teal-900/40 dark:text-teal-300">
-              M06 · Sprint 2
-            </span>
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
-              Archivo Documental y Custodia Física
-            </h1>
+          <div className="flex items-center gap-2.5">
+            <div className="p-2.5 bg-blue-600/10 text-blue-600 rounded-xl">
+              <FolderOpen className="w-6 h-6" />
+            </div>
+            <div>
+              <h1 className="text-2xl font-bold tracking-tight text-foreground">
+                Control Documental de Ingresos y Salidas
+              </h1>
+              <p className="text-sm text-muted-foreground mt-0.5">
+                Módulo centralizado para registro, custodia física, versionado digital y trazabilidad de expedientes.
+              </p>
+            </div>
           </div>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            Catalogación, custodia en estanterías, préstamos con vencimiento y trazabilidad inmutable de movimientos.
-          </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex items-center gap-2.5 self-start md:self-auto">
           <button
-            onClick={cargarDatos}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+            onClick={handleExportarCsv}
+            className="inline-flex items-center gap-2 px-3.5 py-2 text-sm font-medium border border-border rounded-lg bg-card hover:bg-muted text-foreground transition-colors shadow-sm"
+            title="Exportar todos los resultados filtrados a CSV con UTF-8"
           >
-            <RefreshCw className={`h-4 w-4 ${cargando ? 'animate-spin' : ''}`} />
-            Actualizar
+            <Download className="w-4 h-4 text-emerald-600" />
+            <span>Exportar CSV</span>
           </button>
 
           <button
-            onClick={() => setModalNuevaUbicacion(true)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-teal-600 bg-white px-3 py-2 text-sm font-semibold text-teal-700 shadow-sm hover:bg-teal-50 dark:bg-slate-900 dark:text-teal-300"
+            onClick={() => {
+              resetearFormulario();
+              setModalNuevo(true);
+            }}
+            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg bg-blue-600 hover:bg-blue-700 text-white transition-colors shadow-sm"
           >
-            <MapPin className="h-4 w-4" />
-            Nueva Ubicación
-          </button>
-
-          <button
-            onClick={() => setModalNuevoRegistro(true)}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-teal-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-teal-500"
-          >
-            <Plus className="h-4 w-4" />
-            Catalogar Expediente
+            <Plus className="w-4 h-4" />
+            <span>Nuevo Expediente</span>
           </button>
         </div>
       </div>
 
-      {/* Alertas */}
-      {error && (
-        <div className="flex items-center gap-3 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300">
-          <AlertCircle className="h-5 w-5 shrink-0" />
-          <p>{error}</p>
-        </div>
-      )}
-
+      {/* AVISOS DE ÉXITO O ERROR */}
       {mensajeExito && (
-        <div className="flex items-center justify-between rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800 dark:border-emerald-900/50 dark:bg-emerald-950/40 dark:text-emerald-300">
-          <div className="flex items-center gap-3">
-            <CheckCircle2 className="h-5 w-5 shrink-0" />
-            <p>{mensajeExito}</p>
+        <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 dark:text-emerald-400 text-sm flex items-center justify-between animate-in fade-in">
+          <div className="flex items-center gap-2.5">
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            <span>{mensajeExito}</span>
           </div>
-          <button onClick={() => setMensajeExito(null)} className="text-xs font-semibold underline">
-            Cerrar
+          <button onClick={() => setMensajeExito(null)}>
+            <X className="w-4 h-4" />
           </button>
         </div>
       )}
 
-      {/* Tarjetas de Métricas */}
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-          <span className="text-xs font-medium uppercase text-slate-500">Total Custodia</span>
-          <p className="mt-2 text-2xl font-bold text-slate-900 dark:text-white">{resumen.totalRegistros}</p>
-          <span className="text-xs text-slate-500">Expedientes físicos</span>
+      {error && (
+        <div className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-700 dark:text-rose-400 text-sm flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{error}</span>
+          </div>
+          <button onClick={() => setError(null)}>
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {/* ==================================================================== */}
+      {/* 4 TARJETAS DE INDICADORES (KPIS) CALCULADOS SOBRE LOS FILTROS */}
+      {/* ==================================================================== */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        {/* Total */}
+        <div className="p-4 rounded-xl border border-border bg-card shadow-sm">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+              Total Expedientes
+            </span>
+            <FileText className="w-4 h-4 text-blue-600" />
+          </div>
+          <div className="mt-2 flex items-baseline gap-2">
+            <span className="text-2xl font-bold text-foreground">{kpis.total}</span>
+            <span className="text-xs text-muted-foreground">filtrados</span>
+          </div>
+          <p className="text-[11px] text-muted-foreground mt-1">Ingresos y salidas documentados</p>
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-          <span className="text-xs font-medium uppercase text-slate-500">Disponibles</span>
-          <p className="mt-2 text-2xl font-bold text-emerald-600 dark:text-emerald-400">{resumen.disponibles}</p>
-          <span className="text-xs text-emerald-600">En estantería</span>
+        {/* Archivados en Físico */}
+        <div className="p-4 rounded-xl border border-border bg-card shadow-sm">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+              Archivados en Físico
+            </span>
+            <FileCheck2 className="w-4 h-4 text-emerald-600" />
+          </div>
+          <div className="mt-2 flex items-baseline gap-2">
+            <span className="text-2xl font-bold text-emerald-600 dark:text-emerald-400">
+              {kpis.archivados}
+            </span>
+            <span className="text-xs text-muted-foreground">
+              {kpis.total > 0 ? Math.round((kpis.archivados / kpis.total) * 100) : 0}%
+            </span>
+          </div>
+          <p className="text-[11px] text-muted-foreground mt-1">Con estante y archivador confirmado</p>
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-          <span className="text-xs font-medium uppercase text-slate-500">En Préstamo</span>
-          <p className="mt-2 text-2xl font-bold text-amber-600 dark:text-amber-400">{resumen.enPrestamo}</p>
-          <span className="text-xs text-slate-500">Fuera de custodia</span>
+        {/* Pendientes */}
+        <div className="p-4 rounded-xl border border-border bg-card shadow-sm">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+              Pendientes
+            </span>
+            <Clock className="w-4 h-4 text-amber-600" />
+          </div>
+          <div className="mt-2 flex items-baseline gap-2">
+            <span className="text-2xl font-bold text-amber-600 dark:text-amber-400">
+              {kpis.pendientes}
+            </span>
+            {kpis.pendientes > 0 && (
+              <span className="px-1.5 py-0.5 text-[10px] font-semibold bg-amber-500/10 text-amber-600 rounded">
+                Requiere motivo
+              </span>
+            )}
+          </div>
+          <p className="text-[11px] text-muted-foreground mt-1">Por regularizar o documentación en tránsito</p>
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-          <span className="text-xs font-medium uppercase text-slate-500">Archivados</span>
-          <p className="mt-2 text-2xl font-bold text-slate-600 dark:text-slate-400">{resumen.archivados}</p>
-          <span className="text-xs text-slate-500">Pasivo definitivo</span>
-        </div>
-
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-          <span className="text-xs font-medium uppercase text-slate-500">Préstamos Vencidos</span>
-          <p className="mt-2 text-2xl font-bold text-red-600 dark:text-red-400">{resumen.prestamosVencidos}</p>
-          <span className="text-xs text-red-500">Requerir retorno</span>
-        </div>
-
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-          <span className="text-xs font-medium uppercase text-slate-500">Ubicaciones</span>
-          <p className="mt-2 text-2xl font-bold text-teal-600 dark:text-teal-400">{resumen.totalUbicaciones}</p>
-          <span className="text-xs text-slate-500">Estantes / Cajas</span>
+        {/* Traspasos */}
+        <div className="p-4 rounded-xl border border-border bg-card shadow-sm">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+              Traspasos
+            </span>
+            <ArrowRightLeft className="w-4 h-4 text-purple-600" />
+          </div>
+          <div className="mt-2 flex items-baseline gap-2">
+            <span className="text-2xl font-bold text-purple-600 dark:text-purple-400">
+              {kpis.traspasos}
+            </span>
+            <span className="text-xs text-muted-foreground">sin físico</span>
+          </div>
+          <p className="text-[11px] text-muted-foreground mt-1">Movimientos que no requieren archivo físico</p>
         </div>
       </div>
 
-      {/* Pestañas del Módulo */}
-      <div className="border-b border-slate-200 dark:border-slate-800">
-        <nav className="flex space-x-6">
-          <button
-            onClick={() => setTabActiva('catalogo')}
-            className={`flex items-center gap-2 border-b-2 py-3 text-sm font-semibold ${
-              tabActiva === 'catalogo'
-                ? 'border-teal-600 text-teal-600 dark:border-teal-400 dark:text-teal-400'
-                : 'border-transparent text-slate-500'
-            }`}
-          >
-            <Archive className="h-4 w-4" />
-            Catálogo de Custodia ({registros.length})
-          </button>
+      {/* ==================================================================== */}
+      {/* BARRA DE BÚSQUEDA Y FILTROS COMBINABLES */}
+      {/* ==================================================================== */}
+      <div className="p-4 rounded-xl border border-border bg-card shadow-sm space-y-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+          {/* Búsqueda libre */}
+          <div className="lg:col-span-2 relative">
+            <Search className="w-4 h-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              placeholder="Buscar por N° documento, cliente u observaciones..."
+              value={busqueda}
+              onChange={(e) => {
+                setBusqueda(e.target.value);
+                setPagina(1);
+              }}
+              className="w-full pl-9 pr-3 py-2 text-sm rounded-lg border border-border bg-background focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 text-foreground"
+            />
+          </div>
 
-          <button
-            onClick={() => setTabActiva('ubicaciones')}
-            className={`flex items-center gap-2 border-b-2 py-3 text-sm font-semibold ${
-              tabActiva === 'ubicaciones'
-                ? 'border-teal-600 text-teal-600 dark:border-teal-400 dark:text-teal-400'
-                : 'border-transparent text-slate-500'
-            }`}
-          >
-            <MapPin className="h-4 w-4" />
-            Ubicaciones Físicas ({ubicaciones.length})
-          </button>
-        </nav>
-      </div>
+          {/* Tipo de movimiento */}
+          <div>
+            <select
+              value={filtroTipo}
+              onChange={(e) => {
+                setFiltroTipo(e.target.value);
+                setPagina(1);
+              }}
+              className="w-full px-3 py-2 text-sm rounded-lg border border-border bg-background focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 text-foreground"
+            >
+              <option value="">Tipo de Movimiento (Todos)</option>
+              <option value="ingreso">Solo Ingresos</option>
+              <option value="salida">Solo Salidas</option>
+            </select>
+          </div>
 
-      {/* TAB 1: CATALOGO DE REGISTROS */}
-      {tabActiva === 'catalogo' && (
-        <div className="space-y-4">
-          {/* Filtros */}
-          <div className="flex flex-col justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:flex-row sm:items-center">
-            <div className="flex flex-1 items-center gap-2">
-              <Search className="h-4 w-4 text-slate-400" />
+          {/* Estado de documentación */}
+          <div>
+            <select
+              value={filtroEstado}
+              onChange={(e) => {
+                setFiltroEstado(e.target.value);
+                setPagina(1);
+              }}
+              className="w-full px-3 py-2 text-sm rounded-lg border border-border bg-background focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 text-foreground"
+            >
+              <option value="">Estado Documental (Todos)</option>
+              <option value="archivado_fisico">Archivado en Físico</option>
+              <option value="pendiente">Pendiente</option>
+              <option value="traspaso">Traspaso</option>
+            </select>
+          </div>
+
+          {/* Almacén */}
+          <div>
+            <select
+              value={filtroAlmacen}
+              onChange={(e) => {
+                setFiltroAlmacen(e.target.value);
+                setPagina(1);
+              }}
+              className="w-full px-3 py-2 text-sm rounded-lg border border-border bg-background focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 text-foreground"
+            >
+              <option value="">Almacén (Todos)</option>
+              {almacenes.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.codigo} - {a.nombre}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        {/* Fila secundaria de filtros (fechas y año) */}
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-border/60 text-xs">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex items-center gap-1.5">
+              <span className="text-muted-foreground font-medium">Año:</span>
               <input
-                type="text"
-                placeholder="Buscar por código de carpeta, título o clasificación..."
-                value={busqueda}
-                onChange={(e) => setBusqueda(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && cargarDatos()}
-                className="w-full bg-transparent text-sm text-slate-900 placeholder-slate-400 focus:outline-none dark:text-white"
+                type="number"
+                value={filtroAnio}
+                onChange={(e) => {
+                  setFiltroAnio(e.target.value);
+                  setPagina(1);
+                }}
+                className="w-20 px-2 py-1 text-xs rounded border border-border bg-background text-foreground"
               />
             </div>
 
-            <div className="flex items-center gap-3">
-              <select
-                value={filtroEstado}
-                onChange={(e) => setFiltroEstado(e.target.value)}
-                className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-              >
-                <option value="">Todos los Estados</option>
-                <option value="disponible">Disponibles</option>
-                <option value="en_prestamo">En Préstamo</option>
-                <option value="archivado">Archivados</option>
-              </select>
+            <div className="flex items-center gap-1.5">
+              <span className="text-muted-foreground font-medium">Desde:</span>
+              <input
+                type="date"
+                value={filtroFechaDesde}
+                onChange={(e) => {
+                  setFiltroFechaDesde(e.target.value);
+                  setPagina(1);
+                }}
+                className="px-2 py-1 text-xs rounded border border-border bg-background text-foreground"
+              />
+            </div>
 
-              <button
-                onClick={cargarDatos}
-                className="rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300"
-              >
-                Filtrar
-              </button>
+            <div className="flex items-center gap-1.5">
+              <span className="text-muted-foreground font-medium">Hasta:</span>
+              <input
+                type="date"
+                value={filtroFechaHasta}
+                onChange={(e) => {
+                  setFiltroFechaHasta(e.target.value);
+                  setPagina(1);
+                }}
+                className="px-2 py-1 text-xs rounded border border-border bg-background text-foreground"
+              />
             </div>
           </div>
 
-          {/* Tabla de Registros */}
-          <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
-            <table className="min-w-full divide-y divide-slate-200 dark:divide-slate-800">
-              <thead className="bg-slate-50 dark:bg-slate-800/50">
+          {(busqueda || filtroTipo || filtroEstado || filtroAlmacen || filtroFechaDesde || filtroFechaHasta) && (
+            <button
+              onClick={() => {
+                setBusqueda('');
+                setFiltroTipo('');
+                setFiltroEstado('');
+                setFiltroAlmacen('');
+                setFiltroFechaDesde('');
+                setFiltroFechaHasta('');
+                setPagina(1);
+              }}
+              className="text-blue-600 hover:text-blue-700 dark:text-blue-400 font-medium hover:underline flex items-center gap-1"
+            >
+              <RefreshCw className="w-3 h-3" />
+              <span>Limpiar filtros</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* ==================================================================== */}
+      {/* TABLA PRINCIPAL DE EXPEDIENTES */}
+      {/* ==================================================================== */}
+      <div className="border border-border rounded-xl bg-card shadow-sm overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="bg-muted/50 border-b border-border text-xs uppercase tracking-wider text-muted-foreground font-semibold">
+              <tr>
+                <th className="py-3 px-4">Tipo</th>
+                <th className="py-3 px-4">N° Documento</th>
+                <th className="py-3 px-4">Cliente / Empresa</th>
+                <th className="py-3 px-4 hidden md:table-cell">Procedencia / Lugar</th>
+                <th className="py-3 px-4">Fecha</th>
+                <th className="py-3 px-4">Parte</th>
+                <th className="py-3 px-4">Estado Documentación</th>
+                <th className="py-3 px-4 hidden lg:table-cell">Ubicación / Motivo</th>
+                <th className="py-3 px-4 text-center">PDF</th>
+                <th className="py-3 px-4 text-right">Acciones</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {cargando ? (
                 <tr>
-                  <th className="px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-slate-500">Código</th>
-                  <th className="px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-slate-500">Título / Carpeta</th>
-                  <th className="px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-slate-500">Clasificación</th>
-                  <th className="px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-slate-500">Fecha Doc</th>
-                  <th className="px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-slate-500">Ubicación Física</th>
-                  <th className="px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-slate-500">Estado</th>
-                  <th className="px-4 py-3 text-right text-xs font-medium uppercase tracking-wider text-slate-500">Acciones</th>
+                  <td colSpan={10} className="py-12 text-center text-muted-foreground">
+                    <RefreshCw className="w-6 h-6 animate-spin mx-auto text-blue-600 mb-2" />
+                    <span>Cargando expedientes documentales...</span>
+                  </td>
                 </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-                {registros.length === 0 ? (
-                  <tr>
-                    <td colSpan={7} className="px-4 py-8 text-center text-xs text-slate-500">
-                      No hay expedientes físicos registrados en el archivo.
+              ) : expedientes.length === 0 ? (
+                <tr>
+                  <td colSpan={10} className="py-16 text-center text-muted-foreground">
+                    <FolderOpen className="w-10 h-10 mx-auto text-muted-foreground/40 mb-3" />
+                    <p className="font-semibold text-foreground text-base">No se encontraron expedientes</p>
+                    <p className="text-xs text-muted-foreground mt-1 max-w-sm mx-auto">
+                      No hay registros que coincidan con los filtros aplicados o aún no se han registrado expedientes.
+                    </p>
+                    <button
+                      onClick={() => {
+                        resetearFormulario();
+                        setModalNuevo(true);
+                      }}
+                      className="mt-4 inline-flex items-center gap-2 px-3.5 py-1.5 text-xs font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Registrar primer expediente</span>
+                    </button>
+                  </td>
+                </tr>
+              ) : (
+                expedientes.map((exp) => (
+                  <tr key={exp.id} className="hover:bg-muted/30 transition-colors">
+                    {/* Tipo */}
+                    <td className="py-3 px-4">
+                      <span
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold uppercase tracking-wider ${
+                          exp.tipoMovimiento === 'ingreso'
+                            ? 'bg-blue-500/10 text-blue-700 dark:text-blue-400 border border-blue-500/20'
+                            : 'bg-orange-500/10 text-orange-700 dark:text-orange-400 border border-orange-500/20'
+                        }`}
+                      >
+                        {exp.tipoMovimiento === 'ingreso' ? 'Ingreso' : 'Salida'}
+                      </span>
+                    </td>
+
+                    {/* N° Documento */}
+                    <td className="py-3 px-4 font-mono font-medium text-foreground">
+                      <span>{exp.numeroDocumento}</span>
+                      <span className="text-xs text-muted-foreground block font-sans">
+                        Año {exp.anio}
+                      </span>
+                    </td>
+
+                    {/* Cliente */}
+                    <td className="py-3 px-4">
+                      <span className="font-medium text-foreground block max-w-xs truncate">
+                        {exp.clienteNombre}
+                      </span>
+                      {exp.almacenNombre ? (
+                        <button
+                          type="button"
+                          onClick={() => redirigirADeposito(exp)}
+                          className="text-[11px] text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1 mt-0.5 font-medium"
+                          title="Ver en el plano de depósito"
+                        >
+                          <Building className="w-3 h-3 shrink-0" />
+                          <span className="truncate">{exp.almacenNombre}</span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => redirigirADeposito(exp)}
+                          className="text-[10px] text-muted-foreground hover:text-blue-600 dark:hover:text-blue-400 flex items-center gap-1 mt-0.5 transition-colors"
+                          title="Asignar cuadrante en el plano de depósito"
+                        >
+                          <MapPin className="w-2.5 h-2.5 shrink-0 text-slate-400" />
+                          <span>Asignar en Depósito</span>
+                        </button>
+                      )}
+                    </td>
+
+                    {/* Procedencia / Lugar */}
+                    <td className="py-3 px-4 hidden md:table-cell">
+                      <span className="text-xs text-foreground block">{exp.procedencia}</span>
+                      <span className="text-[11px] text-muted-foreground block">{exp.lugar}</span>
+                    </td>
+
+                    {/* Fecha */}
+                    <td className="py-3 px-4 text-xs text-muted-foreground whitespace-nowrap">
+                      {exp.fechaDocumento ? exp.fechaDocumento.slice(0, 10) : '-'}
+                    </td>
+
+                    {/* Parte: 01/03 */}
+                    <td className="py-3 px-4 whitespace-nowrap">
+                      <span className="px-2 py-0.5 rounded font-mono text-xs font-semibold bg-muted text-foreground border border-border">
+                        {exp.parteFormateada ||
+                          `${String(exp.numeroParte).padStart(2, '0')}/${String(exp.totalPartes).padStart(2, '0')}`}
+                      </span>
+                    </td>
+
+                    {/* Estado */}
+                    <td className="py-3 px-4 whitespace-nowrap">
+                      {exp.estado === 'archivado_fisico' && (
+                        <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20">
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                          <span>Archivado en Físico</span>
+                        </span>
+                      )}
+                      {exp.estado === 'pendiente' && (
+                        <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-medium bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20">
+                          <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                          <span>Pendiente</span>
+                        </span>
+                      )}
+                      {exp.estado === 'traspaso' && (
+                        <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-medium bg-purple-500/10 text-purple-700 dark:text-purple-400 border border-purple-500/20">
+                          <span className="w-1.5 h-1.5 rounded-full bg-purple-500" />
+                          <span>Traspaso</span>
+                        </span>
+                      )}
+                    </td>
+
+                    {/* Ubicación / Motivo */}
+                    <td className="py-3 px-4 hidden lg:table-cell max-w-xs">
+                      {exp.estado === 'archivado_fisico' && exp.ubicacionFisica && (
+                        <span className="text-xs text-foreground flex items-center gap-1 truncate">
+                          <MapPin className="w-3 h-3 text-emerald-600 shrink-0" />
+                          <span className="truncate">{exp.ubicacionFisica}</span>
+                        </span>
+                      )}
+                      {exp.estado === 'pendiente' && exp.motivoPendiente && (
+                        <span className="text-xs text-amber-600 dark:text-amber-400 flex items-center gap-1 truncate">
+                          <AlertCircle className="w-3 h-3 shrink-0" />
+                          <span className="truncate">{exp.motivoPendiente}</span>
+                        </span>
+                      )}
+                      {exp.estado === 'traspaso' && (
+                        <span className="text-xs text-muted-foreground italic">
+                          Sin archivo físico requerido
+                        </span>
+                      )}
+                    </td>
+
+                    {/* PDF Adjunto */}
+                    <td className="py-3 px-4 text-center whitespace-nowrap">
+                      {exp.adjuntos && exp.adjuntos.length > 0 ? (
+                        <button
+                          type="button"
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium bg-blue-500/10 text-blue-600 border border-blue-500/20 cursor-pointer hover:bg-blue-500/20"
+                          onClick={() => {
+                            if (exp.adjuntos && exp.adjuntos.length === 1) {
+                              setPdfVisorActivo({
+                                documentoId: exp.adjuntos[0].documentoId,
+                                nombreArchivo: exp.adjuntos[0].nombreArchivo,
+                                versionArchivo: exp.adjuntos[0].versionArchivo,
+                                tamanoBytes: exp.adjuntos[0].tamanoBytes,
+                                versiones: exp.adjuntos[0].versiones,
+                                onNuevaVersionSubida: cargarExpedientes,
+                              });
+                            } else {
+                              setModalDetalle(exp);
+                            }
+                          }}
+                          title={exp.adjuntos.length === 1 ? `Abrir visor de PDF (v${exp.adjuntos[0].versionArchivo})` : `Contiene ${exp.adjuntos.length} PDF(s) adjuntos`}
+                        >
+                          <FileText className="w-3 h-3 text-red-500" />
+                          <span>PDF {exp.adjuntos.length === 1 ? `v${exp.adjuntos[0].versionArchivo}` : `(${exp.adjuntos.length})`}</span>
+                        </button>
+                      ) : (
+                        <span className="text-xs text-muted-foreground">-</span>
+                      )}
+                    </td>
+
+                    {/* Acciones */}
+                    <td className="py-3 px-4 text-right whitespace-nowrap">
+                      <div className="flex items-center justify-end gap-1.5">
+                        {/* Redirección al mapa de depósito */}
+                        <button
+                          onClick={() => redirigirADeposito(exp)}
+                          className="p-1.5 rounded-lg border border-border hover:bg-blue-500/10 hover:text-blue-600 text-muted-foreground transition-colors"
+                          title="Ver ubicación en el plano de depósito"
+                        >
+                          <MapPin className="w-4 h-4 text-blue-600" />
+                        </button>
+
+                        {/* Detalle */}
+                        <button
+                          onClick={() => setModalDetalle(exp)}
+                          className="p-1.5 rounded-lg border border-border hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
+                          title="Consultar ficha completa y documentos"
+                        >
+                          <Eye className="w-4 h-4" />
+                        </button>
+
+                        {/* Editar */}
+                        <button
+                          onClick={() => abrirEdicion(exp)}
+                          className="p-1.5 rounded-lg border border-border hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
+                          title="Editar expediente"
+                        >
+                          <Edit className="w-4 h-4" />
+                        </button>
+
+                        {/* Eliminar lógicamente */}
+                        <button
+                          onClick={() =>
+                            setModalEliminar({ id: exp.id, numero: exp.numeroDocumento })
+                          }
+                          className="p-1.5 rounded-lg border border-border hover:bg-rose-500/10 text-muted-foreground hover:text-rose-600 transition-colors"
+                          title="Eliminar lógicamente con motivo"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
                     </td>
                   </tr>
-                ) : (
-                  registros.map((reg) => (
-                    <tr
-                      key={reg.id}
-                      onClick={() => recargarDetalle(reg.id)}
-                      className="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/40"
-                    >
-                      <td className="whitespace-nowrap px-4 py-3 font-mono text-sm font-bold text-teal-600 dark:text-teal-400">
-                        {reg.codigo}
-                      </td>
-                      <td className="px-4 py-3 text-sm font-semibold text-slate-900 dark:text-white">
-                        {reg.titulo}
-                      </td>
-                      <td className="px-4 py-3 text-xs text-slate-600 dark:text-slate-400">
-                        {reg.clasificacion}
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-xs text-slate-500">
-                        {new Date(reg.fechaDocumento).toLocaleDateString()}
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3 font-mono text-xs text-indigo-600 dark:text-indigo-400">
-                        {reg.ubicacionCodigo || 'Sin asignar'}
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-xs">
-                        {reg.estado === 'disponible' && (
-                          <span className="rounded bg-emerald-100 px-2 py-0.5 font-semibold text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300">
-                            Disponible
-                          </span>
-                        )}
-                        {reg.estado === 'en_prestamo' && (
-                          <span className="rounded bg-amber-100 px-2 py-0.5 font-semibold text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">
-                            En Préstamo
-                          </span>
-                        )}
-                        {reg.estado === 'archivado' && (
-                          <span className="rounded bg-slate-100 px-2 py-0.5 font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                            Archivado
-                          </span>
-                        )}
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-right text-xs">
-                        <div className="flex items-center justify-end gap-2" onClick={(e) => e.stopPropagation()}>
-                          {reg.estado === 'disponible' && (
-                            <button
-                              onClick={() => setModalPrestar({ abierto: true, registro: reg })}
-                              className="inline-flex items-center gap-1 rounded bg-amber-600 px-2 py-1 font-semibold text-white hover:bg-amber-500"
-                            >
-                              <Share2 className="h-3 w-3" />
-                              Prestar
-                            </button>
-                          )}
-                          <button
-                            onClick={() => setModalTrasladar({ abierto: true, registro: reg })}
-                            className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2 py-1 font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
-                          >
-                            <ArrowRightLeft className="h-3 w-3" />
-                            Trasladar
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
+                ))
+              )}
+            </tbody>
+          </table>
         </div>
-      )}
 
-      {/* TAB 2: UBICACIONES FISICAS */}
-      {tabActiva === 'ubicaciones' && (
-        <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="text-lg font-bold text-slate-900 dark:text-white">Estanterías y Cajas de Archivo</h3>
+        {/* Paginación */}
+        <div className="p-4 border-t border-border flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-muted-foreground">
+          <div>
+            Mostrando {expedientes.length} de {totalItems} expedientes totales
+          </div>
+          <div className="flex items-center gap-2">
             <button
-              onClick={() => setModalNuevaUbicacion(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-teal-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-teal-500"
+              onClick={() => setPagina((p) => Math.max(1, p - 1))}
+              disabled={pagina <= 1}
+              className="p-1.5 rounded-lg border border-border bg-card hover:bg-muted disabled:opacity-50 disabled:pointer-events-none"
             >
-              <Plus className="h-3.5 w-3.5" />
-              Nueva Ubicación
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            <span className="font-medium text-foreground">
+              Página {pagina} de {totalPaginas}
+            </span>
+            <button
+              onClick={() => setPagina((p) => Math.min(totalPaginas, p + 1))}
+              disabled={pagina >= totalPaginas}
+              className="p-1.5 rounded-lg border border-border bg-card hover:bg-muted disabled:opacity-50 disabled:pointer-events-none"
+            >
+              <ChevronRight className="w-4 h-4" />
             </button>
           </div>
-
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {ubicaciones.map((ub) => (
-              <div
-                key={ub.id}
-                className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="font-mono text-base font-bold text-teal-600 dark:text-teal-400">{ub.codigo}</span>
-                  <MapPin className="h-4 w-4 text-slate-400" />
-                </div>
-                <p className="mt-2 text-xs text-slate-600 dark:text-slate-300">{ub.descripcion}</p>
-              </div>
-            ))}
-          </div>
         </div>
-      )}
+      </div>
 
-      {/* MODAL DETALLE EXPEDIENTE Y TRAZABILIDAD */}
-      {registroSeleccionado && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-          <div className="flex h-[85vh] w-full max-w-3xl flex-col rounded-2xl bg-white shadow-2xl dark:bg-slate-900">
-            <div className="flex items-center justify-between border-b border-slate-200 p-6 dark:border-slate-800">
-              <div>
-                <div className="flex items-center gap-3">
-                  <span className="font-mono text-xl font-bold text-teal-600 dark:text-teal-400">
-                    {registroSeleccionado.codigo}
-                  </span>
-                  <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-800 uppercase dark:bg-slate-800 dark:text-slate-200">
-                    {registroSeleccionado.estado}
-                  </span>
+      {/* ==================================================================== */}
+      {/* MODAL: NUEVO / EDITAR EXPEDIENTE DOCUMENTAL */}
+      {/* ==================================================================== */}
+      {montado && (modalNuevo || modalEditar) && createPortal(
+        <div className="fixed inset-0 z-[100] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-hidden">
+          <div className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-2xl w-full max-w-2xl shadow-2xl flex flex-col max-h-[94vh] sm:max-h-[90vh] overflow-hidden animate-in zoom-in-95">
+            {/* Cabecera modal fija */}
+            <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-slate-800/60 shrink-0">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 bg-blue-600 text-white rounded-lg shadow-sm">
+                  <FileText className="w-5 h-5" />
                 </div>
-                <p className="mt-1 text-xs text-slate-500">{registroSeleccionado.titulo}</p>
+                <div>
+                  <h3 className="font-bold text-slate-900 dark:text-white text-lg">
+                    {modalNuevo ? 'Registrar Nuevo Expediente' : `Editar Expediente ${formNumero}`}
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">
+                    Control documental y asignación de archivo físico / digital
+                  </p>
+                </div>
               </div>
-
               <button
-                onClick={() => setRegistroSeleccionado(null)}
-                className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                onClick={() => {
+                  setModalNuevo(false);
+                  setModalEditar(null);
+                }}
+                className="p-1.5 text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-800 transition-colors"
+                title="Cerrar modal"
               >
-                <X className="h-5 w-5" />
+                <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-6 space-y-6">
-              {/* Historial de Préstamos */}
-              <div>
-                <h4 className="text-sm font-bold text-slate-900 dark:text-white">Préstamos Registrados</h4>
-                <div className="mt-3 space-y-2">
-                  {registroSeleccionado.prestamos.length === 0 ? (
-                    <p className="text-xs text-slate-400">Sin historial de préstamos.</p>
-                  ) : (
-                    registroSeleccionado.prestamos.map((p) => (
-                      <div
-                        key={p.id}
-                        className="flex items-center justify-between rounded-lg border border-slate-200 p-3 dark:border-slate-800"
-                      >
-                        <div>
-                          <p className="text-xs font-bold text-slate-900 dark:text-white">{p.nombrePrestatario}</p>
-                          <p className="text-[10px] text-slate-500">Límite: {new Date(p.fechaLimite).toLocaleString()}</p>
-                        </div>
-                        {p.estaDevuelto ? (
-                          <span className="rounded bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-800">
-                            Devuelto ({new Date(p.fechaDevolucion!).toLocaleDateString()})
-                          </span>
-                        ) : (
-                          <button
-                            onClick={() => setModalDevolver({ abierto: true, prestamoId: p.id })}
-                            className="rounded bg-teal-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-teal-500"
-                          >
-                            Registrar Devolución
-                          </button>
-                        )}
-                      </div>
-                    ))
-                  )}
-                </div>
-              </div>
-
-              {/* Trazabilidad de Movimientos */}
-              <div>
-                <h4 className="text-sm font-bold text-slate-900 dark:text-white">Movimientos de Custodia (Inmutables)</h4>
-                <div className="relative mt-3 space-y-3 border-l-2 border-slate-200 pl-4 dark:border-slate-800">
-                  {registroSeleccionado.movimientos.map((m) => (
-                    <div key={m.id} className="relative">
-                      <div className="absolute -left-[21px] top-1.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-teal-600 dark:border-slate-900" />
-                      <div className="rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-xs dark:border-slate-800 dark:bg-slate-800/50">
-                        <div className="flex items-center justify-between">
-                          <span className="font-mono font-bold uppercase text-teal-700 dark:text-teal-300">{m.tipo}</span>
-                          <span className="text-slate-400">{new Date(m.fechaOperacion).toLocaleString()}</span>
-                        </div>
-                        <p className="mt-1 text-slate-700 dark:text-slate-300">{m.finalidad}</p>
-                        {m.destinatario && <p className="text-slate-500">Destinatario: {m.destinatario}</p>}
-                        {m.ubicacionDestinoCodigo && (
-                          <p className="text-indigo-600">Destino: {m.ubicacionDestinoCodigo}</p>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL NUEVO REGISTRO */}
-      {modalNuevoRegistro && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-          <div className="w-full max-w-lg rounded-xl bg-white p-6 shadow-xl dark:bg-slate-900">
-            <h3 className="text-lg font-bold text-slate-900 dark:text-white">Catalogar Expediente Físico</h3>
-
-            <form onSubmit={handleCrearRegistro} className="mt-4 space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">Código de Carpeta / Caja *</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="Ej: EXP-2026-ADM-042"
-                  value={formRegistro.codigo}
-                  onChange={(e) => setFormRegistro({ ...formRegistro, codigo: e.target.value.toUpperCase() })}
-                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2 font-mono text-sm font-bold text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">Título / Descripción del Expediente *</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="Ej: Guías de Remisión y Facturas de Importación Enero 2026"
-                  value={formRegistro.titulo}
-                  onChange={(e) => setFormRegistro({ ...formRegistro, titulo: e.target.value })}
-                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
+            {/* Formulario */}
+            <form onSubmit={modalNuevo ? handleCrearExpediente : handleGuardarEdicion} className="flex flex-col flex-1 min-h-0 overflow-hidden">
+              <div className="flex-1 overflow-y-auto px-6 py-5 space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                {/* Tipo de movimiento */}
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">Clasificación *</label>
+                  <label className="text-xs font-bold text-slate-700 dark:text-slate-200 block mb-1">
+                    Tipo de Movimiento *
+                  </label>
                   <select
-                    value={formRegistro.clasificacion}
-                    onChange={(e) => setFormRegistro({ ...formRegistro, clasificacion: e.target.value })}
-                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                    value={formTipo}
+                    onChange={(e) => setFormTipo(e.target.value as TipoMovimiento)}
+                    className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 focus:ring-2 focus:ring-blue-600 focus:border-blue-600 text-slate-900 dark:text-slate-100 font-medium shadow-2xs"
+                    required
                   >
-                    <option value="CONTABILIDAD_FINANZAS">Contabilidad y Finanzas</option>
-                    <option value="ADUANAS_DESPACHOS">Aduanas y Despachos</option>
-                    <option value="RECURSOS_HUMANOS">Recursos Humanos</option>
-                    <option value="OPERACIONES_ALMACEN">Operaciones y Almacén</option>
-                    <option value="LEGAL_CONTRATOS">Legal y Contratos</option>
+                    <option value="ingreso">Ingreso de Mercancía</option>
+                    <option value="salida">Salida de Mercancía</option>
                   </select>
                 </div>
 
+                {/* Número de documento */}
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">Fecha del Documento *</label>
+                  <label className="text-xs font-bold text-slate-700 dark:text-slate-200 block mb-1">
+                    N° Documento (ej. 0501/26) *
+                  </label>
                   <input
-                    type="date"
+                    type="text"
+                    placeholder="0501/26"
+                    value={formNumero}
+                    onChange={(e) => setFormNumero(e.target.value)}
+                    className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 focus:ring-2 focus:ring-blue-600 focus:border-blue-600 text-slate-900 dark:text-slate-100 font-mono shadow-2xs placeholder:text-slate-400 dark:placeholder:text-slate-500"
                     required
-                    value={formRegistro.fechaDocumento}
-                    onChange={(e) => setFormRegistro({ ...formRegistro, fechaDocumento: e.target.value })}
-                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                  />
+                </div>
+
+                {/* Año */}
+                <div>
+                  <label className="text-xs font-bold text-slate-700 dark:text-slate-200 block mb-1">
+                    Año *
+                  </label>
+                  <input
+                    type="number"
+                    value={formAnio}
+                    onChange={(e) => setFormAnio(Number(e.target.value))}
+                    className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 focus:ring-2 focus:ring-blue-600 focus:border-blue-600 text-slate-900 dark:text-slate-100 font-medium shadow-2xs"
+                    required
                   />
                 </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">Ubicación Física Inicial</label>
-                <select
-                  value={formRegistro.ubicacionFisicaId}
-                  onChange={(e) => setFormRegistro({ ...formRegistro, ubicacionFisicaId: e.target.value })}
-                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-                >
-                  <option value="">Seleccione estantería o caja...</option>
-                  {ubicaciones.map((ub) => (
-                    <option key={ub.id} value={ub.id}>
-                      {ub.codigo} - {ub.descripcion}
-                    </option>
-                  ))}
-                </select>
+              {/* Cliente o Empresa */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs font-bold text-slate-700 dark:text-slate-200 block mb-1">
+                    Cliente o Empresa Propietaria *
+                  </label>
+                  {clientes.length > 0 ? (
+                    <div className="space-y-1.5">
+                      <select
+                        value={formClienteId}
+                        onChange={(e) => {
+                          const cliId = e.target.value;
+                          setFormClienteId(cliId);
+                          const encontrado = clientes.find((c) => c.id === cliId);
+                          if (encontrado) setFormClienteNombre(encontrado.nombre);
+                        }}
+                        className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-medium shadow-2xs"
+                      >
+                        <option value="">-- Seleccionar o escribir manual --</option>
+                        {clientes.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.nombre} {c.numeroDocumento ? `(${c.numeroDocumento})` : ''}
+                          </option>
+                        ))}
+                      </select>
+                      <input
+                        type="text"
+                        placeholder="Nombre de la empresa / Razón social"
+                        value={formClienteNombre}
+                        onChange={(e) => setFormClienteNombre(e.target.value)}
+                        className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-medium shadow-2xs placeholder:text-slate-400 dark:placeholder:text-slate-500"
+                        required
+                      />
+                    </div>
+                  ) : (
+                    <input
+                      type="text"
+                      placeholder="Nombre del cliente o empresa"
+                      value={formClienteNombre}
+                      onChange={(e) => setFormClienteNombre(e.target.value)}
+                      className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-medium shadow-2xs placeholder:text-slate-400 dark:placeholder:text-slate-500"
+                      required
+                    />
+                  )}
+                </div>
+
+                {/* Almacén relacionado */}
+                <div>
+                  <label className="text-xs font-bold text-slate-700 dark:text-slate-200 block mb-1">
+                    Almacén Relacionado
+                  </label>
+                  <select
+                    value={formAlmacenId}
+                    onChange={(e) => setFormAlmacenId(e.target.value)}
+                    className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-medium shadow-2xs"
+                  >
+                    <option value="">-- Ninguno / General --</option>
+                    {almacenes.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.codigo} - {a.nombre}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
 
-              <div className="flex justify-end gap-3 pt-3">
-                <button
-                  type="button"
-                  onClick={() => setModalNuevoRegistro(false)}
-                  className="rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  className="rounded-lg bg-teal-600 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-500"
-                >
-                  Guardar en Custodia
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+              {/* Procedencia y Lugar */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="text-xs font-bold text-slate-700 dark:text-slate-200 block mb-1">
+                    Procedencia *
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="ej. Callao / Aduana / Local"
+                    value={formProcedencia}
+                    onChange={(e) => setFormProcedencia(e.target.value)}
+                    className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-medium shadow-2xs placeholder:text-slate-400 dark:placeholder:text-slate-500"
+                    required
+                  />
+                </div>
 
-      {/* MODAL PRESTAR */}
-      {modalPrestar.abierto && modalPrestar.registro && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-          <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl dark:bg-slate-900">
-            <h3 className="text-lg font-bold text-slate-900 dark:text-white">Registrar Préstamo de Expediente</h3>
-            <p className="mt-1 text-xs text-slate-500">Expediente: <strong>{modalPrestar.registro.codigo}</strong></p>
+                <div>
+                  <label className="text-xs font-bold text-slate-700 dark:text-slate-200 block mb-1">
+                    Lugar del Movimiento *
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="ej. Almacén Lurín / Rampa 2"
+                    value={formLugar}
+                    onChange={(e) => setFormLugar(e.target.value)}
+                    className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-medium shadow-2xs placeholder:text-slate-400 dark:placeholder:text-slate-500"
+                    required
+                  />
+                </div>
 
-            <form onSubmit={handlePrestar} className="mt-4 space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">Nombre del Prestatario *</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="Ej: Ing. Jorge Alarcón (Auditoría)"
-                  value={formPrestamo.nombrePrestatario}
-                  onChange={(e) => setFormPrestamo({ ...formPrestamo, nombrePrestatario: e.target.value })}
-                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">Fecha y Hora Límite de Devolución *</label>
-                <input
-                  type="datetime-local"
-                  required
-                  value={formPrestamo.fechaLimite}
-                  onChange={(e) => setFormPrestamo({ ...formPrestamo, fechaLimite: e.target.value })}
-                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-                />
+                <div>
+                  <label className="text-xs font-bold text-slate-700 dark:text-slate-200 block mb-1">
+                    Fecha del Documento *
+                  </label>
+                  <input
+                    type="date"
+                    value={formFechaDoc}
+                    onChange={(e) => setFormFechaDoc(e.target.value)}
+                    className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-medium shadow-2xs"
+                    required
+                  />
+                </div>
               </div>
 
+              {/* Partes: "01/03" */}
+              <div className="grid grid-cols-2 gap-3 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700">
+                <div>
+                  <label className="text-xs font-bold text-slate-700 dark:text-slate-200 block mb-1">
+                    N° Parte Registrada *
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={formParte}
+                    onChange={(e) => setFormParte(Number(e.target.value))}
+                    className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-mono font-bold shadow-2xs"
+                    required
+                  />
+                </div>
+
+                <div>
+                  <label className="text-xs font-bold text-slate-700 dark:text-slate-200 block mb-1">
+                    Total de Partes *
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={formTotalPartes}
+                    onChange={(e) => setFormTotalPartes(Number(e.target.value))}
+                    className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-mono font-bold shadow-2xs"
+                    required
+                  />
+                </div>
+                <div className="col-span-2 text-xs text-slate-600 dark:text-slate-400 flex items-center justify-between pt-1">
+                  <span className="font-medium">Visualización en expediente:</span>
+                  <span className="font-mono font-bold text-blue-700 dark:text-blue-300 bg-white dark:bg-slate-900 px-2.5 py-1 rounded-md border border-slate-300 dark:border-slate-700 shadow-2xs">
+                    {String(formParte).padStart(2, '0')}/{String(formTotalPartes).padStart(2, '0')}
+                  </span>
+                </div>
+              </div>
+
+              {/* Estado de Documentación */}
+              <div className="space-y-3 pt-1">
+                <label className="text-xs font-bold text-slate-700 dark:text-slate-200 block">
+                  Estado de la Documentación *
+                </label>
+                <div className="grid grid-cols-3 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setFormEstado('archivado_fisico')}
+                    className={`py-2.5 px-3 rounded-lg text-xs font-bold border text-center transition-all shadow-2xs ${
+                      formEstado === 'archivado_fisico'
+                        ? 'bg-emerald-600 text-white border-emerald-600 shadow-md shadow-emerald-600/20'
+                        : 'border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                    }`}
+                  >
+                    Archivado en Físico
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setFormEstado('pendiente')}
+                    className={`py-2.5 px-3 rounded-lg text-xs font-bold border text-center transition-all shadow-2xs ${
+                      formEstado === 'pendiente'
+                        ? 'bg-amber-600 text-white border-amber-600 shadow-md shadow-amber-600/20'
+                        : 'border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                    }`}
+                  >
+                    Pendiente
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setFormEstado('traspaso')}
+                    className={`py-2.5 px-3 rounded-lg text-xs font-bold border text-center transition-all shadow-2xs ${
+                      formEstado === 'traspaso'
+                        ? 'bg-purple-600 text-white border-purple-600 shadow-md shadow-purple-600/20'
+                        : 'border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                    }`}
+                  >
+                    Traspaso
+                  </button>
+                </div>
+
+                {/* Campo condicional: Ubicación Física */}
+                {formEstado === 'archivado_fisico' && (
+                  <div className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-700 space-y-1.5 animate-in fade-in">
+                    <label className="text-xs font-bold text-emerald-900 dark:text-emerald-200 block">
+                      Ubicación del Documento Físico (Archivador / Estante / Carpeta)
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="ej. Archivador A-04 / Estante 2 / Carpeta 15"
+                      value={formUbicacionFisica}
+                      onChange={(e) => setFormUbicacionFisica(e.target.value)}
+                      className="w-full px-3 py-2 text-sm rounded-lg border border-emerald-300 dark:border-emerald-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-medium shadow-2xs placeholder:text-slate-400 dark:placeholder:text-slate-500"
+                    />
+                  </div>
+                )}
+
+                {/* Campo condicional: Motivo Obligatorio en Pendiente */}
+                {formEstado === 'pendiente' && (
+                  <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700 space-y-1.5 animate-in fade-in">
+                    <label className="text-xs font-bold text-amber-900 dark:text-amber-200 block">
+                      Motivo Obligatorio del Pendiente *
+                    </label>
+                    <textarea
+                      rows={2}
+                      placeholder="Explique el motivo por el cual la documentación física está pendiente de regularizar..."
+                      value={formMotivoPendiente}
+                      onChange={(e) => setFormMotivoPendiente(e.target.value)}
+                      className="w-full px-3 py-2 text-sm rounded-lg border border-amber-300 dark:border-amber-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-medium shadow-2xs placeholder:text-slate-400 dark:placeholder:text-slate-500"
+                      required
+                    />
+                  </div>
+                )}
+              </div>
+
+              {/* Carga de Archivo PDF */}
+              <div className="p-3.5 rounded-xl border-2 border-dashed border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/40 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                    <Upload className="w-4 h-4 text-blue-600" />
+                    <span>Cargar Documento PDF Digital</span>
+                  </span>
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">Opcional · máx 20 MB</span>
+                </div>
+
+                <div className="flex items-center gap-3">
+                  <label className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-bold rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer text-slate-800 dark:text-slate-200 shadow-sm transition-colors">
+                    <FileUp className="w-4 h-4 text-blue-600" />
+                    <span>Seleccionar PDF</span>
+                    <input
+                      type="file"
+                      accept="application/pdf"
+                      onChange={handleSeleccionarPdf}
+                      className="hidden"
+                    />
+                  </label>
+
+                  {archivoPdf && (
+                    <div className="flex-1 flex items-center justify-between gap-2 text-xs bg-white dark:bg-slate-950 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 shadow-2xs">
+                      <div className="flex items-center gap-2 truncate">
+                        <FileText className="w-4 h-4 text-rose-600 shrink-0" />
+                        <input
+                          type="text"
+                          value={archivoPdf.nombre}
+                          onChange={(e) =>
+                            setArchivoPdf({ ...archivoPdf, nombre: e.target.value })
+                          }
+                          className="font-semibold text-slate-900 dark:text-slate-100 bg-transparent border-b border-dashed border-slate-300 dark:border-slate-700 focus:outline-none truncate w-full"
+                          title="Nombre del archivo (editable)"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setArchivoPdf(null)}
+                        className="text-slate-400 hover:text-rose-600 p-1"
+                        title="Quitar archivo"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Observaciones */}
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">Finalidad del Préstamo *</label>
+                <label className="text-xs font-bold text-slate-700 dark:text-slate-200 block mb-1">
+                  Observaciones o Información Complementaria
+                </label>
                 <textarea
-                  required
                   rows={2}
-                  placeholder="Ej: Conciliación contable de fin de mes..."
-                  value={formPrestamo.finalidad}
-                  onChange={(e) => setFormPrestamo({ ...formPrestamo, finalidad: e.target.value })}
-                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                  placeholder="Datos adicionales o referencias de despacho..."
+                  value={formObservaciones}
+                  onChange={(e) => setFormObservaciones(e.target.value)}
+                  className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-medium shadow-2xs placeholder:text-slate-400 dark:placeholder:text-slate-500"
                 />
               </div>
+            </div>
 
-              <div className="flex justify-end gap-3 pt-3">
+              {/* Botones de acción fijos en pie del modal */}
+              <div className="px-6 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 flex items-center justify-end gap-3 shrink-0">
                 <button
                   type="button"
-                  onClick={() => setModalPrestar({ abierto: false, registro: null })}
-                  className="rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                  onClick={() => {
+                    setModalNuevo(false);
+                    setModalEditar(null);
+                  }}
+                  className="px-4 py-2 text-sm font-semibold rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 shadow-sm transition-colors"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
-                  className="rounded-lg bg-amber-600 px-4 py-2 text-xs font-semibold text-white hover:bg-amber-500"
+                  disabled={subiendoPdf}
+                  className="inline-flex items-center gap-2 px-5 py-2 text-sm font-bold rounded-lg bg-blue-600 hover:bg-blue-700 text-white shadow-md shadow-blue-600/20 disabled:opacity-50 transition-colors"
                 >
-                  Confirmar Préstamo
+                  {subiendoPdf ? (
+                    <>
+                      <RefreshCw className="w-4 h-4 animate-spin" />
+                      <span>Guardando...</span>
+                    </>
+                  ) : (
+                    <span>{modalNuevo ? 'Crear Expediente' : 'Guardar Cambios'}</span>
+                  )}
                 </button>
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
-      {/* MODAL DEVOLVER */}
-      {modalDevolver.abierto && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-          <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl dark:bg-slate-900">
-            <h3 className="text-lg font-bold text-slate-900 dark:text-white">Registrar Devolución Conforme</h3>
+      {/* ==================================================================== */}
+      {/* MODAL: CONSULTA DETALLE DE EXPEDIENTE DOCUMENTAL */}
+      {/* ==================================================================== */}
+      {montado && modalDetalle && createPortal(
+        <div className="fixed inset-0 z-[100] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-hidden">
+          <div className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-2xl w-full max-w-2xl shadow-2xl flex flex-col max-h-[94vh] sm:max-h-[90vh] overflow-hidden animate-in zoom-in-95">
+            <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-slate-800/60 shrink-0">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 bg-emerald-600 text-white rounded-lg shadow-sm">
+                  <FileCheck2 className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-slate-900 dark:text-white text-lg">
+                    Expediente {modalDetalle.numeroDocumento}
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 font-mono font-medium">
+                    ID: {modalDetalle.id}
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setModalDetalle(null)}
+                className="p-1.5 text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-800 transition-colors"
+                title="Cerrar modal"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
 
-            <form onSubmit={handleDevolver} className="mt-4 space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">Observaciones de Entrega</label>
-                <textarea
-                  rows={3}
-                  placeholder="Ej: Documentación devuelta íntegra y archivada en su ubicación asignada..."
-                  value={formDevolucion.observaciones}
-                  onChange={(e) => setFormDevolucion({ observaciones: e.target.value })}
-                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-                />
+            <div className="flex-1 overflow-y-auto p-6 space-y-5">
+              {/* Resumen principal con botón de mapa de depósito */}
+              <div className="p-4 rounded-xl border border-border bg-muted/20 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-bold text-lg text-foreground font-mono">
+                      {modalDetalle.numeroDocumento}
+                    </span>
+                    <span className="text-xs px-2 py-0.5 rounded font-mono bg-card border border-border">
+                      Parte {modalDetalle.parteFormateada}
+                    </span>
+                    <span
+                      className={`text-xs px-2 py-0.5 rounded-full font-medium ${
+                        modalDetalle.estado === 'archivado_fisico'
+                          ? 'bg-emerald-500/10 text-emerald-600'
+                          : modalDetalle.estado === 'pendiente'
+                          ? 'bg-amber-500/10 text-amber-600'
+                          : 'bg-purple-500/10 text-purple-600'
+                      }`}
+                    >
+                      {modalDetalle.estado === 'archivado_fisico'
+                        ? 'Archivado en Físico'
+                        : modalDetalle.estado === 'pendiente'
+                        ? 'Pendiente'
+                        : 'Traspaso'}
+                    </span>
+                  </div>
+                  <p className="text-sm font-semibold text-foreground mt-1">
+                    {modalDetalle.clienteNombre}
+                  </p>
+                </div>
+
+                <button
+                  onClick={() => redirigirADeposito(modalDetalle)}
+                  className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-lg bg-blue-600 hover:bg-blue-700 text-white shadow-sm transition-colors"
+                >
+                  <MapPin className="w-4 h-4" />
+                  <span>Ver en Depósito</span>
+                </button>
               </div>
 
-              <div className="flex justify-end gap-3 pt-3">
-                <button
-                  type="button"
-                  onClick={() => setModalDevolver({ abierto: false, prestamoId: null })}
-                  className="rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  className="rounded-lg bg-teal-600 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-500"
-                >
-                  Confirmar Devolución
-                </button>
+              {/* Datos descriptivos */}
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
+                <div className="p-2.5 rounded-lg border border-border bg-card">
+                  <span className="text-muted-foreground block">Tipo de Movimiento</span>
+                  <span className="font-semibold text-foreground uppercase mt-0.5 block">
+                    {modalDetalle.tipoMovimiento}
+                  </span>
+                </div>
+
+                <div className="p-2.5 rounded-lg border border-border bg-card">
+                  <span className="text-muted-foreground block">Fecha Documento</span>
+                  <span className="font-semibold text-foreground mt-0.5 block">
+                    {modalDetalle.fechaDocumento ? modalDetalle.fechaDocumento.slice(0, 10) : '-'}
+                  </span>
+                </div>
+
+                <div className="p-2.5 rounded-lg border border-border bg-card">
+                  <span className="text-muted-foreground block">Almacén</span>
+                  <span className="font-semibold text-foreground mt-0.5 block">
+                    {modalDetalle.almacenNombre || 'No asignado'}
+                  </span>
+                </div>
+
+                <div className="p-2.5 rounded-lg border border-border bg-card">
+                  <span className="text-muted-foreground block">Procedencia</span>
+                  <span className="font-semibold text-foreground mt-0.5 block">
+                    {modalDetalle.procedencia}
+                  </span>
+                </div>
+
+                <div className="p-2.5 rounded-lg border border-border bg-card">
+                  <span className="text-muted-foreground block">Lugar</span>
+                  <span className="font-semibold text-foreground mt-0.5 block">
+                    {modalDetalle.lugar}
+                  </span>
+                </div>
+
+                <div className="p-2.5 rounded-lg border border-border bg-card">
+                  <span className="text-muted-foreground block">Año</span>
+                  <span className="font-semibold text-foreground mt-0.5 block">
+                    {modalDetalle.anio}
+                  </span>
+                </div>
               </div>
-            </form>
+
+              {/* Ubicación física o motivo */}
+              {modalDetalle.estado === 'archivado_fisico' && (
+                <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20">
+                  <span className="text-xs font-semibold text-emerald-800 dark:text-emerald-300 block">
+                    Ubicación Física de Custodia:
+                  </span>
+                  <p className="text-sm font-medium text-foreground mt-0.5 flex items-center gap-2">
+                    <MapPin className="w-4 h-4 text-emerald-600" />
+                    <span>{modalDetalle.ubicacionFisica || 'Sin ubicación específica'}</span>
+                  </p>
+                </div>
+              )}
+
+              {modalDetalle.estado === 'pendiente' && (
+                <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/20">
+                  <span className="text-xs font-semibold text-amber-800 dark:text-amber-300 block">
+                    Motivo del Pendiente de Custodia:
+                  </span>
+                  <p className="text-sm text-foreground mt-0.5 flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+                    <span>{modalDetalle.motivoPendiente}</span>
+                  </p>
+                </div>
+              )}
+
+              {/* Documentos PDF adjuntos */}
+              <div className="space-y-2">
+                <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider block">
+                  Documentos Adjuntos Digitales
+                </span>
+                {modalDetalle.adjuntos && modalDetalle.adjuntos.length > 0 ? (
+                  <div className="space-y-2">
+                    {modalDetalle.adjuntos.map((adj) => {
+                      const numVersiones = adj.versiones?.length || 1;
+                      const estaExpandido = !!historialVersionesAbierto[adj.id];
+                      return (
+                        <div
+                          key={adj.id}
+                          className="rounded-xl border border-border bg-card overflow-hidden shadow-2xs"
+                        >
+                          <div className="p-3 flex items-center justify-between gap-3 text-xs">
+                            <div className="flex items-center gap-2.5 truncate">
+                              <FileText className="w-5 h-5 text-red-500 shrink-0" />
+                              <div className="truncate">
+                                <div className="flex items-center gap-2">
+                                  <span className="font-semibold text-foreground block truncate">
+                                    {adj.nombreArchivo}
+                                  </span>
+                                  <span className="px-1.5 py-0.2 rounded font-mono text-[10px] font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                                    v{adj.versionArchivo} (Vigente)
+                                  </span>
+                                </div>
+                                <span className="text-[11px] text-muted-foreground block">
+                                  {adj.tamanoBytes ? `${Math.round(adj.tamanoBytes / 1024)} KB` : 'PDF'} · Subido {new Date(adj.fechaCreacion).toLocaleDateString()}
+                                </span>
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              {/* Ver PDF activo */}
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setPdfVisorActivo({
+                                    documentoId: adj.documentoId,
+                                    nombreArchivo: adj.nombreArchivo,
+                                    versionArchivo: adj.versionArchivo,
+                                    tamanoBytes: adj.tamanoBytes,
+                                    versiones: adj.versiones,
+                                    onNuevaVersionSubida: () => recargarExpedienteDetalle(modalDetalle.id),
+                                  })
+                                }
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold transition-colors cursor-pointer shadow-xs"
+                                title="Previsualizar PDF en visor integrado"
+                              >
+                                <Eye className="w-3.5 h-3.5" />
+                                <span>Ver PDF</span>
+                              </button>
+
+                              {/* Descargar activo */}
+                              <a
+                                href={`${process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:4000/api/v1'}/documentos/versiones/${adj.documentoId}/descargar`}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-border bg-muted/50 hover:bg-muted text-foreground font-semibold transition-colors"
+                              >
+                                <Download className="w-3.5 h-3.5" />
+                                <span className="hidden sm:inline">Descargar</span>
+                              </a>
+
+                              {/* Subir Nueva Versión */}
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setModalSubirVersionDoc(adj);
+                                  setArchivoNuevaVer(null);
+                                  setMotivoNuevaVer('');
+                                }}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold transition-colors cursor-pointer shadow-xs"
+                                title="Subir nueva versión para este documento"
+                              >
+                                <UploadCloud className="w-3.5 h-3.5" />
+                                <span className="hidden sm:inline">+ Nueva Versión</span>
+                              </button>
+
+                              {/* Toggle Historial de Versiones */}
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setHistorialVersionesAbierto((prev) => ({
+                                    ...prev,
+                                    [adj.id]: !prev[adj.id],
+                                  }))
+                                }
+                                className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border border-border bg-card hover:bg-muted text-muted-foreground hover:text-foreground text-[11px] font-semibold transition-colors cursor-pointer"
+                                title="Ver historial de todas las versiones"
+                              >
+                                <History className="w-3.5 h-3.5 text-blue-500" />
+                                <span>Historial ({numVersiones})</span>
+                                {estaExpandido ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+                              </button>
+                            </div>
+                          </div>
+
+                          {/* Sección desplegable: Historial de versiones */}
+                          {estaExpandido && (
+                            <div className="border-t border-border bg-muted/20 px-3 py-2.5 space-y-1.5 animate-in slide-in-from-top-1">
+                              <span className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider block">
+                                Historial de Versiones Registradas
+                              </span>
+                              {adj.versiones && adj.versiones.length > 0 ? (
+                                <div className="space-y-1">
+                                  {adj.versiones.map((v) => {
+                                    const esVigente = v.numeroVersion === adj.versionArchivo;
+                                    return (
+                                      <div
+                                        key={v.id || v.numeroVersion}
+                                        className={`p-2 rounded-lg flex items-center justify-between text-xs gap-2 ${
+                                          esVigente
+                                            ? 'bg-emerald-500/5 border border-emerald-500/20'
+                                            : 'bg-card border border-border'
+                                        }`}
+                                      >
+                                        <div className="flex items-center gap-2 truncate">
+                                          <span className={`px-1.5 py-0.5 rounded font-mono font-bold text-[10px] ${
+                                            esVigente
+                                              ? 'bg-emerald-600 text-white'
+                                              : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300'
+                                          }`}>
+                                            v{v.numeroVersion}
+                                          </span>
+                                          <span className="font-medium text-foreground truncate">
+                                            {v.nombreOriginal}
+                                          </span>
+                                          <span className="text-[11px] text-muted-foreground">
+                                            ({Math.round(v.tamanoBytes / 1024)} KB)
+                                          </span>
+                                          <span className="text-[11px] text-muted-foreground hidden sm:inline">
+                                            • {new Date(v.fechaCreacion).toLocaleString()}
+                                            {v.usuarioCreacionNombre ? ` por ${v.usuarioCreacionNombre}` : ''}
+                                          </span>
+                                        </div>
+
+                                        <div className="flex items-center gap-1.5 shrink-0">
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              setPdfVisorActivo({
+                                                documentoId: adj.documentoId,
+                                                nombreArchivo: v.nombreOriginal,
+                                                versionArchivo: v.numeroVersion,
+                                                tamanoBytes: v.tamanoBytes,
+                                                versiones: adj.versiones,
+                                                onNuevaVersionSubida: () => recargarExpedienteDetalle(modalDetalle.id),
+                                              })
+                                            }
+                                            className="px-2 py-1 rounded bg-blue-600/10 hover:bg-blue-600/20 text-blue-600 dark:text-blue-400 font-semibold text-[11px] flex items-center gap-1 cursor-pointer"
+                                            title={`Visualizar versión ${v.numeroVersion}`}
+                                          >
+                                            <Eye className="w-3 h-3" />
+                                            <span>Ver v{v.numeroVersion}</span>
+                                          </button>
+                                          <a
+                                            href={`${process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:4000/api/v1'}/documentos/versiones/${adj.documentoId}/descargar?version=${v.numeroVersion}`}
+                                            target="_blank"
+                                            rel="noreferrer"
+                                            className="px-2 py-1 rounded border border-border bg-card hover:bg-muted text-foreground text-[11px] flex items-center gap-1 font-semibold"
+                                            title={`Descargar versión ${v.numeroVersion}`}
+                                          >
+                                            <Download className="w-3 h-3" />
+                                          </a>
+                                        </div>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              ) : (
+                                <p className="text-[11px] text-muted-foreground italic">
+                                  No hay versiones previas adicionales.
+                                </p>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <p className="text-xs text-muted-foreground italic p-3 rounded-lg border border-border bg-muted/10">
+                    No hay documentos PDF adjuntos a este expediente.
+                  </p>
+                )}
+              </div>
+
+              {/* Metadatos de auditoría */}
+              <div className="pt-3 border-t border-border text-[11px] text-muted-foreground flex flex-wrap justify-between gap-2">
+                <span>Registrado por: {modalDetalle.usuarioCreacionNombre || 'Usuario'}</span>
+                <span>Fecha registro: {new Date(modalDetalle.fechaCreacion).toLocaleString()}</span>
+                <span>Versión: {modalDetalle.versionFila}</span>
+              </div>
+            </div>
+
+            <div className="px-6 py-3 bg-muted/30 border-t border-border flex justify-end shrink-0">
+              <button
+                onClick={() => setModalDetalle(null)}
+                className="px-4 py-2 text-sm font-medium rounded-lg bg-card border border-border hover:bg-muted text-foreground"
+              >
+                Cerrar Ficha
+              </button>
+            </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
-      {/* MODAL TRASLADAR */}
-      {modalTrasladar.abierto && modalTrasladar.registro && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-          <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl dark:bg-slate-900">
-            <h3 className="text-lg font-bold text-slate-900 dark:text-white">Trasladar Custodia Física</h3>
-            <p className="mt-1 text-xs text-slate-500">Expediente: <strong>{modalTrasladar.registro.codigo}</strong></p>
-
-            <form onSubmit={handleTrasladar} className="mt-4 space-y-4">
+      {/* ==================================================================== */}
+      {/* MODAL: CONFIRMAR ELIMINACIÓN LÓGICA (SOFT-DELETE) */}
+      {/* ==================================================================== */}
+      {montado && modalEliminar && createPortal(
+        <div className="fixed inset-0 z-[100] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-2xl w-full max-w-md shadow-2xl p-6 space-y-4 animate-in zoom-in-95">
+            <div className="flex items-center gap-3 text-rose-600">
+              <div className="p-2.5 bg-rose-500/10 rounded-xl">
+                <ShieldAlert className="w-6 h-6" />
+              </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">Ubicación Destino *</label>
-                <select
-                  required
-                  value={formTraslado.ubicacionDestinoId}
-                  onChange={(e) => setFormTraslado({ ...formTraslado, ubicacionDestinoId: e.target.value })}
-                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-                >
-                  <option value="">Seleccione nueva estantería o caja...</option>
-                  {ubicaciones.map((ub) => (
-                    <option key={ub.id} value={ub.id}>
-                      {ub.codigo} - {ub.descripcion}
-                    </option>
-                  ))}
-                </select>
+                <h3 className="font-bold text-slate-900 dark:text-white text-base">
+                  Eliminar Expediente {modalEliminar.numero}
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">
+                  Se conservará en auditoría con eliminación lógica
+                </p>
               </div>
+            </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">Motivo del Traslado *</label>
-                <textarea
-                  required
-                  rows={2}
-                  placeholder="Ej: Reubicación física por capacidad en estante..."
-                  value={formTraslado.finalidad}
-                  onChange={(e) => setFormTraslado({ ...formTraslado, finalidad: e.target.value })}
-                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-                />
-              </div>
+            <p className="text-xs text-slate-600 dark:text-slate-300 font-medium">
+              Esta acción no borra físicamente el registro de la base de datos, pero lo ocultará del catálogo operativo. Ingrese el motivo de la baja:
+            </p>
 
-              <div className="flex justify-end gap-3 pt-3">
-                <button
-                  type="button"
-                  onClick={() => setModalTrasladar({ abierto: false, registro: null })}
-                  className="rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  className="rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500"
-                >
-                  Confirmar Traslado
-                </button>
-              </div>
-            </form>
+            <textarea
+              rows={3}
+              placeholder="Motivo obligatorio de la eliminación..."
+              value={motivoEliminacion}
+              onChange={(e) => setMotivoEliminacion(e.target.value)}
+              className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-medium shadow-2xs placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:ring-2 focus:ring-rose-600 focus:border-rose-600"
+              required
+            />
+
+            <div className="flex items-center justify-end gap-2.5 pt-2">
+              <button
+                onClick={() => {
+                  setModalEliminar(null);
+                  setMotivoEliminacion('');
+                }}
+                className="px-4 py-2 text-xs font-semibold rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 shadow-sm transition-colors"
+              >
+                Cancelar
+              </button>
+              <button
+                onClick={handleConfirmarEliminar}
+                className="px-4 py-2 text-xs font-bold rounded-lg bg-rose-600 hover:bg-rose-700 text-white shadow-md shadow-rose-600/20 transition-colors"
+              >
+                Confirmar Eliminación
+              </button>
+            </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
-      {/* MODAL NUEVA UBICACION */}
-      {modalNuevaUbicacion && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-          <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl dark:bg-slate-900">
-            <h3 className="text-lg font-bold text-slate-900 dark:text-white">Nueva Ubicación Física</h3>
+      {/* ==================================================================== */}
+      {/* MODAL: SUBIR NUEVA VERSIÓN DE DOCUMENTO DIGITAL (M06)                */}
+      {/* ==================================================================== */}
+      {montado && modalSubirVersionDoc && createPortal(
+        <div className="fixed inset-0 z-[110] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-2xl w-full max-w-md shadow-2xl p-6 space-y-4 animate-in zoom-in-95">
+            <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 bg-emerald-600 text-white rounded-xl shadow-sm">
+                  <UploadCloud className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-slate-900 dark:text-white text-base">
+                    Nueva Versión de Documento
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Se generará la versión {(modalSubirVersionDoc.versionArchivo || 1) + 1} manteniendo trazabilidad
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setModalSubirVersionDoc(null);
+                  setArchivoNuevaVer(null);
+                  setMotivoNuevaVer('');
+                }}
+                className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
 
-            <form onSubmit={handleCrearUbicacion} className="mt-4 space-y-4">
+            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700 text-xs">
+              <span className="font-bold text-slate-700 dark:text-slate-300 block mb-0.5">Documento Base:</span>
+              <p className="text-slate-900 dark:text-slate-100 font-mono font-medium truncate">
+                {modalSubirVersionDoc.nombreArchivo}
+              </p>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400 block mt-1">
+                Versión actual: v{modalSubirVersionDoc.versionArchivo} · No se permite eliminar el archivo histórico.
+              </span>
+            </div>
+
+            <form onSubmit={handleGuardarNuevaVersionDoc} className="space-y-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">Código de Ubicación *</label>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
+                  Archivo PDF de la Nueva Versión *
+                </label>
                 <input
-                  type="text"
+                  type="file"
+                  accept="application/pdf"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    if (file.type !== 'application/pdf') {
+                      alert('Solo se admiten documentos en formato PDF');
+                      return;
+                    }
+                    const reader = new FileReader();
+                    reader.onload = () => {
+                      setArchivoNuevaVer({
+                        nombre: file.name,
+                        base64: reader.result as string,
+                        tamano: file.size,
+                      });
+                    };
+                    reader.readAsDataURL(file);
+                  }}
+                  className="w-full text-xs text-slate-500 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-blue-700 dark:file:bg-blue-950 dark:file:text-blue-300 hover:file:bg-blue-100 cursor-pointer border border-slate-300 dark:border-slate-700 rounded-xl p-1 bg-white dark:bg-slate-950"
                   required
-                  placeholder="Ej: ESTANTE-A-01"
-                  value={formUbicacion.codigo}
-                  onChange={(e) => setFormUbicacion({ ...formUbicacion, codigo: e.target.value.toUpperCase() })}
-                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2 font-mono text-sm font-bold text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
                 />
+                {archivoNuevaVer && (
+                  <p className="text-[11px] text-emerald-600 dark:text-emerald-400 mt-1 font-mono font-medium">
+                    ✓ {archivoNuevaVer.nombre} ({Math.round(archivoNuevaVer.tamano / 1024)} KB)
+                  </p>
+                )}
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">Descripción *</label>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
+                  Motivo de la Modificación / Notas (Opcional)
+                </label>
                 <textarea
-                  required
                   rows={2}
-                  placeholder="Ej: Estantería metálica pasillo 2 - balda superior"
-                  value={formUbicacion.descripcion}
-                  onChange={(e) => setFormUbicacion({ ...formUbicacion, descripcion: e.target.value })}
-                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                  value={motivoNuevaVer}
+                  onChange={(e) => setMotivoNuevaVer(e.target.value)}
+                  placeholder="Ej. Rectificación de DUA con levante autorizado / adenda legal..."
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-emerald-600"
                 />
               </div>
 
-              <div className="flex justify-end gap-3 pt-3">
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
                 <button
                   type="button"
-                  onClick={() => setModalNuevaUbicacion(false)}
-                  className="rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                  onClick={() => {
+                    setModalSubirVersionDoc(null);
+                    setArchivoNuevaVer(null);
+                    setMotivoNuevaVer('');
+                  }}
+                  disabled={subiendoNuevaVer}
+                  className="px-4 py-2 text-xs font-semibold rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 cursor-pointer"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
-                  className="rounded-lg bg-teal-600 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-500"
+                  disabled={subiendoNuevaVer || !archivoNuevaVer}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white transition-colors cursor-pointer disabled:opacity-50"
                 >
-                  Guardar Ubicación
+                  {subiendoNuevaVer ? (
+                    <>
+                      <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                      <span>Guardando versión...</span>
+                    </>
+                  ) : (
+                    <>
+                      <UploadCloud className="w-3.5 h-3.5" />
+                      <span>Guardar Versión {(modalSubirVersionDoc.versionArchivo || 1) + 1}</span>
+                    </>
+                  )}
                 </button>
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
+
+      {/* VISOR MODAL DE PDF EMBEBIDO */}
+      <VisorPdfModal
+        abierto={!!pdfVisorActivo}
+        archivo={pdfVisorActivo}
+        onCerrar={() => setPdfVisorActivo(null)}
+      />
     </div>
   );
 }

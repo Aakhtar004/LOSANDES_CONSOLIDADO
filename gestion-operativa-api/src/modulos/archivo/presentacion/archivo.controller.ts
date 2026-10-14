@@ -2,12 +2,16 @@ import {
   Controller,
   Get,
   Post,
+  Patch,
+  Delete,
   Body,
   Param,
   Query,
   UseGuards,
   Req,
+  Res,
 } from '@nestjs/common';
+import { Response } from 'express';
 import { AuthGuard } from '@modulos/autenticacion/infraestructura/auth.guard';
 import { RolesGuard, PermisoRequerido } from '@modulos/autenticacion/infraestructura/roles.guard';
 import { ContextoUsuario } from '@compartido/tipos/comunes';
@@ -19,6 +23,10 @@ import {
   RegistrarDevolucionDto,
   RegistrarTrasladoDto,
   VincularDocumentoDigitalDto,
+  CrearExpedienteDocumentalDto,
+  ActualizarExpedienteDocumentalDto,
+  EliminarExpedienteDocumentalDto,
+  AdjuntarDocumentoPdfDto,
 } from './dtos/archivo.dtos';
 
 @Controller('archivo')
@@ -128,5 +136,141 @@ export class ArchivoController {
   ) {
     const contexto: ContextoUsuario = req.usuario;
     return this.casoUso.vincularDocumento(contexto, id, dto);
+  }
+
+  // ============================================================================
+  // MÓDULO DE CONTROL DOCUMENTAL DE INGRESOS Y SALIDAS (M06)
+  // ============================================================================
+
+  @Get('expedientes-documentales')
+  @PermisoRequerido('M06', 'consultar')
+  async listarExpedientesDocumentales(
+    @Req() req: any,
+    @Query('tipoMovimiento') tipoMovimiento?: string,
+    @Query('estado') estado?: string,
+    @Query('cliente') cliente?: string,
+    @Query('lugar') lugar?: string,
+    @Query('almacenId') almacenId?: string,
+    @Query('anio') anio?: string,
+    @Query('fechaDesde') fechaDesde?: string,
+    @Query('fechaHasta') fechaHasta?: string,
+    @Query('busqueda') busqueda?: string,
+    @Query('pagina') pagina?: string,
+    @Query('limite') limite?: string,
+  ) {
+    const contexto: ContextoUsuario = req.usuario;
+    return this.casoUso.listarExpedientesDocumentales(contexto, {
+      tipoMovimiento,
+      estado,
+      cliente,
+      lugar,
+      almacenId,
+      anio: anio ? parseInt(anio, 10) : undefined,
+      fechaDesde,
+      fechaHasta,
+      busqueda,
+      pagina: pagina ? parseInt(pagina, 10) : 1,
+      limite: limite ? parseInt(limite, 10) : 25,
+    });
+  }
+
+  @Post('expedientes-documentales')
+  @PermisoRequerido('M06', 'escribir')
+  async crearExpedienteDocumental(
+    @Req() req: any,
+    @Body() dto: CrearExpedienteDocumentalDto,
+  ) {
+    const contexto: ContextoUsuario = req.usuario;
+    return this.casoUso.crearExpedienteDocumental(contexto, dto);
+  }
+
+  @Get('expedientes-documentales/exportar')
+  @PermisoRequerido('M06', 'consultar')
+  async exportarExpedientesDocumentales(
+    @Req() req: any,
+    @Res() res: Response,
+    @Query('tipoMovimiento') tipoMovimiento?: string,
+    @Query('estado') estado?: string,
+    @Query('cliente') cliente?: string,
+    @Query('lugar') lugar?: string,
+    @Query('almacenId') almacenId?: string,
+    @Query('anio') anio?: string,
+    @Query('fechaDesde') fechaDesde?: string,
+    @Query('fechaHasta') fechaHasta?: string,
+    @Query('busqueda') busqueda?: string,
+  ) {
+    const contexto: ContextoUsuario = req.usuario;
+    const csvContent = await this.casoUso.exportarExpedientesDocumentalesCsv(contexto, {
+      tipoMovimiento,
+      estado,
+      cliente,
+      lugar,
+      almacenId,
+      anio: anio ? parseInt(anio, 10) : undefined,
+      fechaDesde,
+      fechaHasta,
+      busqueda,
+    });
+
+    const timestamp = new Date().toISOString().slice(0, 10);
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="control_documental_ingresos_salidas_${timestamp}.csv"`,
+    );
+    res.send(csvContent);
+  }
+
+  @Get('expedientes-documentales/:id')
+  @PermisoRequerido('M06', 'consultar')
+  async obtenerDetalleExpedienteDocumental(
+    @Req() req: any,
+    @Param('id') id: string,
+  ) {
+    const contexto: ContextoUsuario = req.usuario;
+    return this.casoUso.obtenerExpedienteDocumental(contexto, id);
+  }
+
+  @Patch('expedientes-documentales/:id')
+  @PermisoRequerido('M06', 'escribir')
+  async actualizarExpedienteDocumental(
+    @Req() req: any,
+    @Param('id') id: string,
+    @Body() dto: ActualizarExpedienteDocumentalDto,
+  ) {
+    const contexto: ContextoUsuario = req.usuario;
+    return this.casoUso.actualizarExpedienteDocumental(contexto, id, dto);
+  }
+
+  @Delete('expedientes-documentales/:id')
+  @PermisoRequerido('M06', 'escribir')
+  async eliminarExpedienteDocumental(
+    @Req() req: any,
+    @Param('id') id: string,
+    @Body() dto: EliminarExpedienteDocumentalDto,
+  ) {
+    const contexto: ContextoUsuario = req.usuario;
+    return this.casoUso.eliminarExpedienteDocumental(contexto, id, dto);
+  }
+
+  @Post('expedientes-documentales/:id/restaurar')
+  @PermisoRequerido('M06', 'escribir')
+  async restaurarExpedienteDocumental(
+    @Req() req: any,
+    @Param('id') id: string,
+  ) {
+    const contexto: ContextoUsuario = req.usuario;
+    return this.casoUso.restaurarExpedienteDocumental(contexto, id);
+  }
+
+  @Post('expedientes-documentales/:id/adjuntos')
+  @PermisoRequerido('M06', 'escribir')
+  async adjuntarDocumentoPdf(
+    @Req() req: any,
+    @Param('id') id: string,
+    @Body() dto: AdjuntarDocumentoPdfDto,
+  ) {
+    const contexto: ContextoUsuario = req.usuario;
+    return this.casoUso.adjuntarDocumentoPdf(contexto, id, dto);
   }
 }

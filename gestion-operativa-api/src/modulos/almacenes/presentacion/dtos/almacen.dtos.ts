@@ -34,4 +34,7 @@ export class CrearAlmacenDto {
   @IsNumber()
   @Min(1, { message: 'La altura mínima es de 1 metro' })
   alturaMetros?: number;
+
+  @IsOptional()
+  contorno?: { x: number; y: number }[];
 }

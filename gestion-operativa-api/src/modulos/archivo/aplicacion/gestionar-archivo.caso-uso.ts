@@ -94,4 +94,67 @@ export class GestionarArchivoCasoUso {
   async obtenerResumen(contexto: ContextoUsuario) {
     return this.repositorio.obtenerResumen(contexto);
   }
+
+  // ============================================================================
+  // MÓDULO DE CONTROL DOCUMENTAL DE INGRESOS Y SALIDAS
+  // ============================================================================
+
+  async listarExpedientesDocumentales(
+    contexto: ContextoUsuario,
+    filtros: any,
+  ) {
+    return this.repositorio.listarExpedientesDocumentales(contexto, filtros);
+  }
+
+  async crearExpedienteDocumental(
+    contexto: ContextoUsuario,
+    dto: any,
+  ) {
+    return this.repositorio.crearExpedienteDocumental(contexto, dto);
+  }
+
+  async obtenerExpedienteDocumental(
+    contexto: ContextoUsuario,
+    id: string,
+  ) {
+    return this.repositorio.obtenerExpedienteDocumental(contexto, id);
+  }
+
+  async actualizarExpedienteDocumental(
+    contexto: ContextoUsuario,
+    id: string,
+    dto: any,
+  ) {
+    return this.repositorio.actualizarExpedienteDocumental(contexto, id, dto);
+  }
+
+  async eliminarExpedienteDocumental(
+    contexto: ContextoUsuario,
+    id: string,
+    dto: any,
+  ) {
+    return this.repositorio.eliminarExpedienteDocumental(contexto, id, dto);
+  }
+
+  async restaurarExpedienteDocumental(
+    contexto: ContextoUsuario,
+    id: string,
+  ) {
+    return this.repositorio.restaurarExpedienteDocumental(contexto, id);
+  }
+
+  async adjuntarDocumentoPdf(
+    contexto: ContextoUsuario,
+    expedienteId: string,
+    dto: any,
+  ) {
+    return this.repositorio.adjuntarDocumentoPdf(contexto, expedienteId, dto);
+  }
+
+  async exportarExpedientesDocumentalesCsv(
+    contexto: ContextoUsuario,
+    filtros: any,
+  ) {
+    return this.repositorio.exportarExpedientesDocumentalesCsv(contexto, filtros);
+  }
 }

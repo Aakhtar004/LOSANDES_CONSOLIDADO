@@ -110,8 +110,34 @@ export class ClienteApi {
     });
   }
 
-  static delete<T>(endpoint: string): Promise<T> {
-    return this.peticion<T>(urlSinDobleBarra(endpoint), { method: 'DELETE' });
+  static delete<T>(endpoint: string, body?: any): Promise<T> {
+    return this.peticion<T>(urlSinDobleBarra(endpoint), {
+      method: 'DELETE',
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+  }
+
+  static async obtenerBlob(endpoint: string): Promise<Blob> {
+    const url = endpoint.startsWith('http') ? endpoint : `${this.BASE_URL}${endpoint}`;
+    const token = typeof window !== 'undefined' ? localStorage.getItem('sesion_token') : null;
+    const orgId = typeof window !== 'undefined' ? localStorage.getItem('organizacion_activa_id') : null;
+
+    const headers: Record<string, string> = {};
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+    if (orgId) headers['x-organizacion-id'] = orgId;
+
+    const respuesta = await fetch(url, {
+      method: 'GET',
+      headers,
+      credentials: 'include',
+    });
+
+    if (!respuesta.ok) {
+      const errTexto = await respuesta.text().catch(() => '');
+      throw new ErrorApi(errTexto || 'No se pudo obtener el archivo binario', 'ERROR_BLOB', respuesta.status);
+    }
+
+    return await respuesta.blob();
   }
 }
 

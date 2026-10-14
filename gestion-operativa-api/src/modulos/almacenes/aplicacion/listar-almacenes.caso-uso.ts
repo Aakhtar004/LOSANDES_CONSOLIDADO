@@ -22,9 +22,18 @@ export class CrearAlmacenCasoUso {
   ) {}
 
   async ejecutar(contexto: ContextoUsuario, dto: CrearAlmacenDto): Promise<AlmacenItem> {
-    const codigoFinal = dto.codigo
-      ? dto.codigo.toUpperCase().trim()
-      : `ALM-${Math.floor(1000 + Math.random() * 90000)}`;
+    const codigoSanitizado = (dto.codigo || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toUpperCase()
+      .replace(/[^A-Z0-9_-]/g, '_')
+      .trim()
+      .slice(0, 20);
+
+    const codigoFinal =
+      codigoSanitizado.length >= 2
+        ? codigoSanitizado
+        : `ALM-${Math.floor(1000 + Math.random() * 90000)}`;
 
     const existe = await this.repositorio.buscarPorCodigo(contexto, codigoFinal);
     if (existe) {
@@ -84,20 +93,23 @@ export class CrearAlmacenCasoUso {
         ]);
         const versionPlanoId = resPlano.rows[0].id;
 
-        // 3. Crear Nivel Plano con contorno rectangular
-        const contorno = [
-          { x: 0, y: 0 },
-          { x: Number(dto.largoMetros), y: 0 },
-          { x: Number(dto.largoMetros), y: Number(dto.anchoMetros) },
-          { x: 0, y: Number(dto.anchoMetros) },
-        ];
+        // 3. Crear Nivel Plano con contorno adaptable (o rectangular por defecto)
+        const contorno =
+          dto.contorno && Array.isArray(dto.contorno) && dto.contorno.length >= 3
+            ? dto.contorno
+            : [
+                { x: 0, y: 0 },
+                { x: Number(dto.anchoMetros || 30), y: 0 },
+                { x: Number(dto.anchoMetros || 30), y: Number(dto.largoMetros || 45) },
+                { x: 0, y: Number(dto.largoMetros || 45) },
+              ];
 
         const sqlNivelPlano = `
           INSERT INTO operacion.niveles_planos (
             organizacion_id, version_plano_id, nivel_edificio_id,
-            elevacion_m, altura_libre_m, contorno
+            elevacion_m, altura_libre_m, contorno, usuario_creacion_id
           )
-          VALUES ($1, $2, $3, 0.0, $4, $5)
+          VALUES ($1, $2, $3, 0.0, $4, $5, $6)
         `;
         await cliente.query(sqlNivelPlano, [
           contexto.organizacionId,
@@ -105,7 +117,12 @@ export class CrearAlmacenCasoUso {
           nivelId,
           Number(dto.alturaMetros || 6.0),
           JSON.stringify(contorno),
+          contexto.usuarioId,
         ]);
+
+        nuevoAlmacen.contorno = contorno;
+        nuevoAlmacen.anchoMetros = Number(dto.anchoMetros);
+        nuevoAlmacen.largoMetros = Number(dto.largoMetros);
       }
 
       // Emitir evento outbox para notificar nuevo almacén

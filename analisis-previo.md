@@ -58,6 +58,8 @@
 | DEC-003 | Bandeja de Salida de Notificaciones (Outbox Pattern) | Entrega confiable sin depender de brokers externos | La API escribe el evento en `eventos_pendientes_notificacion` dentro de la transacción de negocio. Un servicio en segundo plano de la API (`ProcesadorNotificaciones`) sondea y despacha a `destinatarios_notificaciones` con reintentos e idempotencia. |
 | DEC-004 | Manejo de Claves Compuestas en Auditoría | Tablas sin ID simple (e.g. `roles_membresias`, `permisos_roles`) | El modelo ampliado `eventos_auditoria` almacena `entidad_clave JSONB` para soportar tanto `{ "id": "..." }` como `{ "rol_id": "...", "membresia_id": "..." }`. |
 | DEC-005 | Sesiones Seguras y Cookies HTTP en Localhost | En desarrollo local no siempre hay HTTPS activo | Las cookies de sesión se emiten con `HttpOnly`, `SameSite=Lax` y flag `Secure` condicional (solo en HTTPS, permitiendo `http://localhost:3000` en pruebas locales). |
+| DEC-006 | Ergonometría de Ubicación Espacial y Viewport en M03 | Evitar scroll manual al ubicar mercancía en el plano interactivo | Implementar `scrollIntoView` suave asistido hacia el lienzo, reemplazar la altura rígida `min-h-[720px]` por la regla reactiva `h-[calc(100vh-230px)]` y posicionar un pin de localización animado sobre los cuadrantes enfocados. |
+
 
 ---
 

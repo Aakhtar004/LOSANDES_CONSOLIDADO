@@ -75,5 +75,39 @@
   - Fondos 100% opacos en todas las ventanas modales y paneles flotantes (`bg-white` en modo claro, `bg-slate-900` en modo oscuro) eliminando cualquier traslúcido de tablas o botones subyacentes.
   - Contraste WCAG AAA en etiquetas de formulario (`text-slate-700`/`slate-200` en negrita), bordes visibles (`border-slate-300`/`slate-700`), badges saturados con fondo y borde distintivo, y soporte para selectores y opciones nativas.
   - Adaptabilidad para teléfonos móviles en `LayoutSistema`: menú hamburguesa, backdrop oscurecido al abrir navegación y eliminación del sobre-padding de escritorio en pantallas estrechas (`md:pl-64 pl-0`).
-  - Verificación visual completa mediante subagente de navegador con capturas registradas en modo claro y oscuro.
+  - **HAL-020 Integración Fluida M03/M06, Zoom Adaptativo y Protección de Integridad CAD:**
+  1. **Desasignación de Almacén en Expedientes Documentales:** En `gestion-operativa-api` (`archivo.dtos.ts` y `archivo.repositorio.ts`) se admitió explícitamente `almacenId: null` y `clienteId: null` en `ActualizarExpedienteDocumentalDto`, permitiendo que la opción `-- Ninguno / General --` guarde `NULL` en base de datos sin sobrescribir el valor previo.
+  2. **Zoom Adaptativo y Centrado al Ubicar Mercancía:** Eliminado el zoom rígido de 220% que recortaba el área visible. La función `activarZoomAZona` calcula dinámicamente el bounding box de las celdas ocupadas por la mercancía localizada (o de la zona en su defecto) y ajusta un zoom óptimo acotado (1.15x a 1.45x) que garantiza que TODO el espacio ocupado por la mercadería quede plenamente visible y centrado en el mapa.
+  3. **Efecto de Respiración (Pulsing Glow) en Celdas de Mercancía:** En `globals.css` se incorporó `@keyframes respiracion-mercancia` y la clase utilitaria `.animacion-respiracion-mercancia`, aplicándose en tiempo real a todos los cuadrantes del mapa que coinciden con el ingreso localizado.
+  4. **Protección de Integridad en Diseñador CAD:** Verificación de mercancía activa con `tieneMercanciaZona(zonaId)`. Si una zona tiene celdas con inventario:
+     - Se bloquea el arrastre en el lienzo SVG (cursor `cursor-not-allowed` y badge `🔒 Con Mercancía`).
+     - En el inspector lateral se deshabilitan campos de ancho, largo, posición X, posición Y, filas, columnas y botón de eliminación, acompañados de un banner explicativo con candado `Lock`.
+     - En el backend local se rechaza cualquier mutación estructural no autorizada sobre zonas pobladas.
+  5. **Acceso Inmediato a Ficha Documental desde N° de Ingreso:** Conexión directa mediante modal portalizado a `document.body` (`z-[100]`) accesible desde:
+     - La barra de notificación de localización ("Ver Ficha Documental").
+     - El formulario lateral de asignación de celdas (botón "Ver Ficha Doc" junto a "N° Ingreso *").
+     - La tabla de ingresos (Tab 2) con icono de ficha documental interactivo junto a cada código de ingreso.
+     - Permite inspeccionar en un solo clic todos los metadatos del expediente, ubicación física de custodia y descarga de PDFs digitalizados.
+
+
+
+   6. **HAL-021 Visor de PDF Integrado Embebido:**
+      - **Backend (gestion-operativa-api):** Endpoint `GET /api/v1/documentos/versiones/:id/visualizar` con `Content-Disposition: inline` y streaming seguro. Soporte de token por query param y resolución por id de versión o documento padre (`documento_id` / `adj.id`).
+      - **Frontend (gestion-operativa-web):** Componente `VisorPdfModal` con iframe embebido, streaming Blob URL autenticado, pantalla completa, descarga y atajo Escape. Integrado en Ficha Documental de Depósito y en Archivo Documental.
+   7. **HAL-022 Gestión de Versiones Documentales e Inmutabilidad Estricta (Prohibido Eliminar):**
+      - **Causa Raíz Resuelta:** En `almacenamiento-local.service.ts`, las consultas de `versiones_documentos` fallaban con 404 porque PostgreSQL Row Level Security (RLS) requiere el rol `ejecucion_operativa` y variables de sesión de usuario y organización (`operacion.usuario_id`, `operacion.organizacion_id`). Se implementó transacción en cliente de pool con `SET LOCAL ROLE ejecucion_operativa` y parámetros vinculados correctamente ($1), eliminando el 404 y cualquier error 500.
+      - **Inmutabilidad Estricta:** Eliminada cualquier opción de eliminación (física o lógica) de archivos adjuntos en la interfaz web y APIs. Se preserva el archivo como custodia documental legal inmutable.
+      - **Soporte de Versiones Multi-Nivel:**
+        - Endpoints: `GET /documentos/:id/versiones` (listado histórico ordenado con usuario creador), `POST /documentos/:id/versiones` (subida de nueva versión autoincrementando versión $v+1$ y actualizando metadatos del adjunto), `GET /visualizar?version=N` y `GET /descargar?version=N`.
+        - Subqueries en `archivo.repositorio.ts` para devolver todas las versiones en los listados y detalles de expedientes documentales.
+        - `VisorPdfModal` con selector dinámico de versiones (`v1`, `v2`, `v3 (Vigente)`), botón **`+ Nueva Versión`** con formulario modal asistido y recarga reactiva.
+        - Ficha de expediente en `/archivo-documental`: badges de versión vigente, botones `Ver PDF`, `Descargar`, `+ Nueva Versión` y acordeón `Historial ({n})` con tabla de todas las versiones pasadas.
+   8. **HAL-023 Ergonometría de Ubicación Espacial y Adaptabilidad Vertical al Viewport:**
+      - **Causa Raíz Resuelta:** Al hacer clic en "Ubicar en Plano" desde la tabla de ingresos o la Ficha Documental, el navegador permanecía en el tope superior y, debido a la acumulación vertical de cabeceras (~380px) y una altura rígida del mapa (`min-h-[720px]`), los cuadrantes de la mercadería quedaban cortados por debajo del área visible obligando a hacer scroll manual.
+      - **Solución Implementada:**
+        1. `contenedorLienzoRef` con `scrollIntoView({ behavior: 'smooth', block: 'start' })` y margen compensado `scroll-mt-6 md:scroll-mt-8`.
+        2. Altura reactiva dinámica `h-[calc(100vh-230px)] min-h-[480px] max-h-[740px]` en lienzo 2D, diseñador CAD y panel de asignación, adaptada a cualquier resolución de pantalla.
+        3. Pin marcador espacial interactivo (`📍 N° Ingreso: ...` con `animate-bounce`) flotando exactamente sobre los cuadrantes ocupados por la mercadería.
+        4. Banner de mercadería localizada con atajos rápidos: `[Ver Ficha Documental]`, `[← Volver a Control de Ingresos]` y `[✕ Quitar Enfoque]`.
+
 

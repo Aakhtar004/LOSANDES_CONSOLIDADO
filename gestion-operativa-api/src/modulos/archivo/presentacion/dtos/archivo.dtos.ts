@@ -5,6 +5,7 @@ import {
   IsUUID,
   IsDateString,
   IsIn,
+  ValidateIf,
 } from 'class-validator';
 
 export class CrearUbicacionArchivoDto {
@@ -81,4 +82,168 @@ export class VincularDocumentoDigitalDto {
   @IsNotEmpty({ message: 'El ID de documento digital es obligatorio' })
   @IsUUID('4', { message: 'El ID de documento debe ser UUID' })
   documentoId!: string;
+}
+
+export class CrearExpedienteDocumentalDto {
+  @IsNotEmpty({ message: 'El tipo de movimiento es obligatorio' })
+  @IsIn(['ingreso', 'salida'], { message: 'Tipo de movimiento debe ser ingreso o salida' })
+  tipoMovimiento!: 'ingreso' | 'salida';
+
+  @IsNotEmpty({ message: 'El número de documento es obligatorio' })
+  @IsString()
+  numeroDocumento!: string;
+
+  @IsNotEmpty({ message: 'El año es obligatorio' })
+  anio!: number;
+
+  @IsOptional()
+  @IsUUID('4', { message: 'El ID de cliente debe ser UUID' })
+  clienteId?: string;
+
+  @IsNotEmpty({ message: 'El nombre del cliente o empresa es obligatorio' })
+  @IsString()
+  clienteNombre!: string;
+
+  @IsNotEmpty({ message: 'La procedencia es obligatoria' })
+  @IsString()
+  procedencia!: string;
+
+  @IsNotEmpty({ message: 'El lugar es obligatorio' })
+  @IsString()
+  lugar!: string;
+
+  @IsOptional()
+  @IsUUID('4', { message: 'El ID de almacén debe ser UUID' })
+  almacenId?: string;
+
+  @IsOptional()
+  @IsUUID('4', { message: 'El ID de movimiento operativo debe ser UUID' })
+  movimientoOperativoId?: string;
+
+  @IsNotEmpty({ message: 'La fecha del documento es obligatoria' })
+  @IsDateString({}, { message: 'Fecha de documento no válida' })
+  fechaDocumento!: string;
+
+  @IsNotEmpty({ message: 'El número de parte es obligatorio' })
+  numeroParte!: number;
+
+  @IsNotEmpty({ message: 'El total de partes es obligatorio' })
+  totalPartes!: number;
+
+  @IsNotEmpty({ message: 'El estado de la documentación es obligatorio' })
+  @IsIn(['archivado_fisico', 'pendiente', 'traspaso'], { message: 'Estado documental no válido' })
+  estado!: 'archivado_fisico' | 'pendiente' | 'traspaso';
+
+  @IsOptional()
+  @IsString()
+  motivoPendiente?: string;
+
+  @IsOptional()
+  @IsString()
+  ubicacionFisica?: string;
+
+  @IsOptional()
+  @IsDateString({}, { message: 'Fecha de archivo físico no válida' })
+  fechaArchivoFisico?: string;
+
+  @IsOptional()
+  @IsString()
+  observaciones?: string;
+
+  // Adjunto PDF opcional en el mismo registro
+  @IsOptional()
+  @IsString()
+  nombreArchivoAdjunto?: string;
+
+  @IsOptional()
+  @IsString()
+  archivoBase64?: string;
+}
+
+export class ActualizarExpedienteDocumentalDto {
+  @IsOptional()
+  @IsIn(['ingreso', 'salida'])
+  tipoMovimiento?: 'ingreso' | 'salida';
+
+  @IsOptional()
+  @IsString()
+  numeroDocumento?: string;
+
+  @IsOptional()
+  anio?: number;
+
+  @IsOptional()
+  @ValidateIf((o) => o.clienteId !== null && o.clienteId !== undefined && o.clienteId !== '')
+  @IsUUID('4')
+  clienteId?: string | null;
+
+  @IsOptional()
+  @IsString()
+  clienteNombre?: string;
+
+  @IsOptional()
+  @IsString()
+  procedencia?: string;
+
+  @IsOptional()
+  @IsString()
+  lugar?: string;
+
+  @IsOptional()
+  @ValidateIf((o) => o.almacenId !== null && o.almacenId !== undefined && o.almacenId !== '')
+  @IsUUID('4')
+  almacenId?: string | null;
+
+  @IsOptional()
+  @IsDateString()
+  fechaDocumento?: string;
+
+  @IsOptional()
+  numeroParte?: number;
+
+  @IsOptional()
+  totalPartes?: number;
+
+  @IsOptional()
+  @IsIn(['archivado_fisico', 'pendiente', 'traspaso'])
+  estado?: 'archivado_fisico' | 'pendiente' | 'traspaso';
+
+  @IsOptional()
+  @IsString()
+  motivoPendiente?: string;
+
+  @IsOptional()
+  @IsString()
+  ubicacionFisica?: string;
+
+  @IsOptional()
+  @IsDateString()
+  fechaArchivoFisico?: string;
+
+  @IsOptional()
+  @IsString()
+  observaciones?: string;
+
+  @IsNotEmpty({ message: 'El número de versión es obligatorio para control de concurrencia' })
+  versionFila!: number;
+}
+
+export class EliminarExpedienteDocumentalDto {
+  @IsNotEmpty({ message: 'El motivo de eliminación es obligatorio' })
+  @IsString()
+  motivoEliminacion!: string;
+}
+
+export class AdjuntarDocumentoPdfDto {
+  @IsNotEmpty({ message: 'El nombre del archivo es obligatorio' })
+  @IsString()
+  nombreArchivo!: string;
+
+  @IsNotEmpty({ message: 'El contenido en Base64 es obligatorio' })
+  @IsString()
+  archivoBase64!: string;
+
+  @IsOptional()
+  @IsString()
+  tipoMime?: string;
 }

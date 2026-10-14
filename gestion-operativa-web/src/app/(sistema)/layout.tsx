@@ -162,10 +162,18 @@ export default function LayoutSistema({ children }: { children: React.ReactNode 
 
   return (
     <div className="flex min-h-screen bg-slate-50 dark:bg-slate-950">
+      {/* Backdrop móvil cuando la barra lateral está abierta en pantallas pequeñas */}
+      {sidebarAbierto && (
+        <div
+          onClick={() => setSidebarAbierto(false)}
+          className="fixed inset-0 z-30 bg-slate-950/60 backdrop-blur-xs md:hidden"
+        />
+      )}
+
       {/* Sidebar */}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex flex-col border-r border-slate-200 bg-white transition-all duration-300 dark:border-slate-800 dark:bg-slate-900 ${
-          sidebarAbierto ? 'w-64' : 'w-20'
+        className={`fixed inset-y-0 left-0 z-40 flex flex-col border-r border-slate-200 bg-white transition-all duration-300 dark:border-slate-800 dark:bg-slate-900 shadow-xl md:shadow-none ${
+          sidebarAbierto ? 'w-64 translate-x-0' : '-translate-x-full md:translate-x-0 md:w-20'
         }`}
       >
         {/* Logo / Cabecera Sidebar */}
@@ -311,19 +319,26 @@ export default function LayoutSistema({ children }: { children: React.ReactNode 
       {/* Contenido Principal */}
       <div
         className={`flex min-h-screen flex-1 flex-col transition-all duration-300 ${
-          sidebarAbierto ? 'pl-64' : 'pl-20'
+          sidebarAbierto ? 'md:pl-64 pl-0' : 'md:pl-20 pl-0'
         }`}
       >
         {/* Cabecera Superior */}
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-slate-200 bg-white/80 px-6 backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/80">
-          {/* Selector de Organización */}
+        <header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-slate-200 bg-white/90 px-4 md:px-6 backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/90">
+          {/* Botón hamburguesa móvil + Selector de Organización */}
           <div className="flex items-center gap-3">
-            <Building2 className="h-5 w-5 text-slate-400" />
-            <div className="flex flex-col">
-              <span className="text-xs font-semibold text-slate-900 dark:text-white">
+            <button
+              onClick={() => setSidebarAbierto(!sidebarAbierto)}
+              className="md:hidden rounded-xl border border-slate-200 p-2 text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800 shadow-2xs"
+              title="Abrir menú de navegación"
+            >
+              <Menu className="h-5 w-5" />
+            </button>
+            <Building2 className="h-5 w-5 text-slate-400 shrink-0" />
+            <div className="flex flex-col truncate max-w-[170px] sm:max-w-xs md:max-w-none">
+              <span className="truncate text-xs font-semibold text-slate-900 dark:text-white">
                 {organizacionActiva?.razonSocial || 'Los Andes de América'}
               </span>
-              <span className="text-[10px] text-slate-500">
+              <span className="truncate text-[10px] text-slate-500">
                 RUC: {organizacionActiva?.ruc || 'N/D'} · {(organizacionActiva?.roles || usuario?.roles || ['Administrador']).join(', ')}
               </span>
             </div>

@@ -1,20 +1,24 @@
 'use client';
 
 import React, { useEffect, useState, useMemo, useCallback, Suspense, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { ClienteApi } from '@/compartido/cliente-api';
 import {
   InsigniaEstadoOperacion,
   EstadoOperacion,
 } from '@/compartido/componentes/insignia-estado';
+import { VisorPdfModal, ArchivoPdfInfo } from '@/compartido/componentes/visor-pdf-modal';
 import {
   Boxes,
   Plus,
   Building,
+  Building2,
   Layers,
   Sparkles,
   AlertCircle,
   CheckCircle2,
+  FileCheck2,
   Loader2,
   Lock,
   Search,
@@ -304,6 +308,7 @@ interface ExpedienteReferencia {
   motivoPendiente?: string;
   fechaDocumento?: string;
   observaciones?: string;
+  almacenNombre?: string;
   adjuntos?: any[];
 }
 
@@ -591,6 +596,28 @@ function ContenidoInventarioDeposito() {
   const [almacenes, setAlmacenes] = useState<AlmacenCompleto[]>([]);
   const [almacenActivoId, setAlmacenActivoId] = useState<string>('');
 
+  // Referencia y desplazamiento automático suave al lienzo de visualización
+  const contenedorLienzoRef = useRef<HTMLDivElement>(null);
+  const [marcadorMercancia, setMarcadorMercancia] = useState<{
+    x: number;
+    y: number;
+    numeroIngreso: string;
+    zonaNombre: string;
+  } | null>(null);
+
+  const desplazarHaciaLienzo = useCallback(() => {
+    requestAnimationFrame(() => {
+      setTimeout(() => {
+        if (contenedorLienzoRef.current) {
+          contenedorLienzoRef.current.scrollIntoView({
+            behavior: 'smooth',
+            block: 'start',
+          });
+        }
+      }, 50);
+    });
+  }, []);
+
   // Modal para crear nuevo almacén con formas adaptables
   const [modalNuevoAlmacen, setModalNuevoAlmacen] = useState(false);
   const [nuevoAlmCodigo, setNuevoAlmCodigo] = useState('');
@@ -796,6 +823,39 @@ function ContenidoInventarioDeposito() {
   const [idempotenciaActiva, setIdempotenciaActiva] = useState<string>('');
   const [tieneCambiosSinGuardar, setTieneCambiosSinGuardar] = useState(false);
 
+  // Mini Modal Flotante de confirmación de operaciones (Esquina Superior Derecha)
+  const [notificacionFlotante, setNotificacionFlotante] = useState<{
+    id: string;
+    tipo: 'creacion' | 'actualizacion' | 'eliminacion' | 'guardado' | 'error';
+    titulo: string;
+    mensaje: string;
+    badge: string;
+    colorBadge: string;
+    fecha: string;
+  } | null>(null);
+
+  const mostrarNotificacionFlotante = useCallback((data: {
+    tipo: 'creacion' | 'actualizacion' | 'eliminacion' | 'guardado' | 'error';
+    titulo: string;
+    mensaje: string;
+    badge: string;
+    colorBadge: string;
+  }) => {
+    setNotificacionFlotante({
+      ...data,
+      id: `notif-${Date.now()}`,
+      fecha: new Date().toLocaleTimeString(),
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!notificacionFlotante) return;
+    const timer = setTimeout(() => {
+      setNotificacionFlotante(null);
+    }, 4500);
+    return () => clearTimeout(timer);
+  }, [notificacionFlotante]);
+
   // Actualizar propiedades del almacén activo y persistir
   const actualizarAlmacenActivo = (cambios: Partial<AlmacenCompleto>) => {
     if (!almacenActivoId) return;
@@ -863,6 +923,14 @@ function ContenidoInventarioDeposito() {
     const anchoNum = Number(nuevoAlmAncho) || 30.0;
     const largoNum = Number(nuevoAlmLargo) || 45.0;
 
+    const codigoBase = (nuevoAlmCodigo.trim() || `ALM-${nuevoAlmNombre.slice(0, 3).toUpperCase()}`)
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toUpperCase()
+      .replace(/[^A-Z0-9_-]/g, '_')
+      .slice(0, 20);
+    const codigoFinal = codigoBase.length >= 2 ? codigoBase : `ALM-${Date.now().toString().slice(-4)}`;
+
     const configForma: ConfiguracionFormaAlmacen = {
       tipo: nuevoAlmForma,
       anchoCorteL: Number(nuevoAlmCorteAnchoL) || Math.round(anchoNum * 0.4),
@@ -882,7 +950,7 @@ function ContenidoInventarioDeposito() {
 
     const nuevo: AlmacenCompleto = {
       id: idNuevo,
-      codigo: nuevoAlmCodigo.trim().toUpperCase() || `ALM-${nuevoAlmNombre.slice(0, 3).toUpperCase()}`,
+      codigo: codigoFinal,
       nombre: nuevoAlmNombre.trim(),
       anchoMetros: anchoNum,
       largoMetros: largoNum,
@@ -906,7 +974,8 @@ function ContenidoInventarioDeposito() {
     };
 
     let idFinal = idNuevo;
-    // Intentar registrar en base de datos PostgreSQL si la sesión está activa
+    let registradoEnApi = false;
+    // Registrar en base de datos PostgreSQL si la sesión está activa
     try {
       const res = await ClienteApi.post<any>('/almacenes', {
         codigo: nuevo.codigo,
@@ -919,9 +988,10 @@ function ContenidoInventarioDeposito() {
       if (res?.id) {
         idFinal = res.id;
         nuevo.id = res.id;
+        registradoEnApi = true;
       }
     } catch (errApi) {
-      console.warn('Creación en API no completada (se conserva en almacenamiento local):', errApi);
+      console.warn('Creación en API diferida (se conserva en almacenamiento local):', errApi);
     }
 
     const nuevosAlmacenes = [...almacenes, nuevo];
@@ -931,6 +1001,17 @@ function ContenidoInventarioDeposito() {
     setModalNuevoAlmacen(false);
     setNuevoAlmCodigo('');
     setNuevoAlmNombre('');
+
+    // Disparar Mini Modal Flotante de confirmación (Esquina Superior Derecha)
+    mostrarNotificacionFlotante({
+      tipo: 'creacion',
+      titulo: '¡Depósito Creado Exitosamente!',
+      mensaje: `El depósito "${nuevo.nombre}" (${nuevo.codigo}) ha sido configurado y registrado ${
+        registradoEnApi ? 'en PostgreSQL y memoria local' : 'en almacenamiento local'
+      }.`,
+      badge: 'DEPÓSITO CREADO',
+      colorBadge: 'bg-emerald-600 text-white',
+    });
   };
 
   // ============================================================================
@@ -1057,12 +1138,13 @@ function ContenidoInventarioDeposito() {
             almsIniciales = mapeados;
             setAlmacenActivoId((prev) => (mapeados.some((m) => m.id === prev) ? prev : mapeados[0].id));
           } else {
-            // Base de datos limpia: Cero almacenes mock
-            almsIniciales = [];
-            ingsIniciales = [];
-            setAlmacenActivoId('');
-            if (typeof window !== 'undefined') {
-              localStorage.removeItem(STORAGE_KEY);
+            // Si la API no retorna almacenes pero hay datos locales creados por el usuario, conservarlos intactos
+            if (almsIniciales.length > 0) {
+              setAlmacenActivoId((prev) => (almsIniciales.some((m) => m.id === prev) ? prev : almsIniciales[0].id));
+            } else {
+              almsIniciales = [];
+              ingsIniciales = [];
+              setAlmacenActivoId('');
             }
           }
         }
@@ -1143,12 +1225,20 @@ function ContenidoInventarioDeposito() {
     inicializarModuloInventario();
   }, []);
 
+  // Montaje para portal de modales
+  const [montado, setMontado] = useState(false);
+  useEffect(() => {
+    setMontado(true);
+  }, []);
+
   // Expedientes de Archivo Documental
   const [expedientesArchivo, setExpedientesArchivo] = useState<ExpedienteReferencia[]>([]);
   const [busquedaExpediente, setBusquedaExpediente] = useState('');
   const [mostrarListBoxExp, setMostrarListBoxExp] = useState(false);
   const [modalFichaDoc, setModalFichaDoc] = useState<ExpedienteReferencia | null>(null);
+  const [pdfVisorActivo, setPdfVisorActivo] = useState<ArchivoPdfInfo | null>(null);
   const [notifRedireccion, setNotifRedireccion] = useState<string | null>(null);
+  const [expedienteRedireccionNumero, setExpedienteRedireccionNumero] = useState<string | null>(null);
 
   useEffect(() => {
     async function cargarExpedientes() {
@@ -1161,6 +1251,69 @@ function ContenidoInventarioDeposito() {
     }
     cargarExpedientes();
   }, []);
+
+  // Comprobar si una zona contiene mercancía registrada en sus celdas
+  const tieneMercanciaZona = useCallback((zonaId: string): boolean => {
+    if (!almacenActivo) return false;
+    return Object.values(almacenActivo.celdas).some(
+      (c) =>
+        c.zonaId === zonaId &&
+        (c.status === 'lleno' ||
+          c.status === 'parcial' ||
+          Boolean(c.ingresoNumero && c.ingresoNumero.trim() !== '') ||
+          Boolean(c.idMovimiento)),
+    );
+  }, [almacenActivo]);
+
+  // Apertura rápida y eficiente de la Ficha Documental de Archivo
+  const abrirFichaDocumental = async (numeroDocOIngreso: string) => {
+    if (!numeroDocOIngreso) return;
+    const limpio = numeroDocOIngreso.trim().toLowerCase();
+
+    // 1. Buscar en expedientes precargados en memoria
+    const enMemoria = expedientesArchivo.find(
+      (e) =>
+        e.numeroDocumento.trim().toLowerCase() === limpio ||
+        e.id === numeroDocOIngreso,
+    );
+    if (enMemoria) {
+      setModalFichaDoc(enMemoria);
+      return;
+    }
+
+    // 2. Si no está en memoria, consultar a la API de Archivo Documental
+    try {
+      const res = await ClienteApi.get<{ items: ExpedienteReferencia[] }>(
+        `/archivo/expedientes-documentales?busqueda=${encodeURIComponent(numeroDocOIngreso)}&limite=5`,
+      );
+      if (res?.items && res.items.length > 0) {
+        const item = res.items.find((i) => i.numeroDocumento.trim().toLowerCase() === limpio) || res.items[0];
+        setModalFichaDoc(item);
+        return;
+      }
+    } catch (e) {
+      console.warn('Consulta a API de archivo falló:', e);
+    }
+
+    // 3. Fallback informativo si es un ingreso registrado
+    const ingCoincidente = ingresos.find((i) => i.numeroIngreso.trim().toLowerCase() === limpio);
+    setModalFichaDoc({
+      id: ingCoincidente?.idMovimiento || `EXP-${numeroDocOIngreso}`,
+      numeroDocumento: numeroDocOIngreso,
+      tipoMovimiento: 'Ingreso de Mercancía',
+      anio: new Date().getFullYear(),
+      clienteNombre: ingCoincidente?.cliente || 'Cliente de Operación Logística',
+      procedencia: 'Depósito / Operación',
+      lugar: 'Almacén Principal',
+      parteFormateada: '01/01',
+      estado: 'archivado_fisico',
+      ubicacionFisica: ingCoincidente?.celdasIds.join(', ') || 'Zona de Estiba asignada en plano',
+      fechaDocumento: ingCoincidente?.fecha || new Date().toISOString().split('T')[0],
+      observaciones: ingCoincidente ? `Producto: ${ingCoincidente.producto} · Cantidad: ${ingCoincidente.cantidad} ${ingCoincidente.unidad}` : undefined,
+      almacenNombre: almacenActivo?.nombre || 'Almacén Central',
+      adjuntos: [],
+    });
+  };
 
   // Redirección con query param (Conexión fluida con Archivo Documental)
   useEffect(() => {
@@ -1184,16 +1337,19 @@ function ContenidoInventarioDeposito() {
       setTabActiva('visualizacion');
       setAlmacenActivoId(coincidencia.almacenId);
       setIngresoResaltado(coincidencia.numeroIngreso);
+      setExpedienteRedireccionNumero(coincidencia.numeroIngreso);
       const primera = coincidencia.celdasIds[0];
       const celda = almacenActivo.celdas[primera];
       if (celda) {
-        activarZoomAZona(celda.zonaId);
+        activarZoomAZona(celda.zonaId, coincidencia.numeroIngreso);
         setNotifRedireccion(`Ubicación localizada para ${coincidencia.numeroIngreso} en ${celda.zonaNombre}`);
+        desplazarHaciaLienzo();
       }
     } else {
       // Si el expediente viene de Gestión Documental y aún no tiene cuadrantes asignados
       setTabActiva('visualizacion');
       setFormIngresoNumero(ingParam);
+      setExpedienteRedireccionNumero(ingParam);
       if (clienteParam) setFormCliente(clienteParam);
       setFormProducto(`Mercancía según documento ${ingParam}`);
       setPanelRegistroAbierto(true);
@@ -1214,32 +1370,88 @@ function ContenidoInventarioDeposito() {
   const [estaPaneando, setEstaPaneando] = useState(false);
   const [posInicioPan, setPosInicioPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
 
-  // Enfocar con zoom suave en una zona sin ocultar el resto del almacén
-  const activarZoomAZona = (zonaId: string) => {
-    if (!almacenActivo) return;
-    const zona = almacenActivo.zonas.find((z) => z.id === zonaId);
+  // Enfocar con zoom suave y encuadre óptimo según el espacio que ocupa la mercancía o zona
+  const activarZoomAZona = (zonaId: string, numeroIngresoMercancia?: string, almacenParam?: AlmacenCompleto) => {
+    const alm = almacenParam || almacenActivo;
+    if (!alm) return;
+    const zona = alm.zonas.find((z) => z.id === zonaId);
     if (!zona) return;
 
     setZonaEnfocadaId(zonaId);
 
-    // Centrar la cámara en el punto medio de la zona
-    const centroZonaX = (zona.x + zona.ancho / 2) * ESCALA_PX;
-    const centroZonaY = (zona.y + zona.largo / 2) * ESCALA_PX;
-    const centroLienzoX = (almacenActivo.anchoMetros * ESCALA_PX) / 2;
-    const centroLienzoY = (almacenActivo.largoMetros * ESCALA_PX) / 2;
+    const centroLienzoX = (alm.anchoMetros * ESCALA_PX) / 2;
+    const centroLienzoY = (alm.largoMetros * ESCALA_PX) / 2;
 
-    const nuevoZoom = 2.2; // Zoom cómodo para ver celdas grandes y seguir viendo el mapa alrededor
+    // Buscar si hay celdas específicas ocupadas por la mercancía para encuadrar todo su espacio
+    const celdasMercancia = Object.values(alm.celdas).filter(
+      (c) =>
+        c.zonaId === zonaId &&
+        numeroIngresoMercancia &&
+        c.ingresoNumero &&
+        c.ingresoNumero.trim().toLowerCase() === numeroIngresoMercancia.trim().toLowerCase(),
+    );
+
+    let puntoCentroX: number;
+    let puntoCentroY: number;
+    let anchoOcupadoPx: number;
+    let largoOcupadoPx: number;
+
+    if (celdasMercancia.length > 0) {
+      // Bounding box exacto del conjunto de cuadrantes que ocupa la mercadería
+      const minFila = Math.min(...celdasMercancia.map((c) => c.fila));
+      const maxFila = Math.max(...celdasMercancia.map((c) => c.fila));
+      const minCol = Math.min(...celdasMercancia.map((c) => c.columna));
+      const maxCol = Math.max(...celdasMercancia.map((c) => c.columna));
+
+      const anchoCeldaM = zona.ancho / Math.max(1, zona.columnas);
+      const largoCeldaM = zona.largo / Math.max(1, zona.filas);
+
+      const mercanciaX = zona.x + minCol * anchoCeldaM;
+      const mercanciaY = zona.y + minFila * largoCeldaM;
+      const mercanciaAnchoM = (maxCol - minCol + 1) * anchoCeldaM;
+      const mercanciaLargoM = (maxFila - minFila + 1) * largoCeldaM;
+
+      puntoCentroX = (mercanciaX + mercanciaAnchoM / 2) * ESCALA_PX;
+      puntoCentroY = (mercanciaY + mercanciaLargoM / 2) * ESCALA_PX;
+      anchoOcupadoPx = mercanciaAnchoM * ESCALA_PX;
+      largoOcupadoPx = mercanciaLargoM * ESCALA_PX;
+
+      setMarcadorMercancia({
+        x: puntoCentroX,
+        y: puntoCentroY,
+        numeroIngreso: numeroIngresoMercancia || '',
+        zonaNombre: zona.nombre,
+      });
+    } else {
+      // Si no hay celdas específicas, enfocar la zona completa
+      puntoCentroX = (zona.x + zona.ancho / 2) * ESCALA_PX;
+      puntoCentroY = (zona.y + zona.largo / 2) * ESCALA_PX;
+      anchoOcupadoPx = zona.ancho * ESCALA_PX;
+      largoOcupadoPx = zona.largo * ESCALA_PX;
+      setMarcadorMercancia(null);
+    }
+
+    // Calcular zoom armónico para que TODO el espacio de la mercadería quepa con margen sin recortarse
+    // Rango acotado entre 1.15x y 1.45x (evitando zooms excesivos como 220% que cortaban la zona)
+    const margen = 1.35;
+    const zoomX = 480 / Math.max(100, anchoOcupadoPx * margen);
+    const zoomY = 380 / Math.max(100, largoOcupadoPx * margen);
+    const nuevoZoom = Math.min(1.45, Math.max(1.15, Math.min(zoomX, zoomY)));
+
     setZoomCamara(nuevoZoom);
     setPanCamara({
-      x: (centroLienzoX - centroZonaX) * nuevoZoom,
-      y: (centroLienzoY - centroZonaY) * nuevoZoom,
+      x: (centroLienzoX - puntoCentroX) * nuevoZoom,
+      y: (centroLienzoY - puntoCentroY) * nuevoZoom,
     });
+
+    desplazarHaciaLienzo();
   };
 
   const restablecerCamara = () => {
     setZonaEnfocadaId(null);
     setZoomCamara(1.0);
     setPanCamara({ x: 0, y: 0 });
+    setMarcadorMercancia(null);
     // Conservar selección de celdas existente para que no se borre el trabajo del operador
   };
 
@@ -1320,7 +1532,7 @@ function ContenidoInventarioDeposito() {
             const celdaPxY = celdaMetroY * ESCALA_PX;
             const centroLienzoX = (almacenActivo.anchoMetros * ESCALA_PX) / 2;
             const centroLienzoY = (almacenActivo.largoMetros * ESCALA_PX) / 2;
-            const nuevoZoom = 2.0;
+            const nuevoZoom = 1.25;
             setZoomCamara(nuevoZoom);
             setPanCamara({
               x: (centroLienzoX - celdaPxX) * nuevoZoom,
@@ -1580,6 +1792,12 @@ function ContenidoInventarioDeposito() {
     e.stopPropagation();
     setElementoCadSeleccionadoId(id);
     setTipoElementoSeleccionado(tipo);
+
+    // Si la zona tiene mercancía registrada en sus cuadrantes, prohibir arrastrar
+    if (tipo === 'zona' && tieneMercanciaZona(id)) {
+      return;
+    }
+
     setElementoArrastrandoId(id);
     setPosInicioDrag({
       mouseX: e.clientX,
@@ -1614,13 +1832,63 @@ function ContenidoInventarioDeposito() {
 
   // Acciones de actualización CAD
   const actualizarZonaCad = (id: string, cambios: Partial<ZonaCad>) => {
-    setAlmacenes((prev) =>
-      prev.map((alm) => {
+    // Si la zona tiene mercancía, bloquear cambios de dimensiones, ubicación o cuadrantes
+    if (tieneMercanciaZona(id)) {
+      const intentaCambiarEstructura =
+        cambios.x !== undefined ||
+        cambios.y !== undefined ||
+        cambios.ancho !== undefined ||
+        cambios.largo !== undefined ||
+        cambios.filas !== undefined ||
+        cambios.columnas !== undefined;
+      if (intentaCambiarEstructura) {
+        mostrarNotificacionFlotante({
+          tipo: 'error',
+          titulo: 'Zona Protegida',
+          mensaje: 'No se pueden modificar medidas ni ubicación de una zona con mercancía activa.',
+          badge: 'INTEGRIDAD CAD',
+          colorBadge: 'bg-red-600 text-white',
+        });
+        return;
+      }
+    }
+
+    setAlmacenes((prev) => {
+      const act = prev.map((alm) => {
         if (alm.id !== almacenActivoId) return alm;
         const zonasActualizadas = alm.zonas.map((z) => (z.id === id ? { ...z, ...cambios } : z));
-        return { ...alm, zonas: zonasActualizadas };
-      }),
-    );
+
+        let celdasActualizadas = { ...alm.celdas };
+        const zonaModificada = zonasActualizadas.find((z) => z.id === id);
+        if (zonaModificada && !zonaModificada.esRestringida) {
+          const filas = Math.max(1, Number(zonaModificada.filas) || 1);
+          const columnas = Math.max(1, Number(zonaModificada.columnas) || 1);
+
+          for (let f = 0; f < filas; f++) {
+            for (let c = 0; c < columnas; c++) {
+              const celdaId = `${zonaModificada.id}-f${f}-c${c}`;
+              const codFila = String.fromCharCode(65 + f);
+              const codCol = String(c + 1).padStart(2, '0');
+              const existente = celdasActualizadas[celdaId];
+              celdasActualizadas[celdaId] = existente || {
+                id: celdaId,
+                zonaId: zonaModificada.id,
+                zonaNombre: zonaModificada.nombre,
+                fila: f,
+                columna: c,
+                codigo: `${zonaModificada.codigo}-${codFila}${codCol}`,
+                status: 'vacio',
+              };
+            }
+          }
+        }
+
+        return { ...alm, zonas: zonasActualizadas, celdas: celdasActualizadas };
+      });
+      guardarEnLocalStorage(act, ingresos);
+      return act;
+    });
+    setTieneCambiosSinGuardar(true);
   };
 
   const actualizarElementoEstructural = (id: string, cambios: Partial<ElementoEstructural>) => {
@@ -1701,12 +1969,35 @@ function ContenidoInventarioDeposito() {
 
   const eliminarElementoCad = (id: string, tipo: 'zona' | 'pasillo' | 'puerta') => {
     if (!almacenActivo) return;
+    if (tipo === 'zona' && tieneMercanciaZona(id)) {
+      mostrarNotificacionFlotante({
+        tipo: 'error',
+        titulo: 'Operación Bloqueada',
+        mensaje: 'No es posible eliminar una zona que contiene mercancía activa en sus cuadrantes.',
+        badge: 'BLOQUEO DE SEGURIDAD',
+        colorBadge: 'bg-red-600 text-white',
+      });
+      return;
+    }
+    let nombreElemento = 'Elemento';
     if (tipo === 'zona') {
-      actualizarAlmacenActivo({ zonas: almacenActivo.zonas.filter((z) => z.id !== id) });
+      const z = almacenActivo.zonas.find((item) => item.id === id);
+      nombreElemento = z ? z.nombre : 'Zona';
+      actualizarAlmacenActivo({ zonas: almacenActivo.zonas.filter((item) => item.id !== id) });
     } else {
-      actualizarAlmacenActivo({ elementos: almacenActivo.elementos.filter((e) => e.id !== id) });
+      const el = almacenActivo.elementos.find((item) => item.id === id);
+      nombreElemento = el ? el.nombre : 'Elemento estructural';
+      actualizarAlmacenActivo({ elementos: almacenActivo.elementos.filter((item) => item.id !== id) });
     }
     setElementoCadSeleccionadoId(null);
+
+    mostrarNotificacionFlotante({
+      tipo: 'eliminacion',
+      titulo: 'Elemento Eliminado',
+      mensaje: `Se retiró "${nombreElemento}" del plano y se actualizaron las cuadrículas.`,
+      badge: 'ELIMINADO',
+      colorBadge: 'bg-amber-600 text-white',
+    });
   };
 
   // Elemento activo en el inspector CAD
@@ -1770,6 +2061,13 @@ function ContenidoInventarioDeposito() {
             </div>
           )}
 
+          {almacenActivo && (
+            <div className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/25 text-emerald-700 dark:text-emerald-300 text-xs font-bold shadow-xs">
+              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+              <span>Depósito: {almacenActivo.codigo} Activo</span>
+            </div>
+          )}
+
           <button
             onClick={() => setModalNuevoAlmacen(true)}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs transition-colors shrink-0"
@@ -1829,15 +2127,34 @@ function ContenidoInventarioDeposito() {
       </div>
 
       {/* AVISO DE REDIRECCIÓN */}
-      {notifRedireccion && (
-        <div className="p-3.5 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-700 dark:text-blue-400 text-sm flex items-center justify-between animate-in fade-in">
-          <div className="flex items-center gap-2.5">
+      {/* AVISO DE REDIRECCIÓN (SI NO HAY INGRESO RESALTADO ACTIVO) */}
+      {notifRedireccion && !ingresoResaltado && (
+        <div className="p-3.5 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-700 dark:text-blue-400 text-sm flex items-center justify-between gap-3 animate-in fade-in">
+          <div className="flex items-center gap-2.5 min-w-0">
             <MapPin className="w-4 h-4 shrink-0 text-blue-600" />
-            <span>{notifRedireccion}</span>
+            <span className="truncate">{notifRedireccion}</span>
           </div>
-          <button onClick={() => setNotifRedireccion(null)}>
-            <X className="w-4 h-4" />
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            {expedienteRedireccionNumero && (
+              <button
+                type="button"
+                onClick={() => abrirFichaDocumental(expedienteRedireccionNumero)}
+                className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold rounded-lg bg-blue-600 hover:bg-blue-700 text-white shadow-xs transition-colors cursor-pointer"
+                title="Abrir Ficha Documental Completa del expediente"
+              >
+                <FileText className="w-3.5 h-3.5" />
+                <span>Ver Ficha Documental</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setNotifRedireccion(null)}
+              className="p-1 rounded-md hover:bg-blue-500/20 transition-colors text-blue-700 dark:text-blue-400"
+              title="Cerrar notificación"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
       )}
 
@@ -1866,7 +2183,63 @@ function ContenidoInventarioDeposito() {
               </button>
             </div>
           ) : (
-            <div className="space-y-4">
+            <div ref={contenedorLienzoRef} className="space-y-3 scroll-mt-6 md:scroll-mt-8">
+              {/* BANNER DINÁMICO DE MERCANCÍA LOCALIZADA CON ACCESO DIRECTO Y BOTÓN DE RETORNO */}
+              {ingresoResaltado && (
+                <div className="p-2.5 px-4 rounded-xl bg-blue-500/15 border border-blue-500/30 text-blue-700 dark:text-blue-300 text-xs flex flex-wrap items-center justify-between gap-3 shadow-xs animate-in fade-in">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span className="relative flex h-3 w-3 shrink-0">
+                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"></span>
+                      <span className="relative inline-flex rounded-full h-3 w-3 bg-blue-600"></span>
+                    </span>
+                    <MapPin className="w-4 h-4 text-blue-600 shrink-0" />
+                    <span className="font-bold text-foreground">
+                      Mercancía Localizada: <span className="font-mono text-sm underline text-blue-600 dark:text-blue-400 font-extrabold">{ingresoResaltado}</span>
+                      {marcadorMercancia?.zonaNombre ? ` en ${marcadorMercancia.zonaNombre}` : ''}
+                    </span>
+                    <span className="text-[11px] text-muted-foreground hidden sm:inline">
+                      · Cuadrantes enfocados y centrados automáticamente en pantalla
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {expedienteRedireccionNumero && (
+                      <button
+                        type="button"
+                        onClick={() => abrirFichaDocumental(expedienteRedireccionNumero)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-bold rounded-lg bg-blue-600 hover:bg-blue-700 text-white shadow-xs transition-colors cursor-pointer"
+                        title="Ver Ficha Documental Completa del expediente"
+                      >
+                        <FileText className="w-3.5 h-3.5" />
+                        <span>Ver Ficha Documental</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTabActiva('ingresos');
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-bold rounded-lg border border-border bg-card hover:bg-muted text-foreground transition-colors cursor-pointer"
+                      title="Volver a la tabla de trazabilidad de ingresos"
+                    >
+                      <ArrowLeft className="w-3.5 h-3.5" />
+                      <span>Volver a Control de Ingresos</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIngresoResaltado(null);
+                        setMarcadorMercancia(null);
+                        setNotifRedireccion(null);
+                        restablecerCamara();
+                      }}
+                      className="p-1 rounded-md hover:bg-blue-500/20 text-blue-700 dark:text-blue-300 transition-colors cursor-pointer"
+                      title="Quitar enfoque de mercancía"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              )}
               {/* BARRA SUPERIOR DE OPERACIÓN: RESUMEN DEL ALMACÉN ACTIVO + CONTROLES */}
               <div className="p-3.5 rounded-2xl border border-border bg-card shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
                 <div className="flex flex-wrap items-center gap-3">
@@ -2002,7 +2375,7 @@ function ContenidoInventarioDeposito() {
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
                 <div
                   onMouseDown={handleMouseDownCanvas}
-                  className={`border border-border rounded-2xl bg-card shadow-sm p-6 flex flex-col items-center justify-center min-h-[720px] overflow-hidden relative cursor-crosshair ${
+                  className={`border border-border rounded-2xl bg-card shadow-sm p-4 lg:p-6 flex flex-col items-center justify-center h-[calc(100vh-230px)] min-h-[480px] max-h-[740px] overflow-hidden relative cursor-crosshair ${
                     panelRegistroAbierto ? 'lg:col-span-8' : 'lg:col-span-12'
                   }`}
                 >
@@ -2057,6 +2430,24 @@ function ContenidoInventarioDeposito() {
                           strokeLinejoin="round"
                         />
                       </svg>
+
+                      {/* MARCADOR BEACON VISUAL DE MERCANCÍA LOCALIZADA */}
+                      {marcadorMercancia && ingresoResaltado && (
+                        <div
+                          style={{
+                            left: `${marcadorMercancia.x}px`,
+                            top: `${marcadorMercancia.y}px`,
+                            transform: 'translate(-50%, -100%) translateY(-12px)',
+                          }}
+                          className="absolute z-30 pointer-events-none flex flex-col items-center animate-bounce"
+                        >
+                          <div className="px-3 py-1.5 rounded-xl bg-blue-600 text-white font-mono font-bold text-xs shadow-2xl flex items-center gap-1.5 whitespace-nowrap border-2 border-white dark:border-slate-900 ring-4 ring-blue-500/40">
+                            <MapPin className="w-3.5 h-3.5 text-white" />
+                            <span>N° Ingreso: {marcadorMercancia.numeroIngreso}</span>
+                          </div>
+                          <div className="w-2.5 h-2.5 bg-blue-600 rotate-45 -mt-1.5 border-r border-b border-white dark:border-slate-900" />
+                        </div>
+                      )}
                   {/* ELEMENTOS ESTRUCTURALES: PASILLOS Y PUERTAS */}
                   {almacenActivo.elementos.map((elem) => {
                     if (elem.tipo === 'pasillo') {
@@ -2139,7 +2530,7 @@ function ContenidoInventarioDeposito() {
                           borderColor: esEnfocada ? '#2563EB' : `${z.color}80`,
                           backgroundColor: `${z.color}08`,
                         }}
-                        className={`absolute rounded-2xl border-2 p-2.5 flex flex-col justify-between cursor-pointer transition-all duration-200 bg-card/90 backdrop-blur-2xs ${
+                        className={`absolute rounded-2xl border-2 p-2.5 flex flex-col justify-between cursor-pointer transition-all duration-200 bg-card/90 backdrop-blur-2xs overflow-hidden ${
                           esEnfocada
                             ? 'ring-4 ring-blue-500 shadow-2xl z-20 scale-[1.01]'
                             : 'hover:ring-2 hover:ring-blue-400 hover:shadow-lg'
@@ -2176,8 +2567,27 @@ function ContenidoInventarioDeposito() {
                               maxHeight: `${z.largo * ESCALA_PX - 55}px`,
                             }}
                           >
-                            {celdasDeZona.map((cz) => {
+                            {Array.from({ length: Math.max(1, z.filas) * Math.max(1, z.columnas) }).map((_, idx) => {
+                              const f = Math.floor(idx / z.columnas);
+                              const c = idx % z.columnas;
+                              const celdaId = `${z.id}-f${f}-c${c}`;
+                              const cz = almacenActivo.celdas[celdaId] || {
+                                id: celdaId,
+                                zonaId: z.id,
+                                zonaNombre: z.nombre,
+                                fila: f,
+                                columna: c,
+                                codigo: `${z.codigo}-${String.fromCharCode(65 + f)}${String(c + 1).padStart(2, '0')}`,
+                                status: 'vacio' as const,
+                              };
+
                               const estaSel = celdasSeleccionadas.includes(cz.id);
+                              const esMercanciaResaltada = Boolean(
+                                ingresoResaltado &&
+                                cz.ingresoNumero &&
+                                cz.ingresoNumero.trim().toLowerCase() === ingresoResaltado.trim().toLowerCase(),
+                              );
+
                               let bg = '#ede9fe'; // Lavanda suave clásico de Imagen 1
                               let border = '#ddd6fe';
 
@@ -2206,14 +2616,18 @@ function ContenidoInventarioDeposito() {
                                   }}
                                   style={{
                                     backgroundColor: bg,
-                                    borderColor: estaSel ? '#2563EB' : border,
+                                    borderColor: estaSel ? '#2563EB' : esMercanciaResaltada ? '#1D4ED8' : border,
                                   }}
-                                  className={`rounded-xs border text-[7px] font-mono flex items-center justify-center transition-transform ${
-                                    estaSel ? 'ring-2 ring-blue-500 scale-110 z-10' : 'hover:scale-105'
+                                  className={`rounded-xs border text-[7px] font-mono flex items-center justify-center transition-all ${
+                                    esMercanciaResaltada
+                                      ? 'animacion-respiracion-mercancia ring-2 ring-blue-500 z-20 shadow-md font-bold'
+                                      : estaSel
+                                      ? 'ring-2 ring-blue-500 scale-110 z-10'
+                                      : 'hover:scale-105'
                                   }`}
                                   title={`${cz.codigo} · Estado: ${cz.status.toUpperCase()}${
                                     cz.ingresoNumero ? ` · Ingreso: ${cz.ingresoNumero}` : ''
-                                  }`}
+                                  }${esMercanciaResaltada ? ' [MERCANCÍA LOCALIZADA]' : ''}`}
                                 />
                               );
                             })}
@@ -2226,9 +2640,9 @@ function ContenidoInventarioDeposito() {
               </div>
             </div>
 
-            {/* PANEL LATERAL DE REGISTRO DE MERCANCÍA */}
+            {/* PANEL LATERAL DE REGISTRO DE MERCANCÍA (STICKY PARA PERMANECER VISIBLE AL SCROLLEAR) */}
             {panelRegistroAbierto && (
-              <div className="lg:col-span-4 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm space-y-4 animate-in slide-in-from-right duration-300">
+              <div className="lg:col-span-4 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm space-y-4 animate-in slide-in-from-right duration-300 lg:sticky lg:top-20 h-[calc(100vh-230px)] min-h-[480px] max-h-[740px] overflow-y-auto pr-1 z-20">
                 <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
                   <div className="flex items-center gap-2">
                     <Package className="w-4 h-4 text-blue-600" />
@@ -2326,9 +2740,22 @@ function ContenidoInventarioDeposito() {
                 <form onSubmit={guardarAsignacionMercancia} className="space-y-3 text-xs">
                   <div className="grid grid-cols-2 gap-2">
                     <div>
-                      <label className="text-xs font-bold text-slate-700 dark:text-slate-200 block mb-1">
-                        N° Ingreso *
-                      </label>
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                          N° Ingreso *
+                        </label>
+                        {formIngresoNumero.trim() !== '' && (
+                          <button
+                            type="button"
+                            onClick={() => abrirFichaDocumental(formIngresoNumero)}
+                            className="inline-flex items-center gap-1 text-[10px] font-semibold text-blue-600 hover:text-blue-700 dark:text-blue-400 hover:underline cursor-pointer"
+                            title="Ver Ficha Documental Completa de este expediente"
+                          >
+                            <FileText className="w-3 h-3" />
+                            <span>Ver Ficha Doc</span>
+                          </button>
+                        )}
+                      </div>
                       <input
                         type="text"
                         required
@@ -2540,11 +2967,21 @@ function ContenidoInventarioDeposito() {
                             {alm?.codigo || ing.almacenId}
                           </td>
                           <td className="px-4 py-3 font-mono font-bold text-blue-600">
-                            <span
-                              className="w-2.5 h-2.5 rounded-full inline-block mr-1.5 align-middle"
-                              style={{ backgroundColor: ing.color }}
-                            />
-                            <span>{ing.numeroIngreso}</span>
+                            <div className="flex items-center gap-1.5">
+                              <span
+                                className="w-2.5 h-2.5 rounded-full inline-block shrink-0"
+                                style={{ backgroundColor: ing.color }}
+                              />
+                              <span>{ing.numeroIngreso}</span>
+                              <button
+                                type="button"
+                                onClick={() => abrirFichaDocumental(ing.numeroIngreso)}
+                                className="p-1 rounded text-blue-600 hover:bg-blue-100/60 dark:hover:bg-blue-900/40 transition-colors cursor-pointer"
+                                title="Ver Ficha Documental Completa de este expediente"
+                              >
+                                <FileText className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
                           </td>
                           <td className="px-4 py-3 font-mono font-semibold text-foreground">
                             {ing.numeroManifiesto || <span className="text-muted-foreground">-</span>}
@@ -2574,16 +3011,23 @@ function ContenidoInventarioDeposito() {
                           <td className="px-4 py-3 text-right space-x-2">
                             <button
                               onClick={() => {
+                                const alm = almacenes.find((a) => a.id === ing.almacenId) || almacenActivo;
                                 setTabActiva('visualizacion');
                                 setAlmacenActivoId(ing.almacenId);
+                                setIngresoResaltado(ing.numeroIngreso);
+                                setExpedienteRedireccionNumero(ing.numeroIngreso);
                                 const primera = ing.celdasIds[0];
                                 const c = alm?.celdas[primera];
                                 if (c) {
-                                  activarZoomAZona(c.zonaId);
-                                  setIngresoResaltado(ing.numeroIngreso);
+                                  activarZoomAZona(c.zonaId, ing.numeroIngreso, alm);
+                                  setNotifRedireccion(`Ubicación localizada para ${ing.numeroIngreso} en ${c.zonaNombre}`);
+                                } else if (alm && alm.zonas.length > 0) {
+                                  activarZoomAZona(alm.zonas[0].id, ing.numeroIngreso, alm);
+                                  setNotifRedireccion(`Ubicación localizada para ${ing.numeroIngreso}`);
                                 }
+                                desplazarHaciaLienzo();
                               }}
-                              className="px-2.5 py-1 rounded-md bg-blue-600/10 text-blue-600 hover:bg-blue-600/20 font-semibold"
+                              className="px-2.5 py-1 rounded-md bg-blue-600/10 text-blue-600 hover:bg-blue-600/20 font-semibold cursor-pointer transition-colors"
                             >
                               Ubicar en Plano
                             </button>
@@ -2845,8 +3289,8 @@ function ContenidoInventarioDeposito() {
               </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            {/* HERRAMIENTAS CAD COMPLETAS + INSPECTOR DE ELEMENTO */}
-            <div className="lg:col-span-4 space-y-4">
+            {/* HERRAMIENTAS CAD COMPLETAS + INSPECTOR DE ELEMENTO (STICKY PARA MOVILIZACIÓN LIBRE) */}
+            <div className="lg:col-span-4 space-y-4 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto pr-1 z-20">
               {/* BOTONERA DE HERRAMIENTAS CAD (ZONA, ÁREA BLOQUEADA, PASILLO, PUERTA) */}
               <div className="p-4 rounded-2xl border border-border bg-card shadow-sm space-y-2.5">
                 <h3 className="font-bold text-xs uppercase tracking-wider text-muted-foreground">
@@ -2898,11 +3342,30 @@ function ContenidoInventarioDeposito() {
                       <h3 className="font-bold text-sm text-foreground">
                         Gestionar: {zonaCadActiva.nombre}
                       </h3>
+                      {tieneMercanciaZona(zonaCadActiva.id) && (
+                        <span className="p-1 rounded-md bg-amber-500/15 text-amber-700 dark:text-amber-400 text-[10px] font-bold flex items-center gap-1 border border-amber-500/30">
+                          <Lock className="w-3 h-3" />
+                          <span>Bloqueada</span>
+                        </span>
+                      )}
                     </div>
                     <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-muted text-foreground">
                       ID: {zonaCadActiva.codigo}
                     </span>
                   </div>
+
+                  {/* BANNER INFORMATIVO SI TIENE MERCANCÍA REGISTRADA */}
+                  {tieneMercanciaZona(zonaCadActiva.id) && (
+                    <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-300 text-xs flex items-start gap-2">
+                      <Lock className="w-4 h-4 shrink-0 text-amber-600 dark:text-amber-400 mt-0.5" />
+                      <div className="space-y-0.5">
+                        <span className="font-bold block">Zona Protegida por Mercancía Activa:</span>
+                        <p className="text-[11px] leading-tight text-amber-700 dark:text-amber-300">
+                          Esta zona contiene inventario registrado en sus cuadrantes. Sus dimensiones, ubicación y cuadrícula no pueden ser alteradas para proteger la integridad del almacén.
+                        </p>
+                      </div>
+                    </div>
+                  )}
 
                   <div className="space-y-3 text-xs">
                     <div className="grid grid-cols-2 gap-2">
@@ -2934,9 +3397,12 @@ function ContenidoInventarioDeposito() {
                           step={0.5}
                           min={1}
                           max={almacenActivo.anchoMetros}
+                          disabled={tieneMercanciaZona(zonaCadActiva.id)}
                           value={zonaCadActiva.ancho}
                           onChange={(e) => actualizarZonaCad(zonaCadActiva.id, { ancho: Number(e.target.value) })}
-                          className="w-full px-2.5 py-1.5 rounded-lg border border-border bg-background text-foreground font-mono"
+                          className={`w-full px-2.5 py-1.5 rounded-lg border border-border bg-background text-foreground font-mono ${
+                            tieneMercanciaZona(zonaCadActiva.id) ? 'opacity-60 cursor-not-allowed bg-muted/60' : ''
+                          }`}
                         />
                       </div>
                       <div>
@@ -2946,9 +3412,12 @@ function ContenidoInventarioDeposito() {
                           step={0.5}
                           min={1}
                           max={almacenActivo.largoMetros}
+                          disabled={tieneMercanciaZona(zonaCadActiva.id)}
                           value={zonaCadActiva.largo}
                           onChange={(e) => actualizarZonaCad(zonaCadActiva.id, { largo: Number(e.target.value) })}
-                          className="w-full px-2.5 py-1.5 rounded-lg border border-border bg-background text-foreground font-mono"
+                          className={`w-full px-2.5 py-1.5 rounded-lg border border-border bg-background text-foreground font-mono ${
+                            tieneMercanciaZona(zonaCadActiva.id) ? 'opacity-60 cursor-not-allowed bg-muted/60' : ''
+                          }`}
                         />
                       </div>
                     </div>
@@ -2961,9 +3430,12 @@ function ContenidoInventarioDeposito() {
                           step={0.5}
                           min={0}
                           max={almacenActivo.anchoMetros - zonaCadActiva.ancho}
+                          disabled={tieneMercanciaZona(zonaCadActiva.id)}
                           value={zonaCadActiva.x}
                           onChange={(e) => actualizarZonaCad(zonaCadActiva.id, { x: Number(e.target.value) })}
-                          className="w-full px-2.5 py-1.5 rounded-lg border border-border bg-background text-foreground font-mono"
+                          className={`w-full px-2.5 py-1.5 rounded-lg border border-border bg-background text-foreground font-mono ${
+                            tieneMercanciaZona(zonaCadActiva.id) ? 'opacity-60 cursor-not-allowed bg-muted/60' : ''
+                          }`}
                         />
                       </div>
                       <div>
@@ -2973,9 +3445,12 @@ function ContenidoInventarioDeposito() {
                           step={0.5}
                           min={0}
                           max={almacenActivo.largoMetros - zonaCadActiva.largo}
+                          disabled={tieneMercanciaZona(zonaCadActiva.id)}
                           value={zonaCadActiva.y}
                           onChange={(e) => actualizarZonaCad(zonaCadActiva.id, { y: Number(e.target.value) })}
-                          className="w-full px-2.5 py-1.5 rounded-lg border border-border bg-background text-foreground font-mono"
+                          className={`w-full px-2.5 py-1.5 rounded-lg border border-border bg-background text-foreground font-mono ${
+                            tieneMercanciaZona(zonaCadActiva.id) ? 'opacity-60 cursor-not-allowed bg-muted/60' : ''
+                          }`}
                         />
                       </div>
                     </div>
@@ -2993,11 +3468,14 @@ function ContenidoInventarioDeposito() {
                               type="number"
                               min={1}
                               max={20}
+                              disabled={tieneMercanciaZona(zonaCadActiva.id)}
                               value={zonaCadActiva.filas}
                               onChange={(e) =>
                                 actualizarZonaCad(zonaCadActiva.id, { filas: Math.max(1, Number(e.target.value)) })
                               }
-                              className="w-full px-2 py-1 rounded border border-border bg-background text-foreground font-mono font-bold text-center"
+                              className={`w-full px-2 py-1 rounded border border-border bg-background text-foreground font-mono font-bold text-center ${
+                                tieneMercanciaZona(zonaCadActiva.id) ? 'opacity-60 cursor-not-allowed bg-muted/60' : ''
+                              }`}
                             />
                           </div>
                           <div>
@@ -3006,11 +3484,14 @@ function ContenidoInventarioDeposito() {
                               type="number"
                               min={1}
                               max={20}
+                              disabled={tieneMercanciaZona(zonaCadActiva.id)}
                               value={zonaCadActiva.columnas}
                               onChange={(e) =>
                                 actualizarZonaCad(zonaCadActiva.id, { columnas: Math.max(1, Number(e.target.value)) })
                               }
-                              className="w-full px-2 py-1 rounded border border-border bg-background text-foreground font-mono font-bold text-center"
+                              className={`w-full px-2 py-1 rounded border border-border bg-background text-foreground font-mono font-bold text-center ${
+                                tieneMercanciaZona(zonaCadActiva.id) ? 'opacity-60 cursor-not-allowed bg-muted/60' : ''
+                              }`}
                             />
                           </div>
                         </div>
@@ -3039,11 +3520,24 @@ function ContenidoInventarioDeposito() {
 
                     <div className="pt-2 flex items-center justify-between border-t border-border">
                       <span className="text-[10px] text-muted-foreground">
-                        Tip: Arrastra directamente en el lienzo
+                        {tieneMercanciaZona(zonaCadActiva.id)
+                          ? 'Edición bloqueada: zona con mercancía'
+                          : 'Tip: Arrastra directamente en el lienzo'}
                       </span>
                       <button
-                        onClick={() => eliminarElementoCad(zonaCadActiva.id, 'zona')}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-red-500/30 bg-red-500/10 text-red-600 hover:bg-red-500/20 text-xs font-semibold"
+                        type="button"
+                        disabled={tieneMercanciaZona(zonaCadActiva.id)}
+                        onClick={() => !tieneMercanciaZona(zonaCadActiva.id) && eliminarElementoCad(zonaCadActiva.id, 'zona')}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold ${
+                          tieneMercanciaZona(zonaCadActiva.id)
+                            ? 'border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500 cursor-not-allowed'
+                            : 'border-red-500/30 bg-red-500/10 text-red-600 hover:bg-red-500/20 cursor-pointer'
+                        }`}
+                        title={
+                          tieneMercanciaZona(zonaCadActiva.id)
+                            ? 'No se puede eliminar una zona que contiene mercancía activa'
+                            : 'Eliminar Zona'
+                        }
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                         <span>Eliminar</span>
@@ -3164,7 +3658,7 @@ function ContenidoInventarioDeposito() {
             </div>
 
             {/* LIENZO CAD INTERACTIVO CON DRAG & DROP DIRECTO */}
-            <div className="lg:col-span-8 p-6 rounded-2xl border border-border bg-card shadow-sm flex flex-col items-center justify-center min-h-[720px] overflow-auto relative">
+            <div className="lg:col-span-8 p-6 rounded-2xl border border-border bg-card shadow-sm flex flex-col items-center justify-center h-[calc(100vh-230px)] min-h-[480px] max-h-[740px] overflow-auto relative">
               <div className="w-full flex items-center justify-between text-xs text-muted-foreground mb-3 px-2">
                 <span>
                   Escala: 1 metro = {ESCALA_PX} píxeles · <strong>Mantén presionado y arrastra cualquier elemento para moverlo</strong>
@@ -3258,6 +3752,7 @@ function ContenidoInventarioDeposito() {
                   {almacenActivo.zonas.map((z) => {
                     const esSeleccionada = elementoCadSeleccionadoId === z.id;
                     const celdasDeZona = Object.values(almacenActivo.celdas).filter((c) => c.zonaId === z.id);
+                    const zonaConMercancia = tieneMercanciaZona(z.id);
 
                     if (z.esRestringida) {
                       return (
@@ -3286,7 +3781,14 @@ function ContenidoInventarioDeposito() {
                     return (
                       <div
                         key={z.id}
-                        onMouseDown={(e) => iniciarDragElementoCad(z.id, e, z.x, z.y, 'zona')}
+                        onMouseDown={(e) => {
+                          if (!zonaConMercancia) {
+                            iniciarDragElementoCad(z.id, e, z.x, z.y, 'zona');
+                          } else {
+                            setElementoCadSeleccionadoId(z.id);
+                            setTipoElementoSeleccionado('zona');
+                          }
+                        }}
                         style={{
                           left: `${z.x * ESCALA_PX}px`,
                           top: `${z.y * ESCALA_PX}px`,
@@ -3295,7 +3797,9 @@ function ContenidoInventarioDeposito() {
                           borderColor: esSeleccionada ? '#2563EB' : `${z.color}80`,
                           backgroundColor: `${z.color}08`,
                         }}
-                        className={`absolute rounded-2xl border-2 p-2.5 flex flex-col justify-between cursor-move transition-shadow bg-card/90 backdrop-blur-2xs ${
+                        className={`absolute rounded-2xl border-2 p-2.5 flex flex-col justify-between transition-shadow bg-card/90 backdrop-blur-2xs overflow-hidden ${
+                          zonaConMercancia ? 'cursor-not-allowed' : 'cursor-move'
+                        } ${
                           esSeleccionada
                             ? 'ring-4 ring-blue-500 shadow-2xl z-10 scale-[1.01]'
                             : 'hover:shadow-lg'
@@ -3304,18 +3808,28 @@ function ContenidoInventarioDeposito() {
                         {/* Header de Zona */}
                         <div>
                           <div className="flex items-center justify-between gap-1">
-                            <span
-                              style={{ backgroundColor: z.color }}
-                              className="px-2.5 py-0.5 rounded-md text-white text-[11px] font-bold shadow-xs truncate max-w-[120px]"
-                            >
-                              {z.nombre}
-                            </span>
+                            <div className="flex items-center gap-1.5 truncate max-w-[130px]">
+                              <span
+                                style={{ backgroundColor: z.color }}
+                                className="px-2.5 py-0.5 rounded-md text-white text-[11px] font-bold shadow-xs truncate"
+                              >
+                                {z.nombre}
+                              </span>
+                              {zonaConMercancia && (
+                                <span className="p-0.5 rounded bg-amber-500/20 text-amber-700 dark:text-amber-400" title="Zona bloqueada por contener mercancía">
+                                  <Lock className="w-3 h-3" />
+                                </span>
+                              )}
+                            </div>
                             <span className="font-mono text-[10px] text-muted-foreground whitespace-nowrap">
                               {z.ancho}m × {z.largo}m
                             </span>
                           </div>
-                          <p className="text-[9px] text-muted-foreground mt-0.5">
-                            {z.filas} filas × {z.columnas} columnas ({z.filas * z.columnas} celdas)
+                          <p className="text-[9px] text-muted-foreground mt-0.5 flex items-center justify-between">
+                            <span>{z.filas} filas × {z.columnas} columnas ({z.filas * z.columnas} celdas)</span>
+                            {zonaConMercancia && (
+                              <span className="text-[8px] font-bold text-amber-600 dark:text-amber-400 font-mono">CON MERCANCÍA</span>
+                            )}
                           </p>
                         </div>
 
@@ -3332,16 +3846,22 @@ function ContenidoInventarioDeposito() {
                               maxHeight: `${z.largo * ESCALA_PX - 55}px`,
                             }}
                           >
-                            {celdasDeZona.map((cz) => (
-                              <div
-                                key={cz.id}
-                                style={{
-                                  backgroundColor: cz.status === 'lleno' ? cz.color || z.color : '#ede9fe',
-                                  borderColor: '#ddd6fe',
-                                }}
-                                className="rounded-xs border text-[7px] font-mono flex items-center justify-center opacity-90"
-                              />
-                            ))}
+                            {Array.from({ length: Math.max(1, z.filas) * Math.max(1, z.columnas) }).map((_, idx) => {
+                              const f = Math.floor(idx / z.columnas);
+                              const c = idx % z.columnas;
+                              const celdaId = `${z.id}-f${f}-c${c}`;
+                              const cz = almacenActivo.celdas[celdaId];
+                              return (
+                                <div
+                                  key={celdaId}
+                                  style={{
+                                    backgroundColor: cz?.status === 'lleno' ? cz.color || z.color : '#ede9fe',
+                                    borderColor: '#ddd6fe',
+                                  }}
+                                  className="rounded-xs border text-[7px] font-mono flex items-center justify-center opacity-90"
+                                />
+                              );
+                            })}
                           </div>
                         </div>
                       </div>
@@ -3772,6 +4292,322 @@ function ContenidoInventarioDeposito() {
         </div>
       )}
 
+      {/* ==================================================================== */}
+      {/* MINI MODAL / TOAST FLOTANTE DE ACCIÓN OPERATIVA (ESQUINA SUPERIOR DERECHA) */}
+      {/* ==================================================================== */}
+      {notificacionFlotante && (
+        <div className="fixed top-6 right-6 z-50 animate-in slide-in-from-top-3 fade-in duration-300 max-w-sm w-88 shadow-2xl rounded-2xl border border-slate-200 dark:border-slate-700 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md p-4 space-y-2 pointer-events-auto">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider ${notificacionFlotante.colorBadge}`}>
+                {notificacionFlotante.badge}
+              </span>
+              <span className="text-[10px] text-muted-foreground font-mono">
+                {notificacionFlotante.fecha}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setNotificacionFlotante(null)}
+              className="p-1 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          <div className="flex items-start gap-2.5 pt-0.5">
+            {notificacionFlotante.tipo === 'creacion' && (
+              <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 shrink-0">
+                <Building2 className="w-5 h-5" />
+              </div>
+            )}
+            {notificacionFlotante.tipo === 'actualizacion' && (
+              <div className="p-2 rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400 shrink-0">
+                <CheckCircle2 className="w-5 h-5" />
+              </div>
+            )}
+            {notificacionFlotante.tipo === 'eliminacion' && (
+              <div className="p-2 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 shrink-0">
+                <Trash2 className="w-5 h-5" />
+              </div>
+            )}
+            {notificacionFlotante.tipo === 'guardado' && (
+              <div className="p-2 rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 shrink-0">
+                <Boxes className="w-5 h-5" />
+              </div>
+            )}
+            {notificacionFlotante.tipo === 'error' && (
+              <div className="p-2 rounded-xl bg-red-500/10 text-red-600 dark:text-red-400 shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+            )}
+
+            <div className="space-y-0.5 flex-1 min-w-0">
+              <h4 className="text-xs font-bold text-foreground truncate">
+                {notificacionFlotante.titulo}
+              </h4>
+              <p className="text-[11px] text-muted-foreground leading-snug">
+                {notificacionFlotante.mensaje}
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ==================================================================== */}
+      {/* MODAL: FICHA DOCUMENTAL COMPLETA DE ARCHIVO (CONSULTA RÁPIDA)        */}
+      {/* ==================================================================== */}
+      {montado && modalFichaDoc && createPortal(
+        <div className="fixed inset-0 z-[100] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-hidden">
+          <div className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-2xl w-full max-w-2xl shadow-2xl flex flex-col max-h-[94vh] sm:max-h-[90vh] overflow-hidden animate-in zoom-in-95">
+            {/* Cabecera modal */}
+            <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-slate-800/60 shrink-0">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 bg-blue-600 text-white rounded-lg shadow-sm">
+                  <FileText className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-slate-900 dark:text-white text-lg flex items-center gap-2">
+                    <span>Expediente {modalFichaDoc.numeroDocumento}</span>
+                    <span className="text-xs px-2 py-0.5 rounded font-mono bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300 font-bold">
+                      Parte {modalFichaDoc.parteFormateada || '01/01'}
+                    </span>
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 font-mono font-medium">
+                    ID Documental: {modalFichaDoc.id}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setModalFichaDoc(null)}
+                className="p-1.5 text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                title="Cerrar modal"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Cuerpo del modal con scroll */}
+            <div className="flex-1 overflow-y-auto p-6 space-y-5">
+              {/* Resumen principal con estado */}
+              <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-bold text-lg text-slate-900 dark:text-white font-mono">
+                      {modalFichaDoc.numeroDocumento}
+                    </span>
+                    <span
+                      className={`text-xs px-2.5 py-0.5 rounded-full font-semibold ${
+                        modalFichaDoc.estado === 'archivado_fisico'
+                          ? 'bg-emerald-500/10 text-emerald-600 border border-emerald-500/20'
+                          : modalFichaDoc.estado === 'pendiente'
+                          ? 'bg-amber-500/10 text-amber-600 border border-amber-500/20'
+                          : 'bg-purple-500/10 text-purple-600 border border-purple-500/20'
+                      }`}
+                    >
+                      {modalFichaDoc.estado === 'archivado_fisico'
+                        ? 'Archivado en Físico'
+                        : modalFichaDoc.estado === 'pendiente'
+                        ? 'Pendiente de Custodia'
+                        : 'Traspaso Documental'}
+                    </span>
+                  </div>
+                  <p className="text-sm font-semibold text-slate-800 dark:text-slate-200 mt-1">
+                    {modalFichaDoc.clienteNombre || 'Cliente sin especificar'}
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTabActiva('visualizacion');
+                      setIngresoResaltado(modalFichaDoc.numeroDocumento);
+                      setExpedienteRedireccionNumero(modalFichaDoc.numeroDocumento);
+                      const celdaConDoc = Object.values(almacenActivo?.celdas || {}).find(
+                        (c) =>
+                          c.ingresoNumero &&
+                          c.ingresoNumero.trim().toLowerCase() === modalFichaDoc.numeroDocumento.trim().toLowerCase(),
+                      );
+                      activarZoomAZona(
+                        celdaConDoc ? celdaConDoc.zonaId : (almacenActivo?.zonas[0]?.id || ''),
+                        modalFichaDoc.numeroDocumento,
+                      );
+                      setModalFichaDoc(null);
+                      desplazarHaciaLienzo();
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-blue-600 hover:bg-blue-700 text-white shadow-xs transition-colors cursor-pointer"
+                  >
+                    <MapPin className="w-3.5 h-3.5" />
+                    <span>Ubicar en Mapa</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Grid de Metadatos Documentales */}
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
+                <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs">
+                  <span className="text-slate-500 dark:text-slate-400 block font-medium">Tipo Movimiento</span>
+                  <span className="font-bold text-slate-900 dark:text-white uppercase mt-0.5 block">
+                    {modalFichaDoc.tipoMovimiento || 'Ingreso de Mercancía'}
+                  </span>
+                </div>
+
+                <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs">
+                  <span className="text-slate-500 dark:text-slate-400 block font-medium">Fecha Documento</span>
+                  <span className="font-bold text-slate-900 dark:text-white mt-0.5 block font-mono">
+                    {modalFichaDoc.fechaDocumento ? modalFichaDoc.fechaDocumento.slice(0, 10) : '2026-10-13'}
+                  </span>
+                </div>
+
+                <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs">
+                  <span className="text-slate-500 dark:text-slate-400 block font-medium">Año / Periodo</span>
+                  <span className="font-bold text-slate-900 dark:text-white mt-0.5 block font-mono">
+                    {modalFichaDoc.anio || '2026'}
+                  </span>
+                </div>
+
+                <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs">
+                  <span className="text-slate-500 dark:text-slate-400 block font-medium">Procedencia</span>
+                  <span className="font-bold text-slate-900 dark:text-white mt-0.5 block">
+                    {modalFichaDoc.procedencia || '-'}
+                  </span>
+                </div>
+
+                <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs">
+                  <span className="text-slate-500 dark:text-slate-400 block font-medium">Lugar de Custodia</span>
+                  <span className="font-bold text-slate-900 dark:text-white mt-0.5 block">
+                    {modalFichaDoc.lugar || 'Almacén Principal'}
+                  </span>
+                </div>
+
+                <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs">
+                  <span className="text-slate-500 dark:text-slate-400 block font-medium">Almacén Asociado</span>
+                  <span className="font-bold text-slate-900 dark:text-white mt-0.5 block">
+                    {modalFichaDoc.almacenNombre || almacenActivo?.nombre || 'General'}
+                  </span>
+                </div>
+              </div>
+
+              {/* Custodia física o motivo */}
+              {modalFichaDoc.estado === 'archivado_fisico' ? (
+                <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20">
+                  <span className="text-xs font-bold text-emerald-800 dark:text-emerald-300 block">
+                    Ubicación Física del Documento (Archivador / Estante / Carpeta):
+                  </span>
+                  <p className="text-sm font-medium text-slate-900 dark:text-white mt-1 flex items-center gap-2">
+                    <MapPin className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <span>{modalFichaDoc.ubicacionFisica || 'Custodiado en archivo central'}</span>
+                  </p>
+                </div>
+              ) : (
+                <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/20">
+                  <span className="text-xs font-bold text-amber-800 dark:text-amber-300 block">
+                    Estado Pendiente de Custodia:
+                  </span>
+                  <p className="text-sm text-slate-900 dark:text-white mt-1 flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+                    <span>{modalFichaDoc.motivoPendiente || 'Pendiente de foliación y archivado definitivo'}</span>
+                  </p>
+                </div>
+              )}
+
+              {/* Observaciones o notas si existen */}
+              {modalFichaDoc.observaciones && (
+                <div className="p-3 rounded-xl bg-slate-100 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 text-xs">
+                  <span className="font-bold text-slate-700 dark:text-slate-300 block mb-0.5">Notas Documentales:</span>
+                  <p className="text-slate-600 dark:text-slate-400">{modalFichaDoc.observaciones}</p>
+                </div>
+              )}
+
+              {/* Documentos Adjuntos Digitales */}
+              <div className="space-y-2">
+                <span className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider block">
+                  Documentos Adjuntos Digitales
+                </span>
+                {modalFichaDoc.adjuntos && modalFichaDoc.adjuntos.length > 0 ? (
+                  <div className="space-y-2">
+                    {modalFichaDoc.adjuntos.map((adj) => (
+                      <div
+                        key={adj.id}
+                        className="p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 flex items-center justify-between gap-3 text-xs shadow-2xs"
+                      >
+                        <div className="flex items-center gap-2.5 truncate">
+                          <FileText className="w-5 h-5 text-red-500 shrink-0" />
+                          <div className="truncate">
+                            <span className="font-semibold text-slate-900 dark:text-white block truncate">
+                              {adj.nombreArchivo}
+                            </span>
+                            <span className="text-[11px] text-slate-500 dark:text-slate-400 block">
+                              Versión {adj.versionArchivo || '1.0'} · {adj.tamanoBytes ? `${Math.round(adj.tamanoBytes / 1024)} KB` : 'PDF'}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPdfVisorActivo({
+                                documentoId: adj.documentoId,
+                                nombreArchivo: adj.nombreArchivo,
+                                versionArchivo: adj.versionArchivo,
+                                tamanoBytes: adj.tamanoBytes,
+                                versiones: adj.versiones,
+                              })
+                            }
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold transition-colors cursor-pointer shadow-2xs"
+                            title="Previsualizar PDF en visor integrado"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                            <span>Ver PDF</span>
+                          </button>
+                          <a
+                            href={`${process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:4000/api/v1'}/documentos/versiones/${adj.documentoId}/descargar`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-800 dark:text-slate-200 font-semibold transition-colors"
+                          >
+                            <Download className="w-3.5 h-3.5" />
+                            <span>Descargar</span>
+                          </a>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xs text-slate-500 dark:text-slate-400 italic p-3 rounded-xl border border-dashed border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50">
+                    No hay archivos PDF digitalizados adjuntos a este expediente.
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {/* Pie del modal */}
+            <div className="px-6 py-3 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-slate-800/60 shrink-0">
+              <span className="text-xs text-slate-500 dark:text-slate-400">
+                Módulo M06 Archivo Documental & Custodia
+              </span>
+              <button
+                type="button"
+                onClick={() => setModalFichaDoc(null)}
+                className="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-200 hover:bg-slate-300 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-800 dark:text-slate-200 transition-colors cursor-pointer"
+              >
+                Cerrar Ficha
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body,
+      )}
+
+      {/* VISOR MODAL DE PDF EMBEBIDO */}
+      <VisorPdfModal
+        abierto={!!pdfVisorActivo}
+        archivo={pdfVisorActivo}
+        onCerrar={() => setPdfVisorActivo(null)}
+      />
     </div>
   );
 }

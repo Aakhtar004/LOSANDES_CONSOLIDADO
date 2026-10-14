@@ -1,4 +1,7 @@
 import { Injectable, NotFoundException, BadRequestException, ConflictException } from '@nestjs/common';
+import * as fs from 'fs';
+import * as path from 'path';
+import * as crypto from 'crypto';
 import { ContextoTransaccionalService } from '@infraestructura/base-datos/contexto-transaccional.service';
 import { ContextoUsuario } from '@compartido/tipos/comunes';
 import {
@@ -8,6 +11,10 @@ import {
   RegistrarDevolucionDto,
   RegistrarTrasladoDto,
   VincularDocumentoDigitalDto,
+  CrearExpedienteDocumentalDto,
+  ActualizarExpedienteDocumentalDto,
+  EliminarExpedienteDocumentalDto,
+  AdjuntarDocumentoPdfDto,
 } from '../presentacion/dtos/archivo.dtos';
 
 export interface UbicacionArchivo {
@@ -666,5 +673,709 @@ export class ArchivoRepositorio {
       const res = await cliente.query(sql, [contexto.organizacionId]);
       return res.rows[0];
     });
+  }
+
+  // ============================================================================
+  // 7. MÓDULO DE CONTROL DOCUMENTAL DE INGRESOS Y SALIDAS (M06)
+  // ============================================================================
+
+  async listarExpedientesDocumentales(
+    contexto: ContextoUsuario,
+    filtros: {
+      tipoMovimiento?: string;
+      estado?: string;
+      cliente?: string;
+      lugar?: string;
+      almacenId?: string;
+      anio?: number;
+      fechaDesde?: string;
+      fechaHasta?: string;
+      busqueda?: string;
+      pagina?: number;
+      limite?: number;
+    },
+  ): Promise<{
+    items: any[];
+    total: number;
+    pagina: number;
+    limite: number;
+    kpis: { total: number; archivados: number; pendientes: number; traspasos: number };
+  }> {
+    return this.db.ejecutarEnTransaccion(contexto, async (cliente) => {
+      const condiciones: string[] = ['ed.organizacion_id = $1', 'ed.eliminado_en IS NULL'];
+      const params: any[] = [contexto.organizacionId];
+      let pIdx = 2;
+
+      if (filtros.tipoMovimiento) {
+        condiciones.push(`ed.tipo_movimiento = $${pIdx++}`);
+        params.push(filtros.tipoMovimiento);
+      }
+      if (filtros.estado) {
+        condiciones.push(`ed.estado = $${pIdx++}`);
+        params.push(filtros.estado);
+      }
+      if (filtros.cliente) {
+        condiciones.push(`ed.cliente_nombre ILIKE $${pIdx++}`);
+        params.push(`%${filtros.cliente}%`);
+      }
+      if (filtros.lugar) {
+        condiciones.push(`ed.lugar ILIKE $${pIdx++}`);
+        params.push(`%${filtros.lugar}%`);
+      }
+      if (filtros.almacenId) {
+        condiciones.push(`ed.almacen_id = $${pIdx++}`);
+        params.push(filtros.almacenId);
+      }
+      if (filtros.anio) {
+        condiciones.push(`ed.anio = $${pIdx++}`);
+        params.push(filtros.anio);
+      }
+      if (filtros.fechaDesde) {
+        condiciones.push(`ed.fecha_documento >= $${pIdx++}`);
+        params.push(filtros.fechaDesde);
+      }
+      if (filtros.fechaHasta) {
+        condiciones.push(`ed.fecha_documento <= $${pIdx++}`);
+        params.push(filtros.fechaHasta);
+      }
+      if (filtros.busqueda) {
+        condiciones.push(
+          `(ed.numero_documento ILIKE $${pIdx} OR ed.cliente_nombre ILIKE $${pIdx} OR ed.observaciones ILIKE $${pIdx} OR ed.procedencia ILIKE $${pIdx})`,
+        );
+        params.push(`%${filtros.busqueda}%`);
+        pIdx++;
+      }
+
+      const whereClause = condiciones.join(' AND ');
+
+      // KPIs y total general calculados sobre los filtros de la tabla
+      const sqlKpis = `
+        SELECT
+          COUNT(*)::int AS "total",
+          COUNT(*) FILTER (WHERE ed.estado = 'archivado_fisico')::int AS "archivados",
+          COUNT(*) FILTER (WHERE ed.estado = 'pendiente')::int AS "pendientes",
+          COUNT(*) FILTER (WHERE ed.estado = 'traspaso')::int AS "traspasos"
+        FROM operacion.expedientes_documentales ed
+        WHERE ${whereClause}
+      `;
+      const resKpis = await cliente.query(sqlKpis, params);
+      const kpis = resKpis.rows[0] || { total: 0, archivados: 0, pendientes: 0, traspasos: 0 };
+
+      const pagina = filtros.pagina && filtros.pagina > 0 ? Number(filtros.pagina) : 1;
+      const limite = filtros.limite && filtros.limite > 0 ? Number(filtros.limite) : 25;
+      const offset = (pagina - 1) * limite;
+
+      const sqlItems = `
+        SELECT
+          ed.id,
+          ed.organizacion_id AS "organizacionId",
+          ed.tipo_movimiento AS "tipoMovimiento",
+          ed.numero_documento AS "numeroDocumento",
+          ed.anio,
+          ed.cliente_id AS "clienteId",
+          ed.cliente_nombre AS "clienteNombre",
+          ed.procedencia,
+          ed.lugar,
+          ed.almacen_id AS "almacenId",
+          alm.nombre AS "almacenNombre",
+          ed.movimiento_operativo_id AS "movimientoOperativoId",
+          ed.fecha_documento AS "fechaDocumento",
+          ed.numero_parte AS "numeroParte",
+          ed.total_partes AS "totalPartes",
+          (LPAD(ed.numero_parte::text, 2, '0') || '/' || LPAD(ed.total_partes::text, 2, '0')) AS "parteFormateada",
+          ed.estado,
+          ed.motivo_pendiente AS "motivoPendiente",
+          ed.ubicacion_fisica AS "ubicacionFisica",
+          ed.fecha_archivo_fisico AS "fechaArchivoFisico",
+          ed.observaciones,
+          ed.version_fila AS "versionFila",
+          ed.fecha_creacion AS "fechaCreacion",
+          u.nombre_completo AS "usuarioCreacionNombre",
+          (
+            SELECT json_agg(json_build_object(
+              'id', adj.id,
+              'documentoId', adj.documento_id,
+              'nombreArchivo', adj.nombre_archivo,
+              'tamanoBytes', adj.tamano_bytes,
+              'tipoMime', adj.tipo_mime,
+              'versionArchivo', adj.version_archivo,
+              'fechaCreacion', adj.fecha_creacion,
+              'versiones', (
+                SELECT COALESCE(json_agg(json_build_object(
+                  'id', v.id,
+                  'numeroVersion', v.numero_version,
+                  'nombreOriginal', v.nombre_original,
+                  'tamanoBytes', v.tamano_bytes,
+                  'tipoMime', v.tipo_mime,
+                  'fechaCreacion', v.fecha_creacion,
+                  'usuarioCreacionNombre', uv.nombre_completo
+                ) ORDER BY v.numero_version DESC), '[]'::json)
+                FROM operacion.versiones_documentos v
+                LEFT JOIN seguridad.usuarios uv ON uv.id = v.usuario_creacion_id
+                WHERE v.documento_id = adj.documento_id
+              )
+            ))
+            FROM operacion.adjuntos_expedientes_documentales adj
+            WHERE adj.expediente_id = ed.id
+          ) AS "adjuntos"
+        FROM operacion.expedientes_documentales ed
+        LEFT JOIN operacion.almacenes alm ON alm.id = ed.almacen_id
+        LEFT JOIN seguridad.usuarios u ON u.id = ed.usuario_creacion_id
+        WHERE ${whereClause}
+        ORDER BY ed.fecha_documento DESC, ed.fecha_creacion DESC
+        LIMIT $${pIdx++} OFFSET $${pIdx++}
+      `;
+      const resItems = await cliente.query(sqlItems, [...params, limite, offset]);
+
+      return {
+        items: resItems.rows,
+        total: kpis.total,
+        pagina,
+        limite,
+        kpis,
+      };
+    });
+  }
+
+  async crearExpedienteDocumental(
+    contexto: ContextoUsuario,
+    dto: CrearExpedienteDocumentalDto,
+  ): Promise<any> {
+    if (dto.numeroParte > dto.totalPartes) {
+      throw new BadRequestException('El número de parte no puede ser superior al total de partes');
+    }
+    if (dto.estado === 'pendiente' && (!dto.motivoPendiente || dto.motivoPendiente.trim() === '')) {
+      throw new BadRequestException('El motivo es obligatorio cuando el estado de documentación está pendiente');
+    }
+
+    return this.db.ejecutarEnTransaccion(contexto, async (cliente) => {
+      // 1. Validar no duplicidad
+      const checkSql = `
+        SELECT id FROM operacion.expedientes_documentales
+        WHERE organizacion_id = $1
+          AND tipo_movimiento = $2
+          AND numero_documento = $3
+          AND anio = $4
+          AND COALESCE(almacen_id, '00000000-0000-0000-0000-000000000000'::uuid) = COALESCE($5, '00000000-0000-0000-0000-000000000000'::uuid)
+          AND numero_parte = $6
+          AND eliminado_en IS NULL
+      `;
+      const existe = await cliente.query(checkSql, [
+        contexto.organizacionId,
+        dto.tipoMovimiento,
+        dto.numeroDocumento,
+        dto.anio,
+        dto.almacenId || null,
+        dto.numeroParte,
+      ]);
+      if (existe.rows.length > 0) {
+        throw new ConflictException(
+          `Ya existe un expediente registrado con el número ${dto.numeroDocumento} (${dto.tipoMovimiento}) para el año ${dto.anio} y parte ${dto.numeroParte}`,
+        );
+      }
+
+      // Si es archivado en físico y no vino fecha, asignar now()
+      const fechaArchivoFisico =
+        dto.estado === 'archivado_fisico'
+          ? dto.fechaArchivoFisico || new Date().toISOString()
+          : null;
+
+      const sql = `
+        INSERT INTO operacion.expedientes_documentales (
+          organizacion_id,
+          tipo_movimiento,
+          numero_documento,
+          anio,
+          cliente_id,
+          cliente_nombre,
+          procedencia,
+          lugar,
+          almacen_id,
+          movimiento_operativo_id,
+          fecha_documento,
+          numero_parte,
+          total_partes,
+          estado,
+          motivo_pendiente,
+          ubicacion_fisica,
+          fecha_archivo_fisico,
+          observaciones,
+          usuario_creacion_id
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
+        RETURNING
+          id,
+          organizacion_id AS "organizacionId",
+          tipo_movimiento AS "tipoMovimiento",
+          numero_documento AS "numeroDocumento",
+          anio,
+          cliente_id AS "clienteId",
+          cliente_nombre AS "clienteNombre",
+          procedencia,
+          lugar,
+          almacen_id AS "almacenId",
+          movimiento_operativo_id AS "movimientoOperativoId",
+          fecha_documento AS "fechaDocumento",
+          numero_parte AS "numeroParte",
+          total_partes AS "totalPartes",
+          estado,
+          motivo_pendiente AS "motivoPendiente",
+          ubicacion_fisica AS "ubicacionFisica",
+          fecha_archivo_fisico AS "fechaArchivoFisico",
+          observaciones,
+          version_fila AS "versionFila",
+          fecha_creacion AS "fechaCreacion"
+      `;
+
+      const res = await cliente.query(sql, [
+        contexto.organizacionId,
+        dto.tipoMovimiento,
+        dto.numeroDocumento,
+        dto.anio,
+        dto.clienteId || null,
+        dto.clienteNombre,
+        dto.procedencia,
+        dto.lugar,
+        dto.almacenId || null,
+        dto.movimientoOperativoId || null,
+        dto.fechaDocumento,
+        dto.numeroParte,
+        dto.totalPartes,
+        dto.estado,
+        dto.estado === 'pendiente' ? dto.motivoPendiente : null,
+        dto.estado === 'archivado_fisico' ? dto.ubicacionFisica : null,
+        fechaArchivoFisico,
+        dto.observaciones || null,
+        contexto.usuarioId,
+      ]);
+
+      const expediente = res.rows[0];
+
+      // Si incluye archivo PDF digital en base64
+      if (dto.archivoBase64 && dto.nombreArchivoAdjunto) {
+        await this.guardarAdjuntoInterno(
+          cliente,
+          contexto,
+          expediente.id,
+          dto.nombreArchivoAdjunto,
+          dto.archivoBase64,
+          'application/pdf',
+        );
+      }
+
+      return expediente;
+    });
+  }
+
+  async obtenerExpedienteDocumental(contexto: ContextoUsuario, id: string): Promise<any> {
+    return this.db.ejecutarEnTransaccion(contexto, async (cliente) => {
+      const sql = `
+        SELECT
+          ed.id,
+          ed.organizacion_id AS "organizacionId",
+          ed.tipo_movimiento AS "tipoMovimiento",
+          ed.numero_documento AS "numeroDocumento",
+          ed.anio,
+          ed.cliente_id AS "clienteId",
+          ed.cliente_nombre AS "clienteNombre",
+          ed.procedencia,
+          ed.lugar,
+          ed.almacen_id AS "almacenId",
+          alm.nombre AS "almacenNombre",
+          ed.movimiento_operativo_id AS "movimientoOperativoId",
+          ed.fecha_documento AS "fechaDocumento",
+          ed.numero_parte AS "numeroParte",
+          ed.total_partes AS "totalPartes",
+          (LPAD(ed.numero_parte::text, 2, '0') || '/' || LPAD(ed.total_partes::text, 2, '0')) AS "parteFormateada",
+          ed.estado,
+          ed.motivo_pendiente AS "motivoPendiente",
+          ed.ubicacion_fisica AS "ubicacionFisica",
+          ed.fecha_archivo_fisico AS "fechaArchivoFisico",
+          ed.observaciones,
+          ed.version_fila AS "versionFila",
+          ed.fecha_creacion AS "fechaCreacion",
+          u.nombre_completo AS "usuarioCreacionNombre",
+          ed.fecha_modificacion AS "fechaModificacion",
+          um.nombre_completo AS "usuarioModificacionNombre",
+          (
+            SELECT json_agg(json_build_object(
+              'id', adj.id,
+              'documentoId', adj.documento_id,
+              'nombreArchivo', adj.nombre_archivo,
+              'tamanoBytes', adj.tamano_bytes,
+              'tipoMime', adj.tipo_mime,
+              'rutaObjeto', adj.ruta_objeto,
+              'versionArchivo', adj.version_archivo,
+              'fechaCreacion', adj.fecha_creacion,
+              'usuarioCreacionNombre', uc.nombre_completo,
+              'versiones', (
+                SELECT COALESCE(json_agg(json_build_object(
+                  'id', v.id,
+                  'numeroVersion', v.numero_version,
+                  'nombreOriginal', v.nombre_original,
+                  'tamanoBytes', v.tamano_bytes,
+                  'tipoMime', v.tipo_mime,
+                  'fechaCreacion', v.fecha_creacion,
+                  'usuarioCreacionNombre', uv.nombre_completo
+                ) ORDER BY v.numero_version DESC), '[]'::json)
+                FROM operacion.versiones_documentos v
+                LEFT JOIN seguridad.usuarios uv ON uv.id = v.usuario_creacion_id
+                WHERE v.documento_id = adj.documento_id
+              )
+            ))
+            FROM operacion.adjuntos_expedientes_documentales adj
+            LEFT JOIN seguridad.usuarios uc ON uc.id = adj.usuario_creacion_id
+            WHERE adj.expediente_id = ed.id
+          ) AS "adjuntos"
+        FROM operacion.expedientes_documentales ed
+        LEFT JOIN operacion.almacenes alm ON alm.id = ed.almacen_id
+        LEFT JOIN seguridad.usuarios u ON u.id = ed.usuario_creacion_id
+        LEFT JOIN seguridad.usuarios um ON um.id = ed.usuario_modificacion_id
+        WHERE ed.organizacion_id = $1 AND ed.id = $2 AND ed.eliminado_en IS NULL
+      `;
+      const res = await cliente.query(sql, [contexto.organizacionId, id]);
+      if (res.rows.length === 0) {
+        throw new NotFoundException(`Expediente con ID ${id} no encontrado`);
+      }
+      return res.rows[0];
+    });
+  }
+
+  async actualizarExpedienteDocumental(
+    contexto: ContextoUsuario,
+    id: string,
+    dto: ActualizarExpedienteDocumentalDto,
+  ): Promise<any> {
+    return this.db.ejecutarEnTransaccion(contexto, async (cliente) => {
+      // 1. Obtener registro actual y validar concurrencia optimista
+      const actualRes = await cliente.query(
+        `SELECT id, version_fila, estado, numero_parte, total_partes, almacen_id, cliente_id FROM operacion.expedientes_documentales
+         WHERE organizacion_id = $1 AND id = $2 AND eliminado_en IS NULL`,
+        [contexto.organizacionId, id],
+      );
+      if (actualRes.rows.length === 0) {
+        throw new NotFoundException(`Expediente con ID ${id} no encontrado`);
+      }
+      const actual = actualRes.rows[0];
+      if (Number(actual.version_fila) !== Number(dto.versionFila)) {
+        throw new ConflictException(
+          'El expediente fue modificado simultáneamente por otro usuario. Por favor recarga los datos.',
+        );
+      }
+
+      const numParte = dto.numeroParte !== undefined ? dto.numeroParte : actual.numero_parte;
+      const totPartes = dto.totalPartes !== undefined ? dto.totalPartes : actual.total_partes;
+      if (numParte > totPartes) {
+        throw new BadRequestException('El número de parte no puede ser superior al total de partes');
+      }
+
+      const nuevoEstado = dto.estado || actual.estado;
+      if (nuevoEstado === 'pendiente' && (!dto.motivoPendiente || dto.motivoPendiente.trim() === '')) {
+        throw new BadRequestException('El motivo es obligatorio cuando el estado de documentación está pendiente');
+      }
+
+      // Si cambia de estado, campos que ya no correspondan se limpian
+      const motivoPendienteFinal = nuevoEstado === 'pendiente' ? dto.motivoPendiente : null;
+      const ubicacionFisicaFinal = nuevoEstado === 'archivado_fisico' ? dto.ubicacionFisica : null;
+      const fechaArchivoFisicoFinal =
+        nuevoEstado === 'archivado_fisico'
+          ? dto.fechaArchivoFisico || new Date().toISOString()
+          : null;
+
+      // Soporte explícito para desasignar cliente o almacén a NULL
+      const clienteIdFinal =
+        dto.clienteId !== undefined ? (dto.clienteId ? dto.clienteId : null) : actual.cliente_id;
+      const almacenIdFinal =
+        dto.almacenId !== undefined ? (dto.almacenId ? dto.almacenId : null) : actual.almacen_id;
+
+      const sql = `
+        UPDATE operacion.expedientes_documentales
+        SET
+          tipo_movimiento = COALESCE($1, tipo_movimiento),
+          numero_documento = COALESCE($2, numero_documento),
+          anio = COALESCE($3, anio),
+          cliente_id = $4,
+          cliente_nombre = COALESCE($5, cliente_nombre),
+          procedencia = COALESCE($6, procedencia),
+          lugar = COALESCE($7, lugar),
+          almacen_id = $8,
+          fecha_documento = COALESCE($9, fecha_documento),
+          numero_parte = COALESCE($10, numero_parte),
+          total_partes = COALESCE($11, total_partes),
+          estado = $12,
+          motivo_pendiente = $13,
+          ubicacion_fisica = $14,
+          fecha_archivo_fisico = $15,
+          observaciones = COALESCE($16, observaciones),
+          usuario_modificacion_id = $17,
+          fecha_modificacion = now()
+        WHERE organizacion_id = $18 AND id = $19 AND eliminado_en IS NULL
+        RETURNING
+          id,
+          tipo_movimiento AS "tipoMovimiento",
+          numero_documento AS "numeroDocumento",
+          anio,
+          cliente_nombre AS "clienteNombre",
+          procedencia,
+          lugar,
+          almacen_id AS "almacenId",
+          estado,
+          motivo_pendiente AS "motivoPendiente",
+          ubicacion_fisica AS "ubicacionFisica",
+          version_fila AS "versionFila"
+      `;
+
+      const res = await cliente.query(sql, [
+        dto.tipoMovimiento || null,
+        dto.numeroDocumento || null,
+        dto.anio || null,
+        clienteIdFinal,
+        dto.clienteNombre || null,
+        dto.procedencia || null,
+        dto.lugar || null,
+        almacenIdFinal,
+        dto.fechaDocumento || null,
+        dto.numeroParte || null,
+        dto.totalPartes || null,
+        nuevoEstado,
+        motivoPendienteFinal,
+        ubicacionFisicaFinal,
+        fechaArchivoFisicoFinal,
+        dto.observaciones !== undefined ? dto.observaciones : null,
+        contexto.usuarioId,
+        contexto.organizacionId,
+        id,
+      ]);
+
+      return res.rows[0];
+    });
+  }
+
+  async eliminarExpedienteDocumental(
+    contexto: ContextoUsuario,
+    id: string,
+    dto: EliminarExpedienteDocumentalDto,
+  ): Promise<{ mensaje: string; id: string }> {
+    return this.db.ejecutarEnTransaccion(contexto, async (cliente) => {
+      const sql = `
+        UPDATE operacion.expedientes_documentales
+        SET
+          eliminado_en = now(),
+          usuario_eliminacion_id = $1,
+          motivo_eliminacion = $2
+        WHERE organizacion_id = $3 AND id = $4 AND eliminado_en IS NULL
+        RETURNING id
+      `;
+      const res = await cliente.query(sql, [
+        contexto.usuarioId,
+        dto.motivoEliminacion,
+        contexto.organizacionId,
+        id,
+      ]);
+      if (res.rows.length === 0) {
+        throw new NotFoundException(`Expediente con ID ${id} no encontrado para eliminar`);
+      }
+      return { mensaje: 'Expediente eliminado lógicamente de forma segura', id };
+    });
+  }
+
+  async restaurarExpedienteDocumental(
+    contexto: ContextoUsuario,
+    id: string,
+  ): Promise<{ mensaje: string; id: string }> {
+    return this.db.ejecutarEnTransaccion(contexto, async (cliente) => {
+      const sql = `
+        UPDATE operacion.expedientes_documentales
+        SET
+          eliminado_en = NULL,
+          usuario_eliminacion_id = NULL,
+          motivo_eliminacion = NULL
+        WHERE organizacion_id = $1 AND id = $2 AND eliminado_en IS NOT NULL
+        RETURNING id
+      `;
+      const res = await cliente.query(sql, [contexto.organizacionId, id]);
+      if (res.rows.length === 0) {
+        throw new NotFoundException(`Expediente eliminado con ID ${id} no encontrado`);
+      }
+      return { mensaje: 'Expediente restaurado correctamente', id };
+    });
+  }
+
+  async adjuntarDocumentoPdf(
+    contexto: ContextoUsuario,
+    expedienteId: string,
+    dto: AdjuntarDocumentoPdfDto,
+  ): Promise<any> {
+    return this.db.ejecutarEnTransaccion(contexto, async (cliente) => {
+      // Verificar que el expediente exista
+      const expRes = await cliente.query(
+        `SELECT id FROM operacion.expedientes_documentales WHERE organizacion_id = $1 AND id = $2 AND eliminado_en IS NULL`,
+        [contexto.organizacionId, expedienteId],
+      );
+      if (expRes.rows.length === 0) {
+        throw new NotFoundException(`Expediente ${expedienteId} no encontrado`);
+      }
+
+      return this.guardarAdjuntoInterno(
+        cliente,
+        contexto,
+        expedienteId,
+        dto.nombreArchivo,
+        dto.archivoBase64,
+        dto.tipoMime || 'application/pdf',
+      );
+    });
+  }
+
+  private async guardarAdjuntoInterno(
+    cliente: any,
+    contexto: ContextoUsuario,
+    expedienteId: string,
+    nombreArchivo: string,
+    base64Data: string,
+    tipoMime: string,
+  ): Promise<any> {
+    const cleanBase64 = base64Data.replace(/^data:[^;]+;base64,/, '');
+    const buffer = Buffer.from(cleanBase64, 'base64');
+    const tamanoBytes = buffer.length;
+    const huellaSha256 = crypto.createHash('sha256').update(buffer).digest('hex');
+    const nombreLimpio = path.basename(nombreArchivo);
+
+    const rutaBase =
+      process.env.RUTA_ALMACENAMIENTO_LOCAL ||
+      path.resolve(process.cwd(), '../Base_Datos_Gestion_Operativa_v06/datos/archivos');
+    const carpetaContenedor = path.join(rutaBase, 'archivo-documental');
+    if (!fs.existsSync(carpetaContenedor)) {
+      fs.mkdirSync(carpetaContenedor, { recursive: true });
+    }
+
+    const claveObjeto = `${crypto.randomUUID()}-${nombreLimpio}`;
+    const rutaFisica = path.join(carpetaContenedor, claveObjeto);
+    await fs.promises.writeFile(rutaFisica, buffer);
+
+    // 1. Crear documento en operacion.documentos
+    const docRes = await cliente.query(
+      `INSERT INTO operacion.documentos (
+        organizacion_id, modulo, titulo, propietario_id, estado, usuario_creacion_id
+      ) VALUES ($1, 'M06', $2, $3, 'activo', $3)
+      RETURNING id`,
+      [contexto.organizacionId, nombreLimpio, contexto.usuarioId],
+    );
+    const documentoId = docRes.rows[0].id;
+
+    // 2. Crear versión del documento
+    await cliente.query(
+      `INSERT INTO operacion.versiones_documentos (
+        organizacion_id, usuario_creacion_id, documento_id, numero_version,
+        contenedor_id, proveedor_almacenamiento, clave_objeto, nombre_original,
+        tipo_mime, tamano_bytes, huella_sha256, estado
+      ) VALUES ($1, $2, $3, 1, 'archivo-documental', 'local', $4, $5, $6, $7, $8, 'cargado')`,
+      [
+        contexto.organizacionId,
+        contexto.usuarioId,
+        documentoId,
+        claveObjeto,
+        nombreLimpio,
+        tipoMime,
+        tamanoBytes,
+        huellaSha256,
+      ],
+    );
+
+    // 3. Crear relación en operacion.adjuntos_expedientes_documentales
+    const adjRes = await cliente.query(
+      `INSERT INTO operacion.adjuntos_expedientes_documentales (
+        organizacion_id, expediente_id, documento_id, nombre_archivo,
+        tamano_bytes, tipo_mime, ruta_objeto, version_archivo, usuario_creacion_id
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, 1, $8)
+      RETURNING
+        id,
+        documento_id AS "documentoId",
+        nombre_archivo AS "nombreArchivo",
+        tamano_bytes AS "tamanoBytes",
+        tipo_mime AS "tipoMime",
+        version_archivo AS "versionArchivo",
+        fecha_creacion AS "fechaCreacion"`,
+      [
+        contexto.organizacionId,
+        expedienteId,
+        documentoId,
+        nombreLimpio,
+        tamanoBytes,
+        tipoMime,
+        claveObjeto,
+        contexto.usuarioId,
+      ],
+    );
+
+    return adjRes.rows[0];
+  }
+
+  async exportarExpedientesDocumentalesCsv(
+    contexto: ContextoUsuario,
+    filtros: any,
+  ): Promise<string> {
+    const listado = await this.listarExpedientesDocumentales(contexto, {
+      ...filtros,
+      pagina: 1,
+      limite: 100000, // Exportar todo el conjunto filtrado
+    });
+
+    const encabezados = [
+      'Tipo Movimiento',
+      'N° Documento',
+      'Año',
+      'Cliente / Empresa',
+      'Procedencia',
+      'Lugar',
+      'Almacén',
+      'Fecha Documento',
+      'Parte',
+      'Estado Documentación',
+      'Motivo Pendiente',
+      'Ubicación Física',
+      'Fecha Archivo Físico',
+      'Observaciones',
+      'Fecha Creación',
+      'Responsable',
+    ];
+
+    const escapeCsv = (campo: any) => {
+      if (campo === null || campo === undefined) return '""';
+      const str = String(campo).replace(/"/g, '""');
+      return `"${str}"`;
+    };
+
+    const filas = listado.items.map((item) => [
+      escapeCsv(item.tipoMovimiento.toUpperCase()),
+      escapeCsv(item.numeroDocumento),
+      escapeCsv(item.anio),
+      escapeCsv(item.clienteNombre),
+      escapeCsv(item.procedencia),
+      escapeCsv(item.lugar),
+      escapeCsv(item.almacenNombre || 'No asignado'),
+      escapeCsv(item.fechaDocumento),
+      escapeCsv(item.parteFormateada),
+      escapeCsv(
+        item.estado === 'archivado_fisico'
+          ? 'Archivado en Físico'
+          : item.estado === 'pendiente'
+          ? 'Pendiente'
+          : 'Traspaso',
+      ),
+      escapeCsv(item.motivoPendiente || ''),
+      escapeCsv(item.ubicacionFisica || ''),
+      escapeCsv(item.fechaArchivoFisico || ''),
+      escapeCsv(item.observaciones || ''),
+      escapeCsv(item.fechaCreacion),
+      escapeCsv(item.usuarioCreacionNombre || ''),
+    ]);
+
+    // UTF-8 BOM (\uFEFF) para compatibilidad perfecta con Excel en español
+    return (
+      '\uFEFF' +
+      encabezados.join(';') +
+      '\r\n' +
+      filas.map((f) => f.join(';')).join('\r\n')
+    );
   }
 }

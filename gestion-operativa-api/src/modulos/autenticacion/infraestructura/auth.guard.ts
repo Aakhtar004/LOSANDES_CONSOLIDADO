@@ -21,6 +21,8 @@ export class AuthGuard implements CanActivate {
       if (parts.length === 2 && parts[0].toLowerCase() === 'bearer') {
         token = parts[1];
       }
+    } else if (request.query && request.query.token) {
+      token = String(request.query.token);
     }
 
     if (!token) {

@@ -517,11 +517,10 @@ export default function PaginaIngresosEgresos() {
         <nav className="-mb-px flex space-x-6 overflow-x-auto text-sm font-medium">
           <button
             onClick={() => setTabActiva('resumen')}
-            className={`flex items-center gap-2 border-b-2 py-3 text-sm font-medium transition-colors ${
-              tabActiva === 'resumen'
+            className={`flex items-center gap-2 border-b-2 py-3 text-sm font-medium transition-colors ${tabActiva === 'resumen'
                 ? 'border-emerald-600 text-emerald-600 dark:border-emerald-400 dark:text-emerald-400'
                 : 'border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200'
-            }`}
+              }`}
           >
             <Wallet className="h-4 w-4" />
             Cuentas y Saldos
@@ -529,11 +528,10 @@ export default function PaginaIngresosEgresos() {
 
           <button
             onClick={() => setTabActiva('movimientos')}
-            className={`flex items-center gap-2 border-b-2 py-3 text-sm font-medium transition-colors ${
-              tabActiva === 'movimientos'
+            className={`flex items-center gap-2 border-b-2 py-3 text-sm font-medium transition-colors ${tabActiva === 'movimientos'
                 ? 'border-emerald-600 text-emerald-600 dark:border-emerald-400 dark:text-emerald-400'
                 : 'border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200'
-            }`}
+              }`}
           >
             <Receipt className="h-4 w-4" />
             Libro Diario / Movimientos ({movimientos.length})
@@ -541,11 +539,10 @@ export default function PaginaIngresosEgresos() {
 
           <button
             onClick={() => setTabActiva('nuevo_movimiento')}
-            className={`flex items-center gap-2 border-b-2 py-3 text-sm font-medium transition-colors ${
-              tabActiva === 'nuevo_movimiento'
+            className={`flex items-center gap-2 border-b-2 py-3 text-sm font-medium transition-colors ${tabActiva === 'nuevo_movimiento'
                 ? 'border-emerald-600 text-emerald-600 dark:border-emerald-400 dark:text-emerald-400'
                 : 'border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200'
-            }`}
+              }`}
           >
             <TrendingUp className="h-4 w-4 text-emerald-500" />
             Registrar Ingreso / Egreso
@@ -553,11 +550,10 @@ export default function PaginaIngresosEgresos() {
 
           <button
             onClick={() => setTabActiva('transferencia')}
-            className={`flex items-center gap-2 border-b-2 py-3 text-sm font-medium transition-colors ${
-              tabActiva === 'transferencia'
+            className={`flex items-center gap-2 border-b-2 py-3 text-sm font-medium transition-colors ${tabActiva === 'transferencia'
                 ? 'border-emerald-600 text-emerald-600 dark:border-emerald-400 dark:text-emerald-400'
                 : 'border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200'
-            }`}
+              }`}
           >
             <ArrowRightLeft className="h-4 w-4 text-blue-500" />
             Transferencia entre Cuentas
@@ -565,11 +561,10 @@ export default function PaginaIngresosEgresos() {
 
           <button
             onClick={() => setTabActiva('cuentas')}
-            className={`flex items-center gap-2 border-b-2 py-3 text-sm font-medium transition-colors ${
-              tabActiva === 'cuentas'
+            className={`flex items-center gap-2 border-b-2 py-3 text-sm font-medium transition-colors ${tabActiva === 'cuentas'
                 ? 'border-emerald-600 text-emerald-600 dark:border-emerald-400 dark:text-emerald-400'
                 : 'border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200'
-            }`}
+              }`}
           >
             <Building className="h-4 w-4" />
             Configurar Cuentas
@@ -577,11 +572,10 @@ export default function PaginaIngresosEgresos() {
 
           <button
             onClick={() => setTabActiva('categorias')}
-            className={`flex items-center gap-2 border-b-2 py-3 text-sm font-medium transition-colors ${
-              tabActiva === 'categorias'
+            className={`flex items-center gap-2 border-b-2 py-3 text-sm font-medium transition-colors ${tabActiva === 'categorias'
                 ? 'border-emerald-600 text-emerald-600 dark:border-emerald-400 dark:text-emerald-400'
                 : 'border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200'
-            }`}
+              }`}
           >
             <SlidersHorizontal className="h-4 w-4" />
             Categorías Presupuestales
@@ -638,11 +632,10 @@ export default function PaginaIngresosEgresos() {
                       <p className="font-mono text-xs text-slate-500">{c.codigo}</p>
                     </div>
                     <span
-                      className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
-                        c.moneda === 'PEN'
+                      className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${c.moneda === 'PEN'
                           ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
                           : 'bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300'
-                      }`}
+                        }`}
                     >
                       {c.moneda}
                     </span>
@@ -711,7 +704,7 @@ export default function PaginaIngresosEgresos() {
                 <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
                 <input
                   type="text"
-                  placeholder="Ej: F001-442, 20601234567, Flete..."
+                  placeholder="Ej: F001-442, 20122116604, Flete..."
                   value={busquedaTexto}
                   onChange={(e) => setBusquedaTexto(e.target.value)}
                   className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-xs text-slate-900 outline-none focus:border-emerald-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
@@ -797,9 +790,8 @@ export default function PaginaIngresosEgresos() {
                       return (
                         <tr
                           key={m.id}
-                          className={`transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/40 ${
-                            esAnulado ? 'bg-red-50/30 opacity-70 dark:bg-red-950/10' : ''
-                          }`}
+                          className={`transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/40 ${esAnulado ? 'bg-red-50/30 opacity-70 dark:bg-red-950/10' : ''
+                            }`}
                         >
                           <td className="px-4 py-3 font-mono font-semibold text-slate-900 dark:text-slate-100">
                             {m.numeroOperacionInterna}
@@ -839,13 +831,12 @@ export default function PaginaIngresosEgresos() {
                           </td>
                           <td className="px-4 py-3">
                             <span
-                              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold ${
-                                m.tipoMovimiento === 'ingreso'
+                              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold ${m.tipoMovimiento === 'ingreso'
                                   ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
                                   : m.tipoMovimiento === 'egreso'
                                     ? 'bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300'
                                     : 'bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300'
-                              }`}
+                                }`}
                             >
                               {esIngreso ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}
                               {m.tipoMovimiento === 'ingreso'
@@ -858,13 +849,12 @@ export default function PaginaIngresosEgresos() {
                             </span>
                           </td>
                           <td
-                            className={`whitespace-nowrap px-4 py-3 text-right font-mono font-bold ${
-                              esAnulado
+                            className={`whitespace-nowrap px-4 py-3 text-right font-mono font-bold ${esAnulado
                                 ? 'text-slate-400 line-through'
                                 : esIngreso
                                   ? 'text-emerald-600 dark:text-emerald-400'
                                   : 'text-red-600 dark:text-red-400'
-                            }`}
+                              }`}
                           >
                             {esIngreso ? '+ ' : '- '}
                             {m.moneda === 'PEN' ? 'S/. ' : '$ '}
@@ -872,13 +862,12 @@ export default function PaginaIngresosEgresos() {
                           </td>
                           <td className="px-4 py-3 text-center">
                             <span
-                              className={`rounded px-2 py-0.5 text-[10px] font-bold uppercase ${
-                                m.estado === 'contabilizado'
+                              className={`rounded px-2 py-0.5 text-[10px] font-bold uppercase ${m.estado === 'contabilizado'
                                   ? 'bg-green-100 text-green-800 dark:bg-green-950 dark:text-green-300'
                                   : m.estado === 'anulado'
                                     ? 'bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300'
                                     : 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
-                              }`}
+                                }`}
                             >
                               {m.estado}
                             </span>
@@ -936,11 +925,10 @@ export default function PaginaIngresosEgresos() {
                   <button
                     type="button"
                     onClick={() => setFormMov((prev) => ({ ...prev, tipoMovimiento: 'ingreso' }))}
-                    className={`flex items-center justify-center gap-2 rounded-lg border py-2.5 text-xs font-bold transition-all ${
-                      formMov.tipoMovimiento === 'ingreso'
+                    className={`flex items-center justify-center gap-2 rounded-lg border py-2.5 text-xs font-bold transition-all ${formMov.tipoMovimiento === 'ingreso'
                         ? 'border-emerald-600 bg-emerald-50 text-emerald-700 shadow-sm dark:bg-emerald-950 dark:text-emerald-300'
                         : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
-                    }`}
+                      }`}
                   >
                     <TrendingUp className="h-4 w-4" />
                     INGRESO (+)
@@ -948,11 +936,10 @@ export default function PaginaIngresosEgresos() {
                   <button
                     type="button"
                     onClick={() => setFormMov((prev) => ({ ...prev, tipoMovimiento: 'egreso' }))}
-                    className={`flex items-center justify-center gap-2 rounded-lg border py-2.5 text-xs font-bold transition-all ${
-                      formMov.tipoMovimiento === 'egreso'
+                    className={`flex items-center justify-center gap-2 rounded-lg border py-2.5 text-xs font-bold transition-all ${formMov.tipoMovimiento === 'egreso'
                         ? 'border-red-600 bg-red-50 text-red-700 shadow-sm dark:bg-red-950 dark:text-red-300'
                         : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
-                    }`}
+                      }`}
                   >
                     <TrendingDown className="h-4 w-4" />
                     EGRESO (-)
@@ -1575,13 +1562,12 @@ export default function PaginaIngresosEgresos() {
                       <div className="flex items-center gap-2">
                         <span className="font-mono text-xs font-bold text-slate-900 dark:text-slate-100">{c.codigo}</span>
                         <span
-                          className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${
-                            c.tipo === 'ingreso'
+                          className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${c.tipo === 'ingreso'
                               ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
                               : c.tipo === 'egreso'
                                 ? 'bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300'
                                 : 'bg-purple-100 text-purple-800 dark:bg-purple-950 dark:text-purple-300'
-                          }`}
+                            }`}
                         >
                           {c.tipo}
                         </span>

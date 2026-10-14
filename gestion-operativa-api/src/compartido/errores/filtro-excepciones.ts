@@ -102,6 +102,10 @@ export class FiltroExcepcionesGlobal implements ExceptionFilter {
         status = HttpStatus.BAD_REQUEST;
         codigo = 'ERROR_REGLA_NEGOCIO';
         mensaje = exception.message;
+      } else if (errCualquiera.status === 413 || errCualquiera.type === 'entity.too.large') {
+        status = HttpStatus.PAYLOAD_TOO_LARGE;
+        codigo = 'TAMANO_PAYLOAD_EXCEDIDO';
+        mensaje = 'El archivo o solicitud excede el límite máximo permitido (50 MB)';
       } else {
         this.logger.error(`Error no controlado: ${exception.message}`, exception.stack);
       }
