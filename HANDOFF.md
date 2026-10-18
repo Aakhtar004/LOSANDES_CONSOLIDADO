@@ -14,6 +14,7 @@
 - `feature/m04-acceso`
 - `feature/m05-expedientes`
 - `feature/m06-archivo`
+- `feature/m03-multi-almacen-cuadrantes-pisos-v05` (Rama activa de M03 V05)
 
 ---
 
@@ -21,6 +22,7 @@
 
 | Módulo / Hito | Backend NestJS | Frontend Next.js | Base de Datos & Auditoría | Suite E2E | Estado |
 |---|---|---|---|---|---|
+| **M03 V05 - Multi-Almacén, Pisos y Cuadrantes** | Endpoints de Almacenes (CRUD con bloqueo de seguridad), Pisos (`/pisos`), persistencia CAD (`/cuadrantes`) e Ingreso transaccional a cuadrantes (`POST /inventario/ingresos-deposito`). | Next.js 15 App Router: 3 pestañas originales (1. Plano & Cuadrantes, 2. Control de Ingresos, 3. Diseñador CAD), Malla métrica 0.50m, Pisos independientes con Capa Fantasma difuminada inerte (`v5Ghost`) y "Ubicar en Plano". | Migración 12 (`20261018180000_12_deposito_cuadrantes_pisos_v05.sql`) aplicada en Docker: `asignaciones_cuadrantes_inventario` con RLS, version_fila y auditoría. | `npx tsc --noEmit` exit 0 (API & Web) + 12 migraciones validadas (100%) | Completado |
 | **LAY 01 - Fundación & Shell** | Autenticación Argon2id, tokens de sesión, Outbox service, auditoría diffs. | Shell Web, Dark/Light mode, Campana + Drawer Notificaciones, `/inicio`, `/auditoria`. | PostgreSQL 17 (puerto 5433), Migraciones 01 a 10, RLS activo, roles técnicos. | `test-e2e-lay01.py` (8/8) | Completado |
 | **LAY 02–06 - M03 Plano Espacial & Creación Libre** | Validación geométrica Shoelace, colisiones AABB/SAT, persistencia de polígonos libres (`puntos_poligono_json`). | Editor 2D/3D isométrico SVG, asistente de matriz, control de versiones, modal ampliado (`max-w-6xl`) con mesa de trazo CAD (`600x380 px`), posicionamiento libre de puntos por arrastre/clic y presets rápidos. | `versiones_planos`, `niveles`, `zonas`, `estanterias`, `ubicaciones`, `almacenes` con soporte perimetral. | `test-e2e-lay02.py` (12/12) | Completado |
 | **LAY 07–08 - M03 Stock & Kardex** | Catálogos maestros, movimientos doble partida, bloqueos/cuarentena con liberación. RLS session context injection en repositorios. | `/inventario-deposito` con plano interactivo y distribución en vivo como vista principal, selector de almacén, controles de zoom (+/-), inspección al clic, panel lateral de pintado de celdas sin sobreposición y reporte de llenado. | `movimientos_inventario`, `asientos_inventario`, `bloqueos_inventario`, vistas disponibilidad. | `test-e2e-lay07.py` (16/16) | Completado |

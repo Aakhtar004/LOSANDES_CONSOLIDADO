@@ -63,9 +63,16 @@
    - **Altura Reactiva Proporcional al Viewport:** Se sustituyó la altura fija `min-h-[720px]` por la regla adaptativa `h-[calc(100vh-230px)] min-h-[480px] max-h-[740px]` tanto en el lienzo operativo 2D, como en el Diseñador CAD y en el panel lateral de asignación de celdas (`panelRegistroAbierto`), garantizando que el plano completo y sus controles quepan íntegramente en pantallas de laptops (768p) y monitores de escritorio (1080p) sin provocar desbordamiento vertical.
    - **Marcador Beacon Pin Espacial Flotante:** Inclusión en el lienzo SVG de un pin indicador flotante (`📍 N° Ingreso: ...`) animado (`animate-bounce`, badge azul con sombra proyectada y borde nítido) posicionado en las coordenadas exactas $(x, y)$ calculadas a partir del bounding box de los cuadrantes asignados a la mercadería.
    - **Banner Compacto de Enfoque y Navegación Bidireccional:** Notificación superior compacta con badge de estado pulsante, código de ingreso, zona, botón `[Ver Ficha Documental]`, botón `[← Volver a Control de Ingresos]` (retorno inmediato a la tabla de ingresos en 1 solo clic) y botón `[✕ Quitar Enfoque]`.
-
-
-
-
-
-
+9. **M03 V05 Multi-Almacén, Cuadrantes Métricos, Pisos y Capa Fantasma (Ghost Layer):**
+   - **Migración 12 (`20261018180000_12_deposito_cuadrantes_pisos_v05.sql`):** Columnas en `operacion.almacenes` (`forma`, `ancho_m`, `largo_m`, `cantidad_pisos`, `vertices`), en `operacion.niveles_edificio` (`piso_numero`, `retiro_m`, `poligono`), en `operacion.versiones_planos` (`datos_malla`) y creación de `operacion.asignaciones_cuadrantes_inventario` con RLS, version_fila, auditoría e índices únicos. Aplicada y validada en Docker (12/12 migraciones OK).
+   - **Backend NestJS (`gestion-operativa-api`):**
+     - Endpoints CRUD de almacenes (`GET/POST/PUT/DELETE /almacenes`) con bloqueo estricto de cambio de geometría/dimensiones si el almacén contiene zonas o inventario.
+     - Endpoints de pisos (`GET/POST/PUT/DELETE /almacenes/:id/pisos`) para alta, configuración de retiro y eliminación segura de plantas vacías.
+     - Persistencia de malla CAD (`GET/PUT /almacenes/:id/cuadrantes`).
+     - Endpoint transaccional de ingresos (`POST /inventario/ingresos-deposito`) que asegura automáticamente partida, zona, ubicación en plano publicado y registro en `asignaciones_cuadrantes_inventario` y `movimientos_inventario` sin fallbacks simulados.
+     - Endpoint de consulta de asignaciones (`GET /inventario/ingresos-deposito?almacenId=...`).
+   - **Frontend Next.js 15 (`gestion-operativa-web`):**
+     - Respeto de las 3 pestañas originales: `1. Plano & Cuadrantes` (visualizar y registrar), `2. Control de Ingresos` (consulta directa con Ubicar en Plano, sin subpestañas extra de kardex/maestros), `3. Diseñador CAD & Medidas` (malla 0.50m, herramientas, asignación de función post-selección).
+     - Multi-almacén con selector global, modal con preview SVG reactivo (Shoelace) y 5 formas base (Rectangular, L, T, Trapecio, Polígono).
+     - Pisos independientes con selector dinámico y Capa Fantasma (`v5Ghost`) del piso inferior para piso $\ge 2$ con estilo punteado, difuminado y slider de opacidad, 100% inerte (`pointer-events: none`).
+     - Compilación limpia de TypeScript tanto en API como en Web (`npx tsc --noEmit` exit 0).
