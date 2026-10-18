@@ -1,9 +1,32 @@
-import { Controller, Get, Post, Body, Req, UseGuards } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Post,
+  Put,
+  Delete,
+  Body,
+  Param,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
 import { AuthGuard } from '@modulos/autenticacion/infraestructura/auth.guard';
 import { RolesGuard, PermisoRequerido } from '@modulos/autenticacion/infraestructura/roles.guard';
-import { ListarAlmacenesCasoUso, CrearAlmacenCasoUso } from '../aplicacion/listar-almacenes.caso-uso';
-import { CrearAlmacenDto } from './dtos/almacen.dtos';
-import { ContextoUsuario } from '@compartido/tipos/comunes';
+import {
+  ListarAlmacenesCasoUso,
+  CrearAlmacenCasoUso,
+  ActualizarAlmacenCasoUso,
+  EliminarAlmacenCasoUso,
+  GestionarPisosCasoUso,
+  GestionarCuadrantesCadCasoUso,
+} from '../aplicacion/listar-almacenes.caso-uso';
+import {
+  CrearAlmacenDto,
+  ActualizarAlmacenDto,
+  CrearPisoDto,
+  ActualizarPisoDto,
+  GuardarCuadrantesCadDto,
+} from './dtos/almacen.dtos';
+import { ContextoUsuario, UUID } from '@compartido/tipos/comunes';
 
 @UseGuards(AuthGuard, RolesGuard)
 @Controller('almacenes')
@@ -11,8 +34,15 @@ export class AlmacenesController {
   constructor(
     private readonly listarAlmacenesCasoUso: ListarAlmacenesCasoUso,
     private readonly crearAlmacenCasoUso: CrearAlmacenCasoUso,
+    private readonly actualizarAlmacenCasoUso: ActualizarAlmacenCasoUso,
+    private readonly eliminarAlmacenCasoUso: EliminarAlmacenCasoUso,
+    private readonly gestionarPisosCasoUso: GestionarPisosCasoUso,
+    private readonly gestionarCuadrantesCadCasoUso: GestionarCuadrantesCadCasoUso,
   ) {}
 
+  // ==========================================
+  // ALMACENES
+  // ==========================================
   @PermisoRequerido('M03', 'consultar')
   @Get()
   async listar(@Req() req: any) {
@@ -25,5 +55,88 @@ export class AlmacenesController {
   async crear(@Req() req: any, @Body() dto: CrearAlmacenDto) {
     const usuario = req.usuario as ContextoUsuario;
     return await this.crearAlmacenCasoUso.ejecutar(usuario, dto);
+  }
+
+  @PermisoRequerido('M03', 'configurar')
+  @Put(':id')
+  async actualizar(
+    @Req() req: any,
+    @Param('id') id: UUID,
+    @Body() dto: ActualizarAlmacenDto,
+  ) {
+    const usuario = req.usuario as ContextoUsuario;
+    return await this.actualizarAlmacenCasoUso.ejecutar(usuario, id, dto);
+  }
+
+  @PermisoRequerido('M03', 'configurar')
+  @Delete(':id')
+  async eliminar(@Req() req: any, @Param('id') id: UUID) {
+    const usuario = req.usuario as ContextoUsuario;
+    return await this.eliminarAlmacenCasoUso.ejecutar(usuario, id);
+  }
+
+  // ==========================================
+  // PISOS DEL ALMACÉN
+  // ==========================================
+  @PermisoRequerido('M03', 'consultar')
+  @Get(':id/pisos')
+  async listarPisos(@Req() req: any, @Param('id') id: UUID) {
+    const usuario = req.usuario as ContextoUsuario;
+    return await this.gestionarPisosCasoUso.listar(usuario, id);
+  }
+
+  @PermisoRequerido('M03', 'configurar')
+  @Post(':id/pisos')
+  async crearPiso(
+    @Req() req: any,
+    @Param('id') id: UUID,
+    @Body() dto: CrearPisoDto,
+  ) {
+    const usuario = req.usuario as ContextoUsuario;
+    return await this.gestionarPisosCasoUso.crear(usuario, id, dto);
+  }
+
+  @PermisoRequerido('M03', 'configurar')
+  @Put(':id/pisos/:pisoId')
+  async actualizarPiso(
+    @Req() req: any,
+    @Param('id') id: UUID,
+    @Param('pisoId') pisoId: UUID,
+    @Body() dto: ActualizarPisoDto,
+  ) {
+    const usuario = req.usuario as ContextoUsuario;
+    return await this.gestionarPisosCasoUso.actualizar(usuario, id, pisoId, dto);
+  }
+
+  @PermisoRequerido('M03', 'configurar')
+  @Delete(':id/pisos/:pisoId')
+  async eliminarPiso(
+    @Req() req: any,
+    @Param('id') id: UUID,
+    @Param('pisoId') pisoId: UUID,
+  ) {
+    const usuario = req.usuario as ContextoUsuario;
+    return await this.gestionarPisosCasoUso.eliminar(usuario, id, pisoId);
+  }
+
+  // ==========================================
+  // CUADRANTES CAD POR PISO
+  // ==========================================
+  @PermisoRequerido('M03', 'consultar')
+  @Get(':id/cuadrantes')
+  async obtenerCuadrantesCad(@Req() req: any, @Param('id') id: UUID) {
+    const usuario = req.usuario as ContextoUsuario;
+    return await this.gestionarCuadrantesCadCasoUso.obtener(usuario, id);
+  }
+
+  @PermisoRequerido('M03', 'configurar')
+  @Put(':id/cuadrantes')
+  async guardarCuadrantesCad(
+    @Req() req: any,
+    @Param('id') id: UUID,
+    @Body() dto: GuardarCuadrantesCadDto,
+  ) {
+    const usuario = req.usuario as ContextoUsuario;
+    return await this.gestionarCuadrantesCadCasoUso.guardar(usuario, id, dto);
   }
 }

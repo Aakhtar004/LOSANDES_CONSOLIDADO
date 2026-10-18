@@ -2,6 +2,8 @@ import { Injectable } from '@nestjs/common';
 import { DatabaseProvider } from '@infraestructura/base-datos/database.provider';
 import { ContextoTransaccionalService } from '@infraestructura/base-datos/contexto-transaccional.service';
 import { UUID, ContextoUsuario } from '@compartido/tipos/comunes';
+import { ActualizarAlmacenDto, CrearPisoDto, ActualizarPisoDto } from '../presentacion/dtos/almacen.dtos';
+import { ErrorDominio } from '@compartido/errores/errores';
 
 export interface AlmacenItem {
   id: UUID;
@@ -9,10 +11,26 @@ export interface AlmacenItem {
   codigo: string;
   nombre: string;
   direccion: string | null;
+  forma: string;
+  anchoMetros: number;
+  largoMetros: number;
+  cantidadPisos: number;
+  vertices: { x: number; y: number }[];
   estaActivo: boolean;
   fechaCreacion: Date;
   versionFila: number;
   contorno?: { x: number; y: number }[];
+}
+
+export interface PisoItem {
+  id: UUID;
+  almacenId: UUID;
+  codigo: string;
+  nombre: string;
+  pisoNumero: number;
+  retiroMetros: number;
+  poligono: { x: number; y: number }[] | null;
+  estaActivo: boolean;
 }
 
 @Injectable()
@@ -26,6 +44,11 @@ export class AlmacenesRepositorio {
     return await this.transaccional.ejecutarConsultaSegura(contexto, async (cliente) => {
       const sql = `
         SELECT a.id, a.organizacion_id AS "organizacionId", a.codigo, a.nombre, a.direccion,
+               COALESCE(a.forma, 'rectangular') AS "forma",
+               COALESCE(a.ancho_m, 20.0)::float AS "anchoMetros",
+               COALESCE(a.largo_m, 13.0)::float AS "largoMetros",
+               COALESCE(a.cantidad_pisos, 1)::int AS "cantidadPisos",
+               COALESCE(a.vertices, '[]'::jsonb) AS "vertices",
                a.esta_activo AS "estaActivo", a.fecha_creacion AS "fechaCreacion",
                a.version_fila AS "versionFila",
                np.contorno AS "contorno"
@@ -38,25 +61,38 @@ export class AlmacenesRepositorio {
           ORDER BY vp.numero_revision DESC
           LIMIT 1
         ) np ON TRUE
-        WHERE a.organizacion_id = $1
+        WHERE a.organizacion_id = $1 AND a.esta_activo = true
         ORDER BY a.codigo ASC
       `;
       const res = await cliente.query(sql, [contexto.organizacionId]);
-      return res.rows.map((row: any) => {
-        let ancho = 30;
-        let largo = 45;
-        if (row.contorno && Array.isArray(row.contorno) && row.contorno.length > 0) {
-          const xs = row.contorno.map((p: any) => Number(p.x) || 0);
-          const ys = row.contorno.map((p: any) => Number(p.y) || 0);
-          ancho = Math.max(10, Math.ceil(Math.max(...xs)));
-          largo = Math.max(10, Math.ceil(Math.max(...ys)));
-        }
-        return {
-          ...row,
-          anchoMetros: ancho,
-          largoMetros: largo,
-        };
-      });
+      return res.rows.map((row: any) => ({
+        ...row,
+        vertices: Array.isArray(row.vertices) ? row.vertices : [],
+      }));
+    });
+  }
+
+  async buscarPorId(contexto: ContextoUsuario, almacenId: UUID): Promise<AlmacenItem | null> {
+    return await this.transaccional.ejecutarConsultaSegura(contexto, async (cliente) => {
+      const sql = `
+        SELECT a.id, a.organizacion_id AS "organizacionId", a.codigo, a.nombre, a.direccion,
+               COALESCE(a.forma, 'rectangular') AS "forma",
+               COALESCE(a.ancho_m, 20.0)::float AS "anchoMetros",
+               COALESCE(a.largo_m, 13.0)::float AS "largoMetros",
+               COALESCE(a.cantidad_pisos, 1)::int AS "cantidadPisos",
+               COALESCE(a.vertices, '[]'::jsonb) AS "vertices",
+               a.esta_activo AS "estaActivo", a.fecha_creacion AS "fechaCreacion",
+               a.version_fila AS "versionFila"
+        FROM operacion.almacenes a
+        WHERE a.organizacion_id = $1 AND a.id = $2
+      `;
+      const res = await cliente.query(sql, [contexto.organizacionId, almacenId]);
+      if (res.rows.length === 0) return null;
+      const row = res.rows[0];
+      return {
+        ...row,
+        vertices: Array.isArray(row.vertices) ? row.vertices : [],
+      };
     });
   }
 
@@ -74,30 +110,274 @@ export class AlmacenesRepositorio {
     });
   }
 
-  async crearAlmacen(
+  async actualizarAlmacen(
     contexto: ContextoUsuario,
-    codigo: string,
-    nombre: string,
-    direccion?: string,
+    almacenId: UUID,
+    dto: ActualizarAlmacenDto,
   ): Promise<AlmacenItem> {
     return await this.transaccional.ejecutarEnTransaccion(contexto, async (cliente) => {
+      const actual = await this.buscarPorId(contexto, almacenId);
+      if (!actual) {
+        throw new ErrorDominio('El almacén especificado no existe.');
+      }
+
+      // Validar si intenta cambiar forma, dimensiones o vértices
+      const cambioGeometria =
+        (dto.forma && dto.forma !== actual.forma) ||
+        (dto.anchoMetros && dto.anchoMetros !== actual.anchoMetros) ||
+        (dto.largoMetros && dto.largoMetros !== actual.largoMetros) ||
+        (dto.vertices && JSON.stringify(dto.vertices) !== JSON.stringify(actual.vertices));
+
+      if (cambioGeometria) {
+        const checkZonas = await cliente.query(
+          `SELECT COUNT(*)::int as total FROM operacion.zonas WHERE organizacion_id = $1 AND almacen_id = $2 AND esta_activo = true`,
+          [contexto.organizacionId, almacenId],
+        );
+        const checkMovs = await cliente.query(
+          `SELECT COUNT(*)::int as total FROM operacion.asignaciones_cuadrantes_inventario WHERE organizacion_id = $1 AND almacen_id = $2`,
+          [contexto.organizacionId, almacenId],
+        );
+        if (checkZonas.rows[0].total > 0 || checkMovs.rows[0].total > 0) {
+          throw new ErrorDominio(
+            'Bloqueo de seguridad: No se pueden alterar las dimensiones, forma ni contorno de un almacén que ya contiene zonas configuradas o inventario registrado.',
+          );
+        }
+      }
+
       const sql = `
-        INSERT INTO operacion.almacenes (
-          organizacion_id, usuario_creacion_id, codigo, nombre, direccion
-        )
-        VALUES ($1, $2, $3, $4, $5)
+        UPDATE operacion.almacenes
+        SET nombre = COALESCE($3, nombre),
+            direccion = COALESCE($4, direccion),
+            forma = COALESCE($5, forma),
+            ancho_m = COALESCE($6, ancho_m),
+            largo_m = COALESCE($7, largo_m),
+            cantidad_pisos = COALESCE($8, cantidad_pisos),
+            vertices = COALESCE($9, vertices)
+        WHERE organizacion_id = $1 AND id = $2
         RETURNING id, organizacion_id AS "organizacionId", codigo, nombre, direccion,
+                  forma, ancho_m::float AS "anchoMetros", largo_m::float AS "largoMetros",
+                  cantidad_pisos::int AS "cantidadPisos", vertices,
                   esta_activo AS "estaActivo", fecha_creacion AS "fechaCreacion",
                   version_fila AS "versionFila"
       `;
       const res = await cliente.query(sql, [
         contexto.organizacionId,
-        contexto.usuarioId,
-        codigo.toUpperCase().trim(),
-        nombre.trim(),
-        direccion ? direccion.trim() : null,
+        almacenId,
+        dto.nombre?.trim() || null,
+        dto.direccion !== undefined ? dto.direccion?.trim() || null : null,
+        dto.forma || null,
+        dto.anchoMetros || null,
+        dto.largoMetros || null,
+        dto.cantidadPisos || null,
+        dto.vertices ? JSON.stringify(dto.vertices) : null,
       ]);
+
       return res.rows[0];
+    });
+  }
+
+  async eliminarAlmacen(contexto: ContextoUsuario, almacenId: UUID): Promise<{ id: UUID; mensaje: string }> {
+    return await this.transaccional.ejecutarEnTransaccion(contexto, async (cliente) => {
+      const checkZonas = await cliente.query(
+        `SELECT COUNT(*)::int as total FROM operacion.zonas WHERE organizacion_id = $1 AND almacen_id = $2 AND esta_activo = true`,
+        [contexto.organizacionId, almacenId],
+      );
+      const checkMovs = await cliente.query(
+        `SELECT COUNT(*)::int as total FROM operacion.asignaciones_cuadrantes_inventario WHERE organizacion_id = $1 AND almacen_id = $2`,
+        [contexto.organizacionId, almacenId],
+      );
+      if (checkZonas.rows[0].total > 0 || checkMovs.rows[0].total > 0) {
+        throw new ErrorDominio(
+          'No se puede eliminar un almacén que cuenta con zonas o movimientos de mercancía registrados.',
+        );
+      }
+
+      await cliente.query(
+        `UPDATE operacion.almacenes SET esta_activo = false WHERE organizacion_id = $1 AND id = $2`,
+        [contexto.organizacionId, almacenId],
+      );
+
+      return { id: almacenId, mensaje: 'Almacén deshabilitado correctamente.' };
+    });
+  }
+
+  // ==========================================
+  // GESTIÓN DE PISOS (NIVELES)
+  // ==========================================
+  async listarPisos(contexto: ContextoUsuario, almacenId: UUID): Promise<PisoItem[]> {
+    return await this.transaccional.ejecutarConsultaSegura(contexto, async (cliente) => {
+      const sql = `
+        SELECT id, almacen_id AS "almacenId", codigo, nombre,
+               COALESCE(piso_numero, 1)::int AS "pisoNumero",
+               COALESCE(retiro_m, 0.0)::float AS "retiroMetros",
+               poligono, esta_activo AS "estaActivo"
+        FROM operacion.niveles_edificio
+        WHERE organizacion_id = $1 AND almacen_id = $2 AND esta_activo = true
+        ORDER BY piso_numero ASC, codigo ASC
+      `;
+      const res = await cliente.query(sql, [contexto.organizacionId, almacenId]);
+      return res.rows;
+    });
+  }
+
+  async crearPiso(
+    contexto: ContextoUsuario,
+    almacenId: UUID,
+    dto: CrearPisoDto,
+  ): Promise<PisoItem> {
+    return await this.transaccional.ejecutarEnTransaccion(contexto, async (cliente) => {
+      const totalPisosRes = await cliente.query(
+        `SELECT COUNT(*)::int AS total, MAX(piso_numero)::int AS max_piso FROM operacion.niveles_edificio WHERE organizacion_id = $1 AND almacen_id = $2 AND esta_activo = true`,
+        [contexto.organizacionId, almacenId],
+      );
+      const maxPiso = totalPisosRes.rows[0].max_piso || 0;
+      const siguienteNumero = dto.pisoNumero || (maxPiso + 1);
+      const codigoPiso = dto.codigo || (siguienteNumero === 1 ? 'PB' : `P${siguienteNumero}`);
+
+      const sql = `
+        INSERT INTO operacion.niveles_edificio (
+          organizacion_id, almacen_id, codigo, nombre, piso_numero, retiro_m, poligono, usuario_creacion_id
+        )
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+        RETURNING id, almacen_id AS "almacenId", codigo, nombre,
+                  piso_numero AS "pisoNumero", retiro_m::float AS "retiroMetros",
+                  poligono, esta_activo AS "estaActivo"
+      `;
+      const res = await cliente.query(sql, [
+        contexto.organizacionId,
+        almacenId,
+        codigoPiso,
+        dto.nombre.trim(),
+        siguienteNumero,
+        dto.retiroMetros || 0.0,
+        dto.poligono ? JSON.stringify(dto.poligono) : null,
+        contexto.usuarioId,
+      ]);
+
+      // Sincronizar columna cantidad_pisos en operacion.almacenes
+      await cliente.query(
+        `UPDATE operacion.almacenes SET cantidad_pisos = (
+           SELECT COUNT(*)::int FROM operacion.niveles_edificio WHERE organizacion_id = $1 AND almacen_id = $2 AND esta_activo = true
+         ) WHERE organizacion_id = $1 AND id = $2`,
+        [contexto.organizacionId, almacenId],
+      );
+
+      return res.rows[0];
+    });
+  }
+
+  async actualizarPiso(
+    contexto: ContextoUsuario,
+    almacenId: UUID,
+    pisoId: UUID,
+    dto: ActualizarPisoDto,
+  ): Promise<PisoItem> {
+    return await this.transaccional.ejecutarEnTransaccion(contexto, async (cliente) => {
+      const sql = `
+        UPDATE operacion.niveles_edificio
+        SET nombre = COALESCE($4, nombre),
+            retiro_m = COALESCE($5, retiro_m),
+            poligono = COALESCE($6, poligono)
+        WHERE organizacion_id = $1 AND almacen_id = $2 AND id = $3
+        RETURNING id, almacen_id AS "almacenId", codigo, nombre,
+                  piso_numero AS "pisoNumero", retiro_m::float AS "retiroMetros",
+                  poligono, esta_activo AS "estaActivo"
+      `;
+      const res = await cliente.query(sql, [
+        contexto.organizacionId,
+        almacenId,
+        pisoId,
+        dto.nombre?.trim() || null,
+        dto.retiroMetros !== undefined ? dto.retiroMetros : null,
+        dto.poligono ? JSON.stringify(dto.poligono) : null,
+      ]);
+      if (res.rows.length === 0) {
+        throw new ErrorDominio('No se encontró el piso a actualizar.');
+      }
+      return res.rows[0];
+    });
+  }
+
+  async eliminarPiso(
+    contexto: ContextoUsuario,
+    almacenId: UUID,
+    pisoId: UUID,
+  ): Promise<{ id: UUID; mensaje: string }> {
+    return await this.transaccional.ejecutarEnTransaccion(contexto, async (cliente) => {
+      const countRes = await cliente.query(
+        `SELECT COUNT(*)::int AS total FROM operacion.niveles_edificio WHERE organizacion_id = $1 AND almacen_id = $2 AND esta_activo = true`,
+        [contexto.organizacionId, almacenId],
+      );
+      if (countRes.rows[0].total <= 1) {
+        throw new ErrorDominio('No se puede eliminar el único piso del almacén.');
+      }
+
+      const asignacionesRes = await cliente.query(
+        `SELECT COUNT(*)::int AS total FROM operacion.asignaciones_cuadrantes_inventario WHERE organizacion_id = $1 AND nivel_edificio_id = $2`,
+        [contexto.organizacionId, pisoId],
+      );
+      if (asignacionesRes.rows[0].total > 0) {
+        throw new ErrorDominio('No se puede eliminar un piso con mercancía asignada en sus cuadrantes.');
+      }
+
+      await cliente.query(
+        `UPDATE operacion.niveles_edificio SET esta_activo = false WHERE organizacion_id = $1 AND almacen_id = $2 AND id = $3`,
+        [contexto.organizacionId, almacenId, pisoId],
+      );
+
+      await cliente.query(
+        `UPDATE operacion.almacenes SET cantidad_pisos = (
+           SELECT COUNT(*)::int FROM operacion.niveles_edificio WHERE organizacion_id = $1 AND almacen_id = $2 AND esta_activo = true
+         ) WHERE organizacion_id = $1 AND id = $2`,
+        [contexto.organizacionId, almacenId],
+      );
+
+      return { id: pisoId, mensaje: 'Piso eliminado correctamente.' };
+    });
+  }
+
+  // ==========================================
+  // PERSISTENCIA DE CUADRANTES CAD POR PISO
+  // ==========================================
+  async obtenerCuadrantesCad(contexto: ContextoUsuario, almacenId: UUID): Promise<any> {
+    return await this.transaccional.ejecutarConsultaSegura(contexto, async (cliente) => {
+      const sql = `
+        SELECT datos_malla AS "datosMalla"
+        FROM operacion.versiones_planos
+        WHERE organizacion_id = $1 AND almacen_id = $2
+        ORDER BY numero_revision DESC
+        LIMIT 1
+      `;
+      const res = await cliente.query(sql, [contexto.organizacionId, almacenId]);
+      return res.rows[0]?.datosMalla || { groups: {} };
+    });
+  }
+
+  async guardarCuadrantesCad(contexto: ContextoUsuario, almacenId: UUID, datosMalla: any): Promise<any> {
+    return await this.transaccional.ejecutarEnTransaccion(contexto, async (cliente) => {
+      // Buscar última versión o crear una si no existe
+      const versionRes = await cliente.query(
+        `SELECT id FROM operacion.versiones_planos WHERE organizacion_id = $1 AND almacen_id = $2 ORDER BY numero_revision DESC LIMIT 1`,
+        [contexto.organizacionId, almacenId],
+      );
+
+      let versionId: UUID;
+      if (versionRes.rows.length === 0) {
+        const createVer = await cliente.query(
+          `INSERT INTO operacion.versiones_planos (organizacion_id, almacen_id, numero_revision, estado, usuario_creacion_id, datos_malla)
+           VALUES ($1, $2, 1, 'borrador', $3, $4) RETURNING id`,
+          [contexto.organizacionId, almacenId, contexto.usuarioId, JSON.stringify(datosMalla)],
+        );
+        versionId = createVer.rows[0].id;
+      } else {
+        versionId = versionRes.rows[0].id;
+        await cliente.query(
+          `UPDATE operacion.versiones_planos SET datos_malla = $3 WHERE organizacion_id = $1 AND id = $2`,
+          [contexto.organizacionId, versionId, JSON.stringify(datosMalla)],
+        );
+      }
+
+      return { versionPlanoId: versionId, datosMalla };
     });
   }
 }

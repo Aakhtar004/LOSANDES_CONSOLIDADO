@@ -3,7 +3,14 @@ import { AlmacenesController } from './presentacion/almacenes.controller';
 import { PlanoController } from './presentacion/plano.controller';
 import { AlmacenesRepositorio } from './infraestructura/almacenes.repositorio';
 import { PlanoRepositorio } from './infraestructura/plano.repositorio';
-import { ListarAlmacenesCasoUso, CrearAlmacenCasoUso } from './aplicacion/listar-almacenes.caso-uso';
+import {
+  ListarAlmacenesCasoUso,
+  CrearAlmacenCasoUso,
+  ActualizarAlmacenCasoUso,
+  EliminarAlmacenCasoUso,
+  GestionarPisosCasoUso,
+  GestionarCuadrantesCadCasoUso,
+} from './aplicacion/listar-almacenes.caso-uso';
 import {
   ObtenerPlanoCompletoCasoUso,
   ListarVersionesPlanoCasoUso,
@@ -25,6 +32,10 @@ import { AutenticacionModule } from '@modulos/autenticacion/autenticacion.module
     ValidadorEspacialService,
     ListarAlmacenesCasoUso,
     CrearAlmacenCasoUso,
+    ActualizarAlmacenCasoUso,
+    EliminarAlmacenCasoUso,
+    GestionarPisosCasoUso,
+    GestionarCuadrantesCadCasoUso,
     ObtenerPlanoCompletoCasoUso,
     ListarVersionesPlanoCasoUso,
     CrearNuevaRevisionPlanoCasoUso,

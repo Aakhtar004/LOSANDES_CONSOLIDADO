@@ -1,4 +1,4 @@
-import { IsNotEmpty, IsString, IsOptional, Matches, IsNumber, Min } from 'class-validator';
+import { IsNotEmpty, IsString, IsOptional, Matches, IsNumber, Min, Max, IsArray, IsIn } from 'class-validator';
 
 export class CrearAlmacenDto {
   @IsOptional()
@@ -21,6 +21,11 @@ export class CrearAlmacenDto {
   descripcion?: string;
 
   @IsOptional()
+  @IsString()
+  @IsIn(['rectangular', 'forma_l', 'forma_t', 'trapecio', 'poligono'])
+  forma?: string;
+
+  @IsOptional()
   @IsNumber()
   @Min(1, { message: 'El largo mínimo es de 1 metro' })
   largoMetros?: number;
@@ -36,5 +41,94 @@ export class CrearAlmacenDto {
   alturaMetros?: number;
 
   @IsOptional()
+  @IsNumber()
+  @Min(1)
+  @Max(10, { message: 'Máximo 10 pisos permitidos' })
+  cantidadPisos?: number;
+
+  @IsOptional()
+  @IsArray()
+  vertices?: { x: number; y: number }[];
+
+  @IsOptional()
   contorno?: { x: number; y: number }[];
+}
+
+export class ActualizarAlmacenDto {
+  @IsOptional()
+  @IsString()
+  nombre?: string;
+
+  @IsOptional()
+  @IsString()
+  direccion?: string;
+
+  @IsOptional()
+  @IsString()
+  @IsIn(['rectangular', 'forma_l', 'forma_t', 'trapecio', 'poligono'])
+  forma?: string;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(1)
+  largoMetros?: number;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(1)
+  anchoMetros?: number;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(1)
+  @Max(10)
+  cantidadPisos?: number;
+
+  @IsOptional()
+  @IsArray()
+  vertices?: { x: number; y: number }[];
+}
+
+export class CrearPisoDto {
+  @IsOptional()
+  @IsString()
+  codigo?: string;
+
+  @IsString()
+  @IsNotEmpty({ message: 'El nombre del piso es obligatorio' })
+  nombre: string;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(1)
+  pisoNumero?: number;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  retiroMetros?: number;
+
+  @IsOptional()
+  @IsArray()
+  poligono?: { x: number; y: number }[];
+}
+
+export class ActualizarPisoDto {
+  @IsOptional()
+  @IsString()
+  nombre?: string;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  retiroMetros?: number;
+
+  @IsOptional()
+  @IsArray()
+  poligono?: { x: number; y: number }[];
+}
+
+export class GuardarCuadrantesCadDto {
+  @IsNotEmpty()
+  datosMalla: any;
 }

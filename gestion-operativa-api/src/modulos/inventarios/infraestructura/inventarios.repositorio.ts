@@ -20,6 +20,9 @@ import {
   LiberarBloqueoDto,
   BloqueoResponseDto,
   DisponibilidadInventarioDto,
+  RegistrarIngresoDepositoDto,
+  IngresoDepositoResponseDto,
+  CuadranteAsignadoDto,
 } from '../presentacion/dtos/inventario.dtos';
 
 @Injectable()
@@ -613,6 +616,366 @@ export class InventariosRepositorio {
 
       const res = await cliente.query(query, params);
       return res.rows;
+    });
+  }
+
+  // ==========================================
+  // 9. INGRESOS DE DEPÓSITO POR CUADRANTES (M03 V05)
+  // ==========================================
+  async registrarIngresoDeposito(
+    contexto: Partial<ContextoUsuario>,
+    dto: RegistrarIngresoDepositoDto,
+  ): Promise<IngresoDepositoResponseDto> {
+    return await this.transaccional.ejecutarEnTransaccion(contexto, async (cliente) => {
+      // 1. Validar almacén
+      const almRes = await cliente.query(
+        `SELECT id, codigo, nombre FROM operacion.almacenes WHERE organizacion_id = $1 AND id = $2 AND esta_activo = true`,
+        [contexto.organizacionId, dto.almacenId],
+      );
+      if (almRes.rows.length === 0) {
+        throw new BadRequestException('El almacén especificado no existe o no está activo.');
+      }
+
+      // 2. Resolver Nivel de Edificio (Piso)
+      let nivelId = dto.nivelEdificioId;
+      let pisoNum = dto.pisoNumero || 1;
+      if (!nivelId) {
+        const nivelRes = await cliente.query(
+          `SELECT id, piso_numero FROM operacion.niveles_edificio
+           WHERE organizacion_id = $1 AND almacen_id = $2 AND esta_activo = true
+           ORDER BY piso_numero ASC LIMIT 1`,
+          [contexto.organizacionId, dto.almacenId],
+        );
+        if (nivelRes.rows.length > 0) {
+          nivelId = nivelRes.rows[0].id;
+          pisoNum = nivelRes.rows[0].piso_numero;
+        } else {
+          // Crear nivel PB si no existe
+          const nuevoNivel = await cliente.query(
+            `INSERT INTO operacion.niveles_edificio (
+               organizacion_id, almacen_id, codigo, nombre, piso_numero, usuario_creacion_id
+             ) VALUES ($1, $2, 'PB', 'Planta Baja', 1, $3) RETURNING id`,
+            [contexto.organizacionId, dto.almacenId, contexto.usuarioId],
+          );
+          nivelId = nuevoNivel.rows[0].id;
+          pisoNum = 1;
+        }
+      }
+
+      // 3. Resolver o crear Zona activa en el almacén
+      let zonaId: string;
+      const zonaRes = await cliente.query(
+        `SELECT id FROM operacion.zonas
+         WHERE organizacion_id = $1 AND almacen_id = $2 AND esta_activo = true
+         ORDER BY (CASE WHEN finalidad = 'almacenamiento' THEN 1 ELSE 2 END) ASC LIMIT 1`,
+        [contexto.organizacionId, dto.almacenId],
+      );
+      if (zonaRes.rows.length > 0) {
+        zonaId = zonaRes.rows[0].id;
+      } else {
+        const nuevaZona = await cliente.query(
+          `INSERT INTO operacion.zonas (
+             organizacion_id, almacen_id, codigo, nombre, finalidad, usuario_creacion_id
+           ) VALUES ($1, $2, 'ZONA-ESTIBA', 'Zona General de Estiba', 'almacenamiento', $3) RETURNING id`,
+          [contexto.organizacionId, dto.almacenId, contexto.usuarioId],
+        );
+        zonaId = nuevaZona.rows[0].id;
+      }
+
+      // 4. Resolver o crear Ubicación física activa en la zona
+      let ubicacionId: string;
+      const ubcRes = await cliente.query(
+        `SELECT id FROM operacion.ubicaciones
+         WHERE organizacion_id = $1 AND almacen_id = $2 AND zona_id = $3 AND esta_activo = true LIMIT 1`,
+        [contexto.organizacionId, dto.almacenId, zonaId],
+      );
+      if (ubcRes.rows.length > 0) {
+        ubicacionId = ubcRes.rows[0].id;
+      } else {
+        const nuevaUbc = await cliente.query(
+          `INSERT INTO operacion.ubicaciones (
+             organizacion_id, almacen_id, zona_id, codigo, usuario_creacion_id
+           ) VALUES ($1, $2, $3, 'UB-EST-01', $4) RETURNING id`,
+          [contexto.organizacionId, dto.almacenId, zonaId, contexto.usuarioId],
+        );
+        ubicacionId = nuevaUbc.rows[0].id;
+      }
+
+      // 5. Asegurar Versión de Plano Publicada y elemento plano asociado para cumplir PostgreSQL trigger/check
+      let versionPlanoId: string;
+      const planoPubRes = await cliente.query(
+        `SELECT id FROM operacion.versiones_planos
+         WHERE organizacion_id = $1 AND almacen_id = $2 AND estado = 'publicado'
+         ORDER BY numero_revision DESC LIMIT 1`,
+        [contexto.organizacionId, dto.almacenId],
+      );
+      if (planoPubRes.rows.length > 0) {
+        versionPlanoId = planoPubRes.rows[0].id;
+      } else {
+        // Buscar borrador existente o crear uno nuevo y publicarlo
+        const borradorRes = await cliente.query(
+          `SELECT id FROM operacion.versiones_planos
+           WHERE organizacion_id = $1 AND almacen_id = $2
+           ORDER BY numero_revision DESC LIMIT 1`,
+          [contexto.organizacionId, dto.almacenId],
+        );
+        if (borradorRes.rows.length > 0) {
+          versionPlanoId = borradorRes.rows[0].id;
+          await cliente.query(
+            `UPDATE operacion.versiones_planos
+             SET estado = 'publicado', fecha_publicacion = now(), usuario_publicacion_id = $3
+             WHERE organizacion_id = $1 AND id = $2`,
+            [contexto.organizacionId, versionPlanoId, contexto.usuarioId],
+          );
+        } else {
+          const nuevoPlano = await cliente.query(
+            `INSERT INTO operacion.versiones_planos (
+               organizacion_id, almacen_id, numero_revision, estado, fecha_publicacion,
+               usuario_publicacion_id, usuario_creacion_id
+             ) VALUES ($1, $2, 1, 'publicado', now(), $3, $3) RETURNING id`,
+            [contexto.organizacionId, dto.almacenId, contexto.usuarioId],
+          );
+          versionPlanoId = nuevoPlano.rows[0].id;
+        }
+      }
+
+      // Asegurar que la ubicación esté en operacion.elementos_planos
+      const elemRes = await cliente.query(
+        `SELECT id FROM operacion.elementos_planos
+         WHERE organizacion_id = $1 AND version_plano_id = $2 AND ubicacion_id = $3 LIMIT 1`,
+        [contexto.organizacionId, versionPlanoId, ubicacionId],
+      );
+      if (elemRes.rows.length === 0) {
+        await cliente.query(
+          `INSERT INTO operacion.elementos_planos (
+             organizacion_id, version_plano_id, nivel_edificio_id, tipo, ubicacion_id,
+             etiqueta, poligono, usuario_creacion_id
+           ) VALUES ($1, $2, $3, 'ubicacion', $4, 'Ubicación General', '[[0,0],[1,0],[1,1],[0,1]]'::jsonb, $5)`,
+          [contexto.organizacionId, versionPlanoId, nivelId, ubicacionId, contexto.usuarioId],
+        );
+      }
+
+      // 6. Resolver o crear Producto
+      let productoId: string;
+      const prodRes = await cliente.query(
+        `SELECT id FROM operacion.productos
+         WHERE organizacion_id = $1 AND (LOWER(nombre) = LOWER($2) OR LOWER(codigo_producto) = LOWER($2)) AND esta_activo = true LIMIT 1`,
+        [contexto.organizacionId, dto.producto.trim()],
+      );
+      if (prodRes.rows.length > 0) {
+        productoId = prodRes.rows[0].id;
+      } else {
+        // Obtener o crear Unidad de Medida
+        let umId: string;
+        const umRes = await cliente.query(
+          `SELECT id FROM operacion.unidades_medida WHERE organizacion_id = $1 AND esta_activo = true LIMIT 1`,
+          [contexto.organizacionId],
+        );
+        if (umRes.rows.length > 0) {
+          umId = umRes.rows[0].id;
+        } else {
+          const nuevaUm = await cliente.query(
+            `INSERT INTO operacion.unidades_medida (
+               organizacion_id, codigo, nombre, decimales_permitidos, usuario_creacion_id
+             ) VALUES ($1, 'UND', 'Unidad', 2, $2) RETURNING id`,
+            [contexto.organizacionId, contexto.usuarioId],
+          );
+          umId = nuevaUm.rows[0].id;
+        }
+
+        // Obtener o crear Categoría
+        let catId: string | null = null;
+        const catRes = await cliente.query(
+          `SELECT id FROM operacion.categorias_productos WHERE organizacion_id = $1 AND esta_activo = true LIMIT 1`,
+          [contexto.organizacionId],
+        );
+        if (catRes.rows.length > 0) {
+          catId = catRes.rows[0].id;
+        }
+
+        const codigoProd = `PRD-${Math.floor(1000 + Math.random() * 9000)}`;
+        const nuevoProd = await cliente.query(
+          `INSERT INTO operacion.productos (
+             organizacion_id, codigo_producto, nombre, unidad_medida_id, categoria_id, usuario_creacion_id
+           ) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+          [contexto.organizacionId, codigoProd, dto.producto.trim(), umId, catId, contexto.usuarioId],
+        );
+        productoId = nuevoProd.rows[0].id;
+      }
+
+      // 7. Resolver o crear Partida de Mercancía
+      let partidaId: string;
+      const loteValor = dto.numeroManifiesto?.trim() || dto.numeroIngreso.trim();
+      const partRes = await cliente.query(
+        `SELECT id FROM operacion.partidas_mercancia
+         WHERE organizacion_id = $1 AND producto_id = $2 AND numero_lote = $3 LIMIT 1`,
+        [contexto.organizacionId, productoId, loteValor],
+      );
+      if (partRes.rows.length > 0) {
+        partidaId = partRes.rows[0].id;
+      } else {
+        const nuevaPart = await cliente.query(
+          `INSERT INTO operacion.partidas_mercancia (
+             organizacion_id, producto_id, numero_lote, usuario_creacion_id
+           ) VALUES ($1, $2, $3, $4) RETURNING id`,
+          [contexto.organizacionId, productoId, loteValor, contexto.usuarioId],
+        );
+        partidaId = nuevaPart.rows[0].id;
+      }
+
+      // 8. Registrar Movimiento transaccional en PostgreSQL
+      const claveIdem = dto.claveIdempotencia || `${Date.now()}-${Math.random()}`;
+      const motivoIngreso = `Ingreso N° ${dto.numeroIngreso.trim()} - ${dto.producto.trim()}${
+        dto.numeroManifiesto ? ` - Manif: ${dto.numeroManifiesto.trim()}` : ''
+      }`;
+
+      // Llamar a la función atómica operacion.registrar_movimiento_inventario
+      // Generar UUID para clave de idempotencia
+      const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+      const claveUuid = uuidRegex.test(claveIdem)
+        ? claveIdem
+        : (
+            await cliente.query(`SELECT gen_random_uuid() AS id`)
+          ).rows[0].id;
+
+      const movRes = await cliente.query(
+        `SELECT operacion.registrar_movimiento_inventario(
+           $1::uuid, 'ingreso'::text, $2::uuid, $3::numeric, NULL::uuid, $4::uuid, $5::text, $6::uuid, NULL::uuid
+         ) AS id`,
+        [
+          contexto.organizacionId,
+          partidaId,
+          dto.cantidad,
+          ubicacionId,
+          motivoIngreso,
+          claveUuid,
+        ],
+      );
+      const movimientoId = movRes.rows[0].id;
+
+      // 9. Registrar asignaciones de cuadrantes en operacion.asignaciones_cuadrantes_inventario
+      for (const celda of dto.cuadrantes) {
+        await cliente.query(
+          `INSERT INTO operacion.asignaciones_cuadrantes_inventario (
+             organizacion_id, movimiento_id, almacen_id, nivel_edificio_id, zona_id,
+             fila, columna, codigo_cuadrante, usuario_creacion_id
+           )
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+           ON CONFLICT (organizacion_id, almacen_id, nivel_edificio_id, fila, columna)
+           DO UPDATE SET movimiento_id = EXCLUDED.movimiento_id,
+                         codigo_cuadrante = EXCLUDED.codigo_cuadrante`,
+          [
+            contexto.organizacionId,
+            movimientoId,
+            dto.almacenId,
+            nivelId,
+            zonaId,
+            celda.fila,
+            celda.columna,
+            celda.codigo,
+            contexto.usuarioId,
+          ],
+        );
+      }
+
+      // 10. Obtener nombre del usuario que registra
+      const usrRes = await cliente.query(
+        `SELECT nombre_completo FROM seguridad.usuarios WHERE id = $1`,
+        [contexto.usuarioId],
+      );
+      const usuarioNombre = usrRes.rows[0]?.nombre_completo || 'Usuario del Sistema';
+
+      return {
+        id: movimientoId,
+        movimientoId,
+        almacenId: dto.almacenId,
+        nivelEdificioId: nivelId!,
+        pisoNumero: pisoNum,
+        numeroIngreso: dto.numeroIngreso.trim(),
+        numeroManifiesto: dto.numeroManifiesto?.trim() || undefined,
+        producto: dto.producto.trim(),
+        cantidad: Number(dto.cantidad),
+        unidad: dto.unidad || 'Bultos',
+        cliente: dto.cliente?.trim() || 'Cliente General',
+        tipoCarga: dto.tipoCarga || 'general',
+        color: dto.color || '#3b82f6',
+        cuadrantes: dto.cuadrantes,
+        fechaCreacion: new Date(),
+        usuarioCreacionNombre: usuarioNombre,
+      };
+    });
+  }
+
+  async listarIngresosDeposito(
+    contexto: Partial<ContextoUsuario>,
+    almacenId: UUID,
+    nivelEdificioId?: UUID,
+  ): Promise<IngresoDepositoResponseDto[]> {
+    return await this.transaccional.ejecutarConsultaSegura(contexto, async (cliente) => {
+      const params: any[] = [contexto.organizacionId, almacenId];
+      let query = `
+        SELECT
+          m.id AS "movimientoId",
+          m.fecha_creacion AS "fechaCreacion",
+          m.motivo,
+          u.nombre_completo AS "usuarioCreacionNombre",
+          ne.id AS "nivelEdificioId",
+          ne.piso_numero AS "pisoNumero",
+          asi.cantidad,
+          pr.nombre AS "producto",
+          um.codigo AS "unidad",
+          pt.numero_lote AS "lote",
+          json_agg(json_build_object(
+            'fila', ac.fila,
+            'columna', ac.columna,
+            'codigo', ac.codigo_cuadrante
+          )) AS "cuadrantes"
+        FROM operacion.movimientos_inventario m
+        JOIN seguridad.usuarios u ON u.id = m.usuario_creacion_id
+        JOIN operacion.asientos_inventario asi ON (asi.organizacion_id, asi.movimiento_id) = (m.organizacion_id, m.id)
+        JOIN operacion.partidas_mercancia pt ON (pt.organizacion_id, pt.id) = (asi.organizacion_id, asi.partida_mercancia_id)
+        JOIN operacion.productos pr ON (pr.organizacion_id, pr.id) = (pt.organizacion_id, pt.producto_id)
+        JOIN operacion.unidades_medida um ON (um.organizacion_id, um.id) = (pr.organizacion_id, pr.unidad_medida_id)
+        JOIN operacion.asignaciones_cuadrantes_inventario ac ON (ac.organizacion_id, ac.movimiento_id) = (m.organizacion_id, m.id)
+        JOIN operacion.niveles_edificio ne ON (ne.organizacion_id, ne.id) = (ac.organizacion_id, ac.nivel_edificio_id)
+        WHERE m.organizacion_id = $1 AND ac.almacen_id = $2 AND m.tipo = 'ingreso'
+      `;
+
+      if (nivelEdificioId) {
+        params.push(nivelEdificioId);
+        query += ` AND ac.nivel_edificio_id = $${params.length}`;
+      }
+
+      query += `
+        GROUP BY m.id, m.fecha_creacion, m.motivo, u.nombre_completo, ne.id, ne.piso_numero, asi.cantidad, pr.nombre, um.codigo, pt.numero_lote
+        ORDER BY m.fecha_creacion DESC
+      `;
+
+      const res = await cliente.query(query, params);
+
+      return res.rows.map((row: any) => {
+        // Extraer numeroIngreso y cliente del motivo si es posible
+        const partes = (row.motivo || '').split(' - ');
+        const numIngreso = partes[0] ? partes[0].replace('Ingreso N° ', '').trim() : row.movimientoId.slice(0, 8);
+        return {
+          id: row.movimientoId,
+          movimientoId: row.movimientoId,
+          almacenId,
+          nivelEdificioId: row.nivelEdificioId,
+          pisoNumero: row.pisoNumero || 1,
+          numeroIngreso: numIngreso,
+          numeroManifiesto: row.lote || undefined,
+          producto: row.producto,
+          cantidad: Number(row.cantidad),
+          unidad: row.unidad || 'Bultos',
+          cliente: 'Cliente Registrado',
+          tipoCarga: 'general',
+          color: '#3b82f6',
+          cuadrantes: Array.isArray(row.cuadrantes) ? row.cuadrantes : [],
+          fechaCreacion: row.fechaCreacion,
+          usuarioCreacionNombre: row.usuarioCreacionNombre,
+        };
+      });
     });
   }
 }

@@ -38,5 +38,13 @@
   {
     "archivo": "base-datos/migraciones/20261006190000_10_ampliaciones_cam007.sql",
     "huella_sha256": "90786c8fd9b1e30ea19b0082b684290e8dd5a3870bd2bbeb58d3f72e2169816b"
+  },
+  {
+    "archivo": "base-datos/migraciones/20261009180000_11_expedientes_documentales.sql",
+    "huella_sha256": "35f6c6eb5a614df77e4f9a00294b68194ffef8891ac57f9bc393848a2f611180"
+  },
+  {
+    "archivo": "base-datos/migraciones/20261018180000_12_deposito_cuadrantes_pisos_v05.sql",
+    "huella_sha256": "0621e307fe3727d26ef7334f21090bd8d7013d5f5221c8c205356392201b44be"
   }
 ]

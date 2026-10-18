@@ -1,6 +1,12 @@
 import { Injectable } from '@nestjs/common';
-import { AlmacenesRepositorio, AlmacenItem } from '../infraestructura/almacenes.repositorio';
-import { CrearAlmacenDto } from '../presentacion/dtos/almacen.dtos';
+import { AlmacenesRepositorio, AlmacenItem, PisoItem } from '../infraestructura/almacenes.repositorio';
+import {
+  CrearAlmacenDto,
+  ActualizarAlmacenDto,
+  CrearPisoDto,
+  ActualizarPisoDto,
+  GuardarCuadrantesCadDto,
+} from '../presentacion/dtos/almacen.dtos';
 import { UUID, ContextoUsuario } from '@compartido/tipos/comunes';
 import { ContextoTransaccionalService } from '@infraestructura/base-datos/contexto-transaccional.service';
 import { ErrorDominio } from '@compartido/errores/errores';
@@ -40,13 +46,22 @@ export class CrearAlmacenCasoUso {
       throw new ErrorDominio(`Ya existe un almacén registrado con el código ${codigoFinal}`);
     }
 
+    const forma = dto.forma || 'rectangular';
+    const ancho = Number(dto.anchoMetros || 20);
+    const largo = Number(dto.largoMetros || 13);
+    const cantidadPisos = Math.min(10, Math.max(1, Number(dto.cantidadPisos || 1)));
+    const vertices = Array.isArray(dto.vertices) ? dto.vertices : [];
+
     return await this.transaccional.ejecutarEnTransaccion(contexto, async (cliente) => {
       const sql = `
         INSERT INTO operacion.almacenes (
-          organizacion_id, usuario_creacion_id, codigo, nombre, direccion
+          organizacion_id, usuario_creacion_id, codigo, nombre, direccion,
+          forma, ancho_m, largo_m, cantidad_pisos, vertices
         )
-        VALUES ($1, $2, $3, $4, $5)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
         RETURNING id, organizacion_id AS "organizacionId", codigo, nombre, direccion,
+                  forma, ancho_m::float AS "anchoMetros", largo_m::float AS "largoMetros",
+                  cantidad_pisos::int AS "cantidadPisos", vertices,
                   esta_activo AS "estaActivo", fecha_creacion AS "fechaCreacion",
                   version_fila AS "versionFila"
       `;
@@ -56,76 +71,75 @@ export class CrearAlmacenCasoUso {
         codigoFinal,
         dto.nombre.trim(),
         dto.direccion ? dto.direccion.trim() : null,
+        forma,
+        ancho,
+        largo,
+        cantidadPisos,
+        JSON.stringify(vertices),
       ]);
 
       const nuevoAlmacen = res.rows[0];
 
-      // Si se proporcionaron dimensiones de plano inicial, crear nivel PB y primer borrador de plano
-      if (dto.largoMetros && dto.anchoMetros && dto.largoMetros > 0 && dto.anchoMetros > 0) {
-        // 1. Crear Nivel Edificio (Planta Baja)
-        const sqlNivel = `
-          INSERT INTO operacion.niveles_edificio (
-            organizacion_id, almacen_id, codigo, nombre, usuario_creacion_id
-          )
-          VALUES ($1, $2, 'PB', 'Planta Baja', $3)
-          RETURNING id
-        `;
-        const resNivel = await cliente.query(sqlNivel, [
-          contexto.organizacionId,
-          nuevoAlmacen.id,
-          contexto.usuarioId,
-        ]);
-        const nivelId = resNivel.rows[0].id;
-
-        // 2. Crear Versión de Plano #1 (Borrador)
-        const sqlPlano = `
-          INSERT INTO operacion.versiones_planos (
-            organizacion_id, almacen_id, numero_revision, estado,
-            observaciones, usuario_creacion_id
-          )
-          VALUES ($1, $2, 1, 'borrador', 'Revisión inicial con dimensiones base', $3)
-          RETURNING id
-        `;
-        const resPlano = await cliente.query(sqlPlano, [
-          contexto.organizacionId,
-          nuevoAlmacen.id,
-          contexto.usuarioId,
-        ]);
-        const versionPlanoId = resPlano.rows[0].id;
-
-        // 3. Crear Nivel Plano con contorno adaptable (o rectangular por defecto)
-        const contorno =
-          dto.contorno && Array.isArray(dto.contorno) && dto.contorno.length >= 3
-            ? dto.contorno
-            : [
-                { x: 0, y: 0 },
-                { x: Number(dto.anchoMetros || 30), y: 0 },
-                { x: Number(dto.anchoMetros || 30), y: Number(dto.largoMetros || 45) },
-                { x: 0, y: Number(dto.largoMetros || 45) },
-              ];
-
-        const sqlNivelPlano = `
-          INSERT INTO operacion.niveles_planos (
-            organizacion_id, version_plano_id, nivel_edificio_id,
-            elevacion_m, altura_libre_m, contorno, usuario_creacion_id
-          )
-          VALUES ($1, $2, $3, 0.0, $4, $5, $6)
-        `;
-        await cliente.query(sqlNivelPlano, [
-          contexto.organizacionId,
-          versionPlanoId,
-          nivelId,
-          Number(dto.alturaMetros || 6.0),
-          JSON.stringify(contorno),
-          contexto.usuarioId,
-        ]);
-
-        nuevoAlmacen.contorno = contorno;
-        nuevoAlmacen.anchoMetros = Number(dto.anchoMetros);
-        nuevoAlmacen.largoMetros = Number(dto.largoMetros);
+      // 1. Crear los niveles/pisos correspondientes (según cantidadPisos)
+      for (let p = 1; p <= cantidadPisos; p++) {
+        const codigoNivel = p === 1 ? 'PB' : `P${p}`;
+        const nombreNivel = p === 1 ? 'Planta Baja' : `Piso ${p}`;
+        await cliente.query(
+          `INSERT INTO operacion.niveles_edificio (
+             organizacion_id, almacen_id, codigo, nombre, piso_numero, retiro_m, usuario_creacion_id
+           )
+           VALUES ($1, $2, $3, $4, $5, 0.0, $6)`,
+          [contexto.organizacionId, nuevoAlmacen.id, codigoNivel, nombreNivel, p, contexto.usuarioId],
+        );
       }
 
-      // Emitir evento outbox para notificar nuevo almacén
+      // 2. Crear Versión de Plano #1 (Borrador inicial)
+      const resPlano = await cliente.query(
+        `INSERT INTO operacion.versiones_planos (
+           organizacion_id, almacen_id, numero_revision, estado,
+           observaciones, usuario_creacion_id, datos_malla
+         )
+         VALUES ($1, $2, 1, 'borrador', 'Revisión inicial generada automáticamente', $3, '{"groups":{}}'::jsonb)
+         RETURNING id`,
+        [contexto.organizacionId, nuevoAlmacen.id, contexto.usuarioId],
+      );
+      const versionPlanoId = resPlano.rows[0].id;
+
+      // 3. Crear Nivel Plano para Planta Baja
+      const pbRes = await cliente.query(
+        `SELECT id FROM operacion.niveles_edificio WHERE organizacion_id = $1 AND almacen_id = $2 AND piso_numero = 1 LIMIT 1`,
+        [contexto.organizacionId, nuevoAlmacen.id],
+      );
+      if (pbRes.rows.length > 0) {
+        const contornoBase =
+          vertices.length >= 3
+            ? vertices
+            : [
+                { x: 0, y: 0 },
+                { x: ancho, y: 0 },
+                { x: ancho, y: largo },
+                { x: 0, y: largo },
+              ];
+
+        await cliente.query(
+          `INSERT INTO operacion.niveles_planos (
+             organizacion_id, version_plano_id, nivel_edificio_id,
+             elevacion_m, altura_libre_m, contorno, usuario_creacion_id
+           )
+           VALUES ($1, $2, $3, 0.0, $4, $5, $6)`,
+          [
+            contexto.organizacionId,
+            versionPlanoId,
+            pbRes.rows[0].id,
+            Number(dto.alturaMetros || 6.0),
+            JSON.stringify(contornoBase),
+            contexto.usuarioId,
+          ],
+        );
+        nuevoAlmacen.contorno = contornoBase;
+      }
+
+      // 4. Emitir evento outbox para notificar nuevo almacén
       await cliente.query(
         `INSERT INTO operacion.eventos_pendientes_notificacion (
            organizacion_id, tipo_evento, modulo, severidad, titulo, mensaje,
@@ -135,12 +149,84 @@ export class CrearAlmacenCasoUso {
                  $2, 'almacenes', $3, '/inventario-deposito')`,
         [
           contexto.organizacionId,
-          `Se configuró el almacén ${codigoFinal} - ${dto.nombre}`,
+          `Se configuró el almacén ${codigoFinal} - ${dto.nombre} (${forma}, ${ancho}x${largo}m, ${cantidadPisos} piso(s))`,
           JSON.stringify({ id: nuevoAlmacen.id, codigo: codigoFinal }),
         ],
       );
 
       return nuevoAlmacen;
     });
+  }
+}
+
+@Injectable()
+export class ActualizarAlmacenCasoUso {
+  constructor(private readonly repositorio: AlmacenesRepositorio) {}
+
+  async ejecutar(
+    contexto: ContextoUsuario,
+    almacenId: UUID,
+    dto: ActualizarAlmacenDto,
+  ): Promise<AlmacenItem> {
+    return await this.repositorio.actualizarAlmacen(contexto, almacenId, dto);
+  }
+}
+
+@Injectable()
+export class EliminarAlmacenCasoUso {
+  constructor(private readonly repositorio: AlmacenesRepositorio) {}
+
+  async ejecutar(
+    contexto: ContextoUsuario,
+    almacenId: UUID,
+  ): Promise<{ id: UUID; mensaje: string }> {
+    return await this.repositorio.eliminarAlmacen(contexto, almacenId);
+  }
+}
+
+@Injectable()
+export class GestionarPisosCasoUso {
+  constructor(private readonly repositorio: AlmacenesRepositorio) {}
+
+  async listar(contexto: ContextoUsuario, almacenId: UUID): Promise<PisoItem[]> {
+    return await this.repositorio.listarPisos(contexto, almacenId);
+  }
+
+  async crear(contexto: ContextoUsuario, almacenId: UUID, dto: CrearPisoDto): Promise<PisoItem> {
+    return await this.repositorio.crearPiso(contexto, almacenId, dto);
+  }
+
+  async actualizar(
+    contexto: ContextoUsuario,
+    almacenId: UUID,
+    pisoId: UUID,
+    dto: ActualizarPisoDto,
+  ): Promise<PisoItem> {
+    return await this.repositorio.actualizarPiso(contexto, almacenId, pisoId, dto);
+  }
+
+  async eliminar(
+    contexto: ContextoUsuario,
+    almacenId: UUID,
+    pisoId: UUID,
+  ): Promise<{ id: UUID; mensaje: string }> {
+    return await this.repositorio.eliminarPiso(contexto, almacenId, pisoId);
+  }
+}
+
+@Injectable()
+export class GestionarCuadrantesCadCasoUso {
+  constructor(private readonly repositorio: AlmacenesRepositorio) {}
+
+  async obtener(contexto: ContextoUsuario, almacenId: UUID): Promise<any> {
+    return await this.repositorio.obtenerCuadrantesCad(contexto, almacenId);
+  }
+
+  async guardar(
+    contexto: ContextoUsuario,
+    almacenId: UUID,
+    dto: GuardarCuadrantesCadDto,
+  ): Promise<any> {
+    return await this.repositorio.guardarCuadrantesCad(contexto, almacenId, dto.datosMalla);
   }
 }

@@ -346,3 +346,89 @@ export class DisponibilidadInventarioDto {
   cantidadBloqueada!: number;
   cantidadDisponible!: number;
 }
+
+// --- INGRESOS DE DEPÓSITO POR CUADRANTES (M03 V05) ---
+export class CuadranteAsignadoDto {
+  @IsNumber()
+  fila!: number;
+
+  @IsNumber()
+  columna!: number;
+
+  @IsString()
+  @IsNotEmpty()
+  codigo!: string;
+}
+
+export class RegistrarIngresoDepositoDto {
+  @IsUUID()
+  @IsNotEmpty()
+  almacenId!: string;
+
+  @IsUUID()
+  @IsOptional()
+  nivelEdificioId?: string;
+
+  @IsNumber()
+  @IsOptional()
+  pisoNumero?: number;
+
+  @IsArray()
+  @IsNotEmpty()
+  cuadrantes!: CuadranteAsignadoDto[];
+
+  @IsString()
+  @IsNotEmpty()
+  producto!: string;
+
+  @IsNumber()
+  @Min(0.0001)
+  cantidad!: number;
+
+  @IsString()
+  @IsOptional()
+  unidad?: string;
+
+  @IsString()
+  @IsOptional()
+  cliente?: string;
+
+  @IsString()
+  @IsNotEmpty()
+  numeroIngreso!: string;
+
+  @IsString()
+  @IsOptional()
+  numeroManifiesto?: string;
+
+  @IsString()
+  @IsOptional()
+  tipoCarga?: string;
+
+  @IsString()
+  @IsOptional()
+  color?: string;
+
+  @IsUUID()
+  @IsOptional()
+  claveIdempotencia?: string;
+}
+
+export class IngresoDepositoResponseDto {
+  id!: string;
+  movimientoId!: string;
+  almacenId!: string;
+  nivelEdificioId!: string;
+  pisoNumero!: number;
+  numeroIngreso!: string;
+  numeroManifiesto?: string;
+  producto!: string;
+  cantidad!: number;
+  unidad!: string;
+  cliente!: string;
+  tipoCarga!: string;
+  color!: string;
+  cuadrantes!: CuadranteAsignadoDto[];
+  fechaCreacion!: Date;
+  usuarioCreacionNombre!: string;
+}

@@ -19,6 +19,8 @@ import {
   LiberarBloqueoDto,
   BloqueoResponseDto,
   DisponibilidadInventarioDto,
+  RegistrarIngresoDepositoDto,
+  IngresoDepositoResponseDto,
 } from '../presentacion/dtos/inventario.dtos';
 
 @Injectable()
@@ -121,6 +123,23 @@ export class GestionarMovimientosInventarioCasoUso {
     const detalle = await this.repositorio.obtenerMovimientoDetalle({ organizacionId: orgId, usuarioId: usrId }, movimientoId);
     if (!detalle) throw new NotFoundException('Movimiento no encontrado');
     return detalle;
+  }
+
+  async registrarIngresoDeposito(
+    orgId: UUID,
+    usrId: UUID,
+    dto: RegistrarIngresoDepositoDto,
+  ): Promise<IngresoDepositoResponseDto> {
+    return this.repositorio.registrarIngresoDeposito({ organizacionId: orgId, usuarioId: usrId }, dto);
+  }
+
+  async listarIngresosDeposito(
+    orgId: UUID,
+    usrId: UUID,
+    almacenId: UUID,
+    nivelEdificioId?: UUID,
+  ): Promise<IngresoDepositoResponseDto[]> {
+    return this.repositorio.listarIngresosDeposito({ organizacionId: orgId, usuarioId: usrId }, almacenId, nivelEdificioId);
   }
 }
 

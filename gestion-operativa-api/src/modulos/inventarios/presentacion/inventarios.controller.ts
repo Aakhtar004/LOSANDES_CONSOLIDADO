@@ -28,6 +28,7 @@ import {
   RegistrarMovimientoDto,
   RegistrarBloqueoDto,
   LiberarBloqueoDto,
+  RegistrarIngresoDepositoDto,
 } from './dtos/inventario.dtos';
 
 @Controller('inventario')
@@ -171,6 +172,33 @@ export class InventariosController {
     const usuario = req.usuario as ContextoUsuario;
     return this.movimientosCasoUso.obtenerMovimientoDetalle(usuario.organizacionId, usuario.usuarioId, id);
   }
+
+  // ==========================================
+  // INGRESOS DE DEPÓSITO POR CUADRANTES (M03 V05)
+  // ==========================================
+  @PermisoRequerido('M03', 'contabilizar')
+  @Post('ingresos-deposito')
+  async registrarIngresoDeposito(@Req() req: any, @Body() dto: RegistrarIngresoDepositoDto) {
+    const usuario = req.usuario as ContextoUsuario;
+    return this.movimientosCasoUso.registrarIngresoDeposito(usuario.organizacionId, usuario.usuarioId, dto);
+  }
+
+  @PermisoRequerido('M03', 'consultar')
+  @Get('ingresos-deposito')
+  async listarIngresosDeposito(
+    @Req() req: any,
+    @Query('almacenId') almacenId: string,
+    @Query('nivelEdificioId') nivelEdificioId?: string,
+  ) {
+    const usuario = req.usuario as ContextoUsuario;
+    return this.movimientosCasoUso.listarIngresosDeposito(
+      usuario.organizacionId,
+      usuario.usuarioId,
+      almacenId,
+      nivelEdificioId,
+    );
+  }
+
 
   // ==========================================
   // BLOQUEOS Y LIBERACIONES
