@@ -345,7 +345,7 @@ export class AlmacenesRepositorio {
         SELECT datos_malla AS "datosMalla"
         FROM operacion.versiones_planos
         WHERE organizacion_id = $1 AND almacen_id = $2
-        ORDER BY numero_revision DESC
+        ORDER BY (datos_malla IS NOT NULL AND datos_malla != '{}'::jsonb) DESC, numero_revision DESC
         LIMIT 1
       `;
       const res = await cliente.query(sql, [contexto.organizacionId, almacenId]);
@@ -355,26 +355,44 @@ export class AlmacenesRepositorio {
 
   async guardarCuadrantesCad(contexto: ContextoUsuario, almacenId: UUID, datosMalla: any): Promise<any> {
     return await this.transaccional.ejecutarEnTransaccion(contexto, async (cliente) => {
-      // Buscar última versión o crear una si no existe
-      const versionRes = await cliente.query(
-        `SELECT id FROM operacion.versiones_planos WHERE organizacion_id = $1 AND almacen_id = $2 ORDER BY numero_revision DESC LIMIT 1`,
+      // 1. Buscar si hay una versión activa en estado 'borrador'
+      const borradorRes = await cliente.query(
+        `SELECT id, numero_revision FROM operacion.versiones_planos
+         WHERE organizacion_id = $1 AND almacen_id = $2 AND estado = 'borrador'
+         ORDER BY numero_revision DESC LIMIT 1`,
         [contexto.organizacionId, almacenId],
       );
 
       let versionId: UUID;
-      if (versionRes.rows.length === 0) {
-        const createVer = await cliente.query(
-          `INSERT INTO operacion.versiones_planos (organizacion_id, almacen_id, numero_revision, estado, usuario_creacion_id, datos_malla)
-           VALUES ($1, $2, 1, 'borrador', $3, $4) RETURNING id`,
-          [contexto.organizacionId, almacenId, contexto.usuarioId, JSON.stringify(datosMalla)],
-        );
-        versionId = createVer.rows[0].id;
-      } else {
-        versionId = versionRes.rows[0].id;
+      if (borradorRes.rows.length > 0) {
+        // Actualizar el borrador existente
+        versionId = borradorRes.rows[0].id;
         await cliente.query(
-          `UPDATE operacion.versiones_planos SET datos_malla = $3 WHERE organizacion_id = $1 AND id = $2`,
+          `UPDATE operacion.versiones_planos
+           SET datos_malla = $3
+           WHERE organizacion_id = $1 AND id = $2`,
           [contexto.organizacionId, versionId, JSON.stringify(datosMalla)],
         );
+      } else {
+        // No hay borrador abierto (el plano publicado es inmutable).
+        // Calculamos la siguiente revisión para crear un nuevo borrador.
+        const maxRevRes = await cliente.query(
+          `SELECT COALESCE(MAX(numero_revision), 0) AS max_rev
+           FROM operacion.versiones_planos
+           WHERE organizacion_id = $1 AND almacen_id = $2`,
+          [contexto.organizacionId, almacenId],
+        );
+        const nextRev = Number(maxRevRes.rows[0]?.max_rev || 0) + 1;
+
+        const insertRes = await cliente.query(
+          `INSERT INTO operacion.versiones_planos (
+             organizacion_id, almacen_id, numero_revision, estado, usuario_creacion_id, datos_malla
+           )
+           VALUES ($1, $2, $3, 'borrador', $4, $5)
+           RETURNING id`,
+          [contexto.organizacionId, almacenId, nextRev, contexto.usuarioId, JSON.stringify(datosMalla)],
+        );
+        versionId = insertRes.rows[0].id;
       }
 
       return { versionPlanoId: versionId, datosMalla };

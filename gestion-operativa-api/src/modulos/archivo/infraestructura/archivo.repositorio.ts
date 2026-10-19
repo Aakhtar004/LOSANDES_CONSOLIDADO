@@ -786,6 +786,16 @@ export class ArchivoRepositorio {
           ed.estado,
           ed.motivo_pendiente AS "motivoPendiente",
           ed.ubicacion_fisica AS "ubicacionFisica",
+          COALESCE((
+            SELECT COUNT(*)::int
+            FROM operacion.asignaciones_cuadrantes_inventario aci
+            WHERE aci.movimiento_id = ed.movimiento_operativo_id
+          ), 0) AS "cantidadCuadrantesAsignados",
+          (
+            SELECT json_agg(aci.codigo_cuadrante)
+            FROM operacion.asignaciones_cuadrantes_inventario aci
+            WHERE aci.movimiento_id = ed.movimiento_operativo_id
+          ) AS "cuadrantesAsignados",
           ed.fecha_archivo_fisico AS "fechaArchivoFisico",
           ed.observaciones,
           ed.version_fila AS "versionFila",
@@ -989,6 +999,16 @@ export class ArchivoRepositorio {
           ed.estado,
           ed.motivo_pendiente AS "motivoPendiente",
           ed.ubicacion_fisica AS "ubicacionFisica",
+          COALESCE((
+            SELECT COUNT(*)::int
+            FROM operacion.asignaciones_cuadrantes_inventario aci
+            WHERE aci.movimiento_id = ed.movimiento_operativo_id
+          ), 0) AS "cantidadCuadrantesAsignados",
+          (
+            SELECT json_agg(aci.codigo_cuadrante)
+            FROM operacion.asignaciones_cuadrantes_inventario aci
+            WHERE aci.movimiento_id = ed.movimiento_operativo_id
+          ) AS "cuadrantesAsignados",
           ed.fecha_archivo_fisico AS "fechaArchivoFisico",
           ed.observaciones,
           ed.version_fila AS "versionFila",

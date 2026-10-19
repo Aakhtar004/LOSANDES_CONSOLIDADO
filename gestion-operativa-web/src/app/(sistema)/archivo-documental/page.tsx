@@ -94,7 +94,27 @@ export interface ExpedienteDocumental {
   usuarioCreacionNombre?: string;
   fechaModificacion?: string;
   usuarioModificacionNombre?: string;
+  cantidadCuadrantesAsignados?: number;
+  cuadrantesAsignados?: string[] | null;
   adjuntos?: AdjuntoItem[];
+}
+
+function estaUbicadoEnDeposito(exp: ExpedienteDocumental | null | undefined): boolean {
+  if (!exp) return false;
+  if (!exp.almacenId) return false;
+  if (exp.estado === 'pendiente') return false;
+  if (typeof exp.cantidadCuadrantesAsignados === 'number') {
+    return exp.cantidadCuadrantesAsignados > 0;
+  }
+  if (exp.movimientoOperativoId) return true;
+  if (
+    exp.ubicacionFisica &&
+    exp.ubicacionFisica.trim() !== '' &&
+    !exp.ubicacionFisica.toLowerCase().includes('sin ubicaci')
+  ) {
+    return true;
+  }
+  return false;
 }
 
 export interface KpisDocumentales {
@@ -531,6 +551,13 @@ export default function PaginaControlDocumental() {
 
   // Redirección directa al mapa del depósito con datos vinculados completos
   const redirigirADeposito = (exp: ExpedienteDocumental) => {
+    if (!estaUbicadoEnDeposito(exp)) {
+      setError(
+        `El expediente «${exp.numeroDocumento}» no cuenta con zona ni cuadrantes asignados en el depósito (o su zona fue retirada).`,
+      );
+      setTimeout(() => setError(null), 5000);
+      return;
+    }
     const params = new URLSearchParams({
       ingreso: exp.numeroDocumento,
       cliente: exp.clienteNombre || '',
@@ -1021,14 +1048,24 @@ export default function PaginaControlDocumental() {
                     {/* Acciones */}
                     <td className="py-3 px-4 text-right whitespace-nowrap">
                       <div className="flex items-center justify-end gap-1.5">
-                        {/* Redirección al mapa de depósito */}
-                        <button
-                          onClick={() => redirigirADeposito(exp)}
-                          className="p-1.5 rounded-lg border border-border hover:bg-blue-500/10 hover:text-blue-600 text-muted-foreground transition-colors"
-                          title="Ver ubicación en el plano de depósito"
-                        >
-                          <MapPin className="w-4 h-4 text-blue-600" />
-                        </button>
+                        {/* Redirección al mapa de depósito con detección de zona/afiliación */}
+                        {estaUbicadoEnDeposito(exp) ? (
+                          <button
+                            onClick={() => redirigirADeposito(exp)}
+                            className="p-1.5 rounded-lg border border-blue-500/30 bg-blue-500/10 hover:bg-blue-500/20 text-blue-600 transition-colors shadow-xs"
+                            title={`Ver ubicación en el plano de depósito (${exp.cantidadCuadrantesAsignados || 1} cuadrante(s) asignado(s))`}
+                          >
+                            <MapPin className="w-4 h-4 text-blue-600" />
+                          </button>
+                        ) : (
+                          <button
+                            onClick={() => redirigirADeposito(exp)}
+                            className="p-1.5 rounded-lg border border-border/40 bg-muted/20 text-muted-foreground/30 hover:border-amber-500/30 hover:bg-amber-500/10 hover:text-amber-600 transition-colors cursor-pointer"
+                            title="Sin zona o cuadrantes asignados en el depósito (o zona eliminada). Clic para ver aviso."
+                          >
+                            <MapPin className="w-4 h-4 text-slate-400 opacity-40" />
+                          </button>
+                        )}
 
                         {/* Detalle */}
                         <button
@@ -1559,13 +1596,25 @@ export default function PaginaControlDocumental() {
                   </p>
                 </div>
 
-                <button
-                  onClick={() => redirigirADeposito(modalDetalle)}
-                  className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-lg bg-blue-600 hover:bg-blue-700 text-white shadow-sm transition-colors"
-                >
-                  <MapPin className="w-4 h-4" />
-                  <span>Ver en Depósito</span>
-                </button>
+                {estaUbicadoEnDeposito(modalDetalle) ? (
+                  <button
+                    onClick={() => redirigirADeposito(modalDetalle)}
+                    className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-lg bg-blue-600 hover:bg-blue-700 text-white shadow-sm transition-colors"
+                    title={`Ver ubicación en el plano (${modalDetalle.cantidadCuadrantesAsignados || 1} cuadrante(s))`}
+                  >
+                    <MapPin className="w-4 h-4" />
+                    <span>Ver en Depósito</span>
+                  </button>
+                ) : (
+                  <button
+                    onClick={() => redirigirADeposito(modalDetalle)}
+                    className="inline-flex items-center gap-2 px-3 py-1.5 text-xs font-medium rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-400 hover:bg-amber-500/20 transition-colors"
+                    title="No cuenta con zona ni cuadrantes asignados en el depósito (o la zona fue retirada)"
+                  >
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                    <span>Sin ubicación en depósito</span>
+                  </button>
+                )}
               </div>
 
               {/* Datos descriptivos */}

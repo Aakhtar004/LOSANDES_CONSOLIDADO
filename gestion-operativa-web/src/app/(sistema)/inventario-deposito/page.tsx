@@ -568,6 +568,25 @@ function ContenidoInventarioDeposito() {
   // CARGA DE DATOS DE POSTGRESQL Y API
   // ============================================================================
 
+  // Normalizador y deduplicador estricto de pisos para garantizar unicidad de IDs y claves React
+  const normalizarPisos = useCallback((pisos: any[]): PisoV05[] => {
+    const idsVistos = new Set<string>();
+    return (pisos || []).map((p: any, idx: number) => {
+      const numPiso = p.pisoNumero ?? p.piso_numero ?? (idx + 1);
+      let idStr = String(numPiso);
+      if (idsVistos.has(idStr)) {
+        idStr = `${idStr}_${idx + 1}`;
+      }
+      idsVistos.add(idStr);
+      return {
+        id: idStr,
+        name: p.nombre || (numPiso === 1 ? 'Planta baja' : `Piso ${numPiso}`),
+        inset: Number(p.retiroMetros ?? p.retiro_m ?? 0),
+        height: Number(p.alturaMetros ?? p.altura_m ?? (idx * 3)),
+      };
+    });
+  }, []);
+
   const cargarAlmacenes = useCallback(async () => {
     try {
       setCargando(true);
@@ -584,12 +603,7 @@ function ContenidoInventarioDeposito() {
           vertices: r.vertices || [],
           floors:
             Array.isArray(r.pisos) && r.pisos.length > 0
-              ? r.pisos.map((p: any) => ({
-                  id: String(p.pisoNumero || p.piso_numero || p.id),
-                  name: p.nombre || `Piso ${p.pisoNumero || p.piso_numero}`,
-                  inset: Number(p.retiroMetros || p.retiro_m || 0),
-                  height: Number(p.alturaMetros || p.altura_m || 0),
-                }))
+              ? normalizarPisos(r.pisos)
               : Array.from({ length: Number(r.cantidadPisos || r.cantidad_pisos || 1) }, (_, i) => ({
                   id: String(i + 1),
                   name: i === 0 ? 'Planta baja' : i === 1 ? 'Segundo piso' : `Piso ${i + 1}`,
@@ -692,12 +706,7 @@ function ContenidoInventarioDeposito() {
               if (a.id === almId) {
                 return {
                   ...a,
-                  floors: pisosRes.map((p: any) => ({
-                    id: String(p.pisoNumero || p.piso_numero || p.id),
-                    name: p.nombre || `Piso ${p.pisoNumero || p.piso_numero}`,
-                    inset: Number(p.retiroMetros || p.retiro_m || 0),
-                    height: Number(p.alturaMetros || p.altura_m || 0),
-                  })),
+                  floors: normalizarPisos(pisosRes),
                 };
               }
               return a;
@@ -708,7 +717,7 @@ function ContenidoInventarioDeposito() {
         console.warn('Error sincronizando datos del almacén activo:', err);
       }
     },
-    [COLS],
+    [COLS, normalizarPisos],
   );
 
   useEffect(() => {
@@ -735,18 +744,24 @@ function ContenidoInventarioDeposito() {
           (i.ref && i.ref.toLowerCase().includes(docQuery.toLowerCase())),
       );
       if (e) {
-        setNivelActivo(e.level);
-        setTabActiva('visualizacion');
-        setIngresoEnfocadoId(e.id);
-        setPistaOp(
-          `📍 Ubicación de ${e.number}: ${e.cells.length} cuadrante(s) resaltados. Identificado desde Archivo Documental.`,
-        );
-        setTimeout(() => {
-          scrollMapRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        }, 120);
+        if (e.cells && e.cells.length > 0) {
+          setNivelActivo(e.level);
+          setTabActiva('visualizacion');
+          setIngresoEnfocadoId(e.id);
+          setPistaOp(
+            `📍 Ubicación de ${e.number}: ${e.cells.length} cuadrante(s) resaltados. Identificado desde Archivo Documental.`,
+          );
+          setTimeout(() => {
+            scrollMapRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }, 120);
+        } else {
+          showToast(`⚠️ El documento «${e.number}» no cuenta con cuadrantes asignados o su zona fue retirada del plano.`, 'error');
+        }
+      } else {
+        showToast(`⚠️ No se encontró la ubicación física del documento «${docQuery}» en este almacén.`, 'error');
       }
     }
-  }, [searchParams, ingresos]);
+  }, [searchParams, ingresos, showToast]);
 
   // ============================================================================
   // RENDERIZADO DEL LIENZO OPERATIVO (PESTAÑA 1: #v4MapCanvas)
@@ -1752,6 +1767,8 @@ function ContenidoInventarioDeposito() {
 
     guardarHistorialCad();
 
+    let nuevosGrupos: Record<string, GrupoCadV05[]> = { ...gruposPorPiso };
+
     if (modoModalGrupo === 'create') {
       const nuevo: GrupoCadV05 = {
         id: 'grp-' + Date.now().toString(36),
@@ -1761,24 +1778,43 @@ function ContenidoInventarioDeposito() {
         notes: grupoNotas.trim() || undefined,
       };
 
-      setGruposPorPiso((prev) => ({
-        ...prev,
-        [nivelActivo]: [...(prev[nivelActivo] || []), nuevo],
-      }));
+      nuevosGrupos = {
+        ...gruposPorPiso,
+        [nivelActivo]: [...(gruposPorPiso[nivelActivo] || []), nuevo],
+      };
+      setGruposPorPiso(nuevosGrupos);
       setGrupoActivoId(nuevo.id);
       setCeldasSeleccionadasCad(new Set());
       showToast(`Grupo «${name}» definido sobre ${nuevo.cells.length} celdas.`, 'success');
     } else if (modoModalGrupo === 'edit' && grupoActivoId) {
-      setGruposPorPiso((prev) => ({
-        ...prev,
-        [nivelActivo]: (prev[nivelActivo] || []).map((g) =>
+      nuevosGrupos = {
+        ...gruposPorPiso,
+        [nivelActivo]: (gruposPorPiso[nivelActivo] || []).map((g) =>
           g.id === grupoActivoId ? { ...g, name, type: grupoTipo, notes: grupoNotas.trim() } : g,
         ),
-      }));
+      };
+      setGruposPorPiso(nuevosGrupos);
       showToast(`Propiedades de «${name}» actualizadas.`, 'success');
     }
 
     setModalGrupoAbierto(false);
+
+    // Auto-persistencia transaccional de zonas en base de datos
+    if (almacenActivoId) {
+      setEstadoGuardado('guardando');
+      ClienteApi.put(`/almacenes/${almacenActivoId}/cuadrantes`, {
+        datosMalla: { groups: nuevosGrupos },
+      })
+        .then(() => {
+          setEstadoGuardado('guardado');
+        })
+        .catch((err) => {
+          console.error('Error auto-guardando zonas CAD:', err);
+          setEstadoGuardado('error');
+          setMensajeErrorGuardado(err.message || 'Error guardando zonas CAD');
+          showToast(`Error guardando en el servidor: ${err.message || 'Fallo transaccional'}`, 'error');
+        });
+    }
   };
 
   const liberarCuadrantesGrupoActivo = () => {
@@ -1795,12 +1831,30 @@ function ContenidoInventarioDeposito() {
     if (!confirm(`¿Liberar los ${g.cells.length} cuadrantes del grupo «${g.name}»?`)) return;
 
     guardarHistorialCad();
-    setGruposPorPiso((prev) => ({
-      ...prev,
-      [nivelActivo]: (prev[nivelActivo] || []).filter((x) => x.id !== g.id),
-    }));
+    const nuevosGrupos = {
+      ...gruposPorPiso,
+      [nivelActivo]: (gruposPorPiso[nivelActivo] || []).filter((x) => x.id !== g.id),
+    };
+    setGruposPorPiso(nuevosGrupos);
     setGrupoActivoId(null);
     showToast('Cuadrantes liberados exitosamente.', 'success');
+
+    // Auto-persistencia de eliminación de zona en base de datos
+    if (almacenActivoId) {
+      setEstadoGuardado('guardando');
+      ClienteApi.put(`/almacenes/${almacenActivoId}/cuadrantes`, {
+        datosMalla: { groups: nuevosGrupos },
+      })
+        .then(() => {
+          setEstadoGuardado('guardado');
+        })
+        .catch((err) => {
+          console.error('Error auto-guardando eliminación de zona:', err);
+          setEstadoGuardado('error');
+          setMensajeErrorGuardado(err.message || 'Error guardando eliminación de zona');
+          showToast(`Error guardando eliminación en el servidor: ${err.message || 'Fallo transaccional'}`, 'error');
+        });
+    }
   };
 
   // ============================================================================
@@ -2019,8 +2073,8 @@ function ContenidoInventarioDeposito() {
                 limpiarSeleccionOp();
               }}
             >
-              {(almacenActivo?.floors || [{ id: '1', name: 'Planta baja' }]).map((f) => (
-                <option key={f.id} value={f.id}>
+              {(almacenActivo?.floors || [{ id: '1', name: 'Planta baja' }]).map((f, idx) => (
+                <option key={`v4-fl-${f.id}-${idx}`} value={f.id}>
                   Piso {f.id} · {f.name}
                 </option>
               ))}
@@ -2733,8 +2787,8 @@ function ContenidoInventarioDeposito() {
                     setGrupoActivoId(null);
                   }}
                 >
-                  {(almacenActivo?.floors || [{ id: '1', name: 'Planta baja' }]).map((f) => (
-                    <option key={f.id} value={f.id}>
+                  {(almacenActivo?.floors || [{ id: '1', name: 'Planta baja' }]).map((f, idx) => (
+                    <option key={`cad-fl-${f.id}-${idx}`} value={f.id}>
                       Piso {f.id} · {f.name}
                     </option>
                   ))}
@@ -3658,8 +3712,8 @@ function ContenidoInventarioDeposito() {
                     value={nivelDestinoTraslado}
                     onChange={(e) => setNivelDestinoTraslado(e.target.value)}
                   >
-                    {(almacenActivo?.floors || []).map((f) => (
-                      <option key={f.id} value={f.id}>
+                    {(almacenActivo?.floors || []).map((f, idx) => (
+                      <option key={`traslado-fl-${f.id}-${idx}`} value={f.id}>
                         Piso {f.id} · {f.name}
                       </option>
                     ))}

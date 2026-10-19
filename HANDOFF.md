@@ -117,6 +117,13 @@
       - **Persistencia Transaccional y Auditoría:** Migración SQL 12 (`20261018180000_12_deposito_cuadrantes_pisos_v05.sql`) aplicada en PostgreSQL 17 con RLS, Outbox y triggers de auditoría en `operacion.asignaciones_cuadrantes_inventario` y `operacion.almacenes`.
       - **Modales V05 Funcionales:** Modal de Almacén (con previsualizador SVG en vivo de las 5 formas), Modal de Piso (nombre, retiro e inset), Modal de Grupo CAD (nombre, notas y selector de 7 funciones de área), Modal de Salida (validación de saldo y motivo) y Modal de Traslado (validación de nivel y registro transaccional).
       - **Validación Automatizada E2E:** 100% aprobado en suites `test-e2e-deposito-documental.py`, `test-e2e-lay07.py` y `test-e2e-lay02.py`.
+   10. **HAL-025 Inmutabilidad de Planos y Claves Únicas de Piso en React:**
+       - **Persistencia CAD en Planos Publicados:** `guardarCuadrantesCad` en `almacenes.repositorio.ts` detecta si el plano publicado es inmutable y genera una nueva revisión en estado `borrador` incrementando `numero_revision = max_rev + 1`, permitiendo guardar zonas sin restricciones de inmutabilidad.
+       - **Eliminación de Claves Duplicadas (`key='1'`):** Función `normalizarPisos` en frontend con deduplicación de IDs y sufijos indexados en selectores (`v4-fl-${f.id}-${idx}`, `cad-fl-${f.id}-${idx}`, `traslado-fl-${f.id}-${idx}`). Normalización de filas en `operacion.niveles_edificio`.
+   11. **HAL-026 Detección de Ubicación / Afiliación y Control de Redirección GPS:**
+       - **Auditoría de Cuadrantes en M06:** `listarExpedientesDocumentales` y `obtenerExpedienteDocumentalPorId` devuelven el conteo de cuadrantes activos asignados (`cantidadCuadrantesAsignados`).
+       - **Botón GPS Condicional:** El botón con icono `MapPin` se muestra activo únicamente para documentos ubicados y afiliados a una zona operativa vigente. Para expedientes sin cuadrantes o con zona eliminada, se presenta atenuado con tooltip explicativo y alerta toast bloqueando la redirección ciega.
+       - **Aviso Guiado en Depósito:** Al acceder mediante query param `?ingreso=...` a `/inventario-deposito`, si el documento no tiene cuadrantes asignados o su zona fue retirada en el diseñador CAD, se notifica de forma clara.
 
 
 
