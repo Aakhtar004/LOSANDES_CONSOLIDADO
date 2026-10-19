@@ -94,6 +94,7 @@ export interface ExpedienteReferencia {
 
 const METERS = 0.5; // Resolución métrica estándar CAD V05 (0.50m por cuadrante)
 const SURFACE = METERS * METERS; // 0.25 m² por cuadrante
+const PAD_OP = 16; // Margen de seguridad perimétrico para evitar recorte de bordes, sombras y etiquetas en plano operativo
 
 const TYPES: Record<
   TipoFuncionCelda,
@@ -756,13 +757,16 @@ function ContenidoInventarioDeposito() {
     if (!canvas || !almacenActivo) return;
 
     const size = Math.max(13, Math.round(23 * zoomOp));
-    canvas.width = COLS * size;
-    canvas.height = ROWS * size;
+    canvas.width = COLS * size + PAD_OP * 2;
+    canvas.height = ROWS * size + PAD_OP * 2;
 
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
     ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    ctx.save();
+    ctx.translate(PAD_OP, PAD_OP);
 
     // 1. Capa fantasma inferior difuminada (Ghost Layer)
     geo.ghost(
@@ -873,8 +877,10 @@ function ContenidoInventarioDeposito() {
 
     ctx.restore();
 
-    // 6. Perímetro exterior negro con sombra
+    // 6. Perímetro exterior negro con sombra nítida
     geo.outline(ctx, almacenActivo, nivelActivo, size);
+
+    ctx.restore();
   }, [
     almacenActivo,
     nivelActivo,
@@ -903,8 +909,13 @@ function ContenidoInventarioDeposito() {
   const obtenerIndiceDesdePuntero = useCallback(
     (canvas: HTMLCanvasElement, e: React.PointerEvent<HTMLCanvasElement>) => {
       const rect = canvas.getBoundingClientRect();
-      const col = Math.floor((e.clientX - rect.left) / (rect.width / COLS));
-      const row = Math.floor((e.clientY - rect.top) / (rect.height / ROWS));
+      const scaleX = canvas.width / rect.width;
+      const scaleY = canvas.height / rect.height;
+      const x = (e.clientX - rect.left) * scaleX - PAD_OP;
+      const y = (e.clientY - rect.top) * scaleY - PAD_OP;
+      const size = (canvas.width - PAD_OP * 2) / COLS;
+      const col = Math.floor(x / size);
+      const row = Math.floor(y / size);
       return row >= 0 && row < ROWS && col >= 0 && col < COLS ? row * COLS + col : null;
     },
     [COLS, ROWS],
@@ -1485,8 +1496,8 @@ function ContenidoInventarioDeposito() {
         const r = Math.floor(firstCell / COLS);
         const c = firstCell % COLS;
         const sz = Math.max(13, Math.round(23 * zoomOp));
-        scrollMapRef.current.scrollLeft = Math.max(0, c * sz - scrollMapRef.current.clientWidth / 2);
-        scrollMapRef.current.scrollTop = Math.max(0, r * sz - scrollMapRef.current.clientHeight / 2);
+        scrollMapRef.current.scrollLeft = Math.max(0, c * sz + PAD_OP - scrollMapRef.current.clientWidth / 2);
+        scrollMapRef.current.scrollTop = Math.max(0, r * sz + PAD_OP - scrollMapRef.current.clientHeight / 2);
       }
     }, 100);
   };
@@ -2038,7 +2049,7 @@ function ContenidoInventarioDeposito() {
               onClick={() => {
                 if (scrollMapRef.current) {
                   const w = scrollMapRef.current.clientWidth - 28;
-                  setZoomOp(Math.min(1.3, Math.max(0.55, w / (COLS * 23))));
+                  setZoomOp(Math.min(1.3, Math.max(0.55, (w - PAD_OP * 2) / (COLS * 23))));
                 }
               }}
             >
@@ -4129,8 +4140,9 @@ function ContenidoInventarioDeposito() {
           touch-action: pan-x pan-y;
           padding: 24px;
           display: flex;
-          align-items: center;
+          align-items: flex-start;
           justify-content: center;
+          position: relative;
         }
         .dark .v4-scroll {
           background-color: #0b1120;
@@ -4142,6 +4154,8 @@ function ContenidoInventarioDeposito() {
           cursor: crosshair;
           touch-action: none;
           image-rendering: auto;
+          margin: 0 auto;
+          flex-shrink: 0;
         }
 
         .v4-legend {
