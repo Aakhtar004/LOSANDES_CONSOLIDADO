@@ -14,7 +14,6 @@
 - `feature/m04-acceso`
 - `feature/m05-expedientes`
 - `feature/m06-archivo`
-- `feature/m03-multi-almacen-cuadrantes-pisos-v05` (Rama activa de M03 V05)
 
 ---
 
@@ -22,7 +21,6 @@
 
 | Módulo / Hito | Backend NestJS | Frontend Next.js | Base de Datos & Auditoría | Suite E2E | Estado |
 |---|---|---|---|---|---|
-| **M03 V05 - Multi-Almacén, Pisos y Cuadrantes** | Endpoints de Almacenes (CRUD con bloqueo de seguridad), Pisos (`/pisos`), persistencia CAD (`/cuadrantes`) e Ingreso transaccional a cuadrantes (`POST /inventario/ingresos-deposito`). | Next.js 15 App Router: 3 pestañas originales (1. Plano & Cuadrantes, 2. Control de Ingresos, 3. Diseñador CAD), Malla métrica 0.50m, Pisos independientes con Capa Fantasma difuminada inerte (`v5Ghost`) y "Ubicar en Plano". | Migración 12 (`20261018180000_12_deposito_cuadrantes_pisos_v05.sql`) aplicada en Docker: `asignaciones_cuadrantes_inventario` con RLS, version_fila y auditoría. | `npx tsc --noEmit` exit 0 (API & Web) + 12 migraciones validadas (100%) | Completado |
 | **LAY 01 - Fundación & Shell** | Autenticación Argon2id, tokens de sesión, Outbox service, auditoría diffs. | Shell Web, Dark/Light mode, Campana + Drawer Notificaciones, `/inicio`, `/auditoria`. | PostgreSQL 17 (puerto 5433), Migraciones 01 a 10, RLS activo, roles técnicos. | `test-e2e-lay01.py` (8/8) | Completado |
 | **LAY 02–06 - M03 Plano Espacial & Creación Libre** | Validación geométrica Shoelace, colisiones AABB/SAT, persistencia de polígonos libres (`puntos_poligono_json`). | Editor 2D/3D isométrico SVG, asistente de matriz, control de versiones, modal ampliado (`max-w-6xl`) con mesa de trazo CAD (`600x380 px`), posicionamiento libre de puntos por arrastre/clic y presets rápidos. | `versiones_planos`, `niveles`, `zonas`, `estanterias`, `ubicaciones`, `almacenes` con soporte perimetral. | `test-e2e-lay02.py` (12/12) | Completado |
 | **LAY 07–08 - M03 Stock & Kardex** | Catálogos maestros, movimientos doble partida, bloqueos/cuarentena con liberación. RLS session context injection en repositorios. | `/inventario-deposito` con plano interactivo y distribución en vivo como vista principal, selector de almacén, controles de zoom (+/-), inspección al clic, panel lateral de pintado de celdas sin sobreposición y reporte de llenado. | `movimientos_inventario`, `asientos_inventario`, `bloqueos_inventario`, vistas disponibilidad. | `test-e2e-lay07.py` (16/16) | Completado |
@@ -111,5 +109,14 @@
         2. Altura reactiva dinámica `h-[calc(100vh-230px)] min-h-[480px] max-h-[740px]` en lienzo 2D, diseñador CAD y panel de asignación, adaptada a cualquier resolución de pantalla.
         3. Pin marcador espacial interactivo (`📍 N° Ingreso: ...` con `animate-bounce`) flotando exactamente sobre los cuadrantes ocupados por la mercadería.
         4. Banner de mercadería localizada con atajos rápidos: `[Ver Ficha Documental]`, `[← Volver a Control de Ingresos]` y `[✕ Quitar Enfoque]`.
+   9. **HAL-024 Paridad Visual y Operativa Completa M03 V05 (HTML V05):**
+      - **Pestañas Estrictas (3):** `1. Plano & Cuadrantes` (mapa operativo + panel lateral de estiba), `2. Control de Ingresos` (tabla de stock con búsqueda en vivo, filtro por almacén, 'Ubicar en plano', visor PDF M06 y acciones contextuales), `3. Diseñador CAD & Medidas` (mapa inteligente con herramientas rect/brush/pan, reglas métricas graduadas cada 0.5m, barra de totales, gestión de capas con visibilidad toggle e inspector lateral de grupo).
+      - **Selector Global de Almacén:** Cabecera unificada (`#wHeader`) con selector reactivo persistente, píldora de estado (`Operativo`), botón `+ Nuevo Almacén`, botón `Editar datos`, badge de cantidad de pisos y contador de almacenes registrados.
+      - **Motor Geométrico Canvas:** 5 formas perimétricas completas (`Rectangular`, `Forma en L`, `Forma en T`, `Trapecio` y `Polígono Libre` con vértices métricos $X, Y$), algoritmo de inclusión de celdas (`geo.contains`), recorte perimétrico exacto (`ctx.clip()`) y contorno exterior destacado.
+      - **Soporte Multi-Piso y Capa Fantasma (Ghost Layer):** Renderizado difuminado inerte del piso $n-1$ (`geo.ghost`) con control de opacidad ajustable (slider) y toggle de activación/desactivación.
+      - **Persistencia Transaccional y Auditoría:** Migración SQL 12 (`20261018180000_12_deposito_cuadrantes_pisos_v05.sql`) aplicada en PostgreSQL 17 con RLS, Outbox y triggers de auditoría en `operacion.asignaciones_cuadrantes_inventario` y `operacion.almacenes`.
+      - **Modales V05 Funcionales:** Modal de Almacén (con previsualizador SVG en vivo de las 5 formas), Modal de Piso (nombre, retiro e inset), Modal de Grupo CAD (nombre, notas y selector de 7 funciones de área), Modal de Salida (validación de saldo y motivo) y Modal de Traslado (validación de nivel y registro transaccional).
+      - **Validación Automatizada E2E:** 100% aprobado en suites `test-e2e-deposito-documental.py`, `test-e2e-lay07.py` y `test-e2e-lay02.py`.
+
 
 

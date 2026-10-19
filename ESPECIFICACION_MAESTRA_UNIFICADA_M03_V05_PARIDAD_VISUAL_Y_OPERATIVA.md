@@ -1,3 +1,319 @@
+# DOCUMENTO MAESTRO UNIFICADO — M03 DEPÓSITO E INVENTARIO · IMPLEMENTACIÓN V05 CON FIDELIDAD VISUAL Y OPERATIVA
+
+**Proyecto:** LOS ANDES DE AMÉRICA — Sistema de Gestión Operativa.  
+**Edición consolidada:** 2.0 · 19 de octubre de 2026.  
+**Objetivo:** implementar en Next.js/NestJS/PostgreSQL la experiencia completa del HTML V05, sin alterar su aspecto ni perder su movilidad, interacciones y funcionalidades, e incorporar las operaciones empresariales indispensables detectadas en la auditoría **dentro de la misma interfaz**.  
+**Fuentes incorporadas, sin recortes:** especificación maestra original V05 y análisis complementario de omisiones; el **HTML literal completo** se conserva en el Anexo A de la especificación original incluida a continuación.  
+**Estatus:** instrucciones para implementación futura. El prototipo HTML y la auditoría estática no certifican persistencia real ni pruebas de producción.
+
+> **MANDATO EJECUTIVO VINCULANTE.** Reproduce la V05 con **fidelidad visual, interactividad y funcionalidad**, no la rehagas "inspirándote" en ella. Mantén idéntica la experiencia de sus componentes: el usuario debe reconocer cada botón, panel, tab, mapa, modal, animación y operación. Integra requisitos operativos faltantes **en los flujos existentes**, sin convertir el M03 en un ERP distinto. La arquitectura interna sí puede evolucionar: el HTML de demostración NO es el almacenamiento del sistema real.
+
+## A. Jerarquía de decisiones y reglas para resolver contradicciones
+
+1. **Interfaz aprobada: HTML V05 literal del Anexo A.** Máxima prioridad para orden de las tres pestañas, presentación visual, posición de elementos, navegación, controles, gestos, capas, contorno, colores y comportamiento observable. **No copiar interfaces antiguas de M03 si contradicen V05.**
+2. **Necesidades operativas: análisis complementario íntegro de este documento.** Prioridad para movimientos reales, saldos, capacidad, integridad, trazabilidad, documentos M06 y datos; las mejoras **no autorizan agregar pestañas o paneles permanentes que alteren V05**.
+3. **Tecnología y realidad de datos: HEAD del repositorio + esquema PostgreSQL existente.** Prioridad para identificar contratos reales, autenticación, roles, tablas, auditoría e integraciones; reusar internamente lo sólido y migrar lo incompatible. No copiar JavaScript de demo como persistencia.
+4. **Ante conflicto interfaz vs modelo de negocio:** mantener la apariencia e interacciones V05 siempre que sea seguro y técnicamente viable; incorporar reglas de negocio en validaciones, servicios o diálogos contextuales. **Nunca mantener una acción de demo que finja éxito**: reemplazar el mensaje/resultado por el de confirmación real respetando presentación y comportamiento.
+5. **Ante conflicto entre límites del HTML y los requisitos de almacenes reales:** preservar la escala, el lenguaje visual y valores predeterminados V05, **pero parametrizar las restricciones técnicas comprobadas** y justificar límites de rendimiento/capacidad. No bloquear almacenes de >40 m, más de 8 pisos o nueva granularidad solo porque el prototipo los limita; tampoco afirmar soporte ilimitado sin medirlo.
+6. **Ante operaciones destructivas en BD:** respaldar y probar recuperación, inventariar dependencias, migrar en entorno de desarrollo y solicitar autorización explícita **antes de borrar/modificar datos operativos o históricos**. Está permitida la limpieza segura de datos de prueba identificados con certeza.
+7. **Fuentes históricas:** cuando una instrucción antigua del texto original diga "conservar la UI antigua" en sentido genérico, se entenderá como **conservar la integración técnica esencial y M06**, pero **sustituir la interfaz** por la V05. Conservar el modelo contable de M03 tras la nueva UI.
+
+## B. Contrato de paridad visual e interacción: qué NO puede cambiar el agente
+
+### B.1. Apariencia vinculante y organización global
+
+- Mantener cabecera, tipografía, iconografía, densidad visual, colores, sombras, radios, espaciados, bordes y comportamiento adaptable del HTML V05. Extraer la hoja CSS de la fuente y mapear sus tokens reales a los componentes Next/React, sin introducir una segunda biblioteca visual incompatible. La identidad cromática registrada en la demo usa, entre otras, `--navy:#142340`, `--blue:#2863e6`, `--background:#f3f6fc`, `--surface:#fff`; estos son **valores de referencia reales**, no un tema alternativo inventado.
+- Mantener barra global de selección de almacén, badge de pisos, conteo de almacenes, botón **«＋ Nuevo Almacén»** y **«Editar datos»**, encima de las tres pestañas.
+- Conservar exactamente los nombres, secuencia y responsabilidades: **1. Plano & Cuadrantes** (mapa + formulario lateral de ingreso), **2. Control de Ingresos** (consulta simple con tabla y «Ubicar en plano»), **3. Diseñador CAD & Medidas** (editor de planta, cuadrantes, zonas y pisos).
+- Mantener las reglas responsivas/fluidez observables; el HTML cuenta con múltiples puntos de adaptación CSS. Probar resoluciones de escritorio y móvil reales, sin esconder funciones por completo en pantallas pequeñas.
+- Mantener ventanas y estados de foco, validación en el lugar, feedback de operaciones y navegación entre pestañas. No crear nuevas rutas independientes para gestos ya resueltos por la UI.
+- Los ejemplos iniciales y textos «Simular registro» son de **demostración**. En producción se sustituyen solo por el estado real/«Registrar ingreso» y datos reales, sin cambiar la ubicación, tamaño o naturaleza del botón y panel.
+
+### B.2. Inventario exacto de controles e interacciones del HTML V05
+
+| Lugar que debe permanecer | Controles/elementos reales presentes en V05 | Comportamiento que debe mantenerse |
+|---|---|---|
+| Barra global | `warehousePicker`, `warehouseNew`, `warehouseEdit`, `warehouseFloorsBadge`, `warehouseTotal` | Elegir/crear/editar almacenes; todo el contexto de las tres pestañas cambia sin mezclar datos. |
+| Navegación | `tabView`, `tabIngresos`, `tabCAD` | Siempre **tres** pestañas; conserva el tab activo y acceso lógico a su contexto. |
+| Vista 1: plano | `v4Level`, `v4ZoomMinus`, `v4ZoomPlus`, `v4ZoomFit`, `v4GoCAD`, `v4MapCanvas`, `v5GhostOp` | Cambiar piso; seleccionar celdas de estiba, ajustar zoom, saltar al CAD; fantasma inferior NO interactivo. |
+| Vista 1: panel lateral de registro | `v4Doc`, `v4Ingreso`, `v4Manifiesto`, `v4Producto`, `v4Cliente`, `v4Cantidad`, `v4Unidad`, `v4AreaName`, `v4Count`, `v4CellTags`, `v4Clear`, `v4RegistroForm` | Seleccionar ubicación en mapa y registrar en el **mismo panel lateral**; vincular M06 con documento REAL; mostrar feedback solo después de confirmación API. |
+| Vista 2: consulta | `v4Search`, `v4TotalRegistros`, `v4Rows`, acción `Ubicar en plano` | Tabla directa de ingresos y búsqueda; localización exacta en el plano; sin Kardex/Maestros/Bloqueos ni formularios de ingreso duplicados. |
+| Vista 3: CAD, herramientas | `modeRect`, `modeBrush`, `modePan`, `clearSelect`, `undoBtn`, `redoBtn`, `resetBtn`, `exportBtn` | Rectángulo, pincel, arrastre de vista, selección, historial deshacer/rehacer, exportar; los botones de «ejemplo» no deben borrar producción. |
+| Vista 3: niveles y zoom | `levelSelect`, `v5NewFloor`, `v5EditFloor`, `zoomMinus`, `zoomPlus`, `zoomFit`, `v5GhostCad`, `v5GhostAmount`, `v5FloorGuide` | Pisos propios del almacén, creación/edición, fantasma inferior con opacidad regulable, zoom y orientación espacial consistentes. |
+| Vista 3: lienzo y reglas | `floorCanvas`, `viewport`, `warehouseRulerX`, `warehouseRulerY`, `coordinateLabel`, `totalMetric`, `groupMetric`, `assignedMetric`, `freeMetric` | Contorno negro real, celdas dentro del polígono, regla métrica, coordenadas y estadísticas correctas; no envolver L/T en un rectángulo falso. |
+| Vista 3: inspector y capas | `selectionInspector`, `selectedMetric`, `createBtn`, `groupInspector`, `editBtn`, `deleteBtn`, `layersList`, `showAllLayers` | Primero seleccionar/pintar y después asignar función, inspeccionar/editar/liberar; gestión y visibilidad de capas. |
+| Modal de agrupación | `groupName`, `groupType`, `groupLevel`, `groupCellCount`, `groupSurface`, `groupNotes`, `submitGroup` | Mismos campos, previsualización de superficie y confirmación; tipo definido después de seleccionar las celdas. |
+| Modal de almacén | `warehouseName`, `warehouseCode`, cinco radio de forma, `warehouseWidth`, `warehouseLength`, `warehouseFloorCount`, `warehouseVertices`, `warehouseSave`, `warehouseDelete` | Alta/edición con forma real rectangular/L/T/trapecio/polígono libre, ancho/largo y cantidad inicial de pisos; baja controlada según dependencias. |
+| Modal de piso | `v5FloorName`, `v5FloorInset`, `v5FloorHeight`, `v5FloorSave`, `v5DeleteFloor` | Crear/administrar pisos: contorno propio, retiro del perímetro, nombre y altura; proteger pisos ocupados/históricos. |
+
+Tipos definidos en `TYPES` de la V05 (con su color e icono correspondientes): **estiba, pasillo/circulación, área bloqueada, puerta/rampa, recepción/despacho, área de maniobra, servicios/oficina**. No eliminarlos ni convertirlos en objetos CAD flotantes; permitir ampliación sin alterar el menú por defecto.
+
+### B.3. Igualdad de movilidad y experiencia de uso
+
+- **Gestos:** selección rectangular, pincel continuo, arrastre para mover la vista, zoom con botones/ajustar, comportamiento previsible de pointer/mouse/táctil, deselección, definición de zona posterior a selección; misma orientación de los controles y el mapa. La adaptación a móvil puede usar controles equivalentes accesibles, pero sin pérdida de herramientas.
+- **Geometría:** borde exterior negro sigue el **polígono real**, no un rectángulo con celdas bloqueadas; celda fuera de huella no aparece como parte del almacén. La cuadrícula permanece alineada con métricas y regla espacial.
+- **Pisos:** al seleccionar segundo/tercer piso, el plano inferior aparece **difuminado y alineado** bajo el activo; el inferior no recibe clics ni eventos, aunque sea visible. Mantener casilla de visualización y regulador de intensidad. La referencia del inmediatamente inferior (`n-1`) es comportamiento V05 por defecto; ofrecer capas múltiples *solo si se justifica y sin alterar la vista inicial*.
+- **Agrupaciones:** al pintar y seleccionar celdas, conservar vista previa, inspector, delimitación visual, colores, capas ocultables y ficha de propiedades. La selección y su función no deben confundirse con el hecho de tener saldo de mercancía.
+- **Multi-almacén:** selector global cambia almacén, dimensiones, niveles, zonas, registros y consulta. Deshacer/rehacer y selección no deben afectar otro almacén o piso.
+- **Estados UI:** sin seleccionar / selección activa / edición grupo / vista solo lectura / borrador sin guardar / guardando / guardado confirmado / conflicto / error. Los nuevos estados necesarios se expresan siguiendo los estilos V05, sin paneles administrativos paralelos.
+
+### B.4. Lo que sí puede cambiarse respecto al prototipo y por qué
+
+- `localStorage`, arreglos de ejemplo, datos demostrativos, `uid()` pseudoaleatorio, botones de simulación, reset ficticio y confirmaciones locales pasan a API+PostgreSQL con IDs y auditoría reales. Reemplazar «Simular registro del ingreso» por «Registrar ingreso» en **el mismo lugar y estilo**.
+- `METERS=0.5` (resolución inicial V05), `min=5/max=40` metros de sus controles, selector inicial de 1–6 pisos y restricción de crear 8 pisos son **límites observados de la demo**. Mantener 0,5 m como valor inicial visual, si aplica, pero la resolución y extensiones deben parametrizarse y justificarse según dimensiones reales, latencia, densidad de celdas y seguridad geométrica.
+- Si la grilla crece, optimizar render (canvas/SVG/WebGL/tiles/virtualización, según medición) preservando **la misma apariencia visible, precisión de selección, colores, zoom y fluidez**. No elegir una tecnología por moda, y no fingir que el rendimiento será ilimitado.
+- Si se necesita un estado de guardado/publicación del plano, adjuntarlo al flujo de acciones de la cabecera/editor sin reemplazar los controles existentes; deshacer/rehacer solo revierte cambios pendientes del **plano**, no movimientos de stock ya confirmados.
+- Si algún campo nuevo es obligatorio (ubicación real, M06, capacidad, etc.), integrarlo progresivamente en un desplegable, selector/modal contextual o validación dentro del **panel lateral ya existente**, preservando su jerarquía visual. Evitar ampliar permanentemente el formulario con campos ajenos al proceso.
+
+## C. Integrar las funcionalidades omitidas SIN alterar las tres vistas
+
+**Regla: la extensión funcional es de fondo; no una nueva navegación.** Las operaciones de inventario se implementan aprovechando servicios/repositorios/SQL M03 existentes y se exponen solo cuando hacen falta, de modo contextual.
+
+| Funcionalidad necesaria | Dónde aparece al usuario y cómo evitar complicar M03 | Qué debe resolver internamente |
+|---|---|---|
+| Ingreso con vínculo M06 | Pestaña 1, campo documental existente y selector contextual/autocompletado | ID real documento/expediente, permisos, organización, inexistencia de duplicados; entrada física independiente del estado documental. |
+| Distribución de un ingreso en varias celdas | Mapa y panel lateral de pestaña 1 (mantener selección y chips) | Suma exacta de cantidades distribuidas por ubicación, partida, unidad, superficie/capacidad. |
+| Disponibilidad y capacidad | Leyenda/inspector/estado de selección ya existentes | No asignar pasillos/puertas, zona bloqueada, nivel incorrecto, ubicación inexistente o espacio insuficiente; no inferir bultos = celdas. |
+| Salida parcial o total | **Acción contextual en el detalle de un registro ya seleccionado en la tabla**, sin pestaña o tabla adicional fija | Movimiento de salida, saldo, liberación/reducción de ocupación, vínculo histórico. |
+| Traslado entre zonas/pisos/almacenes | Acción contextual desde detalle de un ingreso/ubicación, y selección destino usando mapa existente | Movimiento atómico origen/destino con permisos, capacidad, concurrencia, auditoría; no recrear ingreso falso. |
+| Corrección/anulación | Acción contextual visible solo con permiso, en detalle de registro; confirmar motivo | Corrección controlada y asientos compensatorios sin alterar historial. |
+| Cambios geométricos y publicación | Pestaña 3 CAD, modales/estados compatibles con V05 | Validación, versiones borrador/publicado, bloqueo de modificaciones que invaden ocupación o rompen documentos. |
+| Historial y trazabilidad | Ficha contextual de ingreso o área; no Kardex como subpestaña | Mostrar eventos históricos reales, autor/fecha/ID, saldo y ubicación actual. |
+| Reconciliación y concurrencia | Backend, tests y advertencias de conflicto con estilo V05 | Evitar stock fantasma/duplicado y doble asignación; rechazar si el plano o ubicación cambió. |
+| Baja segura de almacén/piso | Mismos modales «Editar datos» / «Gestionar piso» | Preservar histórico, versiones y documentos M06; archivar si no puede borrarse físicamente. |
+
+**Criterio UX obligatorio:** al abrir cualquiera de las tres pestañas, **su pantalla inicial debe parecerse esencialmente al HTML V05**, no presentar una cuadrícula de menús nuevos. Las operaciones adicionales solo deben aparecer por acción de usuario o una advertencia realmente pertinente. No imponer trabajo documental avanzado dentro de la vista 2.
+
+## D. Requisitos de integración técnica y gobierno del desarrollo
+
+1. **Reemplazar la interfaz M03 anterior por V05 en todas las rutas de acceso a M03**, sin alterar las funciones centrales de inventario y sin perder la integración M03↔M06. Antes de retirar código, identificar consumidores y pruebas. Evitar dos editores divergentes.
+2. **Migraciones si son necesarias:** estudiar `almacenes`, `niveles_edificio`, `niveles_planos`, `versiones_planos`, `zonas`, `ubicaciones`, `partidas_mercancia`, `movimientos_inventario`, asientos, auditoría y M06; ampliar esquema sin duplicar entidades ni transformar referencias históricas de forma destructiva. Actualizar manifiesto, hashes, instantánea SQL, diccionario, contratos DTO, APIs y documentación. Resolver discrepancias de migración 11 si persisten en HEAD.
+3. **Limpieza posterior controlada:** inventariar registros temporales reales, datos de ejemplo y objetos obsoletos; ejecutar primero simulación/reportes de alcance (`dry run`) y copias verificadas; limpiar desarrollo de manera reversible. Para registros productivos o históricos, requerir aprobación explícita: **nunca `TRUNCATE` indiscriminado**, nunca pérdida de información por adaptar el diseño.
+4. **Arquitectura:** frontend en componentes cohesivos, canvas interactivo fiel, backend transaccional, PostgreSQL como fuente de verdad, servicios de dominio, estados optimistas/versionados, idempotencia y auditoría. El prototipo no implementa la seguridad/roles del servidor, así que no se copia directamente como capa de persistencia.
+5. **Validación:** capturas comparativas lado a lado (HTML V05 y producción) **en los mismos tamaños y estados**; test interactivo de todos los controles, transiciones, cambio de almacén/piso, selección, capas, deshacer/rehacer y ventanas. Reportar desviaciones píxel/estilo/flujo y corregir; no declarar «idéntico» solo porque el JSX compile.
+6. **Pruebas negocio:** creación multi-almacén, contorno L/T/trapecio/personalizado, pisos fantasma, altas reales, salidas parciales, traslados, M06, auditoría, aislamiento, concurrencia, recarga y rechazo de errores sin falso éxito.
+7. **Git y documentación:** rama de trabajo por módulo en cada repositorio afectado; commits atómicos por hito comprobable; migraciones incluidas y trazadas; no forzar merges; `AGENTS.md`, `HANDOFF.md`, `estado-implementacion.md`, `matriz-trazabilidad.md`, `registro-hallazgos.md`, documentación de M03/M06, esquema y pruebas actualizados junto al código. Toda evidencia de prueba debe corresponder a ejecución real y especificar entorno.
+8. **Despliegue y limpieza:** evitar limpiar datos reales sin copia/restauración ensayada; no subir secretos ni credenciales. Mantener plan de rollback, índices/métricas y chequeo de integridad tras la migración.
+
+## E. Matriz adicional de aceptación para equivalencia visual y funcional
+
+| ID | Prueba verificable | Resultado requerido |
+|---|---|---|
+| PAR-01 | Captura inicial de V05 y sistema M03 nuevo en 1440 px o superior, mismo almacén | Tres pestañas, barra global, paneles, colores, densidad y posición iguales o con diferencias justificadas/documentadas. |
+| PAR-02 | Cambiar a pestaña 1 y seleccionar celdas en zona estiba | Panel lateral actualiza selección y mantiene zoom, leyenda, contorno y cantidad de celdas. |
+| PAR-03 | Cambiar a pestaña 2 | Tabla sencilla, contador, búsqueda y «Ubicar en plano»; no aparecen subpestañas extra. |
+| PAR-04 | Cambiar a CAD, usar pincel + rectángulo | Pinta/selecciona con la misma mecánica, muestra inspector y modal de asignación de función posterior. |
+| PAR-05 | Crear/editar zonas de cada tipología V05 | Colores, capas, nombres, bordes y áreas reproducen el HTML y persisten tras recarga. |
+| PAR-06 | Crear almacenes en L, T, trapecio y polígono libre | **Perímetro negro exterior real**; ausencia de rectángulo ficticio en la vista operativa y CAD. |
+| PAR-07 | Crear piso superior de menor huella | Inferior difuminado y alineado, solo superior editable; control de opacidad y vista activa iguales. |
+| PAR-08 | Zoom+/−/ajustar; mover; cambiar piso y almacén | Movilidad coherente, sin desalineación ni pérdida de selección ajena al contexto. |
+| PAR-09 | Deshacer/rehacer y capas visibles | Afectan solo edición CAD no publicada, jamás asientos de stock real. |
+| PAR-10 | Registrar mercancía con documento M06 real | Confirmación de servidor, ID del movimiento y vínculo; jamás ingreso mostrado tras error de backend. |
+| PAR-11 | Buscar ingreso y «Ubicar en plano» | Va al almacén/piso/ubicación exactos con resaltado, sin inventar cantidades. |
+| PAR-12 | Salida parcial y traslado desde acción contextual | Actualiza saldo y ocupación con movimientos transaccionales, sin introducir cuarta pestaña. |
+| PAR-13 | Dos usuarios concurrentes sobre capacidad o celda | Uno obtiene conflicto/relectura; no se duplica stock ni se afecta otra organización. |
+| PAR-14 | Plano publicado, almacén/piso con documentos e historia | No se puede eliminar ni modificar destructivamente la geometría ocupada sin procedimiento de migración compatible. |
+| PAR-15 | Móvil/tablet y teclado | Herramientas equivalentes y controles utilizables; ninguna funcionalidad queda inaccesible. |
+| PAR-16 | Despliegue temporal y recarga | Lo que declara «guardado» existe en PostgreSQL y auditoría; el guardado no depende de `localStorage`. |
+
+**Entrega exigida al agente:** (a) checklist de cada control visible V05 con componente real y prueba, (b) evidencias visuales comparables, (c) arquitectura/migraciones, (d) seguridad y vínculo M06 verificados, (e) historial Git y documentación actualizados. Para cada brecha pendiente indicar causa, impacto y si requiere decisión del usuario; no marcar como aceptada por similitud superficial.
+
+---
+
+## PARTE I. ANÁLISIS COMPLEMENTARIO ORIGINAL (REPRODUCIDO ÍNTEGRAMENTE)
+
+La siguiente sección conserva **el análisis complementario íntegro**, sin recortes, para no perder ningún caso operativo, advertencia ni criterio de aceptación. Las secciones A–E anteriores rigen la aplicación práctica de sus recomendaciones cuando se necesite mantener la paridad visual de V05.
+
+# ANÁLISIS COMPLEMENTARIO DE M03: FUNCIONALIDADES CRÍTICAS OMITIDAS O INSUFICIENTEMENTE DEFINIDAS
+
+**Proyecto:** LOSANDES_CONSOLIDADO · Depósito e Inventario M03 · integración M06  
+**Fecha de revisión:** 2026-10-19  
+**Fuentes verificadas:** `LOSANDES_CONSOLIDADO-main.zip`, `Previsualizacion_M03_MultiAlmacen_V05.html` y `ESPECIFICACION_MAESTRA_M03_MULTI_ALMACEN_CUADRANTES_PISOS_V05.md`.  
+**Alcance:** lectura estática del ZIP; no afirmamos que el contenido sea idéntico al `HEAD` remoto actual; no se ejecutó un servidor real ni se modificó GitHub/BD. Este documento complementa, no sustituye, la especificación maestra.
+
+## 1. Hallazgo central: paridad visual V05 NO equivale a gestión operativa completa
+
+El HTML V05 sí demuestra una distribución de interfaz validada: (1) visualizar/registrar desde el plano, (2) consultar ingresos, (3) diseñar el CAD. También gestiona almacenes independientes, contornos irregulares, grupos pintados, pisos y difuminación. **Debe conservarse su experiencia de usuario sin agregar pestañas nuevas.**
+
+Sin embargo, el formulario V05 simula exclusivamente un **alta simple de ingreso** con un número, cliente, producto, cantidad y una selección de celdas de una zona de estiba. **No reproduce toda la semántica de inventario existente en PostgreSQL:** movimientos de salida, traslado, ajuste, bloqueos de stock, saldo por partida/ubicación, ubicación publicada y documento vinculado. Su modelo de `entries` es un prototipo; el libro de inventario es el modelo contable del backend y debe mantenerse como fuente de verdad. El mandato anterior de conservar “principalmente M06” **no autoriza eliminar ni inutilizar estos servicios internos del M03**.
+
+### Evidencia verificable
+
+- `gestion-operativa-api/src/modulos/inventarios/presentacion/dtos/inventario.dtos.ts`: `RegistrarMovimientoDto` admite `ingreso`, `salida`, `traslado`, `ajuste`, `documentoId`, claves de idempotencia, ubicaciones origen/destino y cantidad.
+- `gestion-operativa-api/src/modulos/inventarios/presentacion/inventarios.controller.ts`: dispone de movimientos, disponibilidad, bloqueos, unidades, productos y partidas. **Estas APIs pueden mantenerse sin exponer subpestañas nuevas.**
+- `Base_Datos_Gestion_Operativa_v06/base-datos/migraciones/20261005185138_03_deposito.sql`: tablas `movimientos_inventario`, `asientos_inventario`, `bloqueos_inventario` y función `operacion.registrar_movimiento_inventario`. La función exige que la ubicación esté activa y pertenezca a un **plano publicado**.
+- `Base_Datos_Gestion_Operativa_v06/base-datos/migraciones/20261009180000_11_expedientes_documentales.sql`: expediente M06 enlazable a `almacen_id` y `movimiento_operativo_id`, más `cliente_id`, `numero_documento`, `anio`, `numero_parte` y estado de custodia documental.
+- `gestion-operativa-web/src/app/(sistema)/inventario-deposito/page.tsx`: integración previa con M06 incluye búsqueda de expedientes, apertura de ficha y navegación por número de documento, pero hay fallbacks que crean objetos aparentes de expediente con textos derivados del número. Debe eliminarse la simulación en producción y preservar la integración real mediante UUID.
+- `Previsualizacion_M03_MultiAlmacen_V05.html`: `saveDemo()` (alrededor de líneas 542–555) solo añade un registro a memoria, sin vínculo con partida/ubicación real; `occupied()` (línea 408) usa un `Map` con máximo una entrada por celda; `ghost()` (líneas 300–304) solo dibuja el piso `n-1`; la malla está fijada a 0,50 m, con dimensiones de 5–40 m (línea 673) y máximo ocho pisos (línea 725). Estas son **restricciones del demo**, no reglas definitivas del negocio.
+
+## 2. Prioridad P0: imprescindible para que M03 sea confiable
+
+### P0-01. Vinculación inequívoca entre documento de ingreso, mercancía y ubicaciones
+
+**Omisión:** V05 guarda texto de ingreso/cliente/producto y celdas, pero no ofrece una relación persistente de identidad entre expediente M06, producto, partida y asiento(s) físicos.  
+**Requisito:** utilizar IDs de entidades reales, con selección documental existente o registro documental siguiendo permisos; admitir expediente no disponible mediante estado explícito *pendiente de vinculación* (sin inventar documentos). En entradas, preservar número y año en formatos comerciales, cliente/propietario y posibles partes del documento. No asumir relación uno-a-uno entre documento e ingreso físico. **Un documento puede sustentar varias partidas, ubicaciones o ingresos parciales; un ingreso puede contener varias partidas según el caso.**  
+**Ubicación UI:** el buscador/selector M06 y una ficha resumida viven dentro del panel lateral de la pestaña 1; vínculos/estado consultables en pestaña 2. Sin otra pantalla.  
+**Aceptación:** dos ingresos parciales del mismo documento se vinculan correctamente sin duplicar el expediente ni crear mercancía ficticia; el documento puede abrirse desde ambas pestañas conforme a permisos.
+
+### P0-02. Publicación del plano antes de admitir ingresos físicos
+
+**Omisión:** el prototipo permite pintar una zona y registrar inmediatamente; la función SQL real rechaza ubicaciones que no existan en un **plano publicado**.  
+**Requisito:** mantener **borrador → validación → publicación** de CAD, enlazar las agrupaciones de celdas con ubicaciones UUID reales y explicar estados claramente. Registrar mercancía solo cuando el plano y las ubicaciones estén activos/publicados, con mensajes específicos si están pendientes.  
+**UI:** guardar/validar/publicar dentro de la pestaña 3, indicador de versión/estado y disponibilidad en la pestaña 1.  
+**Aceptación:** un plano borrador no admite stock contable; tras publicar, los mismos cuadrantes se convierten en ubicaciones habilitadas sin IDs sintéticos.
+
+### P0-03. Salidas totales y parciales y saldos reales
+
+**Omisión:** V05 permite registrar pero no retirar mercancía; la segunda pestaña solo lista el total ingresado. En almacenes reales hay retiros parciales y no todos los bultos salen a la vez.  
+**Requisito:** registrar salidas asociadas a stock real (partida + ubicación), con comprobación de saldo disponible y restricciones; reflejar cantidad ingresada, retirada, bloqueada y saldo actual. Nunca editar cantidades históricas para representar una salida; generar movimiento de salida y asiento negativo.  
+**UI:** acción contextual **Registrar salida** en el registro/ficha de la pestaña 2 o panel lateral de la 1, sin crear subpestaña Kardex.  
+**Aceptación:** ingreso de 120 bultos, salida de 35 → saldo 85; el mapa refleja liberación/ocupación real según regla física y el expediente mantiene trazabilidad.
+
+### P0-04. Traslados internos, entre pisos y entre almacenes
+
+**Omisión:** las celdas se pintan/ocupan, pero no hay un flujo para mover mercancía existente desde un cuadrante a otro o a otro almacén.  
+**Requisito:** traslado con origen/destino UUID reales; salida e ingreso ligados como una operación lógica atómica; validación de destino, pesos/volumen y disponibilidad, motivos, responsables y permisos. El historial de origen se conserva. Si se cambia de almacén, separar contablemente los saldos sin “arrastrar” etiquetas locales.  
+**UI:** acción contextual **Reubicar/Trasladar** desde la ficha del ingreso o selección de celdas, utilizando el mismo plano.  
+**Aceptación:** traslado piso 1 → piso 2 refleja saldo cero en origen y saldo positivo en destino; reversión ante fallo parcial sin duplicación.
+
+### P0-05. Ocupación física distinta de cantidad contable
+
+**Omisión:** el HTML trata cada celda como ocupada por un único objeto (`Map.set(celda, ingreso)`), sin indicar cuántas cajas contiene cada celda ni qué proporción representa del ingreso, y la cantidad es independiente del número de celdas.  
+**Requisito:** modelo explícito `ingreso/partida → distribución de cantidades por ubicación o grupo de celdas`, con reglas de capacidad. Aclarar política: una celda admite una sola partida o varias, compartida por propietario/lote o no, según restricciones; **no imponer al negocio una limitación técnica casual del prototipo**. No equiparar “una celda” a “una caja”.  
+**UI:** cuadro resumido en pestaña 1 al asignar (cantidad, espacio requerido, capacidad disponible, selección válida, carga) y detalle en la ficha de pestaña 2.  
+**Aceptación:** ingreso de 100 cajas repartido entre dos ubicaciones no puede sumar 120 ni perder 5 al moverlo; al retirar cantidades parciales se actualizan saldos sin liberar automáticamente todo el espacio si aún hay mercancía.
+
+### P0-06. Capacidad física y seguridad de pisos
+
+**Omisión:** la dimensión de celdas es solo superficie; no define altura útil, peso por m², peso/volumen/cajas y restricciones por piso.  
+**Requisito:** separar metros cuadrados del plano, volumen útil de almacenamiento, restricciones de peso por superficie/ubicación/piso y capacidad nominal opcional según unidad (cajas, bultos, etc.). Aprovechar `peso_unitario_kg`, `volumen_unitario_m3`, `peso_maximo_kg`, `volumen_maximo_m3`, `carga_maxima_kg` existentes; no suponer que todos los productos ocupan igual ni bloquear a ciegas si esos datos aún no existen: declarar capacidad «no configurada» y exigirla en operaciones de riesgo.  
+**UI:** propiedades de zona y piso en CAD, y verificación al registrar.  
+**Aceptación:** se rechaza o bloquea para revisión una asignación que sobrepase límites explícitamente configurados. Diferenciar m² de piso, m³ y unidades de inventario.
+
+### P0-07. Edición del plano ocupado y continuidad histórica
+
+**Omisión:** V05 bloquea algunas modificaciones si existe cualquier mercancía, pero no define cómo permitir reorganizar físicamente un depósito ocupado sin borrar el historial.  
+**Requisito:** edición de borradores sin alterar el plano publicado, detección de ubicaciones afectadas, migración/reubicación formal previa a cambios que dejarían mercancía fuera, y referencia de cada movimiento al espacio donde ocurrió. Nunca borrar o mover implícitamente mercadería por redibujar celdas.  
+**UI:** validación/publicación en CAD con informe de conflictos; señalización en mapa de zonas afectadas, sin pestañas extras.  
+**Aceptación:** cambiar un perímetro que intersecta stock se rechaza con identificación exacta de celdas/ingresos, sin modificar saldos; publicar una revisión compatible conserva localización de todo el inventario existente.
+
+### P0-08. Separar estado documental de estado físico de la mercancía
+
+**Omisión:** `estado` de M06 (`archivado_fisico`, `pendiente`, `traspaso`) representa custodia del expediente, **no necesariamente** el estado físico de mercancía en el piso.  
+**Requisito:** modelo y etiquetas separadas para documento (M06), ingreso de mercancía (registrado/pendiente de ubicar/parcialmente retirado/completo) y disponibilidad de stock (disponible/bloqueado). No asociar el color de una celda a la ubicación física del documento.  
+**Aceptación:** un documento archivado no marca automáticamente la mercancía como retirada ni completa.
+
+## 3. Prioridad P1: indispensable antes de operar con varias personas y almacenes
+
+### P1-01. Corrección y anulación controlada de registros
+
+Reversos o ajustes autorizados con motivo, responsable, referencia al movimiento original y auditoría. Evitar borrado físico o edición silenciosa de asientos confirmados. Permitir corregir errores humanos de cliente/ubicación/cantidad según política (qué admite edición informativa y qué exige reverso).
+
+### P1-02. Verificación de stock contra ocupación del plano
+
+Proceso de conciliación que compare (a) existencias por partida/ubicación y (b) asignaciones por celda y superficie, identifique registros sin posición, posiciones sin saldo, celdas superpuestas y bloqueos inconsistentes. Debe generar reportes/alertas utilizables por soporte, sin sección nueva visible si no es necesaria.
+
+### P1-03. Operación concurrente sin doble asignación
+
+Dos operadores no pueden ubicar simultáneamente mercancía en la misma capacidad libre. Verificación SQL en la misma transacción, control de versión publicado/borrador, claves de idempotencia por operación y manejo UX de «Esta celda cambió, actualiza el plano». Un error de red no debe crear dos ingresos en un reintento.
+
+### P1-04. Seguridad y accesos granulares, especialmente M06
+
+Separar permisos para ver, registrar, mover, corregir, publicar plano, modificar almacén, descargar archivo, ver documentos; no extrapolar roles amplios. Comprobar el almacén, piso y expediente real contra la organización autorizada. El usuario con acceso a M03 no debe poder abrir PDF de M06 si no tiene permisos documentales.
+
+### P1-05. Geometría y escala reales por almacén
+
+V05 usa 0,50 m por celda, límite de ancho/largo 40 m, máximo ocho pisos y un `inset` que escala un polígono desde su centro; esto no modela necesariamente el perímetro autónomo de cada piso ni dimensiones reales de depósitos grandes. Separar geometría métrica (polígonos por piso con coordenadas comunes, huecos, umbrales, anchuras) y resolución visual. El tamaño de celda debe configurarse al planificar el almacén, sin permitir reasignación retroactiva destructiva. Para depósitos muy grandes, renderizar de forma escalable. No inventar una restricción de ocho pisos como límite del negocio.
+
+### P1-06. Acceso físico entre niveles, puertas y circulación
+
+La referencia de pisos inferiores es visual; una rampa/escalera/montacargas no debe quedar como simple etiqueta estética cuando afecte dónde puede situarse o movilizarse mercancía. Definir pasos de comunicación entre niveles cuando aplique y evitar asignar stock a áreas de tránsito, huecos, columnas, muros y zonas físicamente no accesibles. No es necesario calcular rutas optimizadas ni crear un módulo de seguridad: bastan validaciones de accesibilidad básica y zonas no almacenables.
+
+### P1-07. Consulta útil de ingresos sin Kardex como pestaña
+
+En la pestaña 2 conservar la tabla original, con búsqueda por ingreso, documento, cliente, producto, lote y ubicación, filtros por almacén/piso/estado, paginación si hay grandes cantidades, ficha de detalle y botón «Ubicar en plano». Acciones contextuales de salida/reubicación/corrección según permisos. Se recomienda descarga CSV/PDF solo si ya forma parte del flujo probado o es requisito real, no por añadir funcionalidades.
+
+### P1-08. Estados de borrador y recuperación segura de cambios CAD
+
+Diferenciar cambios sin guardar, guardados en borrador y publicados. No perder trazos al alternar de piso/almacén o por recarga involuntaria; deshacer/rehacer deben ser coherentes con el estado aún editable y nunca revertir movimientos de mercancía publicados. Manejo de caída de red y guardado conflictivo sin éxito falso. La «exportación JSON» del V05 es útil como respaldo/importación de diseño solo si no suplanta migraciones ni permite burlar permisos.
+
+### P1-09. Baja/desactivación controlada de almacenes y pisos
+
+No borrar un almacén/piso solo porque hoy no tenga celdas ocupadas si contiene historia de inventario, documentos M06, planos antiguos o auditoría. Desactivar o archivar y preservar referencias; proteger referencias cruzadas de FK. En multi-almacén, validar unicidad, listado de solo activos y filtros por organización.
+
+### P1-10. Migraciones y limpieza seguras
+
+La migración 11 de M06 estaba fuera del manifiesto del ZIP. Revisar estado actual `HEAD` y esquema ejecutado antes de una nueva migración. Limpiar **solo** registros de desarrollo identificados con certeza, no todos los datos de un módulo. Requerir backup probado, scripts idempotentes, informes previos/después con conteos, verificación del vínculo M03-M06, pruebas de restauración, autorización explícita para borrar datos reales y plan de vuelta atrás.
+
+## 4. Capacidades condicionadas al negocio; NO introducirlas automáticamente
+
+Estas podrían ser útiles más adelante, pero añadirlas sin caso real contradice la decisión de mantener M03 simple:
+
+- **Códigos QR o de barras** para localizar una ubicación/ingreso durante conteos, si hay equipos móviles/impresoras y un flujo de etiquetado.
+- **Reservas temporales de espacio** antes de llegada de carga, solo si existe planificación de ingresos.
+- **Alertas por vencimiento, peso especial, fragilidad o mercancías incompatibles**, solo para categorías que las requieran; no declarar cumplimiento normativo genérico.
+- **Inventario físico con conteo cíclico** como flujo independiente solo si el almacén lo ejecuta y necesita documentarlo.
+- **Importación por Excel** y reportes de ocupación históricos, si responden a un proceso existente y no duplican M06.
+- **Modo móvil y operación sin red**, si la recepción real exige trabajo offline; implica sincronización de conflictos, no basta con `localStorage`.
+- **Distancias/rutas de movimiento**, elevadores y ayudas de logística avanzada, si se requiere optimizar maniobras.
+
+## 5. Qué NO deben confundirse o perderse
+
+1. Sustituir **la UI** antigua de M03 por V05 **no equivale a borrar** funciones contables/SQL de inventario ni capas técnicas de auditoría/autorización.
+2. La tabla **Control de Ingresos** no se convierte en un módulo paralelo de Kardex: las salidas/traslados pueden vivir en acciones contextuales y su historial en fichas/detalles, manteniendo exactamente tres pestañas.
+3. La **cuadrícula** es la representación espacial; la **mercancía** se cuenta por partida, unidad y ubicación, no por número bruto de píxeles pintados.
+4. M06 registra la **custodia del expediente**, no la ocupación de un piso; se conectan por IDs y permisos, no copiando textos que parecen registros.
+5. No insertar datos demo ni fijar ancho máximo de 40 m, ocho pisos o una sola partida por celda como reglas comerciales sin confirmar que esa es la operación real.
+6. La **superposición difuminada** debe conservar correspondencia métrica y permitir seleccionar el piso inferior solo después de cambiar explícitamente al mismo. V05 dibuja solo el anterior (`n-1`); analizar si conviene elegir capas de pisos inferiores o mostrar solo el inmediatamente inferior como modo predeterminado.
+7. No convertir modificaciones de plano en actualizaciones destructivas de stock histórico. Las operaciones contables son inmutables o compensadas.
+
+## 6. Reglas de aceptación adicionales (para agente)
+
+- **AC-01**: Crear 2 almacenes y varios pisos; ingreso/documento/zonas se mantienen aislados; cambio de almacén no replica datos.
+- **AC-02**: Crear CAD borrador, intentar ingreso → error de estado válido; publicar → ingreso exitoso con IDs del servidor.
+- **AC-03**: Documento M06 registrado con año y número vinculable a ingresos de varias partidas sin que se creen documentos falsos.
+- **AC-04**: Ingreso 120 unidades en 2 ubicaciones; la suma de distribuciones y asientos equivale a 120.
+- **AC-05**: Salida parcial 35 → 85 disponibles antes de bloqueos; salida excesiva rechazada sin modificar celda/asiento.
+- **AC-06**: Traslado 20 a otro piso o almacén → origen -20, destino +20, única operación atómica auditable.
+- **AC-07**: Dos usuarios intentan ocupar la misma capacidad simultáneamente → al menos uno recibe conflicto; no hay doble contabilidad.
+- **AC-08**: Intento de eliminar una zona/piso/almacén con saldo o documento asociado → rechazo con explicación, sin pérdida histórica.
+- **AC-09**: Cuadrícula irregular por piso permite solo áreas enteramente contenidas en el perímetro, manteniendo coordenadas coherentes con capa inferior.
+- **AC-10**: Usuario sin permiso M06 puede consultar su M03 autorizado, pero no abrir documentos de M06.
+- **AC-11**: Una falla de API no genera “Guardado” ni una fila local operativa; reintento idempotente no duplica stock.
+- **AC-12**: Reconciliación compara sumatoria de saldos por partida/ubicación con ocupación mapeada y reporta diferencias en la prueba.
+- **AC-13**: Conservar búsqueda y «Ubicar en plano» tras varias salidas o traslados; la ubicación mostrada es la actual y el historial indica ubicaciones anteriores.
+- **AC-14**: Cambiar de CAD a plano y viceversa no permite que deshacer/rehacer de geometría revierta movimientos físicos confirmados.
+- **AC-15**: Flujo crear/editar almacén y crear/editar piso funciona para dimensiones mayores que las del demo cuando estén admitidas por la arquitectura.
+
+## 7. Mandato complementario recomendado para Antigravity
+
+> Después de implementar el HTML V05 con paridad visual y funcional, **garantiza la integridad del ciclo completo de mercancía**: vínculo documental M06 por IDs, plano publicado/ubicaciones reales, ingreso, múltiples ubicaciones cuando aplique, salidas parciales/totales, traslados, saldos, capacidad, edición protegida de planos ocupados, permisos y auditoría. Usa acciones contextuales dentro de las tres pestañas aprobadas y no agregues Kardex, Maestros, Bloqueos ni otras subpestañas. Preserva y reutiliza internamente el sistema contable M03 existente, sin sustituirlo por el modelo en memoria del HTML. Distingue las reglas demostrativas de V05 de los límites comerciales reales. Antes de limpiar datos, identifica cuáles son de prueba y preserva sin excepción los registros operativos e históricos reales. Acompaña cada fase de pruebas, migraciones y commits con evidencia, y marca explícitamente lo no probado.
+
+## 8. Decisiones de producto a confirmar sin detener una implementación segura
+
+**D-01: Política de ocupación de celda.** ¿Una celda puede alojar mercancía de varias partidas, clientes o ingresos si queda espacio? **Default conservador:** no mezclar partidas/propietarios en una misma ubicación sin regla expresa; permitir un ingreso distribuyéndose en varias ubicaciones.
+
+**D-02: Capacidad por cuadrante.** ¿Se controla por cajas, bultos, peso, volumen, superficie, altura o combinación? **Default conservador:** usar los datos físicos existentes cuando estén configurados, no inferir automáticamente un número de cajas por celda.
+
+**D-03: Documentos previos.** ¿Toda entrada debe tener expediente M06 previamente creado o se permite un ingreso físico pendiente de documento? **Default conservador:** exigir vínculo cuando la operación documental sea obligatoria, con manejo explícito de estado pendiente si el proceso real lo admite; jamás simular un expediente.
+
+**D-04: Referencia de capas.** ¿Mostrar solo el piso inmediatamente inferior o poder activar varios inferiores? **Default:** anterior (`n-1`) para legibilidad, extensible a otras capas si se requiere.
+
+**D-05: Resolución métrica y geometría.** Definir parámetros iniciales por almacén con base en tamaño real y rendimiento; no fijar límites de prototipo como leyes de negocio.
+
+Estas son decisiones que alteran la semántica de inventario; no asumir respuestas irreversibles a partir de la demo. Se pueden implementar reglas conservadoras y parametrizables documentadas, solicitando autorización solo para cambios que afecten información real o el alcance aprobado.
+
+---
+
+**Conclusión:** La mayor función olvidada no es otra pestaña: es gestionar qué pasa con la mercancía **después de registrarla** y asegurar que su ubicación en píxeles coincide con saldos, documentos, pisos y planos publicados. Todo puede conservar las tres pantallas que el usuario aprobó.
+
+
+---
+
+## PARTE II. ESPECIFICACIÓN MAESTRA ORIGINAL V05 (INCLUYE HTML LITERAL COMPLETO)
+
+Se reproduce íntegramente el documento original, incluidos RF, 48 casos, arquitectura, Git, documentación, auditoría y el **Anexo A con HTML V05 completo**. La presente versión unificada solo aclara y fortalece la exigencia de paridad visual y la integración funcional P0/P1 de la Parte I.
+
 # ESPECIFICACIÓN MAESTRA DE IMPLEMENTACIÓN — M03 DEPÓSITO E INVENTARIO
 
 **Proyecto:** LOS ANDES DE AMÉRICA — Sistema de Gestión Operativa  

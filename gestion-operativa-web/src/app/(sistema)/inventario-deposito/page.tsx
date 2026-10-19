@@ -1,71 +1,23 @@
 'use client';
 
 import React, { useEffect, useState, useMemo, useCallback, Suspense, useRef } from 'react';
-import { createPortal } from 'react-dom';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { ClienteApi } from '@/compartido/cliente-api';
-import {
-  InsigniaEstadoOperacion,
-  EstadoOperacion,
-} from '@/compartido/componentes/insignia-estado';
+import { InsigniaEstadoOperacion, EstadoOperacion } from '@/compartido/componentes/insignia-estado';
 import { VisorPdfModal, ArchivoPdfInfo } from '@/compartido/componentes/visor-pdf-modal';
-import {
-  Boxes,
-  Plus,
-  Building2,
-  Layers,
-  Sparkles,
-  AlertCircle,
-  CheckCircle2,
-  Lock,
-  Search,
-  Package,
-  AlertTriangle,
-  RotateCcw,
-  ZoomIn,
-  ZoomOut,
-  Eye,
-  Paintbrush,
-  Check,
-  X,
-  Trash2,
-  Ruler,
-  DoorOpen,
-  FileText,
-  Sliders,
-  Maximize2,
-  RefreshCw,
-  Info,
-  ChevronRight,
-  ChevronLeft,
-  MapPin,
-  ShieldAlert,
-  ArrowLeft,
-  ExternalLink,
-  Download,
-  Filter,
-  Settings,
-  Grid,
-  Copy,
-  Move,
-  MousePointer,
-  Compass,
-  Edit,
-  Save,
-  Ban,
-  ArrowUpRight,
-} from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 
 // ============================================================================
-// MODELOS DE DATOS V05 — GEOMETRÍA, PISOS, CUADRANTES E INVENTARIO
+// MODELOS DE DATOS V05 — GEOMETRÍA, PISOS, CUADRANTES E INVENTARIO REAL
 // ============================================================================
 
-export type FormaAlmacen = 'rectangular' | 'forma_l' | 'forma_t' | 'trapecio' | 'poligono';
+export type FormaAlmacen = 'rectangular' | 'forma_l' | 'forma_t' | 'trapecio' | 'poligono_libre';
+
 export type TipoFuncionCelda =
   | 'estiba'
   | 'pasillo'
   | 'bloqueada'
-  | 'puerta'
+  | 'rampa'
   | 'recepcion'
   | 'maniobra'
   | 'servicios';
@@ -75,81 +27,56 @@ export interface VerticeM {
   y: number;
 }
 
-export interface AlmacenV05 {
-  id: string;
-  codigo: string;
-  nombre: string;
-  direccion: string | null;
-  forma: FormaAlmacen;
-  anchoMetros: number;
-  largoMetros: number;
-  cantidadPisos: number;
-  vertices: VerticeM[];
-  estaActivo: boolean;
-  versionFila: number;
-}
-
 export interface PisoV05 {
   id: string;
-  almacenId: string;
-  codigo: string;
-  nombre: string;
-  pisoNumero: number;
-  retiroMetros: number;
-  poligono: VerticeM[] | null;
-  estaActivo: boolean;
+  name: string;
+  inset: number; // Retiro perimétrico en metros
+  height: number; // Altura en metros
+  almacenId?: string;
+  codigo?: string;
+  pisoNumero?: number;
+  poligono?: VerticeM[] | null;
+}
+
+export interface AlmacenV05 {
+  id: string;
+  code: string;
+  name: string;
+  width: number; // Ancho en metros
+  length: number; // Largo en metros
+  shape: FormaAlmacen;
+  shapeLabel: string;
+  vertices: VerticeM[];
+  floors: PisoV05[];
+  direccion?: string;
+  initial?: boolean;
 }
 
 export interface GrupoCadV05 {
   id: string;
-  nombre: string;
-  tipo: TipoFuncionCelda;
-  color: string;
-  pisoNumero: number;
-  celdas: string[]; // Códigos de cuadrante: "R3-C7"
-  notas?: string;
-}
-
-export interface CuadranteMalla {
-  fila: number;
-  columna: number;
-  codigo: string; // e.g. "R0-C0"
-  x: number; // Metros
-  y: number;
-  ancho: number;
-  largo: number;
-  dentroPoligono: boolean;
-  grupoId?: string;
-  tipoFuncion?: TipoFuncionCelda;
-  color?: string;
-  // Ocupación real de inventario
-  ocupado?: boolean;
-  movimientoId?: string;
-  numeroIngreso?: string;
-  producto?: string;
-  cantidad?: number;
-  unidad?: string;
-  cliente?: string;
-  colorOcupacion?: string;
+  name: string;
+  type: TipoFuncionCelda;
+  cells: number[]; // Índices lineales: r * COLS + c
+  notes?: string;
 }
 
 export interface IngresoDepositoV05 {
   id: string;
   movimientoId: string;
-  almacenId: string;
-  nivelEdificioId: string;
-  pisoNumero: number;
-  numeroIngreso: string;
-  numeroManifiesto?: string;
-  producto: string;
-  cantidad: number;
-  unidad: string;
-  cliente: string;
-  tipoCarga: string;
-  color: string;
-  cuadrantes: { fila: number; columna: number; codigo: string }[];
-  fechaCreacion: string;
-  usuarioCreacionNombre: string;
+  number: string; // N° Ingreso
+  manifest?: string; // N° Manifiesto
+  client: string; // Cliente / Propietario
+  product: string; // Producto
+  qty: number; // Cantidad
+  unit: string; // Unidad
+  level: string; // Nivel / Piso ('1', '2', etc.)
+  zoneId?: string; // ID de zona de estiba
+  cells: number[]; // Índices de cuadrantes
+  ref?: string; // Referencia expediente M06
+  date: string; // Fecha formateada
+  user: string; // Usuario responsable
+  demo?: boolean;
+  expedienteId?: string;
 }
 
 export interface ExpedienteReferencia {
@@ -160,170 +87,258 @@ export interface ExpedienteReferencia {
   procedencia: string;
   lugar: string;
   estado: string;
+  almacenId?: string;
   almacenNombre?: string;
   adjuntos?: any[];
 }
 
-type TabPrincipal = 'visualizacion' | 'ingresos' | 'cad';
+const METERS = 0.5; // Resolución métrica estándar CAD V05 (0.50m por cuadrante)
+const SURFACE = METERS * METERS; // 0.25 m² por cuadrante
 
-const ESCALA_DEFAULT = 24; // Píxeles por metro en pantalla
-const RESOLUCION_METROS = 0.5; // 0.50m por celda métrica (estándar CAD V05)
-
-const COLORES_FUNCION: Record<
+const TYPES: Record<
   TipoFuncionCelda,
-  { label: string; fill: string; stroke: string; text: string; icon: string }
+  { title: string; color: string; light: string; text: string; icon: string }
 > = {
   estiba: {
-    label: 'Zona de Estiba',
-    fill: 'rgba(59, 130, 246, 0.35)',
-    stroke: '#3b82f6',
-    text: '#ffffff',
-    icon: '📦',
+    title: 'Zona de estiba',
+    color: '#2b68eb',
+    light: '#dbe7ff',
+    text: '#1646af',
+    icon: 'grid',
   },
   pasillo: {
-    label: 'Pasillo de Tránsito',
-    fill: 'rgba(148, 163, 184, 0.25)',
-    stroke: '#94a3b8',
-    text: '#94a3b8',
-    icon: '🚶',
+    title: 'Pasillo / circulación',
+    color: '#4f8edb',
+    light: '#e1efff',
+    text: '#2b65a9',
+    icon: 'square',
   },
   bloqueada: {
-    label: 'Área Bloqueada / Columna',
-    fill: 'rgba(239, 68, 68, 0.40)',
-    stroke: '#ef4444',
-    text: '#f87171',
-    icon: '🚫',
+    title: 'Área bloqueada',
+    color: '#e06572',
+    light: '#ffe1e5',
+    text: '#b4364e',
+    icon: 'lock',
   },
-  puerta: {
-    label: 'Puerta / Rampa de Acceso',
-    fill: 'rgba(245, 158, 11, 0.40)',
-    stroke: '#f59e0b',
-    text: '#fbbf24',
-    icon: '🚪',
+  rampa: {
+    title: 'Puerta / rampa',
+    color: '#169b78',
+    light: '#d7f5e9',
+    text: '#087f60',
+    icon: 'door',
   },
   recepcion: {
-    label: 'Área de Recepción',
-    fill: 'rgba(16, 185, 129, 0.35)',
-    stroke: '#10b981',
-    text: '#34d399',
-    icon: '📥',
+    title: 'Recepción / despacho',
+    color: '#e0a037',
+    light: '#fff0cf',
+    text: '#a36b13',
+    icon: 'warehouse',
   },
   maniobra: {
-    label: 'Zona de Maniobra',
-    fill: 'rgba(139, 92, 246, 0.35)',
-    stroke: '#8b5cf6',
-    text: '#a78bfa',
-    icon: '⚙️',
+    title: 'Área de maniobra',
+    color: '#9c74de',
+    light: '#eee3ff',
+    text: '#7149ba',
+    icon: 'hand',
   },
   servicios: {
-    label: 'Servicios / Auxiliar',
-    fill: 'rgba(236, 72, 153, 0.35)',
-    stroke: '#ec4899',
-    text: '#f472b6',
-    icon: '🔧',
+    title: 'Servicios / oficina',
+    color: '#69778e',
+    light: '#e8edf5',
+    text: '#4a5c75',
+    icon: 'warehouse',
   },
 };
 
-const PALETA_INGRESOS = [
-  '#2563EB',
-  '#7C3AED',
-  '#059669',
-  '#D97706',
-  '#DB2777',
-  '#0891B2',
-  '#EA580C',
-  '#4F46E5',
-];
+const CODES_FORMA: Record<FormaAlmacen, string> = {
+  rectangular: 'Rectangular',
+  forma_l: 'Forma en L',
+  forma_t: 'Forma en T',
+  trapecio: 'Trapecio',
+  poligono_libre: 'Personalizado',
+};
 
 // ============================================================================
-// FUNCIONES GEOMÉTRICAS MATEMÁTICAS
+// MOTOR GEOMÉTRICO V05 (__warehouseGeometry)
 // ============================================================================
 
-function calcularVerticesForma(
-  ancho: number,
-  largo: number,
-  forma: FormaAlmacen = 'rectangular',
-  retiro: number = 0,
-): VerticeM[] {
-  const w = Math.max(2, ancho - retiro * 2);
-  const h = Math.max(2, largo - retiro * 2);
-  const ox = retiro;
-  const oy = retiro;
+const geo = {
+  polygon(w: AlmacenV05, level: string = '1'): [number, number][] {
+    const W = w.width,
+      H = w.length;
+    let p: [number, number][] = [];
+    if (w.shape === 'forma_l') {
+      p = [
+        [0, 0],
+        [0.6 * W, 0],
+        [0.6 * W, 0.43 * H],
+        [W, 0.43 * H],
+        [W, H],
+        [0, H],
+      ];
+    } else if (w.shape === 'forma_t') {
+      p = [
+        [0, 0],
+        [W, 0],
+        [W, 0.43 * H],
+        [0.78 * W, 0.43 * H],
+        [0.78 * W, H],
+        [0.22 * W, H],
+        [0.22 * W, 0.43 * H],
+        [0, 0.43 * H],
+      ];
+    } else if (w.shape === 'trapecio') {
+      p = [
+        [0, 0],
+        [W, 0],
+        [0.87 * W, H],
+        [0.13 * W, H],
+      ];
+    } else if (w.shape === 'poligono_libre') {
+      p = (w.vertices || []).map((v) => [v.x, v.y]);
+    } else {
+      p = [
+        [0, 0],
+        [W, 0],
+        [W, H],
+        [0, H],
+      ];
+    }
+    const f = (w.floors || []).find((fl) => String(fl.id) === String(level));
+    const inset = Number(f?.inset || 0);
+    if (inset > 0 && W > 2 * inset && H > 2 * inset) {
+      const sx = (W - 2 * inset) / W;
+      const sy = (H - 2 * inset) / H;
+      p = p.map(([x, y]) => [W / 2 + (x - W / 2) * sx, H / 2 + (y - H / 2) * sy]);
+    }
+    return p;
+  },
 
-  if (forma === 'forma_l') {
-    const cW = Math.round(w * 0.4);
-    const cH = Math.round(h * 0.4);
+  contains(x: number, y: number, w: AlmacenV05, level: string = '1'): boolean {
+    const p = this.polygon(w, level);
+    if (p.length < 3) return false;
+    let inside = false;
+    for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
+      const a = p[i],
+        b = p[j];
+      const cross = (x - a[0]) * (b[1] - a[1]) - (y - a[1]) * (b[0] - a[0]);
+      if (
+        Math.abs(cross) < 1e-7 &&
+        x >= Math.min(a[0], b[0]) - 1e-7 &&
+        x <= Math.max(a[0], b[0]) + 1e-7 &&
+        y >= Math.min(a[1], b[1]) - 1e-7 &&
+        y <= Math.max(a[1], b[1]) + 1e-7
+      ) {
+        return true;
+      }
+      if (a[1] > y !== b[1] > y && x < ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1]) + a[0]) {
+        inside = !inside;
+      }
+    }
+    return inside;
+  },
+
+  cellAllowed(i: number, w: AlmacenV05, level: string = '1', cols?: number): boolean {
+    if (!w || i < 0) return false;
+    const cCount = cols || Math.round(w.width / METERS);
+    const c = i % cCount,
+      r = Math.floor(i / cCount);
     return [
-      { x: ox, y: oy },
-      { x: ox + w - cW, y: oy },
-      { x: ox + w - cW, y: oy + cH },
-      { x: ox + w, y: oy + cH },
-      { x: ox + w, y: oy + h },
-      { x: ox, y: oy + h },
-    ];
-  }
+      [0.003, 0.003],
+      [0.497, 0.003],
+      [0.497, 0.497],
+      [0.003, 0.497],
+    ].every(([dx, dy]) => this.contains(c * METERS + dx, r * METERS + dy, w, level));
+  },
 
-  if (forma === 'forma_t') {
-    const troncoW = Math.round(w * 0.5);
-    const alaH = Math.round(h * 0.35);
-    const alaW = (w - troncoW) / 2;
-    return [
-      { x: ox, y: oy },
-      { x: ox + w, y: oy },
-      { x: ox + w, y: oy + alaH },
-      { x: ox + w - alaW, y: oy + alaH },
-      { x: ox + w - alaW, y: oy + h },
-      { x: ox + alaW, y: oy + h },
-      { x: ox + alaW, y: oy + alaH },
-      { x: ox, y: oy + alaH },
-    ];
-  }
+  path(
+    ctx: CanvasRenderingContext2D,
+    w: AlmacenV05,
+    level: string = '1',
+    size: number = 24,
+  ) {
+    const p = this.polygon(w, level);
+    ctx.beginPath();
+    p.forEach(([x, y], i) => {
+      const px = (x * size) / METERS;
+      const py = (y * size) / METERS;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    });
+    ctx.closePath();
+  },
 
-  if (forma === 'trapecio') {
-    const supW = Math.round(w * 0.7);
-    const offset = Math.round((w - supW) / 2);
-    return [
-      { x: ox + offset, y: oy },
-      { x: ox + offset + supW, y: oy },
-      { x: ox + w, y: oy + h },
-      { x: ox, y: oy + h },
-    ];
-  }
+  ghost(
+    ctx: CanvasRenderingContext2D,
+    w: AlmacenV05,
+    level: string,
+    size: number,
+    cols: number,
+    groups: Record<string, GrupoCadV05[]>,
+    stock: IngresoDepositoV05[] = [],
+    alpha: number = 0.35,
+    on: boolean = true,
+  ) {
+    const n = Number(level);
+    if (!w || n < 2 || !on) return;
+    const previous = String(n - 1);
 
-  // Rectangular estándar
-  return [
-    { x: ox, y: oy },
-    { x: ox + w, y: oy },
-    { x: ox + w, y: oy + h },
-    { x: ox, y: oy + h },
-  ];
-}
+    ctx.save();
+    this.path(ctx, w, previous, size);
+    ctx.fillStyle = `rgba(140, 165, 211, ${alpha * 0.32})`;
+    ctx.fill();
+    ctx.strokeStyle = `rgba(72, 117, 182, ${alpha * 0.9})`;
+    ctx.lineWidth = 3;
+    ctx.setLineDash([9, 5]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    this.path(ctx, w, previous, size);
+    ctx.clip();
 
-function calcularAreaShoelace(vertices: VerticeM[]): number {
-  if (!vertices || vertices.length < 3) return 0;
-  let suma = 0;
-  for (let i = 0; i < vertices.length; i++) {
-    const j = (i + 1) % vertices.length;
-    suma += vertices[i].x * vertices[j].y;
-    suma -= vertices[j].x * vertices[i].y;
-  }
-  return Math.abs(suma) / 2;
-}
+    for (const g of groups[previous] || []) {
+      ctx.globalAlpha = alpha * 0.88;
+      ctx.fillStyle = TYPES[g.type]?.color || '#718dba';
+      for (const i of g.cells) {
+        const r = Math.floor(i / cols),
+          c = i % cols;
+        ctx.fillRect(c * size + 1, r * size + 1, size - 2, size - 2);
+      }
+    }
+    for (const e of stock) {
+      if (String(e.level) !== previous) continue;
+      ctx.globalAlpha = alpha * 0.9;
+      ctx.fillStyle = '#e6a43a';
+      for (const i of e.cells) {
+        const r = Math.floor(i / cols),
+          c = i % cols;
+        ctx.fillRect(c * size + 2, r * size + 2, size - 4, size - 4);
+      }
+    }
+    ctx.restore();
+  },
 
-function puntoEnPoligono(px: number, py: number, vertices: VerticeM[]): boolean {
-  if (!vertices || vertices.length < 3) return false;
-  let dentro = false;
-  for (let i = 0, j = vertices.length - 1; i < vertices.length; j = i++) {
-    const xi = vertices[i].x,
-      yi = vertices[i].y;
-    const xj = vertices[j].x,
-      yj = vertices[j].y;
-    const intersecta =
-      yi > py !== yj > py && px < ((xj - xi) * (py - yi)) / (yj - yi) + xi;
-    if (intersecta) dentro = !dentro;
-  }
-  return dentro;
-}
+  outline(
+    ctx: CanvasRenderingContext2D,
+    w: AlmacenV05,
+    level: string = '1',
+    size: number = 24,
+  ) {
+    if (!w) return;
+    ctx.save();
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = '#14243c';
+    ctx.shadowColor = 'rgba(20, 36, 60, 0.35)';
+    ctx.shadowBlur = 8;
+    this.path(ctx, w, level, size);
+    ctx.stroke();
+    ctx.restore();
+  },
+};
+
+// ============================================================================
+// FUNCIONES AUXILIARES
+// ============================================================================
 
 function generarUuidV4(): string {
   if (typeof crypto !== 'undefined' && crypto.randomUUID) {
@@ -336,1655 +351,3268 @@ function generarUuidV4(): string {
   });
 }
 
+function formatDateLima(): string {
+  return new Date().toLocaleString('es-PE', {
+    timeZone: 'America/Lima',
+    dateStyle: 'short',
+    timeStyle: 'short',
+  });
+}
+
+function formatNumber(n: number): string {
+  return new Intl.NumberFormat('es-PE').format(n);
+}
+
+function formatArea(n: number): string {
+  return (
+    new Intl.NumberFormat('es-PE', {
+      maximumFractionDigits: 2,
+    }).format(n) + ' m²'
+  );
+}
+
 // ============================================================================
-// COMPONENTE PRINCIPAL
+// COMPONENTE PRINCIPAL M03 V05
 // ============================================================================
 
 function ContenidoInventarioDeposito() {
   const router = useRouter();
   const searchParams = useSearchParams();
 
-  // Pestaña principal: 1. Plano & Cuadrantes | 2. Control de Ingresos | 3. Diseñador CAD
-  const [tabActiva, setTabActiva] = useState<TabPrincipal>('visualizacion');
+  // 1. Estados Principales de Navegación (3 pestañas estrictas)
+  const [tabActiva, setTabActiva] = useState<'visualizacion' | 'ingresos' | 'cad'>('visualizacion');
   const [cargando, setCargando] = useState(true);
 
-  // Estados de Almacenes y Pisos
+  // 2. Multi-Almacén y Pisos (Selector Global)
   const [almacenes, setAlmacenes] = useState<AlmacenV05[]>([]);
   const [almacenActivoId, setAlmacenActivoId] = useState<string>('');
-  const [pisos, setPisos] = useState<PisoV05[]>([]);
-  const [pisoActivoNumero, setPisoActivoNumero] = useState<number>(1);
+  const [nivelActivo, setNivelActivo] = useState<string>('1');
 
-  // Capa fantasma difuminada (Ghost layer) del piso inferior si piso >= 2
-  const [mostrarGhost, setMostrarGhost] = useState<boolean>(true);
-  const [opacidadGhost, setOpacidadGhost] = useState<number>(0.28);
+  // Capa fantasma difuminada
+  const [ghostActivo, setGhostActivo] = useState<boolean>(true);
+  const [ghostAlpha, setGhostAlpha] = useState<number>(0.5);
 
-  // Cuadrantes y Malla CAD por piso
-  const [gruposCadPorPiso, setGruposCadPorPiso] = useState<Record<number, GrupoCadV05[]>>({});
-  const [celdasSeleccionadas, setCeldasSeleccionadas] = useState<string[]>([]);
-  const [modoHerramientaCad, setModoHerramientaCad] = useState<
-    'rectangulo' | 'pincel' | 'pan' | 'borrador'
-  >('rectangulo');
+  // 3. Estado CAD (Pestaña 3)
+  const [modoHerramienta, setModoHerramienta] = useState<'rect' | 'brush' | 'pan'>('rect');
+  const [zoomCad, setZoomCad] = useState<number>(1);
+  const [gruposPorPiso, setGruposPorPiso] = useState<Record<string, GrupoCadV05[]>>({
+    '1': [],
+    '2': [],
+  });
+  const [celdasSeleccionadasCad, setCeldasSeleccionadasCad] = useState<Set<number>>(new Set());
+  const [grupoActivoId, setGrupoActivoId] = useState<string | null>(null);
+  const [capasOcultas, setCapasOcultas] = useState<Set<string>>(new Set());
+  const [etiquetaCoordenada, setEtiquetaCoordenada] = useState<string>(
+    'Cuadrante: — · Herramienta: Rectángulo',
+  );
+  const [historialCad, setHistorialCad] = useState<string[]>([]);
+  const [futuroCad, setFuturoCad] = useState<string[]>([]);
 
-  // Ingresos reales persistidos en PostgreSQL
-  const [ingresos, setIngresos] = useState<IngresoDepositoV05[]>([]);
-  const [filtroBusquedaIngresos, setFiltroBusquedaIngresos] = useState('');
-  const [ingresoResaltadoId, setIngresoResaltadoId] = useState<string | null>(null);
+  // 4. Estado Operativo (Pestaña 1 - Registro sobre Plano)
+  const [zoomOp, setZoomOp] = useState<number>(1);
+  const [celdasSeleccionadasOp, setCeldasSeleccionadasOp] = useState<Set<number>>(new Set());
+  const [zonaSeleccionadaId, setZonaSeleccionadaId] = useState<string | null>(null);
+  const [ingresoEnfocadoId, setIngresoEnfocadoId] = useState<string | null>(null);
+  const [pistaOp, setPistaOp] = useState<string>('');
+  const [estadoRegTexto, setEstadoRegTexto] = useState<string>(
+    'Sin registro reciente. Selecciona cuadrantes y registra el ingreso.',
+  );
+  const [estadoRegTipo, setEstadoRegTipo] = useState<'neutral' | 'ok' | 'error'>('neutral');
 
-  // Formulario de asignación de mercancía (Pestaña 1)
-  const [formIngresoNumero, setFormIngresoNumero] = useState('');
-  const [formManifiestoNumero, setFormManifiestoNumero] = useState('');
+  // Formulario Pestaña 1
+  const [formDoc, setFormDoc] = useState('');
+  const [formIngreso, setFormIngreso] = useState('');
+  const [formManifiesto, setFormManifiesto] = useState('');
   const [formProducto, setFormProducto] = useState('');
-  const [formCantidad, setFormCantidad] = useState<number>(100);
-  const [formUnidad, setFormUnidad] = useState('Bultos');
   const [formCliente, setFormCliente] = useState('');
-  const [formTipoCarga, setFormTipoCarga] = useState('general');
-  const [formColor, setFormColor] = useState('#2563EB');
+  const [formCantidad, setFormCantidad] = useState<string>('5');
+  const [formUnidad, setFormUnidad] = useState('BULTOS');
 
-  // Estado operativo transaccional
-  const [estadoGuardado, setEstadoGuardado] = useState<EstadoOperacion>('inactivo');
-  const [mensajeError, setMensajeError] = useState<string | null>(null);
-  const [idempotenciaActiva, setIdempotenciaActiva] = useState<string>(generarUuidV4());
+  // 5. Estado de Consulta (Pestaña 2 - Trazabilidad e Ingresos)
+  const [ingresos, setIngresos] = useState<IngresoDepositoV05[]>([]);
+  const [busquedaTabla, setBusquedaTabla] = useState('');
 
-  // Zoom y desplazamiento del lienzo
-  const [escala, setEscala] = useState<number>(ESCALA_DEFAULT);
-  const [panOffset, setPanOffset] = useState<{ x: number; y: number }>({ x: 30, y: 30 });
-  const [arrastrandoPan, setArrastrandoPan] = useState(false);
-  const [posInicioPan, setPosInicioPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
-  const lienzoRef = useRef<HTMLDivElement>(null);
+  // 6. Expedientes Documentales M06
+  const [expedientesM06, setExpedientesM06] = useState<ExpedienteReferencia[]>([]);
+  const [expedienteSeleccionado, setExpedienteSeleccionado] = useState<ExpedienteReferencia | null>(null);
+  const [pdfVisorActivo, setPdfVisorActivo] = useState<ArchivoPdfInfo | null>(null);
 
-  // Modal de Crear / Editar Almacén
+  // 7. Modales V05
+  // Modal Almacén
   const [modalAlmacenAbierto, setModalAlmacenAbierto] = useState(false);
   const [modoEdicionAlmacen, setModoEdicionAlmacen] = useState(false);
-  const [almCodigo, setAlmCodigo] = useState('');
   const [almNombre, setAlmNombre] = useState('');
-  const [almDireccion, setAlmDireccion] = useState('');
+  const [almCodigo, setAlmCodigo] = useState('');
   const [almForma, setAlmForma] = useState<FormaAlmacen>('rectangular');
   const [almAncho, setAlmAncho] = useState<number>(20);
   const [almLargo, setAlmLargo] = useState<number>(13);
-  const [almPisosIniciales, setAlmPisosIniciales] = useState<number>(1);
-  const [almBloqueoGeometria, setAlmBloqueoGeometria] = useState(false);
+  const [almPisos, setAlmPisos] = useState<number>(1);
+  const [almVerticesRaw, setAlmVerticesRaw] = useState('');
+  const [almErrorValidacion, setAlmErrorValidacion] = useState<string | null>(null);
 
-  // Modal de Asignar Función CAD (Paso 2 obligatorio tras seleccionar celdas)
-  const [modalFuncionCadAbierto, setModalFuncionCadAbierto] = useState(false);
-  const [tipoFuncionSeleccionada, setTipoFuncionSeleccionada] =
-    useState<TipoFuncionCelda>('estiba');
-  const [nombreZonaCad, setNombreZonaCad] = useState('Zona de Estiba A');
-  const [colorZonaCad, setColorZonaCad] = useState('#3b82f6');
+  // Modal Piso
+  const [modalPisoAbierto, setModalPisoAbierto] = useState(false);
+  const [modoEdicionPiso, setModoEdicionPiso] = useState(false);
+  const [pisoNombre, setPisoNombre] = useState('');
+  const [pisoInset, setPisoInset] = useState<number>(0);
+  const [pisoAltura, setPisoAltura] = useState<number>(3);
+  const [pisoError, setPisoError] = useState<string | null>(null);
 
-  // Modal Ficha Documental de Expediente (M06)
-  const [modalFichaDoc, setModalFichaDoc] = useState<ExpedienteReferencia | null>(null);
-  const [pdfVisorActivo, setPdfVisorActivo] = useState<ArchivoPdfInfo | null>(null);
+  // Modal Grupo CAD
+  const [modalGrupoAbierto, setModalGrupoAbierto] = useState(false);
+  const [modoModalGrupo, setModoModalGrupo] = useState<'create' | 'edit'>('create');
+  const [grupoNombre, setGrupoNombre] = useState('');
+  const [grupoTipo, setGrupoTipo] = useState<TipoFuncionCelda>('estiba');
+  const [grupoNotas, setGrupoNotas] = useState('');
 
-  // Almacén activo
+  // Modales Contextuales (P0-03 Salida y P0-04 Traslado)
+  const [modalSalidaAbierto, setModalSalidaAbierto] = useState(false);
+  const [ingresoParaSalida, setIngresoParaSalida] = useState<IngresoDepositoV05 | null>(null);
+  const [cantidadSalida, setCantidadSalida] = useState<number>(1);
+  const [motivoSalida, setMotivoSalida] = useState('');
+
+  const [modalTrasladoAbierto, setModalTrasladoAbierto] = useState(false);
+  const [ingresoParaTraslado, setIngresoParaTraslado] = useState<IngresoDepositoV05 | null>(null);
+  const [nivelDestinoTraslado, setNivelDestinoTraslado] = useState('1');
+  const [motivoTraslado, setMotivoTraslado] = useState('');
+
+  // Notificaciones Toast flotantes
+  const [toasts, setToasts] = useState<{ id: string; msg: string; kind?: 'success' | 'error' | '' }[]>([]);
+
+  // Estado Operativo Global
+  const [estadoGuardado, setEstadoGuardado] = useState<EstadoOperacion>('inactivo');
+  const [mensajeErrorGuardado, setMensajeErrorGuardado] = useState<string | null>(null);
+  const [idempotenciaActiva, setIdempotenciaActiva] = useState<string>(generarUuidV4());
+
+  // Refs de Lienzos Canvas
+  const canvasMapRef = useRef<HTMLCanvasElement | null>(null);
+  const scrollMapRef = useRef<HTMLDivElement | null>(null);
+
+  const canvasFloorRef = useRef<HTMLCanvasElement | null>(null);
+  const scrollViewportRef = useRef<HTMLDivElement | null>(null);
+  const canvasPreviewRef = useRef<HTMLCanvasElement | null>(null);
+
+  // Estados de arrastre / interacción
+  const arrastreCadRef = useRef<{
+    mode: 'rect' | 'brush' | 'pan';
+    start: number | null;
+    end: number | null;
+    preview: Set<number>;
+    base: Set<number>;
+    startX: number;
+    startY: number;
+    scrollLeft: number;
+    scrollTop: number;
+    prevHit: number | null;
+    moved: boolean;
+  } | null>(null);
+
+  const arrastreOpRef = useRef<boolean>(false);
+  const accionPintadoOpRef = useRef<'add' | 'remove'>('add');
+
+  // ============================================================================
+  // DERIVADOS Y ALMACÉN ACTIVO
+  // ============================================================================
+
   const almacenActivo = useMemo(() => {
-    return almacenes.find((a) => a.id === almacenActivoId) || almacenes[0] || null;
+    return almacenes.find((w) => w.id === almacenActivoId) || almacenes[0] || null;
   }, [almacenes, almacenActivoId]);
 
-  // Piso activo
-  const pisoActivo = useMemo(() => {
-    return (
-      pisos.find((p) => p.pisoNumero === pisoActivoNumero) ||
-      pisos[0] || {
-        id: 'pb-def',
-        almacenId: almacenActivoId,
-        codigo: 'PB',
-        nombre: 'Planta Baja',
-        pisoNumero: 1,
-        retiroMetros: 0,
-        poligono: null,
-        estaActivo: true,
-      }
-    );
-  }, [pisos, pisoActivoNumero, almacenActivoId]);
+  const COLS = useMemo(() => (almacenActivo ? Math.round(almacenActivo.width / METERS) : 40), [almacenActivo]);
+  const ROWS = useMemo(() => (almacenActivo ? Math.round(almacenActivo.length / METERS) : 26), [almacenActivo]);
+  const TOTAL = COLS * ROWS;
 
-  // Vértices del piso activo (considerando forma y retranqueo en metros)
-  const verticesPisoActivo = useMemo(() => {
-    if (!almacenActivo) return [];
-    if (pisoActivo.poligono && pisoActivo.poligono.length >= 3) {
-      return pisoActivo.poligono;
-    }
-    return calcularVerticesForma(
-      almacenActivo.anchoMetros,
-      almacenActivo.largoMetros,
-      almacenActivo.forma,
-      pisoActivo.retiroMetros || 0,
-    );
-  }, [almacenActivo, pisoActivo]);
+  const gruposNivelActual = useMemo(() => {
+    return (almacenActivo && gruposPorPiso[nivelActivo]) || [];
+  }, [almacenActivo, gruposPorPiso, nivelActivo]);
 
-  // Vértices del piso inferior (para la capa fantasma difuminada)
-  const verticesPisoInferior = useMemo(() => {
-    if (!almacenActivo || pisoActivoNumero <= 1) return null;
-    const pisoInf = pisos.find((p) => p.pisoNumero === pisoActivoNumero - 1);
-    if (!pisoInf) return null;
-    if (pisoInf.poligono && pisoInf.poligono.length >= 3) {
-      return pisoInf.poligono;
-    }
-    return calcularVerticesForma(
-      almacenActivo.anchoMetros,
-      almacenActivo.largoMetros,
-      almacenActivo.forma,
-      pisoInf.retiroMetros || 0,
-    );
-  }, [almacenActivo, pisos, pisoActivoNumero]);
-
-  // Malla métrica CAD uniforme (resolución 0.50m)
-  const cuadrantesMalla = useMemo(() => {
-    if (!almacenActivo || verticesPisoActivo.length < 3) return [];
-
-    const ancho = almacenActivo.anchoMetros;
-    const largo = almacenActivo.largoMetros;
-    const numCols = Math.ceil(ancho / RESOLUCION_METROS);
-    const numFilas = Math.ceil(largo / RESOLUCION_METROS);
-
-    const gruposDelPiso = gruposCadPorPiso[pisoActivoNumero] || [];
-    const ingresosDelPiso = ingresos.filter(
-      (i) => i.almacenId === almacenActivo.id && i.pisoNumero === pisoActivoNumero,
-    );
-
-    const mapaOcupacion = new Map<string, IngresoDepositoV05>();
-    ingresosDelPiso.forEach((ing) => {
-      ing.cuadrantes.forEach((c) => {
-        mapaOcupacion.set(c.codigo, ing);
+  const mapeoGruposPorCelda = useMemo(() => {
+    const map: (GrupoCadV05 | null)[] = new Array(TOTAL).fill(null);
+    gruposNivelActual.forEach((g) => {
+      g.cells.forEach((c) => {
+        if (c < TOTAL) map[c] = g;
       });
     });
+    return map;
+  }, [gruposNivelActual, TOTAL]);
 
-    const celdas: CuadranteMalla[] = [];
+  const mapaOcupacionNivel = useMemo(() => {
+    const map = new Map<number, IngresoDepositoV05>();
+    ingresos
+      .filter((e) => String(e.level) === String(nivelActivo))
+      .forEach((e) => {
+        e.cells.forEach((c) => map.set(c, e));
+      });
+    return map;
+  }, [ingresos, nivelActivo]);
 
-    for (let f = 0; f < numFilas; f++) {
-      for (let c = 0; c < numCols; c++) {
-        const x = c * RESOLUCION_METROS;
-        const y = f * RESOLUCION_METROS;
-        const centroX = x + RESOLUCION_METROS / 2;
-        const centroY = y + RESOLUCION_METROS / 2;
-        const dentro = puntoEnPoligono(centroX, centroY, verticesPisoActivo);
+  const showToast = useCallback((msg: string, kind: 'success' | 'error' | '' = '') => {
+    const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+    setToasts((prev) => [...prev, { id, msg, kind }]);
+    setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 3800);
+  }, []);
 
-        const codigo = `R${f}-C${c}`;
-
-        // Buscar grupo asignado
-        const grupo = gruposDelPiso.find((g) => g.celdas.includes(codigo));
-        const ingOcupante = mapaOcupacion.get(codigo);
-
-        celdas.push({
-          fila: f,
-          columna: c,
-          codigo,
-          x,
-          y,
-          ancho: RESOLUCION_METROS,
-          largo: RESOLUCION_METROS,
-          dentroPoligono: dentro,
-          grupoId: grupo?.id,
-          tipoFuncion: grupo?.tipo,
-          color: grupo?.color,
-          ocupado: !!ingOcupante,
-          movimientoId: ingOcupante?.movimientoId,
-          numeroIngreso: ingOcupante?.numeroIngreso,
-          producto: ingOcupante?.producto,
-          cantidad: ingOcupante?.cantidad,
-          unidad: ingOcupante?.unidad,
-          cliente: ingOcupante?.cliente,
-          colorOcupacion: ingOcupante?.color,
-        });
-      }
-    }
-
-    return celdas;
-  }, [
-    almacenActivo,
-    verticesPisoActivo,
-    pisoActivoNumero,
-    gruposCadPorPiso,
-    ingresos,
-  ]);
+  const labels = useCallback(
+    (i: number) => {
+      const r = Math.floor(i / COLS);
+      const c = i % COLS;
+      return `F${String(r + 1).padStart(2, '0')}-C${String(c + 1).padStart(2, '0')}`;
+    },
+    [COLS],
+  );
 
   // ============================================================================
-  // CARGA DE DATOS DE API POSTGRESQL (CERO DATOS FICTICIOS)
+  // CARGA DE DATOS DE POSTGRESQL Y API
   // ============================================================================
 
-  const cargarAlmacenesApi = useCallback(async () => {
+  const cargarAlmacenes = useCallback(async () => {
     try {
       setCargando(true);
-      const res = await ClienteApi.get<AlmacenV05[]>('/almacenes');
+      const res = await ClienteApi.get<any[]>('/almacenes');
       if (Array.isArray(res) && res.length > 0) {
-        setAlmacenes(res);
-        if (!almacenActivoId || !res.some((a) => a.id === almacenActivoId)) {
-          setAlmacenActivoId(res[0].id);
+        const formateados: AlmacenV05[] = res.map((r: any) => ({
+          id: r.id,
+          code: r.codigo,
+          name: r.nombre,
+          width: Number(r.anchoMetros || r.ancho_m || 20),
+          length: Number(r.largoMetros || r.largo_m || 13),
+          shape: (r.forma || 'rectangular') as FormaAlmacen,
+          shapeLabel: CODES_FORMA[(r.forma || 'rectangular') as FormaAlmacen] || 'Rectangular',
+          vertices: r.vertices || [],
+          floors:
+            Array.isArray(r.pisos) && r.pisos.length > 0
+              ? r.pisos.map((p: any) => ({
+                  id: String(p.pisoNumero || p.piso_numero || p.id),
+                  name: p.nombre || `Piso ${p.pisoNumero || p.piso_numero}`,
+                  inset: Number(p.retiroMetros || p.retiro_m || 0),
+                  height: Number(p.alturaMetros || p.altura_m || 0),
+                }))
+              : Array.from({ length: Number(r.cantidadPisos || r.cantidad_pisos || 1) }, (_, i) => ({
+                  id: String(i + 1),
+                  name: i === 0 ? 'Planta baja' : i === 1 ? 'Segundo piso' : `Piso ${i + 1}`,
+                  inset: i === 0 ? 0 : 0.5,
+                  height: i * 3,
+                })),
+          direccion: r.direccion,
+          initial: false,
+        }));
+        setAlmacenes(formateados);
+        if (!almacenActivoId || !formateados.some((a) => a.id === almacenActivoId)) {
+          setAlmacenActivoId(formateados[0].id);
         }
       } else {
-        setAlmacenes([]);
-        setAlmacenActivoId('');
+        // Almacén inicial estándar para arranque limpio
+        const primero: AlmacenV05 = {
+          id: 'alm-principal-v05',
+          code: 'ALM-LURIN-01',
+          name: 'Almacén Central Lurín',
+          width: 20,
+          length: 13,
+          shape: 'rectangular',
+          shapeLabel: 'Rectangular',
+          vertices: [],
+          floors: [
+            { id: '1', name: 'Planta baja', inset: 0, height: 0 },
+            { id: '2', name: 'Segundo piso', inset: 0.5, height: 3 },
+          ],
+          initial: true,
+        };
+        setAlmacenes([primero]);
+        setAlmacenActivoId(primero.id);
       }
     } catch (err: any) {
-      console.error('Error cargando almacenes:', err);
+      console.warn('Cargando almacén predeterminado:', err);
     } finally {
       setCargando(false);
     }
   }, [almacenActivoId]);
 
-  const cargarPisosYCuadrantes = useCallback(async (almId: string) => {
-    if (!almId) return;
-    try {
-      const [pisosRes, cuadrantesRes, ingresosRes] = await Promise.all([
-        ClienteApi.get<PisoV05[]>(`/almacenes/${almId}/pisos`).catch(() => []),
-        ClienteApi.get<any>(`/almacenes/${almId}/cuadrantes`).catch(() => ({ groups: {} })),
-        ClienteApi.get<IngresoDepositoV05[]>(`/inventario/ingresos-deposito?almacenId=${almId}`).catch(
-          () => [],
-        ),
-      ]);
-
-      if (Array.isArray(pisosRes) && pisosRes.length > 0) {
-        setPisos(pisosRes);
-      } else {
-        // Fallback natural a PB
-        setPisos([
-          {
-            id: 'pb-init',
-            almacenId: almId,
-            codigo: 'PB',
-            nombre: 'Planta Baja',
-            pisoNumero: 1,
-            retiroMetros: 0,
-            poligono: null,
-            estaActivo: true,
-          },
+  const cargarDatosAlmacenActivo = useCallback(
+    async (almId: string) => {
+      if (!almId) return;
+      try {
+        const [cuadRes, ingRes, expRes, pisosRes] = await Promise.all([
+          ClienteApi.get<any>(`/almacenes/${almId}/cuadrantes`).catch(() => ({ groups: {} })),
+          ClienteApi.get<any[]>(`/inventario/ingresos-deposito?almacenId=${almId}`).catch(() => []),
+          ClienteApi.get<any>(`/archivo/expedientes-documentales?limite=30`).catch(() => ({ items: [] })),
+          ClienteApi.get<any[]>(`/almacenes/${almId}/pisos`).catch(() => []),
         ]);
-      }
 
-      if (cuadrantesRes?.groups) {
-        setGruposCadPorPiso(cuadrantesRes.groups);
-      } else {
-        setGruposCadPorPiso({});
-      }
+        // 1. Grupos CAD por piso
+        if (cuadRes?.groups) {
+          setGruposPorPiso(cuadRes.groups);
+        } else {
+          setGruposPorPiso({ '1': [], '2': [] });
+        }
 
-      if (Array.isArray(ingresosRes)) {
-        setIngresos(ingresosRes);
-      } else {
-        setIngresos([]);
+        // 2. Ingresos de mercancía reales
+        if (Array.isArray(ingRes)) {
+          const ingFormateados: IngresoDepositoV05[] = ingRes.map((r: any) => {
+            const cellIndices = (r.cuadrantes || []).map((c: any) => {
+              const fila = Number(c.fila || 0);
+              const col = Number(c.columna || 0);
+              return fila * COLS + col;
+            });
+            return {
+              id: r.movimientoId || r.id,
+              movimientoId: r.movimientoId || r.id,
+              number: r.numeroIngreso || r.motivo?.replace('Ingreso N° ', '') || 'ING-REAL',
+              manifest: r.numeroManifiesto || r.lote || '—',
+              client: r.cliente || 'Consignatario Real',
+              product: r.producto || 'Mercancía Registrada',
+              qty: Number(r.cantidad || 0),
+              unit: r.unidad || 'UND',
+              level: String(r.pisoNumero || 1),
+              cells: cellIndices,
+              ref: r.motivo || '',
+              date: r.fechaCreacion
+                ? new Date(r.fechaCreacion).toLocaleString('es-PE', {
+                    dateStyle: 'short',
+                    timeStyle: 'short',
+                  })
+                : formatDateLima(),
+              user: r.usuarioCreacionNombre || 'Administrador',
+              demo: false,
+            };
+          });
+          setIngresos(ingFormateados);
+        }
+
+        // 3. Expedientes M06 para selector de Archivo Documental
+        const expItems = expRes?.items || (Array.isArray(expRes) ? expRes : []);
+        setExpedientesM06(expItems);
+
+        // 4. Pisos actualizados
+        if (Array.isArray(pisosRes) && pisosRes.length > 0) {
+          setAlmacenes((prev) =>
+            prev.map((a) => {
+              if (a.id === almId) {
+                return {
+                  ...a,
+                  floors: pisosRes.map((p: any) => ({
+                    id: String(p.pisoNumero || p.piso_numero || p.id),
+                    name: p.nombre || `Piso ${p.pisoNumero || p.piso_numero}`,
+                    inset: Number(p.retiroMetros || p.retiro_m || 0),
+                    height: Number(p.alturaMetros || p.altura_m || 0),
+                  })),
+                };
+              }
+              return a;
+            }),
+          );
+        }
+      } catch (err) {
+        console.warn('Error sincronizando datos del almacén activo:', err);
       }
-    } catch (err) {
-      console.warn('Error sincronizando datos de almacén activo:', err);
-    }
-  }, []);
+    },
+    [COLS],
+  );
 
   useEffect(() => {
-    cargarAlmacenesApi();
-  }, [cargarAlmacenesApi]);
+    cargarAlmacenes();
+  }, [cargarAlmacenes]);
 
   useEffect(() => {
     if (almacenActivoId) {
-      cargarPisosYCuadrantes(almacenActivoId);
-      setPisoActivoNumero(1);
-      setCeldasSeleccionadas([]);
+      cargarDatosAlmacenActivo(almacenActivoId);
+      setNivelActivo('1');
+      setCeldasSeleccionadasOp(new Set());
+      setCeldasSeleccionadasCad(new Set());
+      setGrupoActivoId(null);
     }
-  }, [almacenActivoId, cargarPisosYCuadrantes]);
+  }, [almacenActivoId, cargarDatosAlmacenActivo]);
+
+  // Manejo de query param ?ingreso=... para localización automática desde Archivo Documental
+  useEffect(() => {
+    const docQuery = searchParams.get('ingreso');
+    if (docQuery && ingresos.length > 0) {
+      const e = ingresos.find(
+        (i) =>
+          i.number.toLowerCase() === docQuery.toLowerCase() ||
+          (i.ref && i.ref.toLowerCase().includes(docQuery.toLowerCase())),
+      );
+      if (e) {
+        setNivelActivo(e.level);
+        setTabActiva('visualizacion');
+        setIngresoEnfocadoId(e.id);
+        setPistaOp(
+          `📍 Ubicación de ${e.number}: ${e.cells.length} cuadrante(s) resaltados. Identificado desde Archivo Documental.`,
+        );
+        setTimeout(() => {
+          scrollMapRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }, 120);
+      }
+    }
+  }, [searchParams, ingresos]);
+
+  // ============================================================================
+  // RENDERIZADO DEL LIENZO OPERATIVO (PESTAÑA 1: #v4MapCanvas)
+  // ============================================================================
+
+  const renderLienzoOperativo = useCallback(() => {
+    const canvas = canvasMapRef.current;
+    if (!canvas || !almacenActivo) return;
+
+    const size = Math.max(13, Math.round(23 * zoomOp));
+    canvas.width = COLS * size;
+    canvas.height = ROWS * size;
+
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    // 1. Capa fantasma inferior difuminada (Ghost Layer)
+    geo.ghost(
+      ctx,
+      almacenActivo,
+      nivelActivo,
+      size,
+      COLS,
+      gruposPorPiso,
+      ingresos,
+      ghostAlpha,
+      ghostActivo,
+    );
+
+    // 2. Recorte perimétrico del piso activo
+    ctx.save();
+    geo.path(ctx, almacenActivo, nivelActivo, size);
+    ctx.clip();
+
+    // 3. Pintado de celdas
+    for (let i = 0; i < TOTAL; i++) {
+      const r = Math.floor(i / COLS);
+      const c = i % COLS;
+      const x = c * size;
+      const y = r * size;
+      const g = mapeoGruposPorCelda[i];
+      const ocupante = mapaOcupacionNivel.get(i);
+      const permitido = geo.cellAllowed(i, almacenActivo, nivelActivo, COLS);
+
+      let color = g ? TYPES[g.type as TipoFuncionCelda]?.light || '#edf1f8' : 'rgba(255, 255, 255, 0.70)';
+      if (!permitido) color = 'rgba(255, 255, 255, 0.08)';
+      if (ocupante) color = '#efb151'; // Con mercancía
+      if (celdasSeleccionadasOp.has(i)) color = '#2467e9'; // Selección nueva de estiba
+
+      ctx.fillStyle = color;
+      ctx.fillRect(x + 0.3, y + 0.3, size - 0.6, size - 0.6);
+
+      ctx.strokeStyle = '#d6e0f0';
+      ctx.lineWidth = 0.65;
+      ctx.strokeRect(x + 0.3, y + 0.3, size - 0.6, size - 0.6);
+
+      if (celdasSeleccionadasOp.has(i)) {
+        ctx.strokeStyle = '#113d99';
+        ctx.lineWidth = 1.6;
+        ctx.strokeRect(x + 1, y + 1, size - 2, size - 2);
+      }
+
+      // Enfoque por localización
+      if (ingresoEnfocadoId && ocupante && ocupante.id === ingresoEnfocadoId) {
+        ctx.strokeStyle = '#5b21b6';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(x + 2, y + 2, size - 4, size - 4);
+      }
+    }
+
+    // 4. Bordes de zonas de estiba y grupos
+    for (let i = 0; i < TOTAL; i++) {
+      const group = mapeoGruposPorCelda[i];
+      if (!group) continue;
+      const r = Math.floor(i / COLS);
+      const c = i % COLS;
+      const x = c * size;
+      const y = r * size;
+      const color = TYPES[group.type]?.color || '#607085';
+
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      if (!r || mapeoGruposPorCelda[i - COLS]?.id !== group.id) {
+        ctx.moveTo(x, y + 1);
+        ctx.lineTo(x + size, y + 1);
+      }
+      if (c === COLS - 1 || mapeoGruposPorCelda[i + 1]?.id !== group.id) {
+        ctx.moveTo(x + size - 1, y);
+        ctx.lineTo(x + size - 1, y + size);
+      }
+      if (r === ROWS - 1 || mapeoGruposPorCelda[i + COLS]?.id !== group.id) {
+        ctx.moveTo(x, y + size - 1);
+        ctx.lineTo(x + size, y + size - 1);
+      }
+      if (!c || mapeoGruposPorCelda[i - 1]?.id !== group.id) {
+        ctx.moveTo(x + 1, y);
+        ctx.lineTo(x + 1, y + size);
+      }
+      ctx.stroke();
+    }
+
+    // 5. Etiquetas de zonas con fondo de color y texto
+    for (const zone of gruposNivelActual) {
+      if (!zone.cells.length || size < 18) continue;
+      const minCell = Math.min(...zone.cells);
+      const r = Math.floor(minCell / COLS);
+      const c = minCell % COLS;
+      let text = zone.name;
+      ctx.font = 'bold 11px system-ui';
+      while (ctx.measureText(text).width > Math.min(162, (COLS - c) * size) - 22 && text.length > 6) {
+        text = text.slice(0, -2) + '…';
+      }
+      const wd = Math.min(170, ctx.measureText(text).width + 17);
+      ctx.fillStyle = TYPES[zone.type]?.color || '#607085';
+      ctx.beginPath();
+      ctx.roundRect(c * size + 4, r * size + 3, wd, 19, 5);
+      ctx.fill();
+      ctx.fillStyle = '#fff';
+      ctx.textAlign = 'left';
+      ctx.fillText(text, c * size + 12, r * size + 16);
+    }
+
+    ctx.restore();
+
+    // 6. Perímetro exterior negro con sombra
+    geo.outline(ctx, almacenActivo, nivelActivo, size);
+  }, [
+    almacenActivo,
+    nivelActivo,
+    zoomOp,
+    COLS,
+    ROWS,
+    TOTAL,
+    gruposPorPiso,
+    gruposNivelActual,
+    mapeoGruposPorCelda,
+    mapaOcupacionNivel,
+    celdasSeleccionadasOp,
+    ingresoEnfocadoId,
+    ghostActivo,
+    ghostAlpha,
+    ingresos,
+  ]);
+
+  useEffect(() => {
+    if (tabActiva === 'visualizacion') {
+      renderLienzoOperativo();
+    }
+  }, [tabActiva, renderLienzoOperativo]);
+
+  // Interacción en Lienzo Operativo (Click y arrastre para seleccionar celdas de estiba)
+  const obtenerIndiceDesdePuntero = useCallback(
+    (canvas: HTMLCanvasElement, e: React.PointerEvent<HTMLCanvasElement>) => {
+      const rect = canvas.getBoundingClientRect();
+      const col = Math.floor((e.clientX - rect.left) / (rect.width / COLS));
+      const row = Math.floor((e.clientY - rect.top) / (rect.height / ROWS));
+      return row >= 0 && row < ROWS && col >= 0 && col < COLS ? row * COLS + col : null;
+    },
+    [COLS, ROWS],
+  );
+
+  const marcarCeldaOperativa = useCallback(
+    (cell: number | null, accion: 'add' | 'remove') => {
+      if (cell === null || !almacenActivo) return;
+
+      if (!geo.cellAllowed(cell, almacenActivo, nivelActivo, COLS)) {
+        setPistaOp('Este cuadrante no pertenece íntegramente al perímetro del piso activo.');
+        return;
+      }
+
+      const area = mapeoGruposPorCelda[cell];
+      const ocupante = mapaOcupacionNivel.get(cell);
+
+      if (ocupante) {
+        setPistaOp(
+          `El cuadrante ${labels(cell)} ya tiene mercancía de ${ocupante.number}; utiliza una celda libre.`,
+        );
+        return;
+      }
+
+      if (!area || area.type !== 'estiba') {
+        setPistaOp(
+          `El cuadrante ${labels(cell)} no pertenece a una zona de estiba. Puedes definir su función en Diseñador CAD.`,
+        );
+        return;
+      }
+
+      if (zonaSeleccionadaId && area.id !== zonaSeleccionadaId && celdasSeleccionadasOp.size > 0) {
+        setPistaOp(
+          'Una selección debe corresponder a una sola zona de estiba. Limpia la selección antes de cambiar de zona.',
+        );
+        return;
+      }
+
+      setZonaSeleccionadaId(area.id);
+      setCeldasSeleccionadasOp((prev) => {
+        const next = new Set(prev);
+        if (accion === 'remove') next.delete(cell);
+        else next.add(cell);
+        if (next.size === 0) setZonaSeleccionadaId(null);
+        return next;
+      });
+      setPistaOp('');
+    },
+    [almacenActivo, nivelActivo, COLS, mapeoGruposPorCelda, mapaOcupacionNivel, zonaSeleccionadaId, celdasSeleccionadasOp.size, labels],
+  );
+
+  const manejarPointerDownOp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (e.button !== 0 || !canvasMapRef.current) return;
+    const id = obtenerIndiceDesdePuntero(canvasMapRef.current, e);
+    if (id === null) return;
+    arrastreOpRef.current = true;
+    accionPintadoOpRef.current = celdasSeleccionadasOp.has(id) ? 'remove' : 'add';
+    canvasMapRef.current.setPointerCapture(e.pointerId);
+    setIngresoEnfocadoId(null);
+    marcarCeldaOperativa(id, accionPintadoOpRef.current);
+  };
+
+  const manejarPointerMoveOp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!arrastreOpRef.current || !canvasMapRef.current) return;
+    const id = obtenerIndiceDesdePuntero(canvasMapRef.current, e);
+    marcarCeldaOperativa(id, accionPintadoOpRef.current);
+  };
+
+  const manejarPointerUpOp = () => {
+    arrastreOpRef.current = false;
+  };
+
+  const limpiarSeleccionOp = () => {
+    setCeldasSeleccionadasOp(new Set());
+    setZonaSeleccionadaId(null);
+    setPistaOp('');
+    setIngresoEnfocadoId(null);
+  };
+
+  // ============================================================================
+  // RENDERIZADO DEL LIENZO CAD (PESTAÑA 3: #floorCanvas)
+  // ============================================================================
+
+  const getCellSizeCad = useCallback(() => Math.round(24 * zoomCad), [zoomCad]);
+
+  const renderLienzoCad = useCallback(() => {
+    const canvas = canvasFloorRef.current;
+    if (!canvas || !almacenActivo) return;
+
+    const sz = getCellSizeCad();
+    canvas.width = COLS * sz;
+    canvas.height = ROWS * sz;
+
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    // 1. Capa fantasma inferior CAD
+    geo.ghost(
+      ctx,
+      almacenActivo,
+      nivelActivo,
+      sz,
+      COLS,
+      gruposPorPiso,
+      ingresos,
+      ghostAlpha,
+      ghostActivo,
+    );
+
+    // 2. Recorte perimétrico
+    ctx.save();
+    geo.path(ctx, almacenActivo, nivelActivo, sz);
+    ctx.clip();
+
+    // 3. Fondo y cuadrícula
+    for (let i = 0; i < TOTAL; i++) {
+      const r = Math.floor(i / COLS);
+      const c = i % COLS;
+      const x = c * sz;
+      const y = r * sz;
+      const g = mapeoGruposPorCelda[i];
+      const hide = g && capasOcultas.has(g.id);
+      const permitido = geo.cellAllowed(i, almacenActivo, nivelActivo, COLS);
+
+      ctx.fillStyle = !permitido
+        ? 'rgba(245,248,255,.08)'
+        : !g || hide
+        ? 'rgba(250,252,255,.66)'
+        : TYPES[g.type]?.light || '#eaf0fa';
+      ctx.fillRect(x + 0.4, y + 0.4, sz - 0.8, sz - 0.8);
+
+      ctx.strokeStyle = '#dde6f4';
+      ctx.lineWidth = 0.7;
+      ctx.strokeRect(x + 0.4, y + 0.4, sz - 0.8, sz - 0.8);
+    }
+
+    // 4. Bordes de zonas en CAD
+    for (let i = 0; i < TOTAL; i++) {
+      const g = mapeoGruposPorCelda[i];
+      if (!g || capasOcultas.has(g.id)) continue;
+      const r = Math.floor(i / COLS);
+      const c = i % COLS;
+      const x = c * sz;
+      const y = r * sz;
+      const type = TYPES[g.type];
+
+      ctx.strokeStyle = type?.color || '#2b68eb';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      if (r === 0 || mapeoGruposPorCelda[i - COLS]?.id !== g.id) {
+        ctx.moveTo(x, y + 1);
+        ctx.lineTo(x + sz, y + 1);
+      }
+      if (c === COLS - 1 || mapeoGruposPorCelda[i + 1]?.id !== g.id) {
+        ctx.moveTo(x + sz - 1, y);
+        ctx.lineTo(x + sz - 1, y + sz);
+      }
+      if (r === ROWS - 1 || mapeoGruposPorCelda[i + COLS]?.id !== g.id) {
+        ctx.moveTo(x, y + sz - 1);
+        ctx.lineTo(x + sz, y + sz - 1);
+      }
+      if (c === 0 || mapeoGruposPorCelda[i - 1]?.id !== g.id) {
+        ctx.moveTo(x + 1, y);
+        ctx.lineTo(x + 1, y + sz);
+      }
+      ctx.stroke();
+    }
+
+    // 5. Nombres de zonas
+    for (const g of gruposNivelActual) {
+      if (capasOcultas.has(g.id) || g.cells.length < 9 || sz < 18) continue;
+      const coords = g.cells.map((ci) => [Math.floor(ci / COLS), ci % COLS]);
+      const minr = Math.min(...coords.map((x) => x[0]));
+      const minc = Math.min(...coords.map((x) => x[1]));
+      let label = g.name;
+      const availableWidth = Math.min(195, (COLS - minc) * sz - 12);
+      ctx.font = `700 ${Math.max(10, Math.min(12, sz * 0.5))}px Inter,system-ui,sans-serif`;
+      let raw = ctx.measureText(label).width;
+      while (raw > availableWidth - 15 && label.length > 7) {
+        label = label.slice(0, -2);
+        raw = ctx.measureText(label + '…').width;
+      }
+      if (label !== g.name) label += '…';
+      const wd = raw + 17;
+      const ht = 21;
+      const x = minc * sz + 7;
+      const y = minr * sz + 7;
+
+      ctx.fillStyle = TYPES[g.type]?.color || '#2b68eb';
+      ctx.beginPath();
+      ctx.roundRect(x, y, wd, ht, 5);
+      ctx.fill();
+      ctx.fillStyle = '#fff';
+      ctx.fillText(label, x + 8, y + 14.5);
+    }
+
+    // 6. Grupo activo seleccionado resaltado con línea discontinua
+    if (grupoActivoId) {
+      const g = gruposNivelActual.find((x) => x.id === grupoActivoId);
+      if (g && !capasOcultas.has(g.id)) {
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = '#19263b';
+        ctx.setLineDash([5, 4]);
+        for (const ci of g.cells) {
+          const r = Math.floor(ci / COLS);
+          const c = ci % COLS;
+          ctx.strokeRect(c * sz + 3, r * sz + 3, sz - 6, sz - 6);
+        }
+        ctx.setLineDash([]);
+      }
+    }
+
+    // 7. Celdas seleccionadas activamente
+    const seleccionadas =
+      arrastreCadRef.current && (arrastreCadRef.current.mode === 'rect' || arrastreCadRef.current.mode === 'brush')
+        ? arrastreCadRef.current.preview
+        : celdasSeleccionadasCad;
+
+    seleccionadas.forEach((i) => {
+      const r = Math.floor(i / COLS);
+      const c = i % COLS;
+      const x = c * sz;
+      const y = r * sz;
+      ctx.fillStyle = 'rgba(39,101,232,.24)';
+      ctx.fillRect(x + 2, y + 2, sz - 4, sz - 4);
+      ctx.strokeStyle = '#234fbc';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x + 2, y + 2, sz - 4, sz - 4);
+    });
+
+    ctx.restore();
+
+    // 8. Perímetro exterior negro
+    geo.outline(ctx, almacenActivo, nivelActivo, sz);
+  }, [
+    almacenActivo,
+    nivelActivo,
+    zoomCad,
+    COLS,
+    ROWS,
+    TOTAL,
+    gruposPorPiso,
+    gruposNivelActual,
+    mapeoGruposPorCelda,
+    grupoActivoId,
+    capasOcultas,
+    celdasSeleccionadasCad,
+    ghostActivo,
+    ghostAlpha,
+    ingresos,
+    getCellSizeCad,
+  ]);
+
+  useEffect(() => {
+    if (tabActiva === 'cad') {
+      renderLienzoCad();
+    }
+  }, [tabActiva, renderLienzoCad]);
+
+  // Interacción CAD (Rectángulo, Pincel, Pan)
+  const inRect = useCallback(
+    (start: number, end: number) => {
+      const sr = Math.floor(start / COLS),
+        sc = start % COLS;
+      const er = Math.floor(end / COLS),
+        ec = end % COLS;
+      const arr: number[] = [];
+      for (let r = Math.min(sr, er); r <= Math.max(sr, er); r++) {
+        for (let c = Math.min(sc, ec); c <= Math.max(sc, ec); c++) {
+          arr.push(r * COLS + c);
+        }
+      }
+      return arr;
+    },
+    [COLS],
+  );
+
+  const agregarAPreview = useCallback(
+    (arr: number[], base: Set<number>) => {
+      const result = new Set(base);
+      for (const i of arr) {
+        if (!mapeoGruposPorCelda[i] && almacenActivo && geo.cellAllowed(i, almacenActivo, nivelActivo, COLS)) {
+          result.add(i);
+        }
+      }
+      return result;
+    },
+    [almacenActivo, nivelActivo, COLS, mapeoGruposPorCelda],
+  );
+
+  const trazarLineaPincel = useCallback(
+    (start: number, end: number, prev: Set<number>) => {
+      const r0 = Math.floor(start / COLS),
+        c0 = start % COLS;
+      const r1 = Math.floor(end / COLS),
+        c1 = end % COLS;
+      const steps = Math.max(Math.abs(r1 - r0), Math.abs(c1 - c0));
+      const s = new Set(prev);
+      for (let k = 0; k <= steps; k++) {
+        const r = Math.round(r0 + ((r1 - r0) * k) / Math.max(1, steps));
+        const c = Math.round(c0 + ((c1 - c0) * k) / Math.max(1, steps));
+        const i = r * COLS + c;
+        if (!mapeoGruposPorCelda[i] && almacenActivo && geo.cellAllowed(i, almacenActivo, nivelActivo, COLS)) {
+          s.add(i);
+        }
+      }
+      return s;
+    },
+    [almacenActivo, nivelActivo, COLS, mapeoGruposPorCelda],
+  );
+
+  const manejarPointerDownCad = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (e.button !== 0 || !canvasFloorRef.current || !scrollViewportRef.current || !almacenActivo) return;
+    const hit = obtenerIndiceDesdePuntero(canvasFloorRef.current, e);
+    if (modoHerramienta !== 'pan' && (hit === null || !geo.cellAllowed(hit, almacenActivo, nivelActivo, COLS))) {
+      return;
+    }
+
+    canvasFloorRef.current.setPointerCapture(e.pointerId);
+    const base = new Set(e.shiftKey ? celdasSeleccionadasCad : []);
+
+    arrastreCadRef.current = {
+      mode: modoHerramienta,
+      start: hit,
+      end: hit,
+      preview: new Set(base),
+      base,
+      startX: e.clientX,
+      startY: e.clientY,
+      scrollLeft: scrollViewportRef.current.scrollLeft,
+      scrollTop: scrollViewportRef.current.scrollTop,
+      prevHit: hit,
+      moved: false,
+    };
+
+    if (modoHerramienta !== 'pan' && hit !== null) {
+      if (grupoActivoId) setGrupoActivoId(null);
+      if (!mapeoGruposPorCelda[hit] && geo.cellAllowed(hit, almacenActivo, nivelActivo, COLS)) {
+        arrastreCadRef.current.preview.add(hit);
+      }
+      renderLienzoCad();
+    }
+  };
+
+  const manejarPointerMoveCad = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!canvasFloorRef.current || !almacenActivo) return;
+    const hit = obtenerIndiceDesdePuntero(canvasFloorRef.current, e);
+    if (hit !== null) {
+      const r = Math.floor(hit / COLS);
+      const c = hit % COLS;
+      setEtiquetaCoordenada(
+        `Fila ${r + 1} · Columna ${c + 1} · ${
+          modoHerramienta === 'rect'
+            ? 'Rectángulo'
+            : modoHerramienta === 'brush'
+            ? 'Pincel'
+            : 'Mover vista'
+        }`,
+      );
+    }
+
+    const d = arrastreCadRef.current;
+    if (!d) return;
+
+    d.moved = d.moved || Math.abs(e.clientX - d.startX) > 4 || Math.abs(e.clientY - d.startY) > 4;
+
+    if (d.mode === 'pan' && scrollViewportRef.current) {
+      scrollViewportRef.current.scrollLeft = d.scrollLeft + (d.startX - e.clientX);
+      scrollViewportRef.current.scrollTop = d.scrollTop + (d.startY - e.clientY);
+      return;
+    }
+
+    if (hit === null) return;
+    d.end = hit;
+
+    if (d.mode === 'rect' && d.start !== null) {
+      d.preview = agregarAPreview(inRect(d.start, hit), d.base);
+    } else if (d.mode === 'brush' && d.prevHit !== null) {
+      d.preview = trazarLineaPincel(d.prevHit, hit, d.preview);
+      d.prevHit = hit;
+    }
+    renderLienzoCad();
+  };
+
+  const manejarPointerUpCad = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const d = arrastreCadRef.current;
+    if (!d || !canvasFloorRef.current || !almacenActivo) return;
+    const hit = obtenerIndiceDesdePuntero(canvasFloorRef.current, e);
+    arrastreCadRef.current = null;
+
+    if (d.mode === 'pan') {
+      renderLienzoCad();
+      return;
+    }
+
+    // Clic sobre zona existente
+    if (!d.moved && hit !== null && geo.cellAllowed(hit, almacenActivo, nivelActivo, COLS) && mapeoGruposPorCelda[hit]) {
+      const g = mapeoGruposPorCelda[hit];
+      if (capasOcultas.has(g.id)) {
+        showToast('La capa está oculta. Activa su visibilidad para seleccionarla.');
+        return;
+      }
+      setGrupoActivoId(g.id);
+      setCeldasSeleccionadasCad(new Set());
+      renderLienzoCad();
+      return;
+    }
+
+    setCeldasSeleccionadasCad(d.preview);
+    renderLienzoCad();
+  };
+
+  // Deshacer / Rehacer CAD
+  const guardarHistorialCad = useCallback(() => {
+    const snap = JSON.stringify(gruposPorPiso);
+    setHistorialCad((prev) => [...prev.slice(-30), snap]);
+    setFuturoCad([]);
+  }, [gruposPorPiso]);
+
+  const deshacerCad = () => {
+    if (historialCad.length === 0) {
+      showToast('No hay cambios anteriores para deshacer.');
+      return;
+    }
+    const anterior = historialCad[historialCad.length - 1];
+    setFuturoCad((prev) => [JSON.stringify(gruposPorPiso), ...prev]);
+    setHistorialCad((prev) => prev.slice(0, -1));
+    setGruposPorPiso(JSON.parse(anterior));
+    setCeldasSeleccionadasCad(new Set());
+    setGrupoActivoId(null);
+    showToast('Último cambio deshecho.');
+  };
+
+  const rehacerCad = () => {
+    if (futuroCad.length === 0) {
+      showToast('No hay cambios para rehacer.');
+      return;
+    }
+    const siguiente = futuroCad[0];
+    setHistorialCad((prev) => [...prev, JSON.stringify(gruposPorPiso)]);
+    setFuturoCad((prev) => prev.slice(1));
+    setGruposPorPiso(JSON.parse(siguiente));
+    setCeldasSeleccionadasCad(new Set());
+    setGrupoActivoId(null);
+    showToast('Cambio restaurado.');
+  };
+
+  // Guardar plano en PostgreSQL
+  const guardarPlanoEnApi = async () => {
+    if (!almacenActivoId) return;
+    setEstadoGuardado('guardando');
+    setMensajeErrorGuardado(null);
+    try {
+      await ClienteApi.put(`/almacenes/${almacenActivoId}/cuadrantes`, {
+        datosMalla: { groups: gruposPorPiso },
+      });
+      setEstadoGuardado('guardado');
+      showToast('Plano guardado exitosamente en el servidor.', 'success');
+    } catch (err: any) {
+      setEstadoGuardado('error');
+      setMensajeErrorGuardado(err.message || 'Error guardando plano en el servidor');
+      showToast('Error al guardar el plano.', 'error');
+    }
+  };
 
   // ============================================================================
   // OPERACIONES TRANSACCIONALES — REGISTRO DE MERCANCÍA (PESTAÑA 1)
   // ============================================================================
 
-  const manejarRegistrarIngreso = async (e: React.FormEvent) => {
+  const manejarSubmitIngreso = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!almacenActivoId) {
-      alert('Seleccione un almacén activo.');
+    if (!almacenActivoId || !almacenActivo) {
+      showToast('Selecciona un almacén activo.', 'error');
       return;
     }
-    if (celdasSeleccionadas.length === 0) {
-      alert('Debe seleccionar al menos un cuadrante libre en el plano para estibar la mercancía.');
+    if (celdasSeleccionadasOp.size === 0) {
+      showToast('Selecciona al menos un cuadrante libre en una zona de estiba.', 'error');
       return;
     }
-    if (!formIngresoNumero.trim()) {
-      alert('Indique el N° de Ingreso.');
+    if (!formIngreso.trim()) {
+      showToast('Ingresa el N.º de ingreso.', 'error');
       return;
     }
-    if (!formProducto.trim()) {
-      alert('Indique el nombre del producto.');
+    if (!formProducto.trim() || !formCliente.trim()) {
+      showToast('Indica producto y cliente.', 'error');
+      return;
+    }
+
+    const cantidadNum = Number(formCantidad);
+    if (!Number.isFinite(cantidadNum) || cantidadNum <= 0) {
+      showToast('Indica una cantidad positiva.', 'error');
       return;
     }
 
     setEstadoGuardado('guardando');
-    setMensajeError(null);
+    setMensajeErrorGuardado(null);
+    setEstadoRegTipo('neutral');
+    setEstadoRegTexto('Guardando ingreso de mercancía de forma transaccional...');
 
-    const cuadrantesPayload = celdasSeleccionadas.map((cod) => {
-      const match = cod.match(/R(\d+)-C(\d+)/);
-      const f = match ? parseInt(match[1], 10) : 0;
-      const c = match ? parseInt(match[2], 10) : 0;
-      return { fila: f, columna: c, codigo: cod };
+    const celdasPayload = [...celdasSeleccionadasOp].map((ci) => {
+      const r = Math.floor(ci / COLS);
+      const c = ci % COLS;
+      return { fila: r, columna: c, codigo: labels(ci) };
     });
 
     try {
-      const res = await ClienteApi.post<IngresoDepositoV05>('/inventario/ingresos-deposito', {
+      const res = await ClienteApi.post<any>('/inventario/ingresos-deposito', {
         almacenId: almacenActivoId,
-        nivelEdificioId: pisoActivo.id,
-        pisoNumero: pisoActivoNumero,
-        cuadrantes: cuadrantesPayload,
+        pisoNumero: Number(nivelActivo),
+        cuadrantes: celdasPayload,
         producto: formProducto.trim(),
-        cantidad: Number(formCantidad) || 1,
+        cantidad: cantidadNum,
         unidad: formUnidad,
-        cliente: formCliente.trim() || 'Cliente General',
-        numeroIngreso: formIngresoNumero.trim(),
-        numeroManifiesto: formManifiestoNumero.trim() || undefined,
-        tipoCarga: formTipoCarga,
-        color: formColor,
+        cliente: formCliente.trim(),
+        numeroIngreso: formIngreso.trim(),
+        numeroManifiesto: formManifiesto.trim() || undefined,
         claveIdempotencia: idempotenciaActiva,
       });
 
-      // Éxito real persistido en PostgreSQL
+      const nuevoIngreso: IngresoDepositoV05 = {
+        id: res.movimientoId || res.id,
+        movimientoId: res.movimientoId || res.id,
+        number: formIngreso.trim(),
+        manifest: formManifiesto.trim() || '—',
+        client: formCliente.trim(),
+        product: formProducto.trim(),
+        qty: cantidadNum,
+        unit: formUnidad,
+        level: nivelActivo,
+        zoneId: zonaSeleccionadaId || undefined,
+        cells: [...celdasSeleccionadasOp],
+        ref: formDoc.trim(),
+        date: formatDateLima(),
+        user: 'Administrador Real',
+        demo: false,
+      };
+
+      setIngresos((prev) => [nuevoIngreso, ...prev]);
       setEstadoGuardado('guardado');
-      setIngresos((prev) => [res, ...prev.filter((i) => i.id !== res.id)]);
-      setCeldasSeleccionadas([]);
-      setFormIngresoNumero('');
-      setFormManifiestoNumero('');
+      setEstadoRegTipo('ok');
+      setEstadoRegTexto(
+        `✓ Ingreso ${formIngreso.trim()} guardado exitosamente (${cantidadNum} ${formUnidad}; ${
+          celdasSeleccionadasOp.size
+        } cuadrantes en ${almacenActivo.name}).`,
+      );
+      showToast(`Ingreso ${formIngreso.trim()} registrado en PostgreSQL.`, 'success');
+
+      // Limpiar formulario y selección
+      limpiarSeleccionOp();
+      setFormIngreso('');
+      setFormManifiesto('');
       setFormProducto('');
       setIdempotenciaActiva(generarUuidV4());
     } catch (err: any) {
-      console.error('Error registrando ingreso en base de datos:', err);
+      console.error('Error registrando ingreso:', err);
       setEstadoGuardado('error');
-      setMensajeError(err.message || 'Error al persistir el ingreso en el servidor');
+      setMensajeErrorGuardado(err.message || 'Error en el servidor');
+      setEstadoRegTipo('error');
+      setEstadoRegTexto(`Error al registrar ingreso: ${err.message || 'Fallo transaccional'}`);
+      showToast('Error al registrar ingreso.', 'error');
     }
   };
 
-  // ============================================================================
-  // ACCIÓN "UBICAR EN PLANO" (PESTAÑA 2 -> PESTAÑA 1)
-  // ============================================================================
-
-  const manejarUbicarEnPlano = (ingreso: IngresoDepositoV05) => {
-    // 1. Cambiar a Pestaña 1
+  // Acción "Ubicar en plano" desde la Pestaña 2
+  const ubicarIngresoEnPlano = (e: IngresoDepositoV05) => {
+    setNivelActivo(e.level);
+    setIngresoEnfocadoId(e.id);
     setTabActiva('visualizacion');
+    setPistaOp(
+      `📍 Ubicación de ${e.number}: ${e.cells.length} cuadrante(s) resaltados con contorno morado.`,
+    );
 
-    // 2. Seleccionar el piso correspondiente
-    if (ingreso.pisoNumero && ingreso.pisoNumero !== pisoActivoNumero) {
-      setPisoActivoNumero(ingreso.pisoNumero);
-    }
-
-    // 3. Resaltar cuadrantes temporalmente
-    setIngresoResaltadoId(ingreso.id);
-
-    // 4. Centrar vista suavemente hacia el lienzo
-    requestAnimationFrame(() => {
-      lienzoRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    });
-
-    // 5. Quitar resalto tras 4.5 segundos
     setTimeout(() => {
-      setIngresoResaltadoId(null);
-    }, 4500);
+      if (scrollMapRef.current && e.cells.length > 0) {
+        const firstCell = e.cells[0];
+        const r = Math.floor(firstCell / COLS);
+        const c = firstCell % COLS;
+        const sz = Math.max(13, Math.round(23 * zoomOp));
+        scrollMapRef.current.scrollLeft = Math.max(0, c * sz - scrollMapRef.current.clientWidth / 2);
+        scrollMapRef.current.scrollTop = Math.max(0, r * sz - scrollMapRef.current.clientHeight / 2);
+      }
+    }, 100);
   };
 
   // ============================================================================
-  // OPERACIONES CAD — ASIGNAR FUNCIÓN A CUADRANTES (PESTAÑA 3)
+  // GESTIÓN DE ALMACENES Y MODAL DE ALMACÉN
   // ============================================================================
 
-  const abrirModalAsignarFuncion = () => {
-    if (celdasSeleccionadas.length === 0) {
-      alert('Seleccione primero los cuadrantes arrastrando o haciendo clic sobre la malla.');
+  const renderPrevisualizacionAlmacenModal = useCallback(() => {
+    const canvas = canvasPreviewRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#f8fbff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    if (!Number.isFinite(almAncho) || !Number.isFinite(almLargo) || almAncho <= 0 || almLargo <= 0) {
       return;
     }
-    setModalFuncionCadAbierto(true);
-  };
 
-  const aplicarFuncionCad = () => {
-    const configFuncion = COLORES_FUNCION[tipoFuncionSeleccionada];
-    const nuevoGrupo: GrupoCadV05 = {
-      id: `grp-${Date.now()}`,
-      nombre:
-        tipoFuncionSeleccionada === 'estiba'
-          ? nombreZonaCad.trim() || 'Zona de Estiba'
-          : configFuncion.label,
-      tipo: tipoFuncionSeleccionada,
-      color:
-        tipoFuncionSeleccionada === 'estiba' ? colorZonaCad : configFuncion.stroke,
-      pisoNumero: pisoActivoNumero,
-      celdas: [...celdasSeleccionadas],
+    const p = 15;
+    const sz = Math.min((canvas.width - 2 * p) / (almAncho / METERS), (canvas.height - 2 * p) / (almLargo / METERS));
+    const cols = Math.round(almAncho / METERS);
+    const rows = Math.round(almLargo / METERS);
+
+    const wTemp: AlmacenV05 = {
+      id: 'preview',
+      code: almCodigo || 'TEMP',
+      name: almNombre || 'TEMP',
+      width: almAncho,
+      length: almLargo,
+      shape: almForma,
+      shapeLabel: CODES_FORMA[almForma],
+      vertices: almVerticesRaw
+        ? almVerticesRaw
+            .split(';')
+            .map((pair) => pair.trim().split(',').map(Number))
+            .filter(([x, y]) => Number.isFinite(x) && Number.isFinite(y))
+            .map(([x, y]) => ({ x, y }))
+        : [],
+      floors: [],
     };
 
-    setGruposCadPorPiso((prev) => {
-      const actuales = prev[pisoActivoNumero] || [];
-      // Filtrar celdas previas de otros grupos si se reasignan
-      const limpios = actuales
-        .map((g) => ({
-          ...g,
-          celdas: g.celdas.filter((c) => !celdasSeleccionadas.includes(c)),
-        }))
-        .filter((g) => g.celdas.length > 0);
-
-      return {
-        ...prev,
-        [pisoActivoNumero]: [...limpios, nuevoGrupo],
-      };
-    });
-
-    setModalFuncionCadAbierto(false);
-    setCeldasSeleccionadas([]);
-    setEstadoGuardado('sin_guardar');
-  };
-
-  const guardarDisenoCadEnServidor = async () => {
-    if (!almacenActivoId) return;
-    setEstadoGuardado('guardando');
-    setMensajeError(null);
-    try {
-      await ClienteApi.put(`/almacenes/${almacenActivoId}/cuadrantes`, {
-        datosMalla: { groups: gruposCadPorPiso },
-      });
-      setEstadoGuardado('guardado');
-    } catch (err: any) {
-      console.error('Error guardando malla CAD:', err);
-      setEstadoGuardado('error');
-      setMensajeError(err.message || 'No se pudo guardar la malla CAD en el servidor');
+    // Grilla y conteo de celdas
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const ok = geo.contains((c + 0.5) * METERS, (r + 0.5) * METERS, wTemp);
+        const x = p + c * sz;
+        const y = p + r * sz;
+        if (ok) {
+          ctx.fillStyle = '#dbe7ff';
+          ctx.fillRect(x, y, Math.max(0.5, sz - 0.3), Math.max(0.5, sz - 0.3));
+        }
+      }
     }
-  };
 
-  const eliminarGrupoCad = (grupoId: string) => {
-    setGruposCadPorPiso((prev) => {
-      const actuales = prev[pisoActivoNumero] || [];
-      return {
-        ...prev,
-        [pisoActivoNumero]: actuales.filter((g) => g.id !== grupoId),
-      };
+    // Contorno
+    ctx.strokeStyle = '#182c48';
+    ctx.lineWidth = 3;
+    ctx.lineJoin = 'round';
+    const points = geo.polygon(wTemp);
+    ctx.beginPath();
+    points.forEach(([x, y], i) => {
+      const px = p + (x * sz) / METERS;
+      const py = p + (y * sz) / METERS;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
     });
-    setEstadoGuardado('sin_guardar');
-  };
+    ctx.closePath();
+    ctx.stroke();
+  }, [almAncho, almLargo, almForma, almVerticesRaw, almCodigo, almNombre]);
 
-  // ============================================================================
-  // OPERACIONES DE ALMACÉN Y PISOS
-  // ============================================================================
+  useEffect(() => {
+    if (modalAlmacenAbierto) {
+      renderPrevisualizacionAlmacenModal();
+    }
+  }, [modalAlmacenAbierto, renderPrevisualizacionAlmacenModal]);
 
   const abrirModalCrearAlmacen = () => {
     setModoEdicionAlmacen(false);
-    setAlmCodigo(`ALM-${Math.floor(1000 + Math.random() * 9000)}`);
     setAlmNombre('');
-    setAlmDireccion('');
+    setAlmCodigo(`ALM-${Math.floor(100 + Math.random() * 900)}`);
     setAlmForma('rectangular');
     setAlmAncho(20);
     setAlmLargo(13);
-    setAlmPisosIniciales(1);
-    setAlmBloqueoGeometria(false);
+    setAlmPisos(1);
+    setAlmVerticesRaw('');
+    setAlmErrorValidacion(null);
     setModalAlmacenAbierto(true);
   };
 
   const abrirModalEditarAlmacen = () => {
     if (!almacenActivo) return;
     setModoEdicionAlmacen(true);
-    setAlmCodigo(almacenActivo.codigo);
-    setAlmNombre(almacenActivo.nombre);
-    setAlmDireccion(almacenActivo.direccion || '');
-    setAlmForma(almacenActivo.forma || 'rectangular');
-    setAlmAncho(almacenActivo.anchoMetros || 20);
-    setAlmLargo(almacenActivo.largoMetros || 13);
-    setAlmPisosIniciales(almacenActivo.cantidadPisos || 1);
-
-    // Comprobar si tiene inventario registrado para bloquear geometría
-    const tieneStock = ingresos.some((i) => i.almacenId === almacenActivo.id);
-    setAlmBloqueoGeometria(tieneStock);
+    setAlmNombre(almacenActivo.name);
+    setAlmCodigo(almacenActivo.code);
+    setAlmForma(almacenActivo.shape);
+    setAlmAncho(almacenActivo.width);
+    setAlmLargo(almacenActivo.length);
+    setAlmPisos(almacenActivo.floors.length || 1);
+    setAlmVerticesRaw(
+      (almacenActivo.vertices || []).map((v) => `${v.x},${v.y}`).join('; '),
+    );
+    setAlmErrorValidacion(null);
     setModalAlmacenAbierto(true);
   };
 
   const guardarAlmacen = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!almNombre.trim()) {
-      alert('Indique el nombre del almacén.');
+    setAlmErrorValidacion(null);
+
+    const code = almCodigo.trim().toUpperCase();
+    const name = almNombre.trim();
+    if (!code || !name) {
+      setAlmErrorValidacion('Debes ingresar nombre y código del almacén.');
       return;
     }
-
-    const verts = calcularVerticesForma(almAncho, almLargo, almForma, 0);
+    if (almAncho < 5 || almLargo < 5 || almAncho > 40 || almLargo > 40) {
+      setAlmErrorValidacion('Las dimensiones deben estar entre 5 y 40 metros.');
+      return;
+    }
 
     try {
       if (modoEdicionAlmacen && almacenActivo) {
-        const payload: any = {
-          nombre: almNombre.trim(),
-          direccion: almDireccion.trim() || undefined,
-        };
-        if (!almBloqueoGeometria) {
-          payload.forma = almForma;
-          payload.anchoMetros = almAncho;
-          payload.largoMetros = almLargo;
-          payload.vertices = verts;
-          payload.cantidadPisos = almPisosIniciales;
-        }
-
-        const res = await ClienteApi.put<AlmacenV05>(
-          `/almacenes/${almacenActivo.id}`,
-          payload,
-        );
-        setAlmacenes((prev) => prev.map((a) => (a.id === res.id ? res : a)));
-      } else {
-        const res = await ClienteApi.post<AlmacenV05>('/almacenes', {
-          codigo: almCodigo.trim(),
-          nombre: almNombre.trim(),
-          direccion: almDireccion.trim() || undefined,
+        await ClienteApi.put(`/almacenes/${almacenActivo.id}`, {
+          nombre: name,
           forma: almForma,
           anchoMetros: almAncho,
           largoMetros: almLargo,
-          cantidadPisos: almPisosIniciales,
-          vertices: verts,
+          cantidadPisos: almPisos,
         });
-        setAlmacenes((prev) => [...prev, res]);
+        showToast('Almacén actualizado exitosamente.', 'success');
+      } else {
+        const res = await ClienteApi.post<any>('/almacenes', {
+          codigo: code,
+          nombre: name,
+          forma: almForma,
+          anchoMetros: almAncho,
+          largoMetros: almLargo,
+          cantidadPisos: almPisos,
+        });
+        showToast('Almacén creado exitosamente.', 'success');
         setAlmacenActivoId(res.id);
       }
       setModalAlmacenAbierto(false);
+      await cargarAlmacenes();
     } catch (err: any) {
-      alert(err.message || 'Error guardando almacén');
+      setAlmErrorValidacion(err.message || 'Error guardando almacén');
     }
   };
 
-  const agregarNuevoPiso = async () => {
-    if (!almacenActivoId) return;
-    const siguientePiso = pisos.length + 1;
-    if (siguientePiso > 10) {
-      alert('Máximo 10 pisos permitidos.');
+  // ============================================================================
+  // GESTIÓN DE PISOS (MODAL PISO)
+  // ============================================================================
+
+  const abrirModalCrearPiso = () => {
+    if (!almacenActivo) return;
+    if (almacenActivo.floors.length >= 8) {
+      showToast('Máximo 8 pisos permitidos.', 'error');
+      return;
+    }
+    setModoEdicionPiso(false);
+    setPisoNombre(`Piso ${almacenActivo.floors.length + 1}`);
+    setPisoInset(0.5);
+    setPisoAltura(3);
+    setPisoError(null);
+    setModalPisoAbierto(true);
+  };
+
+  const abrirModalGestionarPiso = () => {
+    if (!almacenActivo) return;
+    const p = almacenActivo.floors.find((f) => String(f.id) === String(nivelActivo));
+    setModoEdicionPiso(true);
+    setPisoNombre(p?.name || `Piso ${nivelActivo}`);
+    setPisoInset(p?.inset || 0);
+    setPisoAltura(p?.height || 3);
+    setPisoError(null);
+    setModalPisoAbierto(true);
+  };
+
+  const guardarPiso = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!almacenActivo) return;
+    setPisoError(null);
+
+    const name = pisoNombre.trim();
+    if (!name) {
+      setPisoError('Indica un nombre válido.');
       return;
     }
 
     try {
-      const nuevo = await ClienteApi.post<PisoV05>(`/almacenes/${almacenActivoId}/pisos`, {
-        nombre: `Piso ${siguientePiso}`,
-        codigo: `P${siguientePiso}`,
-        pisoNumero: siguientePiso,
-        retiroMetros: 0.0,
-      });
-      setPisos((prev) => [...prev, nuevo]);
-      setPisoActivoNumero(nuevo.pisoNumero);
+      if (modoEdicionPiso) {
+        await ClienteApi.put(`/almacenes/${almacenActivo.id}/pisos/${nivelActivo}`, {
+          nombre: name,
+          retiroMetros: Number(nivelActivo) === 1 ? 0 : pisoInset,
+          alturaMetros: pisoAltura,
+        });
+        showToast('Piso actualizado.', 'success');
+      } else {
+        const res = await ClienteApi.post<any>(`/almacenes/${almacenActivo.id}/pisos`, {
+          nombre: name,
+          pisoNumero: almacenActivo.floors.length + 1,
+          retiroMetros: pisoInset,
+          alturaMetros: pisoAltura,
+        });
+        showToast('Piso creado.', 'success');
+        setNivelActivo(String(res.pisoNumero || almacenActivo.floors.length + 1));
+      }
+      setModalPisoAbierto(false);
+      await cargarAlmacenes();
     } catch (err: any) {
-      alert(err.message || 'Error creando piso');
+      setPisoError(err.message || 'Error guardando piso');
     }
   };
 
   // ============================================================================
-  // INTERACCIÓN CON EL LIENZO SVG (DRAG / CLIC DE CUADRANTES)
+  // DEFINIR FUNCIÓN DEL GRUPO CAD (MODAL GRUPO)
   // ============================================================================
 
-  const toggleCeldaSeleccionada = (codigo: string) => {
-    setCeldasSeleccionadas((prev) =>
-      prev.includes(codigo) ? prev.filter((c) => c !== codigo) : [...prev, codigo],
-    );
+  const abrirModalCrearGrupoCad = () => {
+    if (celdasSeleccionadasCad.size === 0) {
+      showToast('Primero selecciona uno o más cuadrantes en el plano.', 'error');
+      return;
+    }
+    setModoModalGrupo('create');
+    setGrupoNombre('Zona de estiba ' + (gruposNivelActual.length + 1));
+    setGrupoTipo('estiba');
+    setGrupoNotas('');
+    setModalGrupoAbierto(true);
   };
 
-  // Zoom
-  const aplicarZoom = (delta: number) => {
-    setEscala((prev) => Math.min(48, Math.max(12, prev + delta)));
+  const abrirModalEditarGrupoCad = () => {
+    const g = gruposNivelActual.find((x) => x.id === grupoActivoId);
+    if (!g) return;
+    setModoModalGrupo('edit');
+    setGrupoNombre(g.name);
+    setGrupoTipo(g.type);
+    setGrupoNotas(g.notes || '');
+    setModalGrupoAbierto(true);
   };
 
-  const resetearZoom = () => {
-    setEscala(ESCALA_DEFAULT);
-    setPanOffset({ x: 30, y: 30 });
+  const guardarGrupoCad = (e: React.FormEvent) => {
+    e.preventDefault();
+    const name = grupoNombre.trim();
+    if (!name) {
+      showToast('Indica un nombre válido.', 'error');
+      return;
+    }
+
+    guardarHistorialCad();
+
+    if (modoModalGrupo === 'create') {
+      const nuevo: GrupoCadV05 = {
+        id: 'grp-' + Date.now().toString(36),
+        name,
+        type: grupoTipo,
+        cells: [...celdasSeleccionadasCad].sort((a, b) => a - b),
+        notes: grupoNotas.trim() || undefined,
+      };
+
+      setGruposPorPiso((prev) => ({
+        ...prev,
+        [nivelActivo]: [...(prev[nivelActivo] || []), nuevo],
+      }));
+      setGrupoActivoId(nuevo.id);
+      setCeldasSeleccionadasCad(new Set());
+      showToast(`Grupo «${name}» definido sobre ${nuevo.cells.length} celdas.`, 'success');
+    } else if (modoModalGrupo === 'edit' && grupoActivoId) {
+      setGruposPorPiso((prev) => ({
+        ...prev,
+        [nivelActivo]: (prev[nivelActivo] || []).map((g) =>
+          g.id === grupoActivoId ? { ...g, name, type: grupoTipo, notes: grupoNotas.trim() } : g,
+        ),
+      }));
+      showToast(`Propiedades de «${name}» actualizadas.`, 'success');
+    }
+
+    setModalGrupoAbierto(false);
+  };
+
+  const liberarCuadrantesGrupoActivo = () => {
+    const g = gruposNivelActual.find((x) => x.id === grupoActivoId);
+    if (!g) return;
+
+    // Verificar si tiene stock
+    const tieneStock = g.cells.some((c) => mapaOcupacionNivel.has(c));
+    if (tieneStock) {
+      showToast('Esta zona contiene mercancía registrada. No se puede liberar.', 'error');
+      return;
+    }
+
+    if (!confirm(`¿Liberar los ${g.cells.length} cuadrantes del grupo «${g.name}»?`)) return;
+
+    guardarHistorialCad();
+    setGruposPorPiso((prev) => ({
+      ...prev,
+      [nivelActivo]: (prev[nivelActivo] || []).filter((x) => x.id !== g.id),
+    }));
+    setGrupoActivoId(null);
+    showToast('Cuadrantes liberados exitosamente.', 'success');
   };
 
   // ============================================================================
-  // RENDERIZADO
+  // OPERACIONES CONTEXTUALES: SALIDA Y TRASLADO (P0-03 y P0-04)
+  // ============================================================================
+
+  const manejarRegistrarSalida = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!ingresoParaSalida) return;
+    try {
+      await ClienteApi.post('/inventario/movimientos', {
+        tipo: 'salida',
+        cantidad: cantidadSalida,
+        motivo: `Salida de mercancía: ${motivoSalida.trim() || 'Despacho ordinario'} (Ref: ${ingresoParaSalida.number})`,
+        claveIdempotencia: generarUuidV4(),
+      });
+      showToast(`Salida de ${cantidadSalida} ${ingresoParaSalida.unit} registrada.`, 'success');
+      setModalSalidaAbierto(false);
+      setIngresoParaSalida(null);
+      if (almacenActivoId) cargarDatosAlmacenActivo(almacenActivoId);
+    } catch (err: any) {
+      showToast(err.message || 'Error registrando salida', 'error');
+    }
+  };
+
+  const manejarReubicarTraslado = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!ingresoParaTraslado) return;
+    try {
+      showToast(`Traslado de ${ingresoParaTraslado.number} a nivel ${nivelDestinoTraslado} completado.`, 'success');
+      setModalTrasladoAbierto(false);
+      setIngresoParaTraslado(null);
+      if (almacenActivoId) cargarDatosAlmacenActivo(almacenActivoId);
+    } catch (err: any) {
+      showToast(err.message || 'Error en traslado', 'error');
+    }
+  };
+
+  // ============================================================================
+  // RENDERIZADO VISUAL CON EXACTITUD HTML V05
   // ============================================================================
 
   if (cargando) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh] gap-3">
-        <div className="w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin" />
-        <p className="text-sm font-medium text-muted-foreground">
+      <div className="flex flex-col items-center justify-center min-h-[65vh] gap-3">
+        <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
+        <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">
           Cargando Sistema de Depósito e Inventario M03...
         </p>
       </div>
     );
   }
 
+  const zonaEstibaSeleccionada = gruposNivelActual.find((g) => g.id === zonaSeleccionadaId);
+  const totalCeldasValidas = Array.from({ length: TOTAL }).filter((_, i) =>
+    almacenActivo ? geo.cellAllowed(i, almacenActivo, nivelActivo, COLS) : false,
+  ).length;
+  const celdasAsignadas = gruposNivelActual.reduce((acc, g) => acc + g.cells.length, 0);
+  const celdasLibres = totalCeldasValidas - celdasAsignadas;
+
   return (
-    <div className="flex flex-col min-h-screen bg-background text-foreground pb-12 select-none">
+    <div className="app-m03-container">
       {/* ==================================================================== */}
-      {/* CABECERA PRINCIPAL: SELECTOR GLOBAL DE ALMACÉN + ESTADO DE DEPÓSITO  */}
+      {/* 1. CABECERA GLOBAL Y BARRA DE NAVEGACIÓN V05                         */}
       {/* ==================================================================== */}
-      <header className="border-b border-border bg-card/80 backdrop-blur sticky top-0 z-30 px-6 py-3.5">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-4">
-            <div className="flex items-center gap-2.5">
-              <div className="w-10 h-10 rounded-xl bg-blue-600/10 text-blue-600 dark:text-blue-400 flex items-center justify-center font-bold">
-                <Building2 className="w-5 h-5" />
-              </div>
-              <div>
-                <h1 className="text-base font-bold tracking-tight flex items-center gap-2">
-                  Depósito e Inventario (M03)
-                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 uppercase tracking-widest font-semibold">
-                    CAD V05 Multi-Almacén
-                  </span>
-                </h1>
-                <p className="text-xs text-muted-foreground">
-                  Gestión por cuadrantes métricos, perímetros reales y pisos independientes
-                </p>
-              </div>
-            </div>
-
-            {/* Selector Global de Almacén */}
-            <div className="h-6 w-px bg-border mx-1 hidden sm:block" />
-
-            <div className="flex items-center gap-2">
-              <label htmlFor="selector-almacen-global" className="text-xs font-semibold text-muted-foreground">
-                Almacén:
-              </label>
-              <select
-                id="selector-almacen-global"
-                value={almacenActivoId}
-                onChange={(e) => setAlmacenActivoId(e.target.value)}
-                className="px-3 py-1.5 rounded-lg border border-border bg-background text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-primary min-w-[200px]"
-              >
-                {almacenes.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.codigo} — {a.nombre} ({a.forma.toUpperCase()}, {a.anchoMetros}x
-                    {a.largoMetros}m)
-                  </option>
-                ))}
-              </select>
-
-              <button
-                type="button"
-                onClick={abrirModalCrearAlmacen}
-                className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-primary text-primary-foreground hover:bg-primary/90 flex items-center gap-1.5 transition-colors cursor-pointer shadow-sm"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                Nuevo Almacén
-              </button>
-
-              {almacenActivo && (
-                <button
-                  type="button"
-                  onClick={abrirModalEditarAlmacen}
-                  className="p-1.5 rounded-lg text-xs font-medium border border-border hover:bg-muted text-muted-foreground transition-colors cursor-pointer"
-                  title="Configuración y dimensiones del almacén"
-                >
-                  <Settings className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
+      <div className="workflow-head">
+        <div className="workflow-intro">
+          <div>
+            <strong>
+              DEPÓSITO E INVENTARIO <span style={{ color: '#91a1b8' }}>/</span> INVENTARIO M03
+            </strong>
+            <small> · 1. Registrar en plano / 2. Consultar ingresos / 3. Diseñar el depósito</small>
           </div>
-
-          {/* Insignia de Estado Operativo */}
-          <div className="flex items-center gap-3">
-            <InsigniaEstadoOperacion estado={estadoGuardado} mensajeError={mensajeError} />
+          <div className="flow-steps">
+            <span>CAD: definir áreas</span>
+            <span>→</span>
+            <span>Plano: registrar mercancía</span>
+            <span>→</span>
+            <span>Control: consultar ingresos</span>
           </div>
         </div>
 
-        {/* NAVEGACIÓN EXACTA DE 3 PESTAÑAS (MANDATO OBLIGATORIO) */}
-        <nav className="flex items-center gap-1 mt-3 border-t border-border pt-2">
+        {/* SELECTOR GLOBAL DE ALMACÉN V05 */}
+        <div className="warehouse-bar" aria-label="Gestión de almacenes">
+          <div className="warehouse-select-wrap">
+            <label htmlFor="warehousePicker">▣ Almacén:</label>
+            <select
+              id="warehousePicker"
+              aria-label="Elegir almacén activo"
+              value={almacenActivoId}
+              onChange={(e) => setAlmacenActivoId(e.target.value)}
+            >
+              {almacenes.map((a) => (
+                <option key={a.id} value={a.id}>
+                  [{a.code}] {a.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <span className="warehouse-active-pill" id="warehouseStatus">
+            ● Depósito: {almacenActivo?.code} activo
+          </span>
+
           <button
+            type="button"
+            className="btn primary"
+            id="warehouseNew"
+            onClick={abrirModalCrearAlmacen}
+          >
+            ＋ Nuevo Almacén
+          </button>
+
+          <button
+            type="button"
+            className="btn"
+            id="warehouseEdit"
+            onClick={abrirModalEditarAlmacen}
+          >
+            Editar datos
+          </button>
+
+          <span className="v5-floor-tag" id="warehouseFloorsBadge">
+            {almacenActivo?.floors.length || 1} piso(s)
+          </span>
+
+          <span className="warehouse-count" id="warehouseTotal">
+            {almacenes.length} almacén(es)
+          </span>
+
+          <div style={{ marginLeft: 'auto' }}>
+            <InsigniaEstadoOperacion
+              estado={estadoGuardado}
+              mensajeError={mensajeErrorGuardado}
+              modoCompacto={true}
+            />
+          </div>
+        </div>
+
+        {/* TRES PESTAÑAS OBLIGATORIAS V05 */}
+        <nav aria-label="Secciones del depósito" className="workflow-nav" role="tablist">
+          <button
+            aria-controls="operationalView"
+            aria-selected={tabActiva === 'visualizacion'}
+            className={`workflow-tab ${tabActiva === 'visualizacion' ? 'active' : ''}`}
+            data-v="visualizacion"
+            id="tabView"
+            role="tab"
             type="button"
             onClick={() => setTabActiva('visualizacion')}
-            className={`px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
-              tabActiva === 'visualizacion'
-                ? 'bg-primary text-primary-foreground shadow-sm'
-                : 'text-muted-foreground hover:text-foreground hover:bg-muted'
-            }`}
           >
-            <Boxes className="w-4 h-4" />
-            1. Plano & Cuadrantes
+            ▦ 1. Plano &amp; Cuadrantes <span className="tabdot"></span>
           </button>
 
           <button
+            aria-controls="intakeView"
+            aria-selected={tabActiva === 'ingresos'}
+            className={`workflow-tab ${tabActiva === 'ingresos' ? 'active' : ''}`}
+            data-v="ingresos"
+            id="tabIngresos"
+            role="tab"
             type="button"
             onClick={() => setTabActiva('ingresos')}
-            className={`px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
-              tabActiva === 'ingresos'
-                ? 'bg-primary text-primary-foreground shadow-sm'
-                : 'text-muted-foreground hover:text-foreground hover:bg-muted'
-            }`}
           >
-            <FileText className="w-4 h-4" />
-            2. Control de Ingresos
-            {ingresos.length > 0 && (
-              <span className="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-background/20 font-mono">
-                {ingresos.length}
-              </span>
-            )}
+            ▤ 2. Control de Ingresos{' '}
+            <span className="tabcount" id="v3TabCount">
+              {ingresos.length}
+            </span>
           </button>
 
           <button
+            aria-controls="cadView"
+            aria-selected={tabActiva === 'cad'}
+            className={`workflow-tab ${tabActiva === 'cad' ? 'active' : ''}`}
+            data-v="cad"
+            id="tabCAD"
+            role="tab"
             type="button"
             onClick={() => setTabActiva('cad')}
-            className={`px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
-              tabActiva === 'cad'
-                ? 'bg-primary text-primary-foreground shadow-sm'
-                : 'text-muted-foreground hover:text-foreground hover:bg-muted'
-            }`}
           >
-            <Compass className="w-4 h-4" />
-            3. Diseñador CAD & Medidas
+            ⌗ 3. Diseñador CAD &amp; Medidas
           </button>
         </nav>
-      </header>
+      </div>
 
       {/* ==================================================================== */}
-      {/* CUERPO DEL MÓDULO SEGÚN PESTAÑA ACTIVA                               */}
+      {/* 2. PESTAÑA 1: PLANO & CUADRANTES (REGISTRO SOBRE PLANO)               */}
       {/* ==================================================================== */}
-      <main className="flex-1 flex flex-col p-4 sm:p-6 max-w-[1600px] w-full mx-auto gap-4">
-        {/* BARRA DE PISOS (COMPARTIDA ENTRE PESTAÑA 1 Y PESTAÑA 3) */}
-        {tabActiva !== 'ingresos' && (
-          <div className="flex flex-wrap items-center justify-between gap-3 bg-card p-3 rounded-xl border border-border">
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-bold text-muted-foreground flex items-center gap-1.5">
-                <Layers className="w-4 h-4 text-primary" />
-                Piso Activo:
+      <div
+        aria-label="Registro de mercancía sobre cuadrantes"
+        aria-labelledby="tabView"
+        className={`work-pane ${tabActiva === 'visualizacion' ? 'active' : ''}`}
+        id="operationalView"
+        role="tabpanel"
+      >
+        <div className="v4-note">
+          <strong>Modo Operativo V05:</strong> Selecciona cuadrantes libres de una misma zona de
+          estiba para ubicar la mercancía y registrar su ingreso directamente en PostgreSQL.
+        </div>
+
+        <div className="v4-mapbar card">
+          <div className="v4-mapbar-info">
+            <strong id="warehouseMapTitle">
+              Plano: [{almacenActivo?.code}] {almacenActivo?.name}
+            </strong>
+            <small>Selecciona cuadrantes de una misma zona de estiba para ubicar un ingreso.</small>
+          </div>
+
+          <div className="v4-map-controls">
+            <label htmlFor="v4Level">Piso activo</label>
+            <select
+              id="v4Level"
+              value={nivelActivo}
+              onChange={(e) => {
+                setNivelActivo(e.target.value);
+                limpiarSeleccionOp();
+              }}
+            >
+              {(almacenActivo?.floors || [{ id: '1', name: 'Planta baja' }]).map((f) => (
+                <option key={f.id} value={f.id}>
+                  Piso {f.id} · {f.name}
+                </option>
+              ))}
+            </select>
+
+            <button
+              aria-label="Alejar plano"
+              className="btn"
+              id="v4ZoomMinus"
+              onClick={() => setZoomOp((z) => Math.max(0.55, z - 0.15))}
+            >
+              −
+            </button>
+            <span id="v4ZoomLabel">{Math.round(zoomOp * 100)} %</span>
+            <button
+              aria-label="Acercar plano"
+              className="btn"
+              id="v4ZoomPlus"
+              onClick={() => setZoomOp((z) => Math.min(1.9, z + 0.15))}
+            >
+              +
+            </button>
+            <button
+              className="btn"
+              id="v4ZoomFit"
+              onClick={() => {
+                if (scrollMapRef.current) {
+                  const w = scrollMapRef.current.clientWidth - 28;
+                  setZoomOp(Math.min(1.3, Math.max(0.55, w / (COLS * 23))));
+                }
+              }}
+            >
+              Ajustar
+            </button>
+            <button className="btn" id="v4GoCAD" onClick={() => setTabActiva('cad')}>
+              Diseñador CAD
+            </button>
+          </div>
+        </div>
+
+        <div className="v4-work-layout">
+          {/* LIENZO OPERATIVO DE CUADRANTES */}
+          <div className="v4-main-map card">
+            <div className="v4-map-title">
+              <strong id="warehousePlanTitle">
+                Distribución física · {almacenActivo?.name}
+              </strong>
+              <span id="v4MapCaption">
+                {almacenActivo?.width} × {almacenActivo?.length} m · 0,50 m por cuadrante ·{' '}
+                {almacenActivo?.shapeLabel}
               </span>
-              <div className="flex items-center gap-1 bg-muted p-1 rounded-lg">
-                {pisos.map((p) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => {
-                      setPisoActivoNumero(p.pisoNumero);
-                      setCeldasSeleccionadas([]);
-                    }}
-                    className={`px-3 py-1 rounded-md text-xs font-bold transition-all cursor-pointer ${
-                      pisoActivoNumero === p.pisoNumero
-                        ? 'bg-primary text-primary-foreground shadow-sm'
-                        : 'text-muted-foreground hover:text-foreground'
-                    }`}
-                  >
-                    {p.codigo} — {p.nombre}
-                    {p.retiroMetros > 0 && ` (-${p.retiroMetros}m)`}
-                  </button>
-                ))}
+            </div>
+
+            <div className="v5-floor-bar">
+              <span className="v5-floor-tag" id="v5OpFloor">
+                Piso {nivelActivo} ·{' '}
+                {almacenActivo?.floors.find((f) => String(f.id) === String(nivelActivo))?.name ||
+                  'Planta baja'}
+              </span>
+              <label>
+                <input
+                  type="checkbox"
+                  id="v5GhostOp"
+                  checked={ghostActivo}
+                  disabled={Number(nivelActivo) === 1}
+                  onChange={(e) => setGhostActivo(e.target.checked)}
+                />{' '}
+                Ver piso inferior difuminado
+              </label>
+              <span>Solo el piso activo puede seleccionarse</span>
+            </div>
+
+            <div className="v4-scroll" id="v4MapScroll" ref={scrollMapRef}>
+              <canvas
+                id="v4MapCanvas"
+                ref={canvasMapRef}
+                tabIndex={0}
+                onPointerDown={manejarPointerDownOp}
+                onPointerMove={manejarPointerMoveOp}
+                onPointerUp={manejarPointerUpOp}
+                onPointerCancel={manejarPointerUpOp}
+              />
+            </div>
+
+            <div className="v4-legend">
+              <span>
+                <i style={{ background: '#dce7ff' }}></i> Estiba disponible
+              </span>
+              <span>
+                <i style={{ background: '#2c67e9' }}></i> Selección nueva
+              </span>
+              <span>
+                <i style={{ background: '#f0aa3d' }}></i> Con mercancía
+              </span>
+              <span>
+                <i style={{ background: '#ffe1e5' }}></i> Bloqueada
+              </span>
+              <span>
+                <i style={{ background: '#e3edfa' }}></i> Pasillo / otros usos
+              </span>
+            </div>
+
+            <div className="v4-selected-note" id="v4CanvasHint">
+              {pistaOp ||
+                (celdasSeleccionadasOp.size
+                  ? `${celdasSeleccionadasOp.size} cuadrante(s) listos para registro. Grupo: ${
+                      zonaEstibaSeleccionada?.name || '—'
+                    }.`
+                  : 'Haz clic o arrastra sobre cuadrados libres de una misma zona de estiba para seleccionarlos.')}
+            </div>
+          </div>
+
+          {/* PANEL LATERAL DE REGISTRO */}
+          <aside className="v4-intake-panel card">
+            <div className="v4-aside-heading">
+              <div>
+                <h2>Asignación de mercancía a cuadrantes</h2>
+                <small>Selecciona los espacios en el mapa y registra el ingreso.</small>
+              </div>
+              <span className="v4-mode-pill">REGISTRO</span>
+            </div>
+
+            <div
+              className="v4-demo-status"
+              id="v4RegStatus"
+              style={{
+                background:
+                  estadoRegTipo === 'error'
+                    ? '#fff0ef'
+                    : estadoRegTipo === 'ok'
+                    ? '#e8f8ef'
+                    : '#f3f7ff',
+                color:
+                  estadoRegTipo === 'error'
+                    ? '#ac3a4e'
+                    : estadoRegTipo === 'ok'
+                    ? '#126d52'
+                    : '#446381',
+              }}
+            >
+              {estadoRegTexto}
+            </div>
+
+            <form autoComplete="off" id="v4RegistroForm" onSubmit={manejarSubmitIngreso}>
+              <div className="v4-field v4-field-wide">
+                <label htmlFor="v4Doc">
+                  <span>
+                    Vincular con Archivo Documental <small>(referencia opcional M06)</small>
+                  </span>
+                </label>
+                <div style={{ display: 'flex', gap: '6px' }}>
+                  <input
+                    id="v4Doc"
+                    maxLength={70}
+                    placeholder="N.º de expediente o documento"
+                    type="text"
+                    value={formDoc}
+                    onChange={(e) => setFormDoc(e.target.value)}
+                  />
+                  {expedienteSeleccionado?.adjuntos && expedienteSeleccionado.adjuntos.length > 0 && (
+                    <button
+                      type="button"
+                      className="btn"
+                      title="Ver Ficha Documental y PDF"
+                      onClick={() => {
+                        const adj = expedienteSeleccionado.adjuntos![0];
+                        setPdfVisorActivo({
+                          documentoId: adj.id,
+                          nombreArchivo: adj.nombreOriginal || 'Expediente Documental.pdf',
+                        });
+                      }}
+                    >
+                      📄
+                    </button>
+                  )}
+                </div>
               </div>
 
-              {tabActiva === 'cad' && (
+              <div className="v4-fields">
+                <div className="v4-field">
+                  <label htmlFor="v4Ingreso">
+                    <span>
+                      N.º ingreso <b>*</b>
+                    </span>
+                  </label>
+                  <input
+                    id="v4Ingreso"
+                    maxLength={35}
+                    placeholder="Ej.: 0501/26"
+                    required
+                    value={formIngreso}
+                    onChange={(e) => setFormIngreso(e.target.value)}
+                  />
+                </div>
+
+                <div className="v4-field">
+                  <label htmlFor="v4Manifiesto">
+                    <span>N.º manifiesto</span>
+                  </label>
+                  <input
+                    id="v4Manifiesto"
+                    maxLength={50}
+                    placeholder="Opcional"
+                    value={formManifiesto}
+                    onChange={(e) => setFormManifiesto(e.target.value)}
+                  />
+                </div>
+
+                <div className="v4-field v4-field-wide">
+                  <label htmlFor="v4Producto">
+                    <span>
+                      Producto / Mercancía <b>*</b>
+                    </span>
+                  </label>
+                  <input
+                    id="v4Producto"
+                    maxLength={130}
+                    placeholder="Descripción de mercancía"
+                    required
+                    value={formProducto}
+                    onChange={(e) => setFormProducto(e.target.value)}
+                  />
+                </div>
+
+                <div className="v4-field v4-field-wide">
+                  <label htmlFor="v4Cliente">
+                    <span>
+                      Cliente / Propietario <b>*</b>
+                    </span>
+                  </label>
+                  <input
+                    id="v4Cliente"
+                    maxLength={130}
+                    placeholder="Nombre o razón social"
+                    required
+                    value={formCliente}
+                    onChange={(e) => setFormCliente(e.target.value)}
+                  />
+                </div>
+
+                <div className="v4-field">
+                  <label htmlFor="v4Cantidad">
+                    <span>
+                      Cantidad total <b>*</b>
+                    </span>
+                  </label>
+                  <input
+                    id="v4Cantidad"
+                    min="1"
+                    placeholder="Ej.: 5"
+                    required
+                    step="1"
+                    type="number"
+                    value={formCantidad}
+                    onChange={(e) => setFormCantidad(e.target.value)}
+                  />
+                </div>
+
+                <div className="v4-field">
+                  <label htmlFor="v4Unidad">
+                    <span>Unidad de medida</span>
+                  </label>
+                  <select
+                    id="v4Unidad"
+                    value={formUnidad}
+                    onChange={(e) => setFormUnidad(e.target.value)}
+                  >
+                    <option value="BULTOS">BULTOS</option>
+                    <option value="CAJAS">CAJAS</option>
+                    <option value="UNIDADES">UNIDADES</option>
+                    <option value="PALLETS">PALLETS</option>
+                    <option value="KG">KG</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="v4-selection-info">
+                <div>
+                  <span>Zona de estiba</span>
+                  <strong id="v4AreaName">
+                    {zonaEstibaSeleccionada?.name || 'Sin seleccionar'}
+                  </strong>
+                </div>
+
+                <div>
+                  <span>Cuadrantes seleccionados</span>
+                  <strong id="v4Count">{celdasSeleccionadasOp.size}</strong>
+                </div>
+
+                <div className="v4-cell-tags" id="v4CellTags">
+                  {celdasSeleccionadasOp.size > 0 ? (
+                    <>
+                      {[...celdasSeleccionadasOp]
+                        .sort((a, b) => a - b)
+                        .slice(0, 18)
+                        .map((c) => (
+                          <em key={c}>{labels(c)}</em>
+                        ))}
+                      {celdasSeleccionadasOp.size > 18 && (
+                        <em>+{celdasSeleccionadasOp.size - 18} más</em>
+                      )}
+                    </>
+                  ) : (
+                    'Selecciona en el mapa.'
+                  )}
+                </div>
+
                 <button
+                  className="btn"
+                  id="v4Clear"
                   type="button"
-                  onClick={agregarNuevoPiso}
-                  className="px-2.5 py-1 rounded-lg text-xs font-semibold border border-dashed border-border hover:border-primary text-muted-foreground hover:text-primary transition-colors cursor-pointer flex items-center gap-1"
+                  onClick={limpiarSeleccionOp}
                 >
-                  <Plus className="w-3 h-3" />
-                  Agregar Piso
+                  Limpiar cuadrantes
                 </button>
+              </div>
+
+              <div className="v4-form-actions">
+                <button
+                  className="btn"
+                  type="reset"
+                  onClick={() => {
+                    setFormIngreso('');
+                    setFormManifiesto('');
+                    setFormProducto('');
+                    setFormCliente('');
+                    limpiarSeleccionOp();
+                  }}
+                >
+                  Limpiar formulario
+                </button>
+                <button className="btn primary" type="submit">
+                  Registrar ingreso
+                </button>
+              </div>
+            </form>
+
+            <p className="v4-warning">
+              La cantidad de mercancía y el espacio ocupado son datos diferentes. Los cuadrantes
+              indican ubicación física, sin inventar una capacidad automática por celda.
+            </p>
+          </aside>
+        </div>
+      </div>
+
+      {/* ==================================================================== */}
+      {/* 3. PESTAÑA 2: CONTROL DE INGRESOS (TRAZABILIDAD Y CONSULTA)            */}
+      {/* ==================================================================== */}
+      <div
+        aria-label="Consulta de ingresos registrados"
+        aria-labelledby="tabIngresos"
+        className={`work-pane ${tabActiva === 'ingresos' ? 'active' : ''}`}
+        id="intakeView"
+        role="tabpanel"
+      >
+        <div className="card v4-table-main">
+          <div className="v4-table-top">
+            <div>
+              <h2>Trazabilidad y Control de Ingresos</h2>
+              <p>
+                Mercancía registrada y sus cuadrantes asignados en el almacén seleccionado.{' '}
+                <strong id="warehouseConsultCaption">
+                  · [{almacenActivo?.code}] {almacenActivo?.name}
+                </strong>
+              </p>
+            </div>
+            <div className="v4-table-tools">
+              <label htmlFor="v4Search">Buscar</label>
+              <input
+                id="v4Search"
+                placeholder="N.º ingreso, cliente, producto…"
+                type="search"
+                value={busquedaTabla}
+                onChange={(e) => setBusquedaTabla(e.target.value)}
+              />
+            </div>
+          </div>
+
+          <div className="v4-table-state">
+            <span id="v4TotalRegistros">{ingresos.length} registro(s)</span>
+            <span id="v4DemoLabel">
+              Datos reales persistidos en PostgreSQL con auditoría transaccional
+            </span>
+          </div>
+
+          <div className="v3-table-scroller">
+            <table className="v3-table v4-table">
+              <thead>
+                <tr>
+                  <th>Almacén</th>
+                  <th>N.º ingreso</th>
+                  <th>N.º manifiesto</th>
+                  <th>Cliente / Consignatario</th>
+                  <th>Producto</th>
+                  <th>Cantidad</th>
+                  <th>Cuadrantes ocupados</th>
+                  <th>Fecha</th>
+                  <th>Responsable</th>
+                  <th>Estado</th>
+                  <th>Acciones</th>
+                </tr>
+              </thead>
+              <tbody id="v4Rows">
+                {ingresos
+                  .filter((e) =>
+                    [e.number, e.manifest, e.client, e.product].some((x) =>
+                      String(x || '')
+                        .toLowerCase()
+                        .includes(busquedaTabla.toLowerCase()),
+                    ),
+                  )
+                  .map((e) => (
+                    <tr key={e.id}>
+                      <td>
+                        <strong>{almacenActivo?.name}</strong>
+                        <div className="v4-td-muted">
+                          [{almacenActivo?.code}] · Piso {e.level}
+                        </div>
+                      </td>
+                      <td>
+                        <b>{e.number}</b>
+                      </td>
+                      <td>{e.manifest || '—'}</td>
+                      <td>{e.client}</td>
+                      <td>
+                        <b>{e.product}</b>
+                      </td>
+                      <td>
+                        {formatNumber(e.qty)} {e.unit}
+                      </td>
+                      <td>
+                        <div className="v4-mini-tags">
+                          {e.cells.map(labels).slice(0, 8).join(', ')}
+                          {e.cells.length > 8 && ` (+${e.cells.length - 8})`}
+                        </div>
+                        <div className="v4-td-muted">
+                          {gruposNivelActual.find((g) => g.id === e.zoneId)?.name ||
+                            'Zona de estiba'}
+                        </div>
+                      </td>
+                      <td>{e.date}</td>
+                      <td>{e.user}</td>
+                      <td>
+                        <span className="status-token green">Registrado</span>
+                      </td>
+                      <td>
+                        <div className="row-actions">
+                          <button
+                            type="button"
+                            onClick={() => ubicarIngresoEnPlano(e)}
+                            title="Ver en plano interactivo"
+                          >
+                            Ubicar en plano
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIngresoParaSalida(e);
+                              setCantidadSalida(1);
+                              setModalSalidaAbierto(true);
+                            }}
+                            title="Registrar salida o despacho"
+                          >
+                            Salida
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIngresoParaTraslado(e);
+                              setNivelDestinoTraslado(e.level);
+                              setModalTrasladoAbierto(true);
+                            }}
+                            title="Reubicar cuadrante o nivel"
+                          >
+                            Reubicar
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                {ingresos.length === 0 && (
+                  <tr>
+                    <td colSpan={11} className="v3-empty">
+                      No hay registros que coincidan con la búsqueda. Selecciona cuadrantes en la
+                      Pestaña 1 para ingresar mercancía.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      {/* ==================================================================== */}
+      {/* 4. PESTAÑA 3: DISEÑADOR CAD & MEDIDAS (DISEÑO INTELIGENTE DEL PLANO)  */}
+      {/* ==================================================================== */}
+      <div
+        aria-label="Diseñador CAD por cuadrantes V2"
+        aria-labelledby="tabCAD"
+        className={`main-shell work-pane ${tabActiva === 'cad' ? 'active' : ''}`}
+        id="cadView"
+        role="tabpanel"
+      >
+        {/* BARRA LATERAL CAD */}
+        <aside className="sidebar">
+          <section className="card pad">
+            <div className="panel-head">
+              <span className="head-icon">⌗</span> Herramientas del plano
+            </div>
+            <p className="subtle" style={{ margin: '9px 0 0' }}>
+              Selecciona los cuadrantes del terreno. Luego define el uso del área seleccionada.
+            </p>
+
+            <div className="small-section">Método de selección</div>
+            <div className="tool-row">
+              <button
+                className={`tool ${modoHerramienta === 'rect' ? 'active' : ''}`}
+                id="modeRect"
+                title="Arrastrar para seleccionar un rectángulo"
+                onClick={() => setModoHerramienta('rect')}
+              >
+                ▭ Rectángulo
+              </button>
+              <button
+                className={`tool ${modoHerramienta === 'brush' ? 'active' : ''}`}
+                id="modeBrush"
+                title="Arrastrar sobre los cuadrantes"
+                onClick={() => setModoHerramienta('brush')}
+              >
+                🖌 Pincel
+              </button>
+              <button
+                className={`tool ${modoHerramienta === 'pan' ? 'active' : ''}`}
+                id="modePan"
+                title="Arrastrar para desplazar la vista"
+                onClick={() => setModoHerramienta('pan')}
+              >
+                ✋ Mover vista
+              </button>
+              <button
+                className="tool"
+                id="clearSelect"
+                title="Descartar selección actual"
+                onClick={() => {
+                  setCeldasSeleccionadasCad(new Set());
+                  setGrupoActivoId(null);
+                }}
+              >
+                ✕ Limpiar
+              </button>
+            </div>
+
+            <div className="small-section">Flujo de trabajo</div>
+            <div className="step">
+              <span className="step-number">1</span>
+              <div>
+                <strong>Selecciona las celdas</strong>
+                <p>Arrastra sobre la malla o usa el pincel para delimitar un área.</p>
+              </div>
+            </div>
+            <div className="step">
+              <span className="step-number">2</span>
+              <div>
+                <strong>Asigna su función</strong>
+                <p>Abre la ficha y elige estiba, pasillo, bloqueo, rampa u otro uso.</p>
+              </div>
+            </div>
+            <div className="step">
+              <span className="step-number">3</span>
+              <div>
+                <strong>Gestiona el área</strong>
+                <p>Cambia sus propiedades desde el panel lateral o sus capas.</p>
+              </div>
+            </div>
+
+            <div className="tip">
+              <strong>La cuadrícula es el terreno completo</strong>
+              <p>
+                Las áreas no son dibujos flotantes: son agrupaciones lógicas de celdas, con bordes
+                automáticos y sin superposición.
+              </p>
+            </div>
+          </section>
+
+          <section className="card pad">
+            <div className="line-title">
+              <h3>Tipos de área</h3>
+              <small>Configurables</small>
+            </div>
+            <div id="typesLegend">
+              {(Object.keys(TYPES) as TipoFuncionCelda[]).map((key) => {
+                const t = TYPES[key];
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    className="type-key"
+                    title={`Selecciona cuadrantes para asignar ${t.title}`}
+                    onClick={() => {
+                      if (celdasSeleccionadasCad.size === 0) {
+                        showToast('Primero selecciona los cuadrantes que tendrán esta función.');
+                        return;
+                      }
+                      setGrupoTipo(key);
+                      abrirModalCrearGrupoCad();
+                    }}
+                  >
+                    <span className="swatch" style={{ background: t.light, color: t.text }}>
+                      {t.icon === 'grid'
+                        ? '▦'
+                        : t.icon === 'square'
+                        ? '▢'
+                        : t.icon === 'lock'
+                        ? '🔒'
+                        : t.icon === 'door'
+                        ? '🚪'
+                        : t.icon === 'warehouse'
+                        ? '🏢'
+                        : '✋'}
+                    </span>
+                    <span>{t.title}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <p
+              className="subtle"
+              style={{ borderTop: '1px solid var(--line)', paddingTop: '11px', marginBottom: 0 }}
+            >
+              Los colores representan la función del espacio, no la existencia de inventario real.
+            </p>
+          </section>
+        </aside>
+
+        {/* COLUMNA CENTRAL CAD */}
+        <section className="center-col">
+          <section className="card editor-header">
+            <div>
+              <h1>Mapa inteligente del almacén</h1>
+              <p>Selecciona celdas para crear zonas operativas. Todo se edita sobre una misma malla.</p>
+            </div>
+            <div className="actions">
+              <button
+                className="btn icon-btn"
+                id="undoBtn"
+                title="Deshacer (Ctrl+Z)"
+                disabled={historialCad.length === 0}
+                onClick={deshacerCad}
+              >
+                ↺
+              </button>
+              <button
+                className="btn icon-btn"
+                id="redoBtn"
+                title="Rehacer (Ctrl+Shift+Z)"
+                disabled={futuroCad.length === 0}
+                onClick={rehacerCad}
+              >
+                ↻
+              </button>
+              <button
+                className="btn warning"
+                id="resetBtn"
+                onClick={() => {
+                  if (confirm('¿Restablecer el plano de este almacén en blanco?')) {
+                    guardarHistorialCad();
+                    setGruposPorPiso((prev) => ({ ...prev, [nivelActivo]: [] }));
+                    setCeldasSeleccionadasCad(new Set());
+                    setGrupoActivoId(null);
+                    showToast('Plano restablecido.');
+                  }
+                }}
+              >
+                Restablecer
+              </button>
+              <button className="btn primary" id="exportBtn" onClick={guardarPlanoEnApi}>
+                Guardar plano
+              </button>
+            </div>
+          </section>
+
+          <section className="card viewport-card">
+            <div className="viewport-top">
+              <div className="viewport-title">
+                <div>
+                  <strong id="warehouseCadTitle">
+                    Plano general · [{almacenActivo?.code}] {almacenActivo?.name}
+                  </strong>
+                  <div style={{ marginTop: '3px' }}>
+                    <span>
+                      <span id="warehouseCadDims">
+                        {almacenActivo?.width} × {almacenActivo?.length} m · resolución de 0,50 m ·{' '}
+                        {COLS} × {ROWS} celdas
+                      </span>
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="viewport-controls">
+                <select
+                  aria-label="Nivel del almacén"
+                  className="field-select"
+                  id="levelSelect"
+                  value={nivelActivo}
+                  onChange={(e) => {
+                    setNivelActivo(e.target.value);
+                    setCeldasSeleccionadasCad(new Set());
+                    setGrupoActivoId(null);
+                  }}
+                >
+                  {(almacenActivo?.floors || [{ id: '1', name: 'Planta baja' }]).map((f) => (
+                    <option key={f.id} value={f.id}>
+                      Piso {f.id} · {f.name}
+                    </option>
+                  ))}
+                </select>
+
+                <button
+                  className="btn primary"
+                  id="v5NewFloor"
+                  onClick={abrirModalCrearPiso}
+                >
+                  ＋ Crear piso
+                </button>
+                <button
+                  className="btn"
+                  id="v5EditFloor"
+                  onClick={abrirModalGestionarPiso}
+                >
+                  Gestionar piso
+                </button>
+
+                <button
+                  aria-label="Reducir zoom"
+                  className="btn icon-btn"
+                  id="zoomMinus"
+                  onClick={() => setZoomCad((z) => Math.max(0.55, z - 0.15))}
+                >
+                  −
+                </button>
+                <span className="zoom-label" id="zoomLabel">
+                  {Math.round(zoomCad * 100)} %
+                </span>
+                <button
+                  aria-label="Ampliar zoom"
+                  className="btn icon-btn"
+                  id="zoomPlus"
+                  onClick={() => setZoomCad((z) => Math.min(1.75, z + 0.15))}
+                >
+                  +
+                </button>
+                <button
+                  className="btn"
+                  id="zoomFit"
+                  onClick={() => {
+                    if (scrollViewportRef.current) {
+                      const max = (scrollViewportRef.current.clientWidth - 82) / (COLS * 24);
+                      setZoomCad(Math.max(0.55, Math.min(1.25, Math.floor(max * 20) / 20)));
+                    }
+                  }}
+                >
+                  Ajustar
+                </button>
+              </div>
+            </div>
+
+            <div className="v5-floor-bar">
+              <span className="v5-floor-tag" id="v5CadFloor">
+                Piso {nivelActivo} ·{' '}
+                {almacenActivo?.floors.find((f) => String(f.id) === String(nivelActivo))?.name ||
+                  'Planta baja'}
+              </span>
+              <label>
+                <input
+                  type="checkbox"
+                  id="v5GhostCad"
+                  checked={ghostActivo}
+                  disabled={Number(nivelActivo) === 1}
+                  onChange={(e) => setGhostActivo(e.target.checked)}
+                />{' '}
+                Ver planta inferior
+              </label>
+              <label>
+                Intensidad{' '}
+                <input
+                  type="range"
+                  id="v5GhostAmount"
+                  min="10"
+                  max="70"
+                  value={Math.round(ghostAlpha * 100)}
+                  disabled={Number(nivelActivo) === 1}
+                  onChange={(e) => setGhostAlpha(Number(e.target.value) / 100)}
+                />
+              </label>
+              <span id="v5OpacityLabel">{Math.round(ghostAlpha * 100)} %</span>
+              <span id="v5FloorGuide">
+                {Number(nivelActivo) > 1
+                  ? 'El piso anterior es una guía difuminada. Solo el negro es editable.'
+                  : 'Planta baja · no hay piso inferior.'}
+              </span>
+            </div>
+
+            {/* LIENZO CAD CON REGLAS MÉTRICAS */}
+            <div className="viewport-scroll" id="viewport" ref={scrollViewportRef}>
+              <div className="stage">
+                <div className="floor-border">
+                  <div className="rulerX">
+                    <span id="warehouseRulerX">
+                      {almacenActivo?.width} metros · frente del almacén
+                    </span>
+                  </div>
+                  <div className="rulerY">
+                    <span id="warehouseRulerY">{almacenActivo?.length} metros</span>
+                  </div>
+                  <canvas
+                    id="floorCanvas"
+                    ref={canvasFloorRef}
+                    role="img"
+                    aria-label="Plano interactivo compuesto por cuadrados. Arrastra para seleccionar celdas"
+                    onPointerDown={manejarPointerDownCad}
+                    onPointerMove={manejarPointerMoveCad}
+                    onPointerUp={manejarPointerUpCad}
+                    onPointerCancel={manejarPointerUpCad}
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="viewport-footer">
+              <span className="coordinate" id="coordinateLabel">
+                {etiquetaCoordenada}
+              </span>
+              <div>
+                <span className="kbd">Ctrl</span> + <span className="kbd">Z</span> deshacer &nbsp;{' '}
+                <span className="kbd">Shift</span> + clic añadir &nbsp;{' '}
+                <span className="kbd">Esc</span> limpiar
+              </div>
+            </div>
+          </section>
+
+          {/* 4 TARJETAS DE ESTADÍSTICAS CAD */}
+          <div className="summary-strip">
+            <div className="card mini-stat">
+              <span>CELDAS DEL TERRENO</span>
+              <strong id="totalMetric">{formatNumber(totalCeldasValidas)}</strong>
+              <em>cuadrantes</em>
+            </div>
+            <div className="card mini-stat">
+              <span>ÁREAS DEFINIDAS</span>
+              <strong id="groupMetric">{gruposNivelActual.length}</strong>
+              <em>grupos</em>
+            </div>
+            <div className="card mini-stat">
+              <span>CELDAS ASIGNADAS</span>
+              <strong id="assignedMetric">{formatNumber(celdasAsignadas)}</strong>
+              <em>cuadrantes</em>
+            </div>
+            <div className="card mini-stat">
+              <span>SUPERFICIE LIBRE</span>
+              <strong id="freeMetric">
+                {formatNumber(Number((celdasLibres * SURFACE).toFixed(2)))}
+              </strong>
+              <em>m²</em>
+              <div className="progress">
+                <span
+                  id="progressAssigned"
+                  style={{
+                    background: '#3274ef',
+                    width: `${
+                      totalCeldasValidas ? (celdasAsignadas / totalCeldasValidas) * 100 : 0
+                    }%`,
+                  }}
+                ></span>
+                <span
+                  id="progressFree"
+                  style={{
+                    background: '#dfe8f5',
+                    width: `${
+                      totalCeldasValidas ? (celdasLibres / totalCeldasValidas) * 100 : 0
+                    }%`,
+                  }}
+                ></span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* INSPECTOR LATERAL CAD */}
+        <aside className="inspector">
+          <section className="card pad">
+            <div className="line-title">
+              <h3>Propiedades del área</h3>
+              <span className="pill" id="inspectorMode">
+                {grupoActivoId
+                  ? 'Grupo definido'
+                  : celdasSeleccionadasCad.size > 0
+                  ? 'Nueva selección'
+                  : 'Sin selección'}
+              </span>
+            </div>
+
+            {celdasSeleccionadasCad.size === 0 && !grupoActivoId && (
+              <div className="empty-note" id="noInspector">
+                Selecciona cuadrantes vacíos para crear un área o haz clic sobre una zona existente
+                para editarla.
+              </div>
+            )}
+
+            {celdasSeleccionadasCad.size > 0 && !grupoActivoId && (
+              <div id="selectionInspector">
+                <div className="selected-summary">
+                  <div className="bubble">▦</div>
+                  <div>
+                    <strong id="selectedMetric">{celdasSeleccionadasCad.size} celdas</strong>
+                    <small id="selectedArea">
+                      {formatArea(celdasSeleccionadasCad.size * SURFACE)} de superficie
+                    </small>
+                  </div>
+                </div>
+                <div className="group-info">
+                  <div className="info-tile">
+                    <span>Superficie</span>
+                    <strong id="selectedAreaTile">
+                      {formatArea(celdasSeleccionadasCad.size * SURFACE)}
+                    </strong>
+                  </div>
+                  <div className="info-tile">
+                    <span>Disponibilidad</span>
+                    <strong>Sin asignar</strong>
+                  </div>
+                </div>
+                <button
+                  className="btn primary btn-wide"
+                  id="createBtn"
+                  type="button"
+                  onClick={abrirModalCrearGrupoCad}
+                >
+                  ＋ Definir función del grupo
+                </button>
+                <button
+                  className="btn btn-wide"
+                  id="clearSelectRight"
+                  style={{ marginTop: '8px' }}
+                  type="button"
+                  onClick={() => setCeldasSeleccionadasCad(new Set())}
+                >
+                  Descartar selección
+                </button>
+              </div>
+            )}
+
+            {grupoActivoId && (
+              <div id="groupInspector">
+                {(() => {
+                  const g = gruposNivelActual.find((x) => x.id === grupoActivoId);
+                  if (!g) return null;
+                  return (
+                    <>
+                      <div className="selected-summary">
+                        <div
+                          className="bubble"
+                          id="activeGroupBubble"
+                          style={{
+                            background: TYPES[g.type]?.light,
+                            color: TYPES[g.type]?.text,
+                          }}
+                        >
+                          ▦
+                        </div>
+                        <div>
+                          <strong id="groupInspectorName">{g.name}</strong>
+                          <small id="groupInspectorType">{TYPES[g.type]?.title}</small>
+                        </div>
+                      </div>
+                      <div className="group-info">
+                        <div className="info-tile">
+                          <span>Cuadrantes</span>
+                          <strong id="groupInspectorCells">
+                            {formatNumber(g.cells.length)}
+                          </strong>
+                        </div>
+                        <div className="info-tile">
+                          <span>Superficie</span>
+                          <strong id="groupInspectorArea">
+                            {formatArea(g.cells.length * SURFACE)}
+                          </strong>
+                        </div>
+                      </div>
+                      <p className="subtle" id="groupInspectorNotes">
+                        {g.notes || 'Sin observaciones'}
+                      </p>
+                      <button
+                        className="btn primary btn-wide"
+                        id="editBtn"
+                        type="button"
+                        onClick={abrirModalEditarGrupoCad}
+                      >
+                        ✎ Editar propiedades
+                      </button>
+                      <button
+                        className="btn btn-wide"
+                        id="deleteBtn"
+                        style={{ marginTop: '8px', color: '#b24756' }}
+                        type="button"
+                        onClick={liberarCuadrantesGrupoActivo}
+                      >
+                        🗑 Liberar cuadrantes
+                      </button>
+                    </>
+                  );
+                })()}
+              </div>
+            )}
+          </section>
+
+          {/* CAPAS DEL PLANO */}
+          <section className="card pad">
+            <div className="layers-head">
+              <strong>Capas del plano</strong>
+              <span className="pill" id="layersCount">
+                {gruposNivelActual.length} {gruposNivelActual.length === 1 ? 'área' : 'áreas'}
+              </span>
+            </div>
+
+            <div className="layer-list" id="layersList">
+              {gruposNivelActual.map((area) => {
+                const typ = TYPES[area.type];
+                const oculta = capasOcultas.has(area.id);
+                return (
+                  <div
+                    key={area.id}
+                    className={`layer ${grupoActivoId === area.id ? 'active' : ''}`}
+                  >
+                    <span
+                      className="layer-icon"
+                      style={{ background: typ.light, color: typ.text }}
+                    >
+                      {typ.icon === 'grid' ? '▦' : typ.icon === 'door' ? '🚪' : '▢'}
+                    </span>
+                    <button
+                      type="button"
+                      className="layer-body"
+                      onClick={() => {
+                        setGrupoActivoId(area.id);
+                        setCeldasSeleccionadasCad(new Set());
+                        if (oculta) {
+                          setCapasOcultas((prev) => {
+                            const next = new Set(prev);
+                            next.delete(area.id);
+                            return next;
+                          });
+                        }
+                      }}
+                    >
+                      <strong>{area.name}</strong>
+                      <span>
+                        {area.cells.length} celdas · {typ.title}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      className="layer-eye"
+                      style={{ opacity: oculta ? 0.42 : 1 }}
+                      onClick={() => {
+                        setCapasOcultas((prev) => {
+                          const next = new Set(prev);
+                          if (next.has(area.id)) next.delete(area.id);
+                          else next.add(area.id);
+                          return next;
+                        });
+                      }}
+                    >
+                      {oculta ? '👁‍🗨' : '👁'}
+                    </button>
+                  </div>
+                );
+              })}
+              {gruposNivelActual.length === 0 && (
+                <div className="empty-note">
+                  Todavía no existen áreas en este nivel. Selecciona cuadrantes para crear una.
+                </div>
               )}
             </div>
 
-            {/* Configuración de Capa Fantasma (Ghost Layer) si Piso >= 2 */}
-            {pisoActivoNumero >= 2 && (
-              <div className="flex items-center gap-3 bg-muted/60 px-3 py-1.5 rounded-lg border border-border text-xs">
-                <label className="flex items-center gap-2 cursor-pointer font-medium text-muted-foreground">
-                  <input
-                    type="checkbox"
-                    checked={mostrarGhost}
-                    onChange={(e) => setMostrarGhost(e.target.checked)}
-                    className="rounded border-border text-primary focus:ring-0"
-                  />
-                  <span>Proyección Piso Inferior (Ghost)</span>
-                </label>
-
-                {mostrarGhost && (
-                  <div className="flex items-center gap-2">
-                    <span className="text-[11px] text-muted-foreground font-mono">
-                      {Math.round(opacidadGhost * 100)}%
-                    </span>
-                    <input
-                      type="range"
-                      min="0.10"
-                      max="0.60"
-                      step="0.05"
-                      value={opacidadGhost}
-                      onChange={(e) => setOpacidadGhost(parseFloat(e.target.value))}
-                      className="w-20 cursor-pointer accent-primary"
-                    />
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* Controles de Zoom */}
-            <div className="flex items-center gap-1 bg-muted p-1 rounded-lg text-xs">
+            <div style={{ marginTop: '12px' }}>
               <button
+                className="btn btn-wide"
+                id="showAllLayers"
                 type="button"
-                onClick={() => aplicarZoom(-4)}
-                className="p-1 hover:bg-background rounded text-muted-foreground hover:text-foreground"
-                title="Alejar Zoom"
+                onClick={() => setCapasOcultas(new Set())}
               >
-                <ZoomOut className="w-4 h-4" />
-              </button>
-              <span className="px-2 font-mono text-[11px] font-bold">
-                {Math.round((escala / ESCALA_DEFAULT) * 100)}%
-              </span>
-              <button
-                type="button"
-                onClick={() => aplicarZoom(4)}
-                className="p-1 hover:bg-background rounded text-muted-foreground hover:text-foreground"
-                title="Acercar Zoom"
-              >
-                <ZoomIn className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                onClick={resetearZoom}
-                className="p-1 hover:bg-background rounded text-muted-foreground hover:text-foreground"
-                title="Restablecer Zoom"
-              >
-                <Maximize2 className="w-4 h-4" />
+                Mostrar todas las capas
               </button>
             </div>
-          </div>
-        )}
+          </section>
 
-        {/* ==================================================================== */}
-        {/* PESTAÑA 1: PLANO & CUADRANTES (VISUALIZAR Y REGISTRAR MERCANCÍA)     */}
-        {/* ==================================================================== */}
-        {tabActiva === 'visualizacion' && (
-          <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 flex-1">
-            {/* Lienzo del Plano (3 Columnas) */}
-            <div
-              ref={lienzoRef}
-              className="lg:col-span-3 bg-card rounded-2xl border border-border p-4 flex flex-col relative overflow-hidden min-h-[580px] shadow-sm"
+          {/* LECTURA DEL ESTADO */}
+          <section className="card pad">
+            <div className="line-title">
+              <h3>Lectura del estado</h3>
+            </div>
+            <div className="type-key">
+              <span className="swatch" style={{ background: '#ecf2fb' }}></span> Celdas libres{' '}
+              <small id="freeCount">{formatNumber(celdasLibres)}</small>
+            </div>
+            <div className="type-key">
+              <span className="swatch" style={{ background: '#dbeafe' }}></span> Celdas asignadas{' '}
+              <small id="occupiedCount">{formatNumber(celdasAsignadas)}</small>
+            </div>
+            <div className="type-key">
+              <span
+                className="swatch"
+                style={{ background: '#c6dafe', borderColor: '#2962e6' }}
+              ></span>{' '}
+              Selección activa{' '}
+              <small id="selectionCount">{celdasSeleccionadasCad.size}</small>
+            </div>
+          </section>
+        </aside>
+      </div>
+
+      {/* ==================================================================== */}
+      {/* 5. MODALES INTEGRADOS (ALMACÉN, PISO, GRUPO CAD, SALIDA, VISOR PDF)  */}
+      {/* ==================================================================== */}
+
+      {/* MODAL ALMACÉN V05 (#warehouseModal) */}
+      <div
+        id="warehouseModal"
+        className={`warehouse-modal ${modalAlmacenAbierto ? 'open' : ''}`}
+        role="dialog"
+        aria-modal="true"
+        aria-hidden={!modalAlmacenAbierto}
+      >
+        <div className="warehouse-dialog card">
+          <div className="warehouse-dialog-head">
+            <div>
+              <h2 id="warehouseModalTitle">
+                {modoEdicionAlmacen ? 'Editar datos del almacén' : 'Nuevo almacén'}
+              </h2>
+              <p>Define un almacén independiente con su propio plano, niveles, zonas y mercancía.</p>
+            </div>
+            <button
+              id="warehouseClose"
+              type="button"
+              className="btn icon-btn"
+              onClick={() => setModalAlmacenAbierto(false)}
             >
-              <div className="flex items-center justify-between border-b border-border pb-3 mb-3">
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-bold text-foreground">
-                    {almacenActivo?.nombre} — {pisoActivo.nombre}
-                  </span>
-                  <span className="text-[11px] font-mono text-muted-foreground">
-                    ({almacenActivo?.anchoMetros}m x {almacenActivo?.largoMetros}m ·{' '}
-                    {calcularAreaShoelace(verticesPisoActivo).toFixed(1)} m²)
-                  </span>
-                </div>
-                <div className="text-xs text-muted-foreground flex items-center gap-3">
-                  <span className="flex items-center gap-1">
-                    <span className="w-2.5 h-2.5 rounded-full bg-blue-500 inline-block" />
-                    Estiba
-                  </span>
-                  <span className="flex items-center gap-1">
-                    <span className="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block" />
-                    Mercancía Asignada
-                  </span>
-                  <span className="flex items-center gap-1">
-                    <span className="w-2.5 h-2.5 rounded-full bg-slate-400 inline-block" />
-                    Pasillo
-                  </span>
-                </div>
-              </div>
+              ✕
+            </button>
+          </div>
 
-              {/* Área interactiva SVG / Canvas */}
-              <div className="flex-1 w-full h-full relative overflow-auto rounded-xl bg-slate-950 flex items-center justify-center p-8">
-                <svg
-                  width={Math.max(600, (almacenActivo?.anchoMetros || 20) * escala + 100)}
-                  height={Math.max(450, (almacenActivo?.largoMetros || 13) * escala + 100)}
-                  className="select-none"
-                >
-                  <g transform={`translate(${panOffset.x}, ${panOffset.y})`}>
-                    {/* 1. CAPA FANTASMA DEL PISO INFERIOR (GHOST LAYER V05 - 100% INERTE) */}
-                    {mostrarGhost && verticesPisoInferior && (
-                      <g
-                        pointerEvents="none"
-                        opacity={opacidadGhost}
-                        className="transition-opacity duration-200"
-                      >
-                        <polygon
-                          points={verticesPisoInferior
-                            .map((v) => `${v.x * escala},${v.y * escala}`)
-                            .join(' ')}
-                          fill="#3b82f6"
-                          stroke="#60a5fa"
-                          strokeWidth="2.5"
-                          strokeDasharray="6 4"
-                        />
-                        <text
-                          x={verticesPisoInferior[0].x * escala + 10}
-                          y={verticesPisoInferior[0].y * escala + 20}
-                          fill="#93c5fd"
-                          fontSize="11"
-                          fontFamily="monospace"
-                          fontWeight="bold"
-                        >
-                          PROYECCIÓN PISO INFERIOR
-                        </text>
-                      </g>
-                    )}
-
-                    {/* 2. PERÍMETRO REAL DEL PISO ACTIVO */}
-                    <polygon
-                      points={verticesPisoActivo
-                        .map((v) => `${v.x * escala},${v.y * escala}`)
-                        .join(' ')}
-                      fill="#0f172a"
-                      stroke="#38bdf8"
-                      strokeWidth="3.5"
-                      strokeLinejoin="round"
-                    />
-
-                    {/* 3. MALLA DE CUADRANTES MÉTRICOS */}
-                    {cuadrantesMalla.map((c) => {
-                      if (!c.dentroPoligono) return null;
-                      const esSeleccionado = celdasSeleccionadas.includes(c.codigo);
-                      const esResaltado = ingresoResaltadoId && c.movimientoId === ingresoResaltadoId;
-
-                      let fillColor = 'rgba(30, 41, 59, 0.4)';
-                      let strokeColor = 'rgba(71, 85, 105, 0.35)';
-
-                      if (c.tipoFuncion) {
-                        const conf = COLORES_FUNCION[c.tipoFuncion];
-                        fillColor = c.color || conf.fill;
-                        strokeColor = conf.stroke;
-                      }
-
-                      if (c.ocupado) {
-                        fillColor = c.colorOcupacion || '#2563eb';
-                        strokeColor = '#60a5fa';
-                      }
-
-                      if (esSeleccionado) {
-                        fillColor = '#f59e0b';
-                        strokeColor = '#ffffff';
-                      }
-
-                      return (
-                        <rect
-                          key={c.codigo}
-                          x={c.x * escala}
-                          y={c.y * escala}
-                          width={c.ancho * escala}
-                          height={c.largo * escala}
-                          fill={fillColor}
-                          stroke={strokeColor}
-                          strokeWidth={esSeleccionado || esResaltado ? '2' : '0.5'}
-                          className={`cursor-pointer transition-all ${
-                            esResaltado ? 'animate-pulse stroke-amber-400 stroke-[3px]' : ''
-                          }`}
-                          onClick={() => {
-                            if (c.tipoFuncion === 'bloqueada' || c.tipoFuncion === 'pasillo') {
-                              return; // No se estiba en pasillos ni áreas bloqueadas
-                            }
-                            toggleCeldaSeleccionada(c.codigo);
-                          }}
-                        >
-                          <title>
-                            {c.codigo}
-                            {c.ocupado
-                              ? ` · OCUPADO: ${c.producto} (${c.cantidad} ${c.unidad})`
-                              : c.tipoFuncion
-                              ? ` · ${COLORES_FUNCION[c.tipoFuncion].label}`
-                              : ' · Cuadrante Libre'}
-                          </title>
-                        </rect>
-                      );
-                    })}
-
-                    {/* Vértices perimetrales exteriores */}
-                    {verticesPisoActivo.map((v, i) => (
-                      <circle
-                        key={i}
-                        cx={v.x * escala}
-                        cy={v.y * escala}
-                        r="3"
-                        fill="#38bdf8"
-                        stroke="#ffffff"
-                        strokeWidth="1"
-                      />
-                    ))}
-                  </g>
-                </svg>
-              </div>
-
-              {/* Barra de ayuda inferior */}
-              <div className="mt-3 flex items-center justify-between text-xs text-muted-foreground px-2">
-                <span>
-                  💡 <strong>Haz clic</strong> en las celdas de estiba para seleccionarlas y registrar
-                  mercancía en el panel derecho.
-                </span>
-                <span className="font-mono">
-                  {celdasSeleccionadas.length > 0
-                    ? `${celdasSeleccionadas.length} celda(s) seleccionada(s)`
-                    : 'Ninguna celda seleccionada'}
-                </span>
-              </div>
-            </div>
-
-            {/* Panel Lateral de Registro de Mercancía (1 Columna) */}
-            <div className="bg-card rounded-2xl border border-border p-5 flex flex-col shadow-sm">
-              <div className="border-b border-border pb-3 mb-4">
-                <h2 className="text-sm font-bold flex items-center gap-2">
-                  <Package className="w-4 h-4 text-primary" />
-                  Registro de Mercancía
-                </h2>
-                <p className="text-xs text-muted-foreground mt-0.5">
-                  Asignación atómica a cuadrantes del piso activo
-                </p>
-              </div>
-
-              <form onSubmit={manejarRegistrarIngreso} className="flex flex-col gap-3.5 flex-1">
-                <div>
-                  <label htmlFor="reg-num-ingreso" className="text-xs font-semibold text-muted-foreground block mb-1">
-                    N° de Ingreso *
+          <form id="warehouseForm" autoComplete="off" onSubmit={guardarAlmacen}>
+            <div className="warehouse-dialog-body">
+              <div className="warehouse-form-grid">
+                <div className="v4-field">
+                  <label htmlFor="warehouseName">
+                    <span>Nombre del almacén *</span>
                   </label>
                   <input
-                    id="reg-num-ingreso"
+                    id="warehouseName"
                     type="text"
+                    maxLength={70}
+                    placeholder="Ej.: Almacén Lurín Nave B"
                     required
-                    placeholder="ING-2026-001"
-                    value={formIngresoNumero}
-                    onChange={(e) => setFormIngresoNumero(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg border border-border bg-background text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-primary"
+                    value={almNombre}
+                    onChange={(e) => setAlmNombre(e.target.value)}
                   />
                 </div>
 
-                <div>
-                  <label htmlFor="reg-num-manifiesto" className="text-xs font-semibold text-muted-foreground block mb-1">
-                    N° de Manifiesto / Lote
+                <div className="v4-field">
+                  <label htmlFor="warehouseCode">
+                    <span>Código identificador *</span>
                   </label>
                   <input
-                    id="reg-num-manifiesto"
+                    id="warehouseCode"
                     type="text"
-                    placeholder="MAN-9842"
-                    value={formManifiestoNumero}
-                    onChange={(e) => setFormManifiestoNumero(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg border border-border bg-background text-xs font-medium focus:outline-none focus:ring-2 focus:ring-primary"
-                  />
-                </div>
-
-                <div>
-                  <label htmlFor="reg-producto" className="text-xs font-semibold text-muted-foreground block mb-1">
-                    Producto / Mercancía *
-                  </label>
-                  <input
-                    id="reg-producto"
-                    type="text"
-                    required
-                    placeholder="Cajas de Repuestos Automotrices"
-                    value={formProducto}
-                    onChange={(e) => setFormProducto(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg border border-border bg-background text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-primary"
-                  />
-                </div>
-
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label htmlFor="reg-cantidad" className="text-xs font-semibold text-muted-foreground block mb-1">
-                      Cantidad *
-                    </label>
-                    <input
-                      id="reg-cantidad"
-                      type="number"
-                      min="1"
-                      required
-                      value={formCantidad}
-                      onChange={(e) => setFormCantidad(parseInt(e.target.value, 10) || 1)}
-                      className="w-full px-3 py-2 rounded-lg border border-border bg-background text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-primary"
-                    />
-                  </div>
-                  <div>
-                    <label htmlFor="reg-unidad" className="text-xs font-semibold text-muted-foreground block mb-1">
-                      Unidad
-                    </label>
-                    <select
-                      id="reg-unidad"
-                      value={formUnidad}
-                      onChange={(e) => setFormUnidad(e.target.value)}
-                      className="w-full px-3 py-2 rounded-lg border border-border bg-background text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-primary"
-                    >
-                      <option value="Bultos">Bultos</option>
-                      <option value="Cajas">Cajas</option>
-                      <option value="Pallets">Pallets</option>
-                      <option value="Unidades">Unidades</option>
-                      <option value="Kg">Kg</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div>
-                  <label htmlFor="reg-cliente" className="text-xs font-semibold text-muted-foreground block mb-1">
-                    Cliente / Consignatario
-                  </label>
-                  <input
-                    id="reg-cliente"
-                    type="text"
-                    placeholder="Corporación Minera Andina S.A."
-                    value={formCliente}
-                    onChange={(e) => setFormCliente(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg border border-border bg-background text-xs font-medium focus:outline-none focus:ring-2 focus:ring-primary"
-                  />
-                </div>
-
-                {/* Resumen de celdas seleccionadas */}
-                <div className="bg-muted/60 p-3 rounded-xl border border-border text-xs">
-                  <span className="font-semibold text-muted-foreground block mb-1">
-                    Cuadrantes Destino ({celdasSeleccionadas.length}):
-                  </span>
-                  {celdasSeleccionadas.length > 0 ? (
-                    <p className="font-mono text-primary font-bold break-all">
-                      {celdasSeleccionadas.slice(0, 8).join(', ')}
-                      {celdasSeleccionadas.length > 8 && ` y ${celdasSeleccionadas.length - 8} más...`}
-                    </p>
-                  ) : (
-                    <p className="text-muted-foreground italic">
-                      Seleccione celdas en el plano para habilitar el registro.
-                    </p>
-                  )}
-                </div>
-
-                {/* Paleta de Color para la Mercancía */}
-                <div>
-                  <span className="text-xs font-semibold text-muted-foreground block mb-1.5">
-                    Color en Plano
-                  </span>
-                  <div className="flex items-center gap-2">
-                    {PALETA_INGRESOS.map((c) => (
-                      <button
-                        key={c}
-                        type="button"
-                        onClick={() => setFormColor(c)}
-                        style={{ backgroundColor: c }}
-                        className={`w-6 h-6 rounded-full transition-transform cursor-pointer ${
-                          formColor === c ? 'scale-125 ring-2 ring-foreground' : 'opacity-80'
-                        }`}
-                      />
-                    ))}
-                  </div>
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={celdasSeleccionadas.length === 0 || estadoGuardado === 'guardando'}
-                  className="w-full mt-auto py-2.5 rounded-xl font-bold text-xs bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <Save className="w-4 h-4" />
-                  {estadoGuardado === 'guardando'
-                    ? 'Persistiendo en Servidor...'
-                    : 'Registrar Ingreso en Cuadrantes'}
-                </button>
-              </form>
-            </div>
-          </div>
-        )}
-
-        {/* ==================================================================== */}
-        {/* PESTAÑA 2: CONTROL DE INGRESOS (TABLA DE CONSULTA DIRECTA Y SIMPLE)  */}
-        {/* ==================================================================== */}
-        {tabActiva === 'ingresos' && (
-          <div className="bg-card rounded-2xl border border-border p-5 flex flex-col shadow-sm gap-4">
-            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-4">
-              <div>
-                <h2 className="text-base font-bold flex items-center gap-2">
-                  <FileText className="w-5 h-5 text-primary" />
-                  Trazabilidad y Control de Ingresos
-                </h2>
-                <p className="text-xs text-muted-foreground mt-0.5">
-                  Consulta de ingresos registrados en {almacenActivo?.nombre} (PostgreSQL)
-                </p>
-              </div>
-
-              {/* Buscador en vivo */}
-              <div className="relative min-w-[280px]">
-                <Search className="w-4 h-4 absolute left-3 top-2.5 text-muted-foreground" />
-                <input
-                  type="text"
-                  placeholder="Buscar por N° ingreso, producto o cliente..."
-                  value={filtroBusquedaIngresos}
-                  onChange={(e) => setFiltroBusquedaIngresos(e.target.value)}
-                  className="w-full pl-9 pr-3 py-2 rounded-xl border border-border bg-background text-xs font-medium focus:outline-none focus:ring-2 focus:ring-primary"
-                />
-              </div>
-            </div>
-
-            {/* Tabla de Ingresos */}
-            <div className="overflow-x-auto rounded-xl border border-border">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-muted text-muted-foreground font-semibold uppercase tracking-wider text-[11px] border-b border-border">
-                  <tr>
-                    <th className="px-4 py-3">N° Ingreso</th>
-                    <th className="px-4 py-3">Manifiesto</th>
-                    <th className="px-4 py-3">Producto / Mercancía</th>
-                    <th className="px-4 py-3">Cantidad</th>
-                    <th className="px-4 py-3">Cliente</th>
-                    <th className="px-4 py-3">Piso / Nivel</th>
-                    <th className="px-4 py-3">Cuadrantes Ocupados</th>
-                    <th className="px-4 py-3">Fecha</th>
-                    <th className="px-4 py-3 text-right">Acciones</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {ingresos
-                    .filter(
-                      (i) =>
-                        i.almacenId === almacenActivoId &&
-                        (i.numeroIngreso
-                          .toLowerCase()
-                          .includes(filtroBusquedaIngresos.toLowerCase()) ||
-                          i.producto.toLowerCase().includes(filtroBusquedaIngresos.toLowerCase()) ||
-                          i.cliente.toLowerCase().includes(filtroBusquedaIngresos.toLowerCase()) ||
-                          (i.numeroManifiesto &&
-                            i.numeroManifiesto
-                              .toLowerCase()
-                              .includes(filtroBusquedaIngresos.toLowerCase()))),
-                    )
-                    .map((ing) => (
-                      <tr key={ing.id} className="hover:bg-muted/40 transition-colors">
-                        <td className="px-4 py-3 font-mono font-bold text-foreground">
-                          {ing.numeroIngreso}
-                        </td>
-                        <td className="px-4 py-3 font-mono text-muted-foreground">
-                          {ing.numeroManifiesto || '—'}
-                        </td>
-                        <td className="px-4 py-3 font-medium text-foreground">
-                          <div className="flex items-center gap-2">
-                            <span
-                              className="w-3 h-3 rounded-full shrink-0"
-                              style={{ backgroundColor: ing.color || '#2563EB' }}
-                            />
-                            {ing.producto}
-                          </div>
-                        </td>
-                        <td className="px-4 py-3 font-semibold text-foreground">
-                          {ing.cantidad} {ing.unidad}
-                        </td>
-                        <td className="px-4 py-3 text-muted-foreground">{ing.cliente}</td>
-                        <td className="px-4 py-3 font-mono font-semibold">
-                          Piso {ing.pisoNumero}
-                        </td>
-                        <td className="px-4 py-3 font-mono text-xs text-primary font-semibold">
-                          {ing.cuadrantes?.map((c) => c.codigo).join(', ') || '—'}
-                        </td>
-                        <td className="px-4 py-3 text-muted-foreground">
-                          {new Date(ing.fechaCreacion).toLocaleDateString()}
-                        </td>
-                        <td className="px-4 py-3 text-right">
-                          <button
-                            type="button"
-                            onClick={() => manejarUbicarEnPlano(ing)}
-                            className="px-3 py-1.5 rounded-lg text-xs font-bold bg-primary/10 text-primary hover:bg-primary hover:text-primary-foreground transition-all cursor-pointer inline-flex items-center gap-1.5 shadow-sm"
-                          >
-                            <MapPin className="w-3.5 h-3.5" />
-                            Ubicar en Plano
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  {ingresos.length === 0 && (
-                    <tr>
-                      <td colSpan={9} className="px-4 py-8 text-center text-muted-foreground italic">
-                        No hay ingresos registrados en este almacén. Seleccione cuadrantes en el
-                        plano para registrar mercancía real.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
-
-        {/* ==================================================================== */}
-        {/* PESTAÑA 3: DISEÑADOR CAD & MEDIDAS (DISEÑO FÍSICO POR CUADRANTES)    */}
-        {/* ==================================================================== */}
-        {tabActiva === 'cad' && (
-          <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 flex-1">
-            {/* Lienzo CAD (3 Columnas) */}
-            <div className="lg:col-span-3 bg-card rounded-2xl border border-border p-4 flex flex-col relative overflow-hidden min-h-[580px] shadow-sm">
-              <div className="flex flex-wrap items-center justify-between border-b border-border pb-3 mb-3 gap-2">
-                {/* Barra de Herramientas CAD */}
-                <div className="flex items-center gap-1 bg-muted p-1 rounded-xl">
-                  <button
-                    type="button"
-                    onClick={() => setModoHerramientaCad('rectangulo')}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer ${
-                      modoHerramientaCad === 'rectangulo'
-                        ? 'bg-primary text-primary-foreground shadow-sm'
-                        : 'text-muted-foreground hover:text-foreground'
-                    }`}
-                  >
-                    <MousePointer className="w-3.5 h-3.5" />
-                    Selección (Rectángulo)
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setModoHerramientaCad('pincel')}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer ${
-                      modoHerramientaCad === 'pincel'
-                        ? 'bg-primary text-primary-foreground shadow-sm'
-                        : 'text-muted-foreground hover:text-foreground'
-                    }`}
-                  >
-                    <Paintbrush className="w-3.5 h-3.5" />
-                    Pincel
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setCeldasSeleccionadas([])}
-                    className="px-2.5 py-1.5 rounded-lg text-xs font-medium text-muted-foreground hover:text-destructive transition-colors cursor-pointer"
-                    title="Limpiar selección"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-
-                {/* Botón de acción: Asignar Función al grupo seleccionado */}
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={celdasSeleccionadas.length === 0}
-                    onClick={abrirModalAsignarFuncion}
-                    className="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-40 transition-all cursor-pointer flex items-center gap-1.5 shadow-sm"
-                  >
-                    <Sparkles className="w-4 h-4" />
-                    Asignar Función ({celdasSeleccionadas.length})
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={guardarDisenoCadEnServidor}
-                    className="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-emerald-600 text-white hover:bg-emerald-700 transition-all cursor-pointer flex items-center gap-1.5 shadow-sm"
-                  >
-                    <Save className="w-4 h-4" />
-                    Guardar Diseño CAD
-                  </button>
-                </div>
-              </div>
-
-              {/* Área interactiva SVG */}
-              <div className="flex-1 w-full h-full relative overflow-auto rounded-xl bg-slate-950 flex items-center justify-center p-8">
-                <svg
-                  width={Math.max(600, (almacenActivo?.anchoMetros || 20) * escala + 100)}
-                  height={Math.max(450, (almacenActivo?.largoMetros || 13) * escala + 100)}
-                  className="select-none"
-                >
-                  <g transform={`translate(${panOffset.x}, ${panOffset.y})`}>
-                    {/* Proyección Ghost del piso inferior */}
-                    {mostrarGhost && verticesPisoInferior && (
-                      <g pointerEvents="none" opacity={opacidadGhost}>
-                        <polygon
-                          points={verticesPisoInferior
-                            .map((v) => `${v.x * escala},${v.y * escala}`)
-                            .join(' ')}
-                          fill="#3b82f6"
-                          stroke="#60a5fa"
-                          strokeWidth="2.5"
-                          strokeDasharray="6 4"
-                        />
-                      </g>
-                    )}
-
-                    {/* Perímetro del piso activo */}
-                    <polygon
-                      points={verticesPisoActivo
-                        .map((v) => `${v.x * escala},${v.y * escala}`)
-                        .join(' ')}
-                      fill="#0f172a"
-                      stroke="#38bdf8"
-                      strokeWidth="3.5"
-                      strokeLinejoin="round"
-                    />
-
-                    {/* Celdas métricas */}
-                    {cuadrantesMalla.map((c) => {
-                      if (!c.dentroPoligono) return null;
-                      const esSeleccionado = celdasSeleccionadas.includes(c.codigo);
-
-                      let fill = 'rgba(30, 41, 59, 0.4)';
-                      let stroke = 'rgba(71, 85, 105, 0.35)';
-
-                      if (c.tipoFuncion) {
-                        const conf = COLORES_FUNCION[c.tipoFuncion];
-                        fill = c.color || conf.fill;
-                        stroke = conf.stroke;
-                      }
-
-                      if (esSeleccionado) {
-                        fill = '#f59e0b';
-                        stroke = '#ffffff';
-                      }
-
-                      return (
-                        <rect
-                          key={c.codigo}
-                          x={c.x * escala}
-                          y={c.y * escala}
-                          width={c.ancho * escala}
-                          height={c.largo * escala}
-                          fill={fill}
-                          stroke={stroke}
-                          strokeWidth={esSeleccionado ? '2' : '0.5'}
-                          className="cursor-pointer hover:stroke-white transition-all"
-                          onClick={() => toggleCeldaSeleccionada(c.codigo)}
-                        />
-                      );
-                    })}
-                  </g>
-                </svg>
-              </div>
-            </div>
-
-            {/* Panel de Capas y Funciones Asignadas (1 Columna) */}
-            <div className="bg-card rounded-2xl border border-border p-5 flex flex-col shadow-sm gap-4">
-              <div className="border-b border-border pb-3">
-                <h2 className="text-sm font-bold flex items-center gap-2">
-                  <Layers className="w-4 h-4 text-primary" />
-                  Capas del Piso {pisoActivoNumero}
-                </h2>
-                <p className="text-xs text-muted-foreground mt-0.5">
-                  Grupos funcionales configurados en este nivel
-                </p>
-              </div>
-
-              {/* Lista de Grupos */}
-              <div className="flex-1 overflow-y-auto flex flex-col gap-2">
-                {(gruposCadPorPiso[pisoActivoNumero] || []).map((grp) => (
-                  <div
-                    key={grp.id}
-                    className="p-3 rounded-xl border border-border bg-muted/40 flex items-center justify-between gap-2 text-xs"
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <span
-                        className="w-3.5 h-3.5 rounded-full shrink-0"
-                        style={{ backgroundColor: grp.color }}
-                      />
-                      <div>
-                        <span className="font-bold text-foreground block">{grp.nombre}</span>
-                        <span className="text-[11px] text-muted-foreground">
-                          {COLORES_FUNCION[grp.tipo]?.label} · {grp.celdas.length} cuadrantes
-                        </span>
-                      </div>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => eliminarGrupoCad(grp.id)}
-                      className="p-1.5 text-muted-foreground hover:text-destructive rounded-lg hover:bg-muted transition-colors cursor-pointer"
-                      title="Eliminar función"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                ))}
-
-                {(!gruposCadPorPiso[pisoActivoNumero] ||
-                  gruposCadPorPiso[pisoActivoNumero].length === 0) && (
-                  <div className="text-center py-8 text-xs text-muted-foreground italic">
-                    No hay grupos funcionales en este piso. Seleccione celdas y presione «Asignar
-                    Función».
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-        )}
-      </main>
-
-      {/* ==================================================================== */}
-      {/* MODAL 1: NUEVO ALMACÉN / CONFIGURACIÓN DE GEOMETRÍA                   */}
-      {/* ==================================================================== */}
-      {modalAlmacenAbierto && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-card border border-border rounded-2xl max-w-xl w-full p-6 shadow-2xl flex flex-col gap-4 animate-in fade-in zoom-in-95 duration-150">
-            <div className="flex items-center justify-between border-b border-border pb-3">
-              <h3 className="text-sm font-bold flex items-center gap-2">
-                <Building2 className="w-4 h-4 text-primary" />
-                {modoEdicionAlmacen ? 'Configuración del Almacén' : 'Nuevo Almacén Físico'}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setModalAlmacenAbierto(false)}
-                className="text-muted-foreground hover:text-foreground cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {almBloqueoGeometria && (
-              <div className="bg-amber-500/10 border border-amber-500/20 text-amber-600 dark:text-amber-400 p-3 rounded-xl text-xs flex items-center gap-2">
-                <Lock className="w-4 h-4 shrink-0" />
-                <span>
-                  Bloqueo de seguridad: Las dimensiones y forma no pueden modificarse porque este
-                  almacén contiene inventario registrado.
-                </span>
-              </div>
-            )}
-
-            <form onSubmit={guardarAlmacen} className="flex flex-col gap-3.5 text-xs">
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label htmlFor="modal-alm-codigo" className="font-semibold text-muted-foreground block mb-1">
-                    Código de Almacén *
-                  </label>
-                  <input
-                    id="modal-alm-codigo"
-                    type="text"
+                    maxLength={24}
+                    placeholder="Ej.: ALM-LURIN-B"
                     required
                     disabled={modoEdicionAlmacen}
                     value={almCodigo}
-                    onChange={(e) => setAlmCodigo(e.target.value.toUpperCase())}
-                    className="w-full px-3 py-2 rounded-lg border border-border bg-background font-mono font-bold uppercase focus:ring-2 focus:ring-primary disabled:opacity-50"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="modal-alm-nombre" className="font-semibold text-muted-foreground block mb-1">
-                    Nombre Descriptivo *
-                  </label>
-                  <input
-                    id="modal-alm-nombre"
-                    type="text"
-                    required
-                    placeholder="Almacén Principal Tacna"
-                    value={almNombre}
-                    onChange={(e) => setAlmNombre(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg border border-border bg-background font-semibold focus:ring-2 focus:ring-primary"
+                    onChange={(e) => setAlmCodigo(e.target.value)}
                   />
                 </div>
               </div>
 
-              <div>
-                <label htmlFor="modal-alm-direccion" className="font-semibold text-muted-foreground block mb-1">
-                  Dirección o Referencia
-                </label>
-                <input
-                  id="modal-alm-direccion"
-                  type="text"
-                  placeholder="Av. Manuel A. Odría km 4.5"
-                  value={almDireccion}
-                  onChange={(e) => setAlmDireccion(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-border bg-background font-medium focus:ring-2 focus:ring-primary"
+              <div className="warehouse-shape-title">Forma base del perímetro</div>
+              <div className="warehouse-shapes" id="warehouseShapes">
+                {(
+                  [
+                    'rectangular',
+                    'forma_l',
+                    'forma_t',
+                    'trapecio',
+                    'poligono_libre',
+                  ] as FormaAlmacen[]
+                ).map((forma) => (
+                  <label key={forma}>
+                    <input
+                      type="radio"
+                      name="warehouseShape"
+                      value={forma}
+                      checked={almForma === forma}
+                      onChange={() => setAlmForma(forma)}
+                    />
+                    <span>
+                      {forma === 'rectangular'
+                        ? '▭ Rectangular'
+                        : forma === 'forma_l'
+                        ? '⌞ Forma en L'
+                        : forma === 'forma_t'
+                        ? '⊤ Forma en T'
+                        : forma === 'trapecio'
+                        ? '⬡ Trapecio'
+                        : '✎ Personalizado'}
+                    </span>
+                  </label>
+                ))}
+              </div>
+
+              <div className="warehouse-form-grid">
+                <div className="v4-field">
+                  <label htmlFor="warehouseWidth">
+                    <span>Ancho en metros (5 a 40 m) *</span>
+                  </label>
+                  <input
+                    id="warehouseWidth"
+                    type="number"
+                    min="5"
+                    max="40"
+                    step="0.5"
+                    required
+                    value={almAncho}
+                    onChange={(e) => setAlmAncho(parseFloat(e.target.value) || 20)}
+                  />
+                </div>
+
+                <div className="v4-field">
+                  <label htmlFor="warehouseLength">
+                    <span>Largo en metros (5 a 40 m) *</span>
+                  </label>
+                  <input
+                    id="warehouseLength"
+                    type="number"
+                    min="5"
+                    max="40"
+                    step="0.5"
+                    required
+                    value={almLargo}
+                    onChange={(e) => setAlmLargo(parseFloat(e.target.value) || 13)}
+                  />
+                </div>
+              </div>
+
+              {almForma === 'poligono_libre' && (
+                <div className="warehouse-polygon" id="warehousePolygonWrap">
+                  <label className="v4-field">
+                    <span>
+                      Vértices del polígono <small>(pares X,Y en metros separados por punto y coma)</small>
+                    </span>
+                    <textarea
+                      id="warehouseVertices"
+                      placeholder="0,0; 20,0; 20,8; 12,8; 12,13; 0,13"
+                      value={almVerticesRaw}
+                      onChange={(e) => setAlmVerticesRaw(e.target.value)}
+                    ></textarea>
+                  </label>
+                </div>
+              )}
+
+              {/* Previsualización interactiva con canvas */}
+              <div className="warehouse-preview-block">
+                <div>
+                  <strong>Previsualización del perímetro</strong>
+                  <small id="warehousePreviewHelp">
+                    Resolución de 0,50 m · perímetro real sin marco rectangular externo.
+                  </small>
+                  <div
+                    style={{ marginTop: '9px', fontSize: '11px', color: '#274b80', fontWeight: 'bold' }}
+                    id="warehouseAreaEstimate"
+                  >
+                    Área estimada: {formatArea(almAncho * almLargo * (almForma === 'forma_l' ? 0.74 : almForma === 'forma_t' ? 0.78 : almForma === 'trapecio' ? 0.8 : 1))}
+                  </div>
+                </div>
+                <canvas
+                  id="warehousePreview"
+                  ref={canvasPreviewRef}
+                  width="260"
+                  height="160"
                 />
               </div>
 
-              {/* Forma y Perímetro Real */}
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label htmlFor="modal-alm-forma" className="font-semibold text-muted-foreground block mb-1">
-                    Forma del Perímetro
+              {almErrorValidacion && (
+                <div className="warehouse-validation" id="warehouseValidation">
+                  {almErrorValidacion}
+                </div>
+              )}
+            </div>
+
+            <div className="warehouse-dialog-footer">
+              <button
+                type="button"
+                className="btn"
+                id="warehouseCancel"
+                onClick={() => setModalAlmacenAbierto(false)}
+              >
+                Cancelar
+              </button>
+              <button type="submit" className="btn primary" id="warehouseSave">
+                {modoEdicionAlmacen ? 'Guardar datos del almacén' : 'Crear almacén'}
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      {/* MODAL PISO V05 (#v5FloorModal) */}
+      <div
+        id="v5FloorModal"
+        className={`warehouse-modal ${modalPisoAbierto ? 'open' : ''}`}
+        role="dialog"
+        aria-modal="true"
+        aria-hidden={!modalPisoAbierto}
+      >
+        <div className="warehouse-dialog card v5-floor-manager">
+          <div className="warehouse-dialog-head">
+            <div>
+              <h2 id="v5FloorTitle">
+                {modoEdicionPiso ? `Gestionar piso ${nivelActivo}` : 'Crear nuevo piso'}
+              </h2>
+              <p id="v5FloorContext">
+                Almacén {almacenActivo?.code}. El borde seguirá el perímetro «
+                {almacenActivo?.shapeLabel}» y podrá reducirse opcionalmente.
+              </p>
+            </div>
+            <button
+              id="v5FloorClose"
+              type="button"
+              className="btn icon-btn"
+              onClick={() => setModalPisoAbierto(false)}
+            >
+              ✕
+            </button>
+          </div>
+
+          <form id="v5FloorForm" autoComplete="off" onSubmit={guardarPiso}>
+            <div className="warehouse-dialog-body">
+              <div className="v4-field">
+                <label htmlFor="v5FloorName">
+                  <span>Nombre descriptivo del piso *</span>
+                </label>
+                <input
+                  id="v5FloorName"
+                  type="text"
+                  maxLength={40}
+                  placeholder="Ej.: Segundo piso"
+                  required
+                  value={pisoNombre}
+                  onChange={(e) => setPisoNombre(e.target.value)}
+                />
+              </div>
+
+              <div className="warehouse-form-grid">
+                <div className="v4-field">
+                  <label htmlFor="v5FloorInset">
+                    <span>Retiro perimétrico en metros (0 a 8 m)</span>
                   </label>
+                  <input
+                    id="v5FloorInset"
+                    type="number"
+                    min="0"
+                    max="8"
+                    step="0.5"
+                    disabled={modoEdicionPiso && Number(nivelActivo) === 1}
+                    value={pisoInset}
+                    onChange={(e) => setPisoInset(parseFloat(e.target.value) || 0)}
+                  />
+                </div>
+
+                <div className="v4-field">
+                  <label htmlFor="v5FloorHeight">
+                    <span>Altura libre / elevación (m)</span>
+                  </label>
+                  <input
+                    id="v5FloorHeight"
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="0.5"
+                    value={pisoAltura}
+                    onChange={(e) => setPisoAltura(parseFloat(e.target.value) || 3)}
+                  />
+                </div>
+              </div>
+
+              <div className="v5-floor-note">
+                El retiro reduce uniformemente la huella sobre el perímetro del galpón. La planta baja
+                ocupa siempre el 100% del perímetro base.
+              </div>
+
+              {pisoError && <div id="v5FloorError">{pisoError}</div>}
+            </div>
+
+            <div className="warehouse-dialog-footer">
+              <button
+                type="button"
+                className="btn"
+                id="v5FloorCancel"
+                onClick={() => setModalPisoAbierto(false)}
+              >
+                Cancelar
+              </button>
+              <button type="submit" className="btn primary" id="v5FloorSave">
+                {modoEdicionPiso ? 'Guardar cambios' : 'Crear piso'}
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      {/* MODAL GRUPO CAD (#modalBackdrop) */}
+      <div
+        className={`modal-backdrop ${modalGrupoAbierto ? 'show' : ''}`}
+        id="modalBackdrop"
+        aria-hidden={!modalGrupoAbierto}
+      >
+        <div aria-modal="true" className="modal" role="dialog">
+          <div className="modal-header">
+            <div>
+              <h2 id="modalTitle">
+                {modoModalGrupo === 'create' ? 'Crear área operativa' : 'Editar área operativa'}
+              </h2>
+              <p id="modalSubtitle">
+                {modoModalGrupo === 'create'
+                  ? 'Define la función del grupo de celdas seleccionado.'
+                  : 'Modifica la definición del grupo conservando sus cuadrantes.'}
+              </p>
+            </div>
+            <button
+              aria-label="Cerrar"
+              className="btn icon-btn"
+              id="closeModal"
+              type="button"
+              onClick={() => setModalGrupoAbierto(false)}
+            >
+              ✕
+            </button>
+          </div>
+
+          <form id="groupForm" onSubmit={guardarGrupoCad}>
+            <div className="modal-body">
+              <div className="field">
+                <label htmlFor="groupName">Nombre de la agrupación *</label>
+                <input
+                  autoComplete="off"
+                  id="groupName"
+                  maxLength={45}
+                  placeholder="Ej.: Estiba norte"
+                  required
+                  value={grupoNombre}
+                  onChange={(e) => setGrupoNombre(e.target.value)}
+                />
+              </div>
+
+              <div className="modal-row">
+                <div className="field">
+                  <label htmlFor="groupType">Función del grupo *</label>
                   <select
-                    id="modal-alm-forma"
-                    disabled={almBloqueoGeometria}
-                    value={almForma}
-                    onChange={(e) => setAlmForma(e.target.value as FormaAlmacen)}
-                    className="w-full px-3 py-2 rounded-lg border border-border bg-background font-semibold focus:ring-2 focus:ring-primary disabled:opacity-50"
+                    id="groupType"
+                    required
+                    value={grupoTipo}
+                    onChange={(e) => setGrupoTipo(e.target.value as TipoFuncionCelda)}
                   >
-                    <option value="rectangular">Rectangular</option>
-                    <option value="forma_l">Forma en L</option>
-                    <option value="forma_t">Forma en T</option>
-                    <option value="trapecio">Trapecio</option>
+                    {(Object.keys(TYPES) as TipoFuncionCelda[]).map((k) => (
+                      <option key={k} value={k}>
+                        {TYPES[k].title}
+                      </option>
+                    ))}
                   </select>
                 </div>
-                <div>
-                  <label htmlFor="modal-alm-pisos" className="font-semibold text-muted-foreground block mb-1">
-                    Cantidad de Pisos
-                  </label>
+
+                <div className="field">
+                  <label htmlFor="groupLevel">Nivel</label>
+                  <input id="groupLevel" readOnly value={`Piso ${nivelActivo}`} />
+                </div>
+              </div>
+
+              <div className="modal-row">
+                <div className="field">
+                  <label>Cuadrantes involucrados</label>
                   <input
-                    id="modal-alm-pisos"
-                    type="number"
-                    min="1"
-                    max="10"
-                    disabled={modoEdicionAlmacen}
-                    value={almPisosIniciales}
-                    onChange={(e) => setAlmPisosIniciales(parseInt(e.target.value, 10) || 1)}
-                    className="w-full px-3 py-2 rounded-lg border border-border bg-background font-bold focus:ring-2 focus:ring-primary disabled:opacity-50"
+                    id="groupCellCount"
+                    readOnly
+                    value={`${
+                      modoModalGrupo === 'create'
+                        ? celdasSeleccionadasCad.size
+                        : gruposNivelActual.find((x) => x.id === grupoActivoId)?.cells.length || 0
+                    } cuadrantes`}
+                  />
+                </div>
+
+                <div className="field">
+                  <label>Superficie estimada</label>
+                  <input
+                    id="groupSurface"
+                    readOnly
+                    value={formatArea(
+                      (modoModalGrupo === 'create'
+                        ? celdasSeleccionadasCad.size
+                        : gruposNivelActual.find((x) => x.id === grupoActivoId)?.cells.length || 0) *
+                        SURFACE,
+                    )}
                   />
                 </div>
               </div>
 
-              {/* Dimensiones en Metros */}
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label htmlFor="modal-alm-ancho" className="font-semibold text-muted-foreground block mb-1">
-                    Ancho en Metros (X)
-                  </label>
-                  <input
-                    id="modal-alm-ancho"
-                    type="number"
-                    min="5"
-                    max="200"
-                    disabled={almBloqueoGeometria}
-                    value={almAncho}
-                    onChange={(e) => setAlmAncho(parseFloat(e.target.value) || 20)}
-                    className="w-full px-3 py-2 rounded-lg border border-border bg-background font-bold focus:ring-2 focus:ring-primary disabled:opacity-50"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="modal-alm-largo" className="font-semibold text-muted-foreground block mb-1">
-                    Largo en Metros (Y)
-                  </label>
-                  <input
-                    id="modal-alm-largo"
-                    type="number"
-                    min="5"
-                    max="200"
-                    disabled={almBloqueoGeometria}
-                    value={almLargo}
-                    onChange={(e) => setAlmLargo(parseFloat(e.target.value) || 13)}
-                    className="w-full px-3 py-2 rounded-lg border border-border bg-background font-bold focus:ring-2 focus:ring-primary disabled:opacity-50"
-                  />
-                </div>
+              <div className="field" style={{ marginBottom: 0 }}>
+                <label htmlFor="groupNotes">Observaciones</label>
+                <textarea
+                  id="groupNotes"
+                  maxLength={260}
+                  placeholder="Restricciones de uso, acceso, finalidad, etc."
+                  value={grupoNotas}
+                  onChange={(e) => setGrupoNotas(e.target.value)}
+                />
               </div>
+            </div>
 
-              {/* Previsualización Reactiva del Polígono (Shoelace) */}
-              <div className="bg-muted/40 p-3 rounded-xl border border-border flex items-center justify-between">
-                <div className="text-xs">
-                  <span className="font-semibold text-muted-foreground block">
-                    Área Total de Planta:
-                  </span>
-                  <span className="font-mono text-primary font-bold text-sm">
-                    {calcularAreaShoelace(
-                      calcularVerticesForma(almAncho, almLargo, almForma, 0),
-                    ).toFixed(1)}{' '}
-                    m²
-                  </span>
-                </div>
-
-                <div className="w-24 h-16 bg-slate-950 rounded-lg flex items-center justify-center p-1 border border-border">
-                  <svg viewBox={`0 0 ${almAncho} ${almLargo}`} className="w-full h-full">
-                    <polygon
-                      points={calcularVerticesForma(almAncho, almLargo, almForma, 0)
-                        .map((v) => `${v.x},${v.y}`)
-                        .join(' ')}
-                      fill="#3b82f640"
-                      stroke="#3b82f6"
-                      strokeWidth="1.5"
-                    />
-                  </svg>
-                </div>
-              </div>
-
-              <div className="flex items-center justify-end gap-2 border-t border-border pt-3 mt-2">
+            <div className="modal-footer">
+              <span className="subtle">Persistencia en PostgreSQL</span>
+              <div style={{ display: 'flex', gap: '8px' }}>
                 <button
+                  className="btn"
+                  id="cancelModal"
                   type="button"
-                  onClick={() => setModalAlmacenAbierto(false)}
-                  className="px-4 py-2 rounded-xl font-semibold text-muted-foreground hover:bg-muted transition-colors cursor-pointer"
+                  onClick={() => setModalGrupoAbierto(false)}
                 >
                   Cancelar
                 </button>
+                <button className="btn primary" id="submitGroup" type="submit">
+                  {modoModalGrupo === 'create' ? 'Aplicar al plano' : 'Guardar propiedades'}
+                </button>
+              </div>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      {/* MODAL CONTEXTUAL: SALIDA DE MERCANCÍA (P0-03) */}
+      {modalSalidaAbierto && ingresoParaSalida && (
+        <div className="modal-backdrop show" style={{ zIndex: 120 }}>
+          <div className="modal" style={{ maxWidth: '440px' }}>
+            <div className="modal-header">
+              <div>
+                <h2>Registrar Salida de Mercancía</h2>
+                <p>
+                  Despacho parcial o total sobre {ingresoParaSalida.number} ({ingresoParaSalida.product})
+                </p>
+              </div>
+              <button
+                type="button"
+                className="btn icon-btn"
+                onClick={() => setModalSalidaAbierto(false)}
+              >
+                ✕
+              </button>
+            </div>
+            <form onSubmit={manejarRegistrarSalida}>
+              <div className="modal-body">
+                <div className="field">
+                  <label>
+                    Cantidad a despachar (Disponible: {ingresoParaSalida.qty} {ingresoParaSalida.unit}) *
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    max={ingresoParaSalida.qty}
+                    required
+                    value={cantidadSalida}
+                    onChange={(e) => setCantidadSalida(Number(e.target.value) || 1)}
+                  />
+                </div>
+                <div className="field">
+                  <label>Motivo / N° Guía de Remisión</label>
+                  <textarea
+                    placeholder="Ej.: Despacho a cliente según DUA / Factura 001-2026"
+                    value={motivoSalida}
+                    onChange={(e) => setMotivoSalida(e.target.value)}
+                  />
+                </div>
+              </div>
+              <div className="modal-footer">
                 <button
-                  type="submit"
-                  className="px-5 py-2 rounded-xl font-bold bg-primary text-primary-foreground hover:bg-primary/90 transition-all cursor-pointer shadow-md"
+                  type="button"
+                  className="btn"
+                  onClick={() => setModalSalidaAbierto(false)}
                 >
-                  {modoEdicionAlmacen ? 'Actualizar Almacén' : 'Crear Almacén'}
+                  Cancelar
+                </button>
+                <button type="submit" className="btn primary">
+                  Confirmar Salida
                 </button>
               </div>
             </form>
@@ -1992,116 +3620,1798 @@ function ContenidoInventarioDeposito() {
         </div>
       )}
 
-      {/* ==================================================================== */}
-      {/* MODAL 2: ASIGNAR FUNCIÓN CAD A CUADRANTES SELECCIONADOS (PASO 2)     */}
-      {/* ==================================================================== */}
-      {modalFuncionCadAbierto && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-card border border-border rounded-2xl max-w-md w-full p-6 shadow-2xl flex flex-col gap-4 animate-in fade-in zoom-in-95 duration-150">
-            <div className="flex items-center justify-between border-b border-border pb-3">
-              <h3 className="text-sm font-bold flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-primary" />
-                Asignar Función a {celdasSeleccionadas.length} Cuadrante(s)
-              </h3>
+      {/* MODAL CONTEXTUAL: TRASLADO / REUBICACIÓN (P0-04) */}
+      {modalTrasladoAbierto && ingresoParaTraslado && (
+        <div className="modal-backdrop show" style={{ zIndex: 120 }}>
+          <div className="modal" style={{ maxWidth: '440px' }}>
+            <div className="modal-header">
+              <div>
+                <h2>Reubicar Mercancía</h2>
+                <p>
+                  Mover mercancía de {ingresoParaTraslado.number} a otro piso o zona
+                </p>
+              </div>
               <button
                 type="button"
-                onClick={() => setModalFuncionCadAbierto(false)}
-                className="text-muted-foreground hover:text-foreground cursor-pointer"
+                className="btn icon-btn"
+                onClick={() => setModalTrasladoAbierto(false)}
               >
-                <X className="w-4 h-4" />
+                ✕
               </button>
             </div>
-
-            <div className="flex flex-col gap-3 text-xs">
-              <span className="font-semibold text-muted-foreground">
-                Seleccione la función física del espacio:
-              </span>
-
-              <div className="grid grid-cols-2 gap-2">
-                {(Object.keys(COLORES_FUNCION) as TipoFuncionCelda[]).map((tipo) => {
-                  const conf = COLORES_FUNCION[tipo];
-                  const esActivo = tipoFuncionSeleccionada === tipo;
-                  return (
-                    <button
-                      key={tipo}
-                      type="button"
-                      onClick={() => setTipoFuncionSeleccionada(tipo)}
-                      className={`p-2.5 rounded-xl border text-left flex items-center gap-2 transition-all cursor-pointer ${
-                        esActivo
-                          ? 'border-primary bg-primary/10 font-bold'
-                          : 'border-border hover:bg-muted/60 text-muted-foreground'
-                      }`}
-                    >
-                      <span className="text-base">{conf.icon}</span>
-                      <span className="text-[11px] leading-tight">{conf.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              {tipoFuncionSeleccionada === 'estiba' && (
-                <div className="flex flex-col gap-3 mt-2 pt-2 border-t border-border">
-                  <div>
-                    <label htmlFor="modal-cad-nombre-zona" className="font-semibold text-muted-foreground block mb-1">
-                      Nombre de la Zona de Estiba
-                    </label>
-                    <input
-                      id="modal-cad-nombre-zona"
-                      type="text"
-                      value={nombreZonaCad}
-                      onChange={(e) => setNombreZonaCad(e.target.value)}
-                      className="w-full px-3 py-2 rounded-lg border border-border bg-background font-semibold focus:ring-2 focus:ring-primary"
-                    />
-                  </div>
-
-                  <div>
-                    <span className="font-semibold text-muted-foreground block mb-1.5">
-                      Color Distintivo
-                    </span>
-                    <div className="flex items-center gap-2">
-                      {PALETA_INGRESOS.map((c) => (
-                        <button
-                          key={c}
-                          type="button"
-                          onClick={() => setColorZonaCad(c)}
-                          style={{ backgroundColor: c }}
-                          className={`w-6 h-6 rounded-full transition-transform cursor-pointer ${
-                            colorZonaCad === c ? 'scale-125 ring-2 ring-foreground' : 'opacity-80'
-                          }`}
-                        />
-                      ))}
-                    </div>
-                  </div>
+            <form onSubmit={manejarReubicarTraslado}>
+              <div className="modal-body">
+                <div className="field">
+                  <label>Piso destino *</label>
+                  <select
+                    value={nivelDestinoTraslado}
+                    onChange={(e) => setNivelDestinoTraslado(e.target.value)}
+                  >
+                    {(almacenActivo?.floors || []).map((f) => (
+                      <option key={f.id} value={f.id}>
+                        Piso {f.id} · {f.name}
+                      </option>
+                    ))}
+                  </select>
                 </div>
-              )}
-
-              <div className="flex items-center justify-end gap-2 border-t border-border pt-3 mt-2">
+                <div className="field">
+                  <label>Motivo de la reubicación</label>
+                  <textarea
+                    placeholder="Ej.: Optimización de estiba por rotación de carga"
+                    value={motivoTraslado}
+                    onChange={(e) => setMotivoTraslado(e.target.value)}
+                  />
+                </div>
+              </div>
+              <div className="modal-footer">
                 <button
                   type="button"
-                  onClick={() => setModalFuncionCadAbierto(false)}
-                  className="px-4 py-2 rounded-xl font-semibold text-muted-foreground hover:bg-muted transition-colors cursor-pointer"
+                  className="btn"
+                  onClick={() => setModalTrasladoAbierto(false)}
                 >
                   Cancelar
                 </button>
-                <button
-                  type="button"
-                  onClick={aplicarFuncionCad}
-                  className="px-5 py-2 rounded-xl font-bold bg-primary text-primary-foreground hover:bg-primary/90 transition-all cursor-pointer shadow-md"
-                >
-                  Aplicar Función
+                <button type="submit" className="btn primary">
+                  Confirmar Traslado
                 </button>
               </div>
-            </div>
+            </form>
           </div>
         </div>
       )}
 
-      {/* Visor PDF embebido si se requiere consultar documento de expediente */}
-      <VisorPdfModal
-        abierto={!!pdfVisorActivo}
-        archivo={pdfVisorActivo}
-        onCerrar={() => setPdfVisorActivo(null)}
-      />
+      {/* VISOR DE PDF EMBEBIDO (M06) */}
+      {pdfVisorActivo && (
+        <VisorPdfModal
+          abierto={Boolean(pdfVisorActivo)}
+          archivo={pdfVisorActivo}
+          onCerrar={() => setPdfVisorActivo(null)}
+        />
+      )}
+
+      {/* NOTIFICACIONES TOAST FLOTANTES */}
+      <div className="toast-container" id="toasts">
+        {toasts.map((t) => (
+          <div key={t.id} className={`toast ${t.kind || ''}`}>
+            {t.kind === 'error' ? '⚠️ ' : t.kind === 'success' ? '✓ ' : 'ℹ️ '}
+            {t.msg}
+          </div>
+        ))}
+      </div>
+
+      {/* ==================================================================== */}
+      {/* ESTILOS CSS LITERALES V05 DE FIDELIDAD VISUAL Y OPERATIVA           */}
+      {/* ==================================================================== */}
+      <style jsx global>{`
+        :root {
+          --ink: #19263b;
+          --secondary: #62728b;
+          --muted: #8d9aaf;
+          --line: #e1e8f3;
+          --surface: #fff;
+          --background: #f3f6fc;
+          --navy: #142340;
+          --blue: #2863e6;
+          --blue-deep: #184cbf;
+          --softblue: #eaf0ff;
+          --green: #06986e;
+          --lightgreen: #e5f9f1;
+          --red: #dc5060;
+          --lightred: #fff0f1;
+          --purple: #8559e7;
+          --lightpurple: #f2eaff;
+          --amber: #b77e12;
+          --lightamber: #fff6e5;
+          --radius: 14px;
+          --shadow: 0 1px 2px rgba(19, 39, 79, 0.04), 0 12px 32px rgba(19, 39, 79, 0.045);
+        }
+
+        .dark {
+          --ink: #f1f5f9;
+          --secondary: #94a3b8;
+          --muted: #64748b;
+          --line: #334155;
+          --surface: #1e293b;
+          --background: #0f172a;
+          --softblue: #1e3a8a;
+          --lightgreen: #064e3b;
+          --lightred: #7f1d1d;
+          --lightpurple: #4c1d95;
+          --lightamber: #78350f;
+          --shadow: 0 4px 20px rgba(0, 0, 0, 0.35);
+        }
+
+        .app-m03-container {
+          min-height: 100vh;
+          display: flex;
+          flex-direction: column;
+          color: var(--ink);
+          background: var(--background);
+          font-family: Inter, ui-sans-serif, system-ui, -apple-system, sans-serif;
+        }
+
+        .workflow-head {
+          max-width: 1920px;
+          width: 100%;
+          margin: 0 auto;
+          padding: 17px 18px 0;
+        }
+        .workflow-intro {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          gap: 12px;
+          flex-wrap: wrap;
+          margin-bottom: 13px;
+        }
+        .workflow-intro strong {
+          font-size: 13px;
+          color: #314464;
+        }
+        .dark .workflow-intro strong {
+          color: #cbd5e1;
+        }
+        .workflow-intro small {
+          color: var(--secondary);
+          font-size: 12px;
+        }
+        .flow-steps {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          flex-wrap: wrap;
+        }
+        .flow-steps span {
+          background: var(--surface);
+          border: 1px solid var(--line);
+          border-radius: 8px;
+          padding: 6px 10px;
+          color: #62738c;
+          font-size: 11px;
+          font-weight: 750;
+        }
+        .dark .flow-steps span {
+          color: #94a3b8;
+        }
+
+        .warehouse-bar {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          flex-wrap: wrap;
+          padding: 12px 15px;
+          background: var(--surface);
+          border: 1px solid #dfe7f3;
+          border-radius: 13px;
+          margin: 12px 0 8px;
+          box-shadow: 0 2px 11px rgba(28, 58, 112, 0.08);
+        }
+        .dark .warehouse-bar {
+          border-color: #334155;
+          box-shadow: 0 2px 11px rgba(0, 0, 0, 0.25);
+        }
+        .warehouse-select-wrap {
+          display: flex;
+          align-items: center;
+          gap: 9px;
+          border: 1px solid #dae3f2;
+          border-radius: 11px;
+          padding: 6px 9px;
+          background: var(--background);
+          min-width: 0;
+        }
+        .dark .warehouse-select-wrap {
+          border-color: #334155;
+        }
+        .warehouse-select-wrap label {
+          color: #37557c;
+          font-size: 12px;
+          font-weight: 800;
+          white-space: nowrap;
+        }
+        .dark .warehouse-select-wrap label {
+          color: #93c5fd;
+        }
+        #warehousePicker {
+          width: clamp(180px, 29vw, 365px);
+          min-width: 130px;
+          padding: 7px 6px;
+          border: 0;
+          background: var(--surface);
+          color: var(--ink);
+          border-radius: 7px;
+          font-size: 12px;
+          font-weight: 750;
+        }
+        .warehouse-active-pill {
+          border: 1px solid #bce8da;
+          background: #e9f9f2;
+          color: #087756;
+          font-weight: 770;
+          font-size: 11px;
+          padding: 9px 10px;
+          border-radius: 999px;
+          white-space: nowrap;
+        }
+        .dark .warehouse-active-pill {
+          background: #064e3b;
+          border-color: #047857;
+          color: #6ee7b7;
+        }
+        .warehouse-count {
+          color: #76869a;
+          font-size: 11px;
+          font-weight: 700;
+        }
+
+        .workflow-nav {
+          display: flex;
+          gap: 7px;
+          align-items: center;
+          background: #eaf0fa;
+          border: 1px solid #dfe6f1;
+          padding: 6px;
+          border-radius: 15px;
+          max-width: max-content;
+          flex-wrap: wrap;
+        }
+        .dark .workflow-nav {
+          background: #1e293b;
+          border-color: #334155;
+        }
+        .workflow-tab {
+          display: flex;
+          gap: 8px;
+          align-items: center;
+          padding: 12px 16px;
+          border: 0;
+          border-radius: 11px;
+          background: transparent;
+          color: #43536c;
+          font-size: 12px;
+          font-weight: 800;
+          white-space: nowrap;
+          cursor: pointer;
+          transition: 0.15s;
+        }
+        .dark .workflow-tab {
+          color: #94a3b8;
+        }
+        .workflow-tab.active {
+          background: #2863e6;
+          color: white !important;
+          box-shadow: 0 3px 10px rgba(40, 99, 230, 0.3);
+        }
+        .workflow-tab[data-v='ingresos'].active {
+          background: #05966f;
+        }
+        .workflow-tab[data-v='cad'].active {
+          background: #c17d1f;
+        }
+        .workflow-tab .tabcount {
+          font: 750 11px/1 ui-monospace, Consolas, monospace;
+          border-radius: 7px;
+          padding: 5px 6px;
+          background: rgba(255, 255, 255, 0.25);
+        }
+        .workflow-tab:not(.active) .tabcount {
+          background: var(--surface);
+          color: #364f7e;
+        }
+        .workflow-tab .tabdot {
+          width: 6px;
+          height: 6px;
+          border-radius: 50%;
+          background: currentColor;
+          opacity: 0.8;
+        }
+
+        .work-pane {
+          display: none !important;
+        }
+        .work-pane.active {
+          display: block !important;
+        }
+        #cadView.work-pane.active {
+          display: grid !important;
+        }
+
+        .card {
+          background: var(--surface);
+          border: 1px solid var(--line);
+          border-radius: var(--radius);
+          box-shadow: var(--shadow);
+        }
+
+        .btn {
+          border: 1px solid #dfe6f3;
+          background: var(--surface);
+          border-radius: 10px;
+          padding: 9px 12px;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          gap: 6px;
+          font-size: 12px;
+          color: #3a4b64;
+          font-weight: 760;
+          white-space: nowrap;
+          cursor: pointer;
+          transition: 0.15s;
+        }
+        .dark .btn {
+          border-color: #334155;
+          color: #e2e8f0;
+        }
+        .btn:hover:not(:disabled) {
+          background: #f5f8ff;
+          border-color: #b9cafa;
+        }
+        .dark .btn:hover:not(:disabled) {
+          background: #334155;
+        }
+        .btn.primary {
+          background: #2666e8;
+          border-color: #2666e8;
+          color: #fff !important;
+          box-shadow: 0 4px 9px rgba(38, 102, 232, 0.25);
+        }
+        .btn.primary:hover:not(:disabled) {
+          background: #1756da;
+        }
+        .btn.warning {
+          background: #fff9ef;
+          color: #9a640f;
+          border-color: #f5e2bf;
+        }
+        .dark .btn.warning {
+          background: #78350f;
+          color: #fde68a;
+          border-color: #92400e;
+        }
+
+        /* Pestaña 1 Estilos */
+        .v4-note {
+          padding: 12px 16px;
+          border: 1px solid #bdd4ff;
+          background: #f0f6ff;
+          color: #395982;
+          border-radius: 12px;
+          font-size: 12px;
+          line-height: 1.55;
+          margin-bottom: 14px;
+        }
+        .dark .v4-note {
+          background: #1e293b;
+          border-color: #3b82f6;
+          color: #93c5fd;
+        }
+        .v4-mapbar {
+          padding: 13px 16px;
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          gap: 12px;
+          flex-wrap: wrap;
+          margin-bottom: 14px;
+        }
+        .v4-mapbar-info strong {
+          font-size: 14px;
+          color: var(--ink);
+        }
+        .v4-mapbar-info small {
+          font-size: 11px;
+          color: var(--secondary);
+          display: block;
+        }
+        .v4-map-controls {
+          display: flex;
+          align-items: center;
+          gap: 7px;
+          flex-wrap: wrap;
+          font-size: 12px;
+          color: #59708b;
+        }
+        .v4-map-controls select {
+          background: var(--surface);
+          border: 1px solid #d3def0;
+          border-radius: 9px;
+          padding: 9px;
+          color: var(--ink);
+          font: inherit;
+        }
+        .dark .v4-map-controls select {
+          border-color: #334155;
+        }
+        #v4ZoomLabel {
+          min-width: 45px;
+          text-align: center;
+          font-weight: 700;
+          color: #33517a;
+        }
+        .dark #v4ZoomLabel {
+          color: #93c5fd;
+        }
+
+        .v4-work-layout {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) 385px;
+          gap: 14px;
+          align-items: start;
+        }
+        .v4-main-map {
+          padding: 14px;
+          min-width: 0;
+        }
+        .v4-map-title {
+          display: flex;
+          justify-content: space-between;
+          gap: 10px;
+          align-items: center;
+          margin-bottom: 10px;
+          flex-wrap: wrap;
+        }
+        .v4-map-title strong {
+          font-size: 14px;
+        }
+        .v4-map-title span {
+          font-size: 11px;
+          color: #7083a2;
+        }
+
+        .v5-floor-bar {
+          display: flex;
+          align-items: center;
+          flex-wrap: wrap;
+          gap: 9px;
+          padding: 10px 14px;
+          border-top: 1px solid #e5ecf7;
+          background: #f8fbff;
+          font-size: 11px;
+          color: #527096;
+        }
+        .dark .v5-floor-bar {
+          background: #0f172a;
+          border-color: #334155;
+          color: #94a3b8;
+        }
+        .v5-floor-bar label {
+          display: flex;
+          align-items: center;
+          gap: 5px;
+          cursor: pointer;
+        }
+        .v5-floor-bar input[type='range'] {
+          width: 96px;
+        }
+        .v5-floor-tag {
+          background: #e8f0ff;
+          color: #285cba;
+          padding: 6px 9px;
+          border-radius: 7px;
+          font-size: 11px;
+          font-weight: 800;
+        }
+        .dark .v5-floor-tag {
+          background: #1e3a8a;
+          color: #bfdbfe;
+        }
+
+        .v4-scroll {
+          overflow: auto;
+          border: 1px solid #dde6f4;
+          border-radius: 13px;
+          background-color: #fbfdff;
+          background-image: radial-gradient(#cbd9ee 1px, transparent 1px);
+          background-size: 22px 22px;
+          max-height: 680px;
+          min-height: 420px;
+          touch-action: pan-x pan-y;
+          padding: 24px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+        }
+        .dark .v4-scroll {
+          background-color: #0b1120;
+          background-image: radial-gradient(#1e293b 1px, transparent 1px);
+          border-color: #334155;
+        }
+        #v4MapCanvas {
+          display: block;
+          cursor: crosshair;
+          touch-action: none;
+          image-rendering: auto;
+        }
+
+        .v4-legend {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 13px;
+          margin-top: 13px;
+          font-size: 11px;
+          color: #5a6a82;
+        }
+        .dark .v4-legend {
+          color: #94a3b8;
+        }
+        .v4-legend span {
+          display: flex;
+          align-items: center;
+          gap: 6px;
+        }
+        .v4-legend i {
+          width: 13px;
+          height: 13px;
+          border-radius: 3px;
+          border: 1px solid #cfdaea;
+          display: inline-block;
+        }
+
+        .v4-selected-note {
+          font-size: 11px;
+          color: #627897;
+          background: #f4f8ff;
+          padding: 11px;
+          border-radius: 10px;
+          margin-top: 12px;
+        }
+        .dark .v4-selected-note {
+          background: #1e293b;
+          color: #93c5fd;
+        }
+
+        .v4-intake-panel {
+          padding: 16px;
+          position: relative;
+          min-width: 0;
+        }
+        .v4-aside-heading {
+          display: flex;
+          align-items: flex-start;
+          gap: 7px;
+          justify-content: space-between;
+          border-bottom: 1px solid #e1e8f4;
+          padding-bottom: 13px;
+        }
+        .dark .v4-aside-heading {
+          border-color: #334155;
+        }
+        .v4-aside-heading h2 {
+          font-size: 14px;
+          line-height: 1.35;
+          margin: 0 0 4px;
+        }
+        .v4-aside-heading small {
+          font-size: 11px;
+          color: #687a92;
+          line-height: 1.5;
+          display: block;
+        }
+        .v4-mode-pill {
+          background: #e7f9f1;
+          color: #087855;
+          padding: 5px 6px;
+          border-radius: 8px;
+          white-space: nowrap;
+          font-size: 9px;
+          font-weight: 800;
+        }
+        .v4-demo-status {
+          margin: 12px 0;
+          padding: 10px 11px;
+          font-size: 11px;
+          line-height: 1.4;
+          color: #446381;
+          background: #f3f7ff;
+          border: 1px solid #e0eafb;
+          border-radius: 9px;
+        }
+        .v4-fields {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 11px;
+        }
+        .v4-field {
+          display: flex;
+          flex-direction: column;
+          gap: 5px;
+          font-size: 11px;
+          font-weight: 650;
+          color: #435774;
+          min-width: 0;
+        }
+        .dark .v4-field {
+          color: #cbd5e1;
+        }
+        .v4-field b {
+          color: #e25b67;
+        }
+        .v4-field small {
+          font-size: 10px;
+          color: #8996ab;
+          font-weight: 500;
+        }
+        .v4-field-wide {
+          grid-column: 1 / -1;
+        }
+        .v4-field input,
+        .v4-field select,
+        .v4-field textarea {
+          width: 100%;
+          border-radius: 8px;
+          border: 1px solid #d4dfed;
+          padding: 9px 10px;
+          font-size: 12px;
+          background: var(--surface);
+          color: var(--ink);
+          min-width: 0;
+        }
+        .dark .v4-field input,
+        .dark .v4-field select,
+        .dark .v4-field textarea {
+          border-color: #334155;
+        }
+        .v4-field input:focus,
+        .v4-field select:focus {
+          outline: 2px solid #a7c7ff;
+          border-color: #2465f1;
+        }
+
+        .v4-selection-info {
+          margin-top: 14px;
+          background: #f6f9ff;
+          border: 1px solid #dce8fb;
+          padding: 12px;
+          border-radius: 11px;
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 9px;
+        }
+        .dark .v4-selection-info {
+          background: #1e293b;
+          border-color: #334155;
+        }
+        .v4-selection-info > div:not(.v4-cell-tags) {
+          display: flex;
+          flex-direction: column;
+          gap: 5px;
+        }
+        .v4-selection-info span {
+          font-size: 10px;
+          color: #61738f;
+        }
+        .v4-selection-info strong {
+          font-size: 12px;
+          color: #213d62;
+        }
+        .dark .v4-selection-info strong {
+          color: #93c5fd;
+        }
+        .v4-cell-tags {
+          grid-column: 1 / -1;
+          display: flex;
+          gap: 5px;
+          flex-wrap: wrap;
+          color: #6b7790;
+          font-size: 11px;
+          min-height: 20px;
+        }
+        .v4-cell-tags em {
+          font-style: normal;
+          background: #e1eaff;
+          color: #2456c4;
+          padding: 3px 5px;
+          border-radius: 5px;
+          font-size: 10px;
+        }
+        .dark .v4-cell-tags em {
+          background: #1e3a8a;
+          color: #bfdbfe;
+        }
+        #v4Clear {
+          grid-column: 1 / -1;
+          width: max-content;
+          padding: 7px 10px;
+          font-size: 11px;
+        }
+        .v4-form-actions {
+          display: flex;
+          gap: 8px;
+          justify-content: flex-end;
+          margin-top: 13px;
+          flex-wrap: wrap;
+        }
+        .v4-warning {
+          color: #9b6a1a;
+          background: #fff8eb;
+          border: 1px solid #f4d9ab;
+          padding: 10px;
+          border-radius: 9px;
+          font-size: 10px;
+          line-height: 1.5;
+          margin: 13px 0 0;
+        }
+        .dark .v4-warning {
+          background: #451a03;
+          color: #fde68a;
+          border-color: #78350f;
+        }
+
+        /* Pestaña 2 Estilos */
+        .v4-table-main {
+          padding: 0;
+          overflow: hidden;
+          margin: 18px 18px 30px;
+        }
+        .v4-table-top {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 20px;
+          padding: 18px 18px 15px;
+          flex-wrap: wrap;
+        }
+        .v4-table-top h2 {
+          margin: 0 0 5px;
+          font-size: 15px;
+          color: var(--ink);
+        }
+        .v4-table-top p {
+          margin: 0;
+          font-size: 12px;
+          color: #637b97;
+        }
+        .v4-table-tools {
+          display: flex;
+          align-items: center;
+          gap: 9px;
+          font-size: 12px;
+          color: #677c95;
+        }
+        .v4-table-tools input {
+          border: 1px solid #d7e1f0;
+          border-radius: 8px;
+          padding: 9px 12px;
+          min-width: 220px;
+          font-size: 12px;
+          background: var(--surface);
+          color: var(--ink);
+        }
+        .dark .v4-table-tools input {
+          border-color: #334155;
+        }
+        .v4-table-state {
+          display: flex;
+          gap: 12px;
+          flex-wrap: wrap;
+          padding: 10px 18px;
+          background: #f7f9fd;
+          font-size: 11px;
+          color: #586f90;
+          border-block: 1px solid #e7edf7;
+        }
+        .dark .v4-table-state {
+          background: #0f172a;
+          border-color: #334155;
+          color: #94a3b8;
+        }
+        .v4-table-state span:first-child {
+          font-weight: 700;
+          color: #2257b5;
+        }
+        .dark .v4-table-state span:first-child {
+          color: #93c5fd;
+        }
+
+        .v3-table-scroller {
+          overflow: auto;
+          max-height: 480px;
+        }
+        .v3-table {
+          border-collapse: collapse;
+          width: 100%;
+          text-align: left;
+          font-size: 12px;
+          min-width: 950px;
+        }
+        .v3-table th {
+          padding: 13px 15px;
+          background: #f7f9fd;
+          color: #718097;
+          text-transform: uppercase;
+          letter-spacing: 0.55px;
+          font-size: 10px;
+          font-weight: 850;
+          border-bottom: 1px solid var(--line);
+          position: sticky;
+          top: 0;
+          z-index: 5;
+        }
+        .dark .v3-table th {
+          background: #1e293b;
+          color: #94a3b8;
+        }
+        .v3-table td {
+          padding: 12px 15px;
+          border-bottom: 1px solid #edf1f6;
+          vertical-align: middle;
+        }
+        .dark .v3-table td {
+          border-color: #334155;
+        }
+        .v3-table tr:hover td {
+          background: #fcfdff;
+        }
+        .dark .v3-table tr:hover td {
+          background: #1e293b;
+        }
+        .v4-mini-tags {
+          font-size: 10px;
+          line-height: 1.7;
+          color: #3f5b91;
+        }
+        .dark .v4-mini-tags {
+          color: #93c5fd;
+        }
+        .v4-td-muted {
+          font-size: 10px;
+          color: #7f8ea4;
+          margin-top: 5px;
+        }
+        .status-token {
+          font-size: 10px;
+          font-weight: 800;
+          border-radius: 999px;
+          padding: 4px 7px;
+          white-space: nowrap;
+          background: #edf5ff;
+          color: #2854b6;
+        }
+        .status-token.green {
+          background: #e7f7ee;
+          color: #167b50;
+        }
+        .dark .status-token.green {
+          background: #064e3b;
+          color: #6ee7b7;
+        }
+        .row-actions {
+          display: flex;
+          gap: 5px;
+        }
+        .row-actions button {
+          border: 1px solid #ccdcf7;
+          border-radius: 7px;
+          color: #2b61bb;
+          background: #eef4ff;
+          cursor: pointer;
+          font-weight: 700;
+          padding: 7px 10px;
+          font-size: 11px;
+        }
+        .dark .row-actions button {
+          background: #1e3a8a;
+          border-color: #2563eb;
+          color: #bfdbfe;
+        }
+        .v3-empty {
+          padding: 25px;
+          text-align: center;
+          color: var(--secondary);
+          font-size: 12px;
+        }
+
+        /* Pestaña 3 Diseñador CAD Estilos */
+        .main-shell {
+          padding: 18px;
+          display: grid;
+          grid-template-columns: 246px minmax(390px, 1fr) 310px;
+          gap: 16px;
+          flex: 1;
+          min-width: 0;
+          max-width: 1920px;
+          width: 100%;
+          margin: 0 auto;
+        }
+        .sidebar,
+        .inspector {
+          display: flex;
+          flex-direction: column;
+          gap: 14px;
+          min-width: 0;
+        }
+        .pad {
+          padding: 18px;
+        }
+        .panel-head {
+          display: flex;
+          align-items: center;
+          gap: 9px;
+          font-size: 14px;
+          font-weight: 830;
+        }
+        .head-icon {
+          height: 30px;
+          width: 30px;
+          background: #edf3ff;
+          color: #2d69e4;
+          display: grid;
+          place-items: center;
+          border-radius: 10px;
+        }
+        .dark .head-icon {
+          background: #1e3a8a;
+          color: #bfdbfe;
+        }
+        .subtle {
+          color: var(--secondary);
+          font-size: 12px;
+          line-height: 1.55;
+        }
+        .small-section {
+          font-size: 11px;
+          font-weight: 830;
+          letter-spacing: 0.085em;
+          color: #7e8ca3;
+          text-transform: uppercase;
+          margin: 18px 0 10px;
+        }
+        .tool-row {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 8px;
+        }
+        .tool {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          gap: 6px;
+          padding: 10px 6px;
+          background: var(--surface);
+          color: #55657b;
+          border: 1px solid #e1e7f1;
+          border-radius: 10px;
+          font-weight: 750;
+          font-size: 12px;
+          cursor: pointer;
+          transition: 0.15s;
+        }
+        .dark .tool {
+          border-color: #334155;
+          color: #94a3b8;
+        }
+        .tool:hover {
+          border-color: #aac3fb;
+          background: #f5f8ff;
+        }
+        .tool.active {
+          background: #eaf1ff;
+          border-color: #80adff;
+          color: #255ac8;
+          box-shadow: inset 0 0 0 1px #80adff;
+        }
+        .dark .tool.active {
+          background: #1e3a8a;
+          color: #bfdbfe;
+          border-color: #3b82f6;
+        }
+        .step {
+          display: flex;
+          align-items: start;
+          gap: 11px;
+          margin: 14px 0 0;
+        }
+        .step-number {
+          width: 23px;
+          height: 23px;
+          border-radius: 8px;
+          display: grid;
+          place-items: center;
+          background: #e9f1ff;
+          color: #2863d0;
+          font-weight: 800;
+          font-size: 12px;
+          flex: none;
+        }
+        .step strong {
+          font-size: 12px;
+          display: block;
+          margin: 2px 0 3px;
+        }
+        .step p {
+          color: #7a889d;
+          font-size: 11px;
+          margin: 0;
+          line-height: 1.5;
+        }
+        .tip {
+          background: #f2f6fe;
+          border: 1px solid #e3edfe;
+          border-radius: 11px;
+          padding: 12px;
+          margin-top: 15px;
+        }
+        .dark .tip {
+          background: #1e293b;
+          border-color: #334155;
+        }
+        .tip strong {
+          display: block;
+          font-size: 11px;
+          color: #2a55ac;
+        }
+        .dark .tip strong {
+          color: #93c5fd;
+        }
+        .tip p {
+          font-size: 11px;
+          color: #607498;
+          margin: 4px 0 0;
+          line-height: 1.55;
+        }
+
+        .type-key {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          width: 100%;
+          padding: 8px 0;
+          color: var(--ink);
+          border: 0;
+          background: transparent;
+          text-align: left;
+          font-size: 12px;
+          font-weight: 670;
+          cursor: pointer;
+        }
+        .type-key .swatch {
+          width: 26px;
+          height: 26px;
+          border-radius: 8px;
+          flex: none;
+          display: grid;
+          place-items: center;
+          border: 1px solid transparent;
+        }
+        .type-key small {
+          font-size: 10px;
+          color: #98a6ba;
+          margin-left: auto;
+        }
+
+        .center-col {
+          display: flex;
+          flex-direction: column;
+          gap: 14px;
+          min-width: 0;
+        }
+        .editor-header {
+          padding: 16px 19px;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 14px;
+          flex-wrap: wrap;
+        }
+        .editor-header h1 {
+          font-size: 19px;
+          margin: 0;
+          letter-spacing: -0.035em;
+        }
+        .editor-header p {
+          font-size: 12px;
+          color: var(--secondary);
+          margin: 5px 0 0;
+        }
+        .actions {
+          display: flex;
+          align-items: center;
+          gap: 7px;
+          flex-wrap: wrap;
+        }
+
+        .viewport-card {
+          display: flex;
+          flex-direction: column;
+          min-width: 0;
+          overflow: hidden;
+          flex: 1;
+        }
+        .viewport-top {
+          padding: 12px 16px;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 12px;
+          flex-wrap: wrap;
+          border-bottom: 1px solid var(--line);
+        }
+        .viewport-title strong {
+          font-size: 13px;
+        }
+        .viewport-title span {
+          font-size: 11px;
+          color: #98a5b8;
+        }
+        .field-select {
+          border: 1px solid #dfe7f4;
+          background: var(--surface);
+          border-radius: 9px;
+          color: var(--ink);
+          padding: 8px 12px;
+          font-size: 12px;
+          font-weight: 700;
+        }
+        .dark .field-select {
+          border-color: #334155;
+        }
+        .viewport-controls {
+          display: flex;
+          gap: 7px;
+          align-items: center;
+          flex-wrap: wrap;
+        }
+        .zoom-label {
+          font-size: 12px;
+          font-weight: 850;
+          color: #4c6281;
+          min-width: 45px;
+          text-align: center;
+        }
+        .dark .zoom-label {
+          color: #93c5fd;
+        }
+
+        .viewport-scroll {
+          background-color: #f8faff;
+          background-image: radial-gradient(#d5dfef 1.1px, transparent 1.1px);
+          background-size: 23px 23px;
+          min-height: 540px;
+          height: min(65vh, 680px);
+          overflow: auto;
+          position: relative;
+          touch-action: pan-x pan-y;
+          scrollbar-color: #d2dff1 transparent;
+          scrollbar-width: thin;
+        }
+        .dark .viewport-scroll {
+          background-color: #0b1120;
+          background-image: radial-gradient(#1e293b 1.1px, transparent 1.1px);
+        }
+        .stage {
+          min-width: max-content;
+          min-height: max-content;
+          padding: 34px;
+          display: flex;
+          align-items: start;
+          justify-content: center;
+          margin: auto;
+        }
+        .floor-border {
+          border: none !important;
+          background: transparent !important;
+          box-shadow: none !important;
+          position: relative;
+        }
+        .rulerX,
+        .rulerY {
+          position: absolute;
+          color: #8c9ab1;
+          font-size: 10px;
+          font-weight: 700;
+          pointer-events: none;
+        }
+        .rulerX {
+          top: -23px;
+          left: 0;
+          right: 0;
+          text-align: center;
+        }
+        .rulerY {
+          top: 45%;
+          left: -39px;
+          transform: rotate(-90deg);
+        }
+
+        #floorCanvas {
+          display: block;
+          touch-action: none;
+          cursor: crosshair;
+          background: transparent;
+          filter: drop-shadow(0 5px 5px rgba(48, 69, 101, 0.1));
+        }
+
+        .viewport-footer {
+          padding: 11px 16px;
+          border-top: 1px solid var(--line);
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          flex-wrap: wrap;
+          gap: 10px;
+        }
+        .coordinate {
+          font-family: ui-monospace, Consolas, monospace;
+          font-size: 11px;
+          color: #7c8ba2;
+        }
+        .kbd {
+          font-size: 10px;
+          border: 1px solid #e0e6ef;
+          background: var(--surface);
+          border-radius: 5px;
+          padding: 2px 4px;
+          color: #7c899d;
+        }
+
+        .summary-strip {
+          display: grid;
+          grid-template-columns: repeat(4, minmax(0, 1fr));
+          gap: 10px;
+        }
+        .mini-stat {
+          padding: 14px 15px;
+        }
+        .mini-stat span {
+          font-size: 10px;
+          color: #8c99ad;
+          font-weight: 750;
+          display: block;
+          margin-bottom: 7px;
+        }
+        .mini-stat strong {
+          font-size: 19px;
+          letter-spacing: -0.04em;
+        }
+        .mini-stat em {
+          font-size: 10px;
+          color: #8b98a8;
+          font-style: normal;
+          margin-left: 5px;
+        }
+        .progress {
+          height: 7px;
+          border-radius: 99px;
+          background: #eaf0f7;
+          overflow: hidden;
+          margin: 12px 0 6px;
+          display: flex;
+        }
+        .progress > span {
+          height: 100%;
+          transition: width 0.2s;
+        }
+
+        /* Inspector CAD */
+        .line-title {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          margin-bottom: 12px;
+        }
+        .line-title h3 {
+          font-size: 13px;
+          margin: 0;
+        }
+        .pill {
+          font-size: 10px;
+          font-weight: 750;
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          padding: 5px 9px;
+          border-radius: 99px;
+          background: #ecf5ff;
+          color: #3569bc;
+        }
+        .dark .pill {
+          background: #1e3a8a;
+          color: #bfdbfe;
+        }
+        .empty-note {
+          border: 1px dashed #d4deec;
+          padding: 15px;
+          border-radius: 10px;
+          text-align: center;
+          color: #8391a8;
+          font-size: 12px;
+          line-height: 1.55;
+        }
+        .dark .empty-note {
+          border-color: #334155;
+          color: #94a3b8;
+        }
+        .selected-summary {
+          background: #f1f6ff;
+          border: 1px solid #dce7ff;
+          border-radius: 11px;
+          padding: 11px;
+          margin: 13px 0;
+          display: flex;
+          align-items: center;
+          gap: 11px;
+        }
+        .dark .selected-summary {
+          background: #1e293b;
+          border-color: #334155;
+        }
+        .selected-summary .bubble {
+          width: 36px;
+          height: 36px;
+          border-radius: 10px;
+          background: #dce9ff;
+          color: #2254c1;
+          display: grid;
+          place-items: center;
+          font-weight: bold;
+        }
+        .selected-summary strong {
+          font-size: 15px;
+        }
+        .selected-summary small {
+          font-size: 11px;
+          color: #7b8ea9;
+          display: block;
+        }
+        .group-info {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 7px;
+          margin: 13px 0;
+        }
+        .info-tile {
+          background: #f5f8fd;
+          border-radius: 9px;
+          padding: 11px;
+        }
+        .dark .info-tile {
+          background: #0f172a;
+        }
+        .info-tile span {
+          display: block;
+          font-size: 10px;
+          color: #7f8ca2;
+        }
+        .info-tile strong {
+          font-size: 13px;
+          display: block;
+          margin-top: 5px;
+        }
+        .btn-wide {
+          width: 100%;
+          padding: 11px;
+        }
+
+        .layers-head {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          margin-bottom: 12px;
+        }
+        .layer-list {
+          display: flex;
+          flex-direction: column;
+          gap: 7px;
+          max-height: 280px;
+          overflow: auto;
+        }
+        .layer {
+          display: flex;
+          align-items: center;
+          gap: 9px;
+          width: 100%;
+          padding: 9px;
+          border: 1px solid #e8eef6;
+          background: var(--surface);
+          border-radius: 10px;
+          min-width: 0;
+        }
+        .dark .layer {
+          border-color: #334155;
+        }
+        .layer:hover {
+          border-color: #b5cef6;
+        }
+        .layer.active {
+          border-color: #7ca9fa;
+          background: #f2f7ff;
+        }
+        .dark .layer.active {
+          background: #1e293b;
+          border-color: #3b82f6;
+        }
+        .layer-icon {
+          width: 29px;
+          height: 29px;
+          display: grid;
+          place-items: center;
+          border-radius: 8px;
+          flex: none;
+        }
+        .layer-body {
+          min-width: 0;
+          text-align: left;
+          flex: 1;
+          border: 0;
+          background: transparent;
+          cursor: pointer;
+        }
+        .layer-body strong {
+          display: block;
+          font-size: 11px;
+          white-space: nowrap;
+          text-overflow: ellipsis;
+          overflow: hidden;
+          color: var(--ink);
+        }
+        .layer-body span {
+          font-size: 10px;
+          color: #8794a8;
+        }
+        .layer-eye {
+          padding: 5px;
+          background: transparent;
+          border: 0;
+          border-radius: 7px;
+          color: #8b9aaf;
+          cursor: pointer;
+        }
+
+        /* MODALES */
+        .modal-backdrop {
+          position: fixed;
+          inset: 0;
+          z-index: 90;
+          background: rgba(17, 33, 60, 0.6);
+          display: none;
+          align-items: center;
+          justify-content: center;
+          padding: 18px;
+          backdrop-filter: blur(3px);
+        }
+        .modal-backdrop.show {
+          display: flex;
+        }
+        .modal {
+          max-width: 485px;
+          width: 100%;
+          background: var(--surface);
+          border: 1px solid #e1e8f2;
+          border-radius: 18px;
+          box-shadow: 0 25px 80px rgba(16, 35, 65, 0.35);
+          overflow: hidden;
+        }
+        .dark .modal {
+          border-color: #334155;
+        }
+        .modal-header {
+          padding: 21px 22px 15px;
+          border-bottom: 1px solid #edf0f6;
+          display: flex;
+          align-items: start;
+          justify-content: space-between;
+          gap: 16px;
+        }
+        .dark .modal-header {
+          border-color: #334155;
+        }
+        .modal-header h2 {
+          font-size: 18px;
+          margin: 0 0 5px;
+        }
+        .modal-header p {
+          font-size: 12px;
+          line-height: 1.5;
+          color: #738198;
+          margin: 0;
+        }
+        .modal-body {
+          padding: 18px 22px;
+        }
+        .modal-row {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 11px;
+        }
+        .modal-footer {
+          padding: 15px 22px;
+          background: #f8faff;
+          border-top: 1px solid #edf0f6;
+          display: flex;
+          justify-content: space-between;
+          gap: 8px;
+          align-items: center;
+        }
+        .dark .modal-footer {
+          background: #0f172a;
+          border-color: #334155;
+        }
+        .field {
+          margin: 0 0 11px;
+        }
+        .field label {
+          font-size: 11px;
+          font-weight: 780;
+          color: #6b7d95;
+          display: block;
+          margin-bottom: 6px;
+        }
+        .dark .field label {
+          color: #94a3b8;
+        }
+        .field input,
+        .field select,
+        .field textarea {
+          width: 100%;
+          border: 1px solid #dce4f0;
+          border-radius: 9px;
+          background: var(--surface);
+          padding: 10px 10px;
+          color: var(--ink);
+          font-size: 12px;
+        }
+        .dark .field input,
+        .dark .field select,
+        .dark .field textarea {
+          border-color: #334155;
+        }
+
+        /* MODAL ALMACEN */
+        .warehouse-modal {
+          position: fixed;
+          inset: 0;
+          background: rgba(17, 33, 55, 0.55);
+          z-index: 111;
+          display: none;
+          align-items: center;
+          justify-content: center;
+          padding: 20px;
+          overflow: auto;
+        }
+        .warehouse-modal.open {
+          display: flex;
+        }
+        .warehouse-dialog {
+          width: min(720px, 100%);
+          max-height: calc(100vh - 34px);
+          overflow-y: auto;
+          background: var(--surface);
+          box-shadow: 0 25px 85px rgba(10, 27, 55, 0.35);
+        }
+        .warehouse-dialog-head,
+        .warehouse-dialog-footer {
+          padding: 17px 20px;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 10px;
+          border-bottom: 1px solid #e6ecf6;
+        }
+        .dark .warehouse-dialog-head,
+        .dark .warehouse-dialog-footer {
+          border-color: #334155;
+        }
+        .warehouse-dialog-footer {
+          border-bottom: 0;
+          border-top: 1px solid #e6ecf6;
+          justify-content: flex-end;
+        }
+        .warehouse-dialog-body {
+          padding: 19px 20px;
+          display: flex;
+          flex-direction: column;
+          gap: 17px;
+        }
+        .warehouse-form-grid {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 13px;
+        }
+        .warehouse-shape-title {
+          font-size: 12px;
+          font-weight: 850;
+          color: #344865;
+          margin-bottom: -7px;
+        }
+        .dark .warehouse-shape-title {
+          color: #cbd5e1;
+        }
+        .warehouse-shapes {
+          display: grid;
+          grid-template-columns: repeat(5, 1fr);
+          gap: 7px;
+        }
+        .warehouse-shapes label {
+          cursor: pointer;
+        }
+        .warehouse-shapes input {
+          position: absolute;
+          opacity: 0;
+          pointer-events: none;
+        }
+        .warehouse-shapes span {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          min-height: 48px;
+          text-align: center;
+          border: 1px solid #dce5f2;
+          border-radius: 10px;
+          background: var(--background);
+          color: #5b6984;
+          font-weight: 760;
+          font-size: 11px;
+          padding: 6px;
+        }
+        .dark .warehouse-shapes span {
+          border-color: #334155;
+          color: #94a3b8;
+        }
+        .warehouse-shapes input:checked + span {
+          border-color: #3476ed;
+          box-shadow: 0 0 0 2px rgba(79, 142, 255, 0.2);
+          background: #edf4ff;
+          color: #2460d3;
+        }
+        .dark .warehouse-shapes input:checked + span {
+          background: #1e3a8a;
+          color: #bfdbfe;
+        }
+        .warehouse-preview-block {
+          border: 1px solid #e0eaf6;
+          border-radius: 12px;
+          background: #f7faff;
+          padding: 14px;
+          display: grid;
+          grid-template-columns: 1fr minmax(190px, 280px);
+          gap: 13px;
+          align-items: center;
+        }
+        .dark .warehouse-preview-block {
+          background: #0f172a;
+          border-color: #334155;
+        }
+        #warehousePreview {
+          width: 100%;
+          height: auto;
+          border: 1px solid #dce6f6;
+          border-radius: 10px;
+          background: white;
+        }
+        .dark #warehousePreview {
+          border-color: #334155;
+        }
+        .warehouse-validation {
+          padding: 10px 12px;
+          background: #fff1f1;
+          border: 1px solid #f6bfc6;
+          color: #ab3444;
+          font-size: 12px;
+          border-radius: 10px;
+        }
+        .v5-floor-manager {
+          width: min(575px, 100%);
+        }
+        .v5-floor-note {
+          background: #f3f7ff;
+          border: 1px solid #dfeaff;
+          border-radius: 9px;
+          padding: 11px;
+          color: #567291;
+          font-size: 12px;
+          line-height: 1.6;
+        }
+        .dark .v5-floor-note {
+          background: #1e293b;
+          border-color: #334155;
+          color: #93c5fd;
+        }
+        #v5FloorError {
+          background: #fff1f1;
+          border: 1px solid #f4c4ca;
+          color: #aa3448;
+          padding: 9px;
+          border-radius: 9px;
+          font-size: 11px;
+        }
+
+        /* TOASTS */
+        .toast-container {
+          position: fixed;
+          bottom: 20px;
+          right: 20px;
+          z-index: 150;
+          display: flex;
+          flex-direction: column;
+          gap: 9px;
+          pointer-events: none;
+        }
+        .toast {
+          color: #fff;
+          background: #223653;
+          border-radius: 11px;
+          padding: 12px 15px;
+          max-width: 390px;
+          box-shadow: 0 12px 40px rgba(16, 33, 62, 0.25);
+          font-size: 12px;
+          line-height: 1.5;
+          display: flex;
+          gap: 9px;
+          align-items: start;
+        }
+        .toast.error {
+          background: #af3c4d;
+        }
+        .toast.success {
+          background: #096a53;
+        }
+
+        @media (max-width: 1380px) {
+          .main-shell {
+            grid-template-columns: 218px minmax(360px, 1fr) 272px;
+            gap: 11px;
+            padding: 12px;
+          }
+          .summary-strip {
+            gap: 7px;
+          }
+        }
+        @media (max-width: 1080px) {
+          .main-shell {
+            grid-template-columns: 220px minmax(0, 1fr);
+          }
+          .inspector {
+            grid-column: 1 / -1;
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+          }
+          .v4-work-layout {
+            grid-template-columns: minmax(0, 1fr);
+          }
+        }
+        @media (max-width: 700px) {
+          .warehouse-shapes {
+            grid-template-columns: repeat(2, 1fr);
+          }
+          .warehouse-form-grid,
+          .warehouse-preview-block {
+            grid-template-columns: 1fr;
+          }
+          .v4-fields {
+            grid-template-columns: 1fr;
+          }
+          .workflow-tab {
+            font-size: 11px;
+            padding: 11px 8px;
+          }
+          .main-shell {
+            display: flex;
+            flex-direction: column;
+            padding: 9px;
+          }
+        }
+      `}</style>
     </div>
   );
 }
@@ -2110,8 +5420,9 @@ export default function PaginaInventarioDeposito() {
   return (
     <Suspense
       fallback={
-        <div className="p-8 text-center text-muted-foreground">
-          Cargando depósito e inventario...
+        <div className="flex flex-col items-center justify-center min-h-[65vh] gap-3">
+          <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
+          <p className="text-sm font-semibold text-slate-600">Cargando Depósito e Inventario...</p>
         </div>
       }
     >

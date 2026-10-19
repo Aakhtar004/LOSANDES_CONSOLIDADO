@@ -62,17 +62,20 @@
    - **Desplazamiento Automático Asistido (`scrollIntoView`):** En `inventario-deposito/page.tsx`, se implementó `contenedorLienzoRef` con margen de scroll `scroll-mt-6 md:scroll-mt-8` y la función `desplazarHaciaLienzo()` con sincronización en doble ciclo (`requestAnimationFrame` + `setTimeout(..., 100)`). Al ubicar mercancía o hacer clic en "Ubicar en Mapa", la ventana se desliza suavemente (`behavior: 'smooth'`) y sitúa el lienzo y su barra de controles en el tope superior visible.
    - **Altura Reactiva Proporcional al Viewport:** Se sustituyó la altura fija `min-h-[720px]` por la regla adaptativa `h-[calc(100vh-230px)] min-h-[480px] max-h-[740px]` tanto en el lienzo operativo 2D, como en el Diseñador CAD y en el panel lateral de asignación de celdas (`panelRegistroAbierto`), garantizando que el plano completo y sus controles quepan íntegramente en pantallas de laptops (768p) y monitores de escritorio (1080p) sin provocar desbordamiento vertical.
    - **Marcador Beacon Pin Espacial Flotante:** Inclusión en el lienzo SVG de un pin indicador flotante (`📍 N° Ingreso: ...`) animado (`animate-bounce`, badge azul con sombra proyectada y borde nítido) posicionado en las coordenadas exactas $(x, y)$ calculadas a partir del bounding box de los cuadrantes asignados a la mercadería.
-   - **Banner Compacto de Enfoque y Navegación Bidireccional:** Notificación superior compacta con badge de estado pulsante, código de ingreso, zona, botón `[Ver Ficha Documental]`, botón `[← Volver a Control de Ingresos]` (retorno inmediato a la tabla de ingresos en 1 solo clic) y botón `[✕ Quitar Enfoque]`.
-9. **M03 V05 Multi-Almacén, Cuadrantes Métricos, Pisos y Capa Fantasma (Ghost Layer):**
-   - **Migración 12 (`20261018180000_12_deposito_cuadrantes_pisos_v05.sql`):** Columnas en `operacion.almacenes` (`forma`, `ancho_m`, `largo_m`, `cantidad_pisos`, `vertices`), en `operacion.niveles_edificio` (`piso_numero`, `retiro_m`, `poligono`), en `operacion.versiones_planos` (`datos_malla`) y creación de `operacion.asignaciones_cuadrantes_inventario` con RLS, version_fila, auditoría e índices únicos. Aplicada y validada en Docker (12/12 migraciones OK).
-   - **Backend NestJS (`gestion-operativa-api`):**
-     - Endpoints CRUD de almacenes (`GET/POST/PUT/DELETE /almacenes`) con bloqueo estricto de cambio de geometría/dimensiones si el almacén contiene zonas o inventario.
-     - Endpoints de pisos (`GET/POST/PUT/DELETE /almacenes/:id/pisos`) para alta, configuración de retiro y eliminación segura de plantas vacías.
-     - Persistencia de malla CAD (`GET/PUT /almacenes/:id/cuadrantes`).
-     - Endpoint transaccional de ingresos (`POST /inventario/ingresos-deposito`) que asegura automáticamente partida, zona, ubicación en plano publicado y registro en `asignaciones_cuadrantes_inventario` y `movimientos_inventario` sin fallbacks simulados.
-     - Endpoint de consulta de asignaciones (`GET /inventario/ingresos-deposito?almacenId=...`).
-   - **Frontend Next.js 15 (`gestion-operativa-web`):**
-     - Respeto de las 3 pestañas originales: `1. Plano & Cuadrantes` (visualizar y registrar), `2. Control de Ingresos` (consulta directa con Ubicar en Plano, sin subpestañas extra de kardex/maestros), `3. Diseñador CAD & Medidas` (malla 0.50m, herramientas, asignación de función post-selección).
-     - Multi-almacén con selector global, modal con preview SVG reactivo (Shoelace) y 5 formas base (Rectangular, L, T, Trapecio, Polígono).
-     - Pisos independientes con selector dinámico y Capa Fantasma (`v5Ghost`) del piso inferior para piso $\ge 2$ con estilo punteado, difuminado y slider de opacidad, 100% inerte (`pointer-events: none`).
-     - Compilación limpia de TypeScript tanto en API como en Web (`npx tsc --noEmit` exit 0).
+9. **Paridad Visual y Operativa M03 V05 (HAL-024):**
+   - **Alcance del Rediseño Integral:** Reemplazo integral de la vista `/inventario-deposito` para alcanzar paridad al 100% con la especificación maestra y prototipo HTML V05 aprobado.
+   - **Tres Pestañas Estrictas:**
+     1. `1. Plano & Cuadrantes`: Lienzo operativo interactivo (`#v4MapCanvas`) con resolución métrica estándar de 0.50m por celda ($0.25 m^2$), recorte perimétrico exacto a la geometría del almacén (`ctx.clip()`), selección interactiva por arrastre/clic de cuadrantes para estiba, visualización de mercancía ocupada con color ámbar `#efb151`, panel lateral de asignación de ingresos con formulario completo y sincronización con Archivo Documental (M06).
+     2. `2. Control de Ingresos`: Tabla de mercancía en inventario en tiempo real, búsqueda reactiva, visualización de piso/nivel, cuadrantes ocupados, botón "Ubicar en plano" con auto-enfoque y navegación, visor de PDF M06 integrado y modales contextuales de Salida y Traslado con validación de saldo.
+     3. `3. Diseñador CAD & Medidas`: Lienzo CAD (`#floorCanvas`) con barra de herramientas interactiva (herramienta Rectángulo, Pincel/Arrastre continuo, Paneo con espacio/botón medio), reglas graduadas milimétricas/métricas superior e izquierda cada 0.5m, barra de totales en vivo (área total, área configurada, cuadrantes libres, nivel de ocupación), panel lateral de tipos de área configurables (7 tipos de función de celda), gestor de capas con toggle de visibilidad individual e inspector de cuadrantes y zonas.
+   - **Selector Global de Almacén:** Cabecera unificada en el layout (`#wHeader`) persistente en las 3 pestañas, con selector de almacenes reales, status pill (`Operativo`), botón `+ Nuevo Almacén`, botón `Editar datos`, badge de cantidad de pisos y contador de almacenes.
+   - **Multi-Piso y Capa Fantasma (Ghost Layer):** Selector de nivel por piso con visualización semitransparente inerte del piso $n-1$ en el lienzo operativo (`geo.ghost`), slider de opacidad personalizable y switch de encendido/apagado.
+   - **Base de Datos y Backend Real:** Migración SQL 12 (`20261018180000_12_deposito_cuadrantes_pisos_v05.sql`) aplicada y verificada con SHA-256 en manifiesto. Soporte de 5 formas de almacén en `operacion.almacenes`, niveles en `operacion.niveles_edificio`, malla CAD en `operacion.versiones_planos` y asignaciones físicas en `operacion.asignaciones_cuadrantes_inventario` con RLS, auditoría y outbox.
+   - **Pruebas Automatizadas:** 100% de éxito en suites `test-e2e-deposito-documental.py` (8/8), `test-e2e-lay07.py` (16/16) y `test-e2e-lay02.py` (12/12).
+
+
+
+
+
+
+
