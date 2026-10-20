@@ -920,17 +920,36 @@ function ContenidoInventarioDeposito() {
     }
   }, [tabActiva, renderLienzoOperativo]);
 
-  // Interacción en Lienzo Operativo (Click y arrastre para seleccionar celdas de estiba)
+  // Conversión precisa y calibrada de coordenadas del puntero a índice lineal de cuadrante
   const obtenerIndiceDesdePuntero = useCallback(
-    (canvas: HTMLCanvasElement, e: React.PointerEvent<HTMLCanvasElement>) => {
+    (canvas: HTMLCanvasElement, e: React.PointerEvent<HTMLCanvasElement>, clamped: boolean = false) => {
       const rect = canvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return null;
+
       const scaleX = canvas.width / rect.width;
       const scaleY = canvas.height / rect.height;
-      const x = (e.clientX - rect.left) * scaleX - PAD_OP;
-      const y = (e.clientY - rect.top) * scaleY - PAD_OP;
-      const size = (canvas.width - PAD_OP * 2) / COLS;
-      const col = Math.floor(x / size);
-      const row = Math.floor(y / size);
+
+      // El lienzo operativo (#v4MapCanvas) utiliza un margen interno PAD_OP
+      // para evitar recorte de sombras y bordes superiores.
+      // El lienzo CAD (#floorCanvas) dibuja exactamente desde (0, 0) con resolución pura.
+      const isMapCanvas = canvas.id === 'v4MapCanvas';
+      const pad = isMapCanvas ? PAD_OP : 0;
+
+      const x = (e.clientX - rect.left) * scaleX - pad;
+      const y = (e.clientY - rect.top) * scaleY - pad;
+      const cellSize = (canvas.width - pad * 2) / COLS;
+
+      if (cellSize <= 0) return null;
+
+      let col = Math.floor(x / cellSize);
+      let row = Math.floor(y / cellSize);
+
+      if (clamped) {
+        col = Math.max(0, Math.min(COLS - 1, col));
+        row = Math.max(0, Math.min(ROWS - 1, row));
+        return row * COLS + col;
+      }
+
       return row >= 0 && row < ROWS && col >= 0 && col < COLS ? row * COLS + col : null;
     },
     [COLS, ROWS],
@@ -1279,7 +1298,10 @@ function ContenidoInventarioDeposito() {
 
   const manejarPointerMoveCad = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!canvasFloorRef.current || !almacenActivo) return;
-    const hit = obtenerIndiceDesdePuntero(canvasFloorRef.current, e);
+    const d = arrastreCadRef.current;
+    const isDraggingRect = d?.mode === 'rect';
+    const hit = obtenerIndiceDesdePuntero(canvasFloorRef.current, e, isDraggingRect);
+
     if (hit !== null) {
       const r = Math.floor(hit / COLS);
       const c = hit % COLS;
@@ -1294,7 +1316,6 @@ function ContenidoInventarioDeposito() {
       );
     }
 
-    const d = arrastreCadRef.current;
     if (!d) return;
 
     d.moved = d.moved || Math.abs(e.clientX - d.startX) > 4 || Math.abs(e.clientY - d.startY) > 4;
@@ -1320,7 +1341,7 @@ function ContenidoInventarioDeposito() {
   const manejarPointerUpCad = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const d = arrastreCadRef.current;
     if (!d || !canvasFloorRef.current || !almacenActivo) return;
-    const hit = obtenerIndiceDesdePuntero(canvasFloorRef.current, e);
+    const hit = obtenerIndiceDesdePuntero(canvasFloorRef.current, e, d.mode === 'rect');
     arrastreCadRef.current = null;
 
     if (d.mode === 'pan') {
@@ -1328,7 +1349,7 @@ function ContenidoInventarioDeposito() {
       return;
     }
 
-    // Clic sobre zona existente
+    // Clic sobre zona existente (sin arrastre)
     if (!d.moved && hit !== null && geo.cellAllowed(hit, almacenActivo, nivelActivo, COLS) && mapeoGruposPorCelda[hit]) {
       const g = mapeoGruposPorCelda[hit];
       if (capasOcultas.has(g.id)) {
@@ -1345,6 +1366,7 @@ function ContenidoInventarioDeposito() {
     renderLienzoCad();
   };
 
+  // Atajos de teclado en Diseñador CAD (Ctrl+Z deshacer, Ctrl+Y rehacer, Esc limpiar)
   // Deshacer / Rehacer CAD
   const guardarHistorialCad = useCallback(() => {
     const snap = JSON.stringify(gruposPorPiso);
@@ -1379,6 +1401,52 @@ function ContenidoInventarioDeposito() {
     setGrupoActivoId(null);
     showToast('Cambio restaurado.');
   };
+
+  useEffect(() => {
+    if (tabActiva !== 'cad') return;
+    const manejarTecladoCad = (e: KeyboardEvent) => {
+      if (
+        modalAlmacenAbierto ||
+        modalPisoAbierto ||
+        modalGrupoAbierto ||
+        modalSalidaAbierto ||
+        modalTrasladoAbierto
+      ) {
+        return;
+      }
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+
+      if (e.key === 'Escape') {
+        setCeldasSeleccionadasCad(new Set());
+        setGrupoActivoId(null);
+        arrastreCadRef.current = null;
+        renderLienzoCad();
+      } else if (e.key === 'z' && (e.ctrlKey || e.metaKey) && !e.shiftKey) {
+        e.preventDefault();
+        deshacerCad();
+      } else if (
+        (e.key === 'y' && (e.ctrlKey || e.metaKey)) ||
+        (e.key === 'z' && (e.ctrlKey || e.metaKey) && e.shiftKey)
+      ) {
+        e.preventDefault();
+        rehacerCad();
+      }
+    };
+
+    window.addEventListener('keydown', manejarTecladoCad);
+    return () => window.removeEventListener('keydown', manejarTecladoCad);
+  }, [
+    tabActiva,
+    modalAlmacenAbierto,
+    modalPisoAbierto,
+    modalGrupoAbierto,
+    modalSalidaAbierto,
+    modalTrasladoAbierto,
+    deshacerCad,
+    rehacerCad,
+    renderLienzoCad,
+  ]);
 
   // Guardar plano en PostgreSQL
   const guardarPlanoEnApi = async () => {
