@@ -393,6 +393,27 @@ export class AlmacenesRepositorio {
           [contexto.organizacionId, almacenId, nextRev, contexto.usuarioId, JSON.stringify(datosMalla)],
         );
         versionId = insertRes.rows[0].id;
+
+        // Copiar niveles_planos de la última versión existente para que la nueva revisión no quede sin niveles
+        const ultimaVersion = await cliente.query(
+          `SELECT id FROM operacion.versiones_planos
+           WHERE organizacion_id = $1 AND almacen_id = $2 AND id <> $3
+           ORDER BY numero_revision DESC LIMIT 1`,
+          [contexto.organizacionId, almacenId, versionId],
+        );
+        if (ultimaVersion.rows.length > 0) {
+          await cliente.query(
+            `INSERT INTO operacion.niveles_planos (
+               organizacion_id, version_plano_id, nivel_edificio_id, elevacion_m,
+               altura_libre_m, contorno, usuario_creacion_id
+             )
+             SELECT organizacion_id, $2, nivel_edificio_id, elevacion_m,
+                    altura_libre_m, contorno, $3
+             FROM operacion.niveles_planos
+             WHERE organizacion_id = $1 AND version_plano_id = $4`,
+            [contexto.organizacionId, versionId, contexto.usuarioId, ultimaVersion.rows[0].id],
+          );
+        }
       }
 
       return { versionPlanoId: versionId, datosMalla };

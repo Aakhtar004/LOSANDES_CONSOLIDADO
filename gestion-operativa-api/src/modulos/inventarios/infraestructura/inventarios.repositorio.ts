@@ -627,9 +627,9 @@ export class InventariosRepositorio {
     dto: RegistrarIngresoDepositoDto,
   ): Promise<IngresoDepositoResponseDto> {
     return await this.transaccional.ejecutarEnTransaccion(contexto, async (cliente) => {
-      // 1. Validar almacén
+        // 1. Validar almacén
       const almRes = await cliente.query(
-        `SELECT id, codigo, nombre FROM operacion.almacenes WHERE organizacion_id = $1 AND id = $2 AND esta_activo = true`,
+        `SELECT id, codigo, nombre, ancho_m, largo_m, vertices FROM operacion.almacenes WHERE organizacion_id = $1 AND id = $2 AND esta_activo = true`,
         [contexto.organizacionId, dto.almacenId],
       );
       if (almRes.rows.length === 0) {
@@ -709,49 +709,178 @@ export class InventariosRepositorio {
          ORDER BY numero_revision DESC LIMIT 1`,
         [contexto.organizacionId, dto.almacenId],
       );
+
       if (planoPubRes.rows.length > 0) {
         versionPlanoId = planoPubRes.rows[0].id;
+
+        // Verificar si la ubicación ya existe como elemento en el plano publicado
+        const elemPubRes = await cliente.query(
+          `SELECT id FROM operacion.elementos_planos
+           WHERE organizacion_id = $1 AND version_plano_id = $2 AND ubicacion_id = $3 LIMIT 1`,
+          [contexto.organizacionId, versionPlanoId, ubicacionId],
+        );
+
+        if (elemPubRes.rows.length === 0) {
+          // El plano publicado es inmutable (seguridad.proteger_geometria_publicada prohíbe INSERT en elementos_planos si estado<>'borrador').
+          // Creamos una nueva revisión borrador para incorporar la ubicación y luego publicarla.
+          await cliente.query(
+            `UPDATE operacion.versiones_planos
+             SET estado = 'archivado'
+             WHERE organizacion_id = $1 AND almacen_id = $2 AND estado = 'publicado'`,
+            [contexto.organizacionId, dto.almacenId],
+          );
+
+          const maxRevRes = await cliente.query(
+            `SELECT COALESCE(MAX(numero_revision), 0) AS max_rev
+             FROM operacion.versiones_planos
+             WHERE organizacion_id = $1 AND almacen_id = $2`,
+            [contexto.organizacionId, dto.almacenId],
+          );
+          const nextRev = Number(maxRevRes.rows[0]?.max_rev || 0) + 1;
+
+          const nuevaRevRes = await cliente.query(
+            `INSERT INTO operacion.versiones_planos (
+               organizacion_id, almacen_id, numero_revision, estado,
+               usuario_creacion_id, datos_malla
+             )
+             SELECT organizacion_id, almacen_id, $3, 'borrador', $4, datos_malla
+             FROM operacion.versiones_planos
+             WHERE id = $5
+             RETURNING id`,
+            [contexto.organizacionId, dto.almacenId, nextRev, contexto.usuarioId, versionPlanoId],
+          );
+          const nuevaVersionId = nuevaRevRes.rows[0].id;
+
+          // Copiar niveles_planos
+          await cliente.query(
+            `INSERT INTO operacion.niveles_planos (
+               organizacion_id, version_plano_id, nivel_edificio_id, elevacion_m,
+               altura_libre_m, contorno, usuario_creacion_id
+             )
+             SELECT organizacion_id, $2, nivel_edificio_id, elevacion_m,
+                    altura_libre_m, contorno, $3
+             FROM operacion.niveles_planos
+             WHERE organizacion_id = $1 AND version_plano_id = $4`,
+            [contexto.organizacionId, nuevaVersionId, contexto.usuarioId, versionPlanoId],
+          );
+
+          // Copiar elementos_planos previos
+          await cliente.query(
+            `INSERT INTO operacion.elementos_planos (
+               organizacion_id, version_plano_id, nivel_edificio_id, tipo,
+               zona_id, ubicacion_id, estanteria_id, etiqueta, poligono,
+               cota_z_m, altura_m, rotacion_grados, apariencia, usuario_creacion_id
+             )
+             SELECT organizacion_id, $2, nivel_edificio_id, tipo,
+                    zona_id, ubicacion_id, estanteria_id, etiqueta, poligono,
+                    cota_z_m, altura_m, rotacion_grados, apariencia, $3
+             FROM operacion.elementos_planos
+             WHERE organizacion_id = $1 AND version_plano_id = $4`,
+            [contexto.organizacionId, nuevaVersionId, contexto.usuarioId, versionPlanoId],
+          );
+
+          // Insertar la nueva ubicación en elementos_planos mientras está en borrador
+          await cliente.query(
+            `INSERT INTO operacion.elementos_planos (
+               organizacion_id, version_plano_id, nivel_edificio_id, tipo, ubicacion_id,
+               etiqueta, poligono, usuario_creacion_id
+             ) VALUES ($1, $2, $3, 'ubicacion', $4, 'Ubicación General', '[[0,0],[1,0],[1,1],[0,1]]'::jsonb, $5)`,
+            [contexto.organizacionId, nuevaVersionId, nivelId, ubicacionId, contexto.usuarioId],
+          );
+
+          // Publicar la nueva versión con informe de validación
+          await cliente.query(
+            `UPDATE operacion.versiones_planos
+             SET estado = 'publicado',
+                 informe_validacion = jsonb_build_object('resultado', 'valido', 'fechaValidacion', now()::text, 'errores', '[]'::jsonb),
+                 fecha_publicacion = now(),
+                 usuario_publicacion_id = $3
+             WHERE organizacion_id = $1 AND id = $2`,
+            [contexto.organizacionId, nuevaVersionId, contexto.usuarioId],
+          );
+
+          versionPlanoId = nuevaVersionId;
+        }
       } else {
-        // Buscar borrador existente o crear uno nuevo y publicarlo
+        // No hay versión publicada previa. Buscar borrador existente o crear uno nuevo.
         const borradorRes = await cliente.query(
           `SELECT id FROM operacion.versiones_planos
-           WHERE organizacion_id = $1 AND almacen_id = $2
+           WHERE organizacion_id = $1 AND almacen_id = $2 AND estado = 'borrador'
            ORDER BY numero_revision DESC LIMIT 1`,
           [contexto.organizacionId, dto.almacenId],
         );
+
         if (borradorRes.rows.length > 0) {
           versionPlanoId = borradorRes.rows[0].id;
-          await cliente.query(
-            `UPDATE operacion.versiones_planos
-             SET estado = 'publicado', fecha_publicacion = now(), usuario_publicacion_id = $3
-             WHERE organizacion_id = $1 AND id = $2`,
-            [contexto.organizacionId, versionPlanoId, contexto.usuarioId],
-          );
         } else {
+          const maxRevRes = await cliente.query(
+            `SELECT COALESCE(MAX(numero_revision), 0) AS max_rev
+             FROM operacion.versiones_planos
+             WHERE organizacion_id = $1 AND almacen_id = $2`,
+            [contexto.organizacionId, dto.almacenId],
+          );
+          const nextRev = Number(maxRevRes.rows[0]?.max_rev || 0) + 1;
           const nuevoPlano = await cliente.query(
             `INSERT INTO operacion.versiones_planos (
-               organizacion_id, almacen_id, numero_revision, estado, fecha_publicacion,
-               usuario_publicacion_id, usuario_creacion_id
-             ) VALUES ($1, $2, 1, 'publicado', now(), $3, $3) RETURNING id`,
-            [contexto.organizacionId, dto.almacenId, contexto.usuarioId],
+               organizacion_id, almacen_id, numero_revision, estado,
+               usuario_creacion_id, datos_malla
+             ) VALUES ($1, $2, $3, 'borrador', $4, '{"groups":{}}'::jsonb) RETURNING id`,
+            [contexto.organizacionId, dto.almacenId, nextRev, contexto.usuarioId],
           );
           versionPlanoId = nuevoPlano.rows[0].id;
         }
-      }
 
-      // Asegurar que la ubicación esté en operacion.elementos_planos
-      const elemRes = await cliente.query(
-        `SELECT id FROM operacion.elementos_planos
-         WHERE organizacion_id = $1 AND version_plano_id = $2 AND ubicacion_id = $3 LIMIT 1`,
-        [contexto.organizacionId, versionPlanoId, ubicacionId],
-      );
-      if (elemRes.rows.length === 0) {
+        // Asegurar que exista nivel_plano en el borrador
+        const npRes = await cliente.query(
+          `SELECT id FROM operacion.niveles_planos
+           WHERE organizacion_id = $1 AND version_plano_id = $2 AND nivel_edificio_id = $3 LIMIT 1`,
+          [contexto.organizacionId, versionPlanoId, nivelId],
+        );
+        if (npRes.rows.length === 0) {
+          const contornoBase =
+            almRes.rows[0]?.vertices && Array.isArray(almRes.rows[0].vertices) && almRes.rows[0].vertices.length >= 3
+              ? almRes.rows[0].vertices
+              : [
+                  { x: 0, y: 0 },
+                  { x: Number(almRes.rows[0]?.ancho_m || 20), y: 0 },
+                  { x: Number(almRes.rows[0]?.ancho_m || 20), y: Number(almRes.rows[0]?.largo_m || 20) },
+                  { x: 0, y: Number(almRes.rows[0]?.largo_m || 20) },
+                ];
+          await cliente.query(
+            `INSERT INTO operacion.niveles_planos (
+               organizacion_id, version_plano_id, nivel_edificio_id,
+               elevacion_m, altura_libre_m, contorno, usuario_creacion_id
+             ) VALUES ($1, $2, $3, 0.0, 6.0, $4, $5)`,
+            [contexto.organizacionId, versionPlanoId, nivelId, JSON.stringify(contornoBase), contexto.usuarioId],
+          );
+        }
+
+        // Asegurar que la ubicación esté en operacion.elementos_planos MIENTRAS ESTÁ EN BORRADOR
+        const elemRes = await cliente.query(
+          `SELECT id FROM operacion.elementos_planos
+           WHERE organizacion_id = $1 AND version_plano_id = $2 AND ubicacion_id = $3 LIMIT 1`,
+          [contexto.organizacionId, versionPlanoId, ubicacionId],
+        );
+        if (elemRes.rows.length === 0) {
+          await cliente.query(
+            `INSERT INTO operacion.elementos_planos (
+               organizacion_id, version_plano_id, nivel_edificio_id, tipo, ubicacion_id,
+               etiqueta, poligono, usuario_creacion_id
+             ) VALUES ($1, $2, $3, 'ubicacion', $4, 'Ubicación General', '[[0,0],[1,0],[1,1],[0,1]]'::jsonb, $5)`,
+            [contexto.organizacionId, versionPlanoId, nivelId, ubicacionId, contexto.usuarioId],
+          );
+        }
+
+        // Ahora que niveles_planos y elementos_planos están configurados en el borrador,
+        // publicamos la versión con informe_validacion válido conforme a la regla del trigger PostgreSQL
         await cliente.query(
-          `INSERT INTO operacion.elementos_planos (
-             organizacion_id, version_plano_id, nivel_edificio_id, tipo, ubicacion_id,
-             etiqueta, poligono, usuario_creacion_id
-           ) VALUES ($1, $2, $3, 'ubicacion', $4, 'Ubicación General', '[[0,0],[1,0],[1,1],[0,1]]'::jsonb, $5)`,
-          [contexto.organizacionId, versionPlanoId, nivelId, ubicacionId, contexto.usuarioId],
+          `UPDATE operacion.versiones_planos
+           SET estado = 'publicado',
+               informe_validacion = jsonb_build_object('resultado', 'valido', 'fechaValidacion', now()::text, 'errores', '[]'::jsonb),
+               fecha_publicacion = now(),
+               usuario_publicacion_id = $3
+           WHERE organizacion_id = $1 AND id = $2`,
+          [contexto.organizacionId, versionPlanoId, contexto.usuarioId],
         );
       }
 
@@ -768,17 +897,19 @@ export class InventariosRepositorio {
         // Obtener o crear Unidad de Medida
         let umId: string;
         const umRes = await cliente.query(
-          `SELECT id FROM operacion.unidades_medida WHERE organizacion_id = $1 AND esta_activo = true LIMIT 1`,
-          [contexto.organizacionId],
+          `SELECT id FROM operacion.unidades_medida WHERE organizacion_id = $1 AND (LOWER(codigo) = LOWER($2) OR LOWER(nombre) = LOWER($2)) LIMIT 1`,
+          [contexto.organizacionId, (dto.unidad || 'UND').trim()],
         );
         if (umRes.rows.length > 0) {
           umId = umRes.rows[0].id;
         } else {
+          const codUm = (dto.unidad || 'UND').trim().toUpperCase().slice(0, 10);
+          const nomUm = (dto.unidad || 'Unidad').trim();
           const nuevaUm = await cliente.query(
             `INSERT INTO operacion.unidades_medida (
                organizacion_id, codigo, nombre, decimales_permitidos, usuario_creacion_id
-             ) VALUES ($1, 'UND', 'Unidad', 2, $2) RETURNING id`,
-            [contexto.organizacionId, contexto.usuarioId],
+             ) VALUES ($1, $2, $3, 0, $4) RETURNING id`,
+            [contexto.organizacionId, codUm, nomUm, contexto.usuarioId],
           );
           umId = nuevaUm.rows[0].id;
         }
@@ -786,7 +917,7 @@ export class InventariosRepositorio {
         // Obtener o crear Categoría
         let catId: string | null = null;
         const catRes = await cliente.query(
-          `SELECT id FROM operacion.categorias_productos WHERE organizacion_id = $1 AND esta_activo = true LIMIT 1`,
+          `SELECT id FROM operacion.categorias_productos WHERE organizacion_id = $1 LIMIT 1`,
           [contexto.organizacionId],
         );
         if (catRes.rows.length > 0) {

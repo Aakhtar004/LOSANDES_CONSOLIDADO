@@ -46,16 +46,16 @@ CREATE POLICY asignaciones_cuadrantes_consulta ON operacion.asignaciones_cuadran
 
 CREATE POLICY asignaciones_cuadrantes_insercion ON operacion.asignaciones_cuadrantes_inventario
   FOR INSERT TO ejecucion_operativa
-  WITH CHECK (seguridad.tiene_permiso(organizacion_id, 'M03', 'operar', NULL) AND usuario_creacion_id = seguridad.obtener_usuario_actual());
+  WITH CHECK ((seguridad.tiene_permiso(organizacion_id, 'M03', 'escribir', NULL) OR seguridad.tiene_permiso(organizacion_id, 'M03', 'contabilizar', NULL)) AND usuario_creacion_id = seguridad.obtener_usuario_actual());
 
 CREATE POLICY asignaciones_cuadrantes_actualizacion ON operacion.asignaciones_cuadrantes_inventario
   FOR UPDATE TO ejecucion_operativa
-  USING (seguridad.tiene_permiso(organizacion_id, 'M03', 'operar', NULL))
-  WITH CHECK (seguridad.tiene_permiso(organizacion_id, 'M03', 'operar', NULL));
+  USING (seguridad.tiene_permiso(organizacion_id, 'M03', 'escribir', NULL) OR seguridad.tiene_permiso(organizacion_id, 'M03', 'contabilizar', NULL))
+  WITH CHECK (seguridad.tiene_permiso(organizacion_id, 'M03', 'escribir', NULL) OR seguridad.tiene_permiso(organizacion_id, 'M03', 'contabilizar', NULL));
 
 CREATE POLICY asignaciones_cuadrantes_eliminacion ON operacion.asignaciones_cuadrantes_inventario
   FOR DELETE TO ejecucion_operativa
-  USING (seguridad.tiene_permiso(organizacion_id, 'M03', 'operar', NULL));
+  USING (seguridad.tiene_permiso(organizacion_id, 'M03', 'escribir', NULL) OR seguridad.tiene_permiso(organizacion_id, 'M03', 'contabilizar', NULL));
 
 CREATE TRIGGER control_version
   BEFORE UPDATE ON operacion.asignaciones_cuadrantes_inventario
