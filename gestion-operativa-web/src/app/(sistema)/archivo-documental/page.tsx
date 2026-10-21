@@ -96,25 +96,19 @@ export interface ExpedienteDocumental {
   usuarioModificacionNombre?: string;
   cantidadCuadrantesAsignados?: number;
   cuadrantesAsignados?: string[] | null;
+  almacenIdUbicado?: string | null;
+  pisoNumeroUbicado?: number | null;
+  nivelEdificioIdUbicado?: string | null;
   adjuntos?: AdjuntoItem[];
 }
 
 function estaUbicadoEnDeposito(exp: ExpedienteDocumental | null | undefined): boolean {
   if (!exp) return false;
-  if (!exp.almacenId) return false;
   if (exp.estado === 'pendiente') return false;
-  if (typeof exp.cantidadCuadrantesAsignados === 'number') {
-    return exp.cantidadCuadrantesAsignados > 0;
-  }
-  if (exp.movimientoOperativoId) return true;
-  if (
-    exp.ubicacionFisica &&
-    exp.ubicacionFisica.trim() !== '' &&
-    !exp.ubicacionFisica.toLowerCase().includes('sin ubicaci')
-  ) {
-    return true;
-  }
-  return false;
+  // Debe tener almacén ubicado y cuadrantes asignados activos
+  const tieneAlmacen = Boolean(exp.almacenIdUbicado || exp.almacenId);
+  const tieneCuadrantes = typeof exp.cantidadCuadrantesAsignados === 'number' && exp.cantidadCuadrantesAsignados > 0;
+  return tieneAlmacen && tieneCuadrantes;
 }
 
 export interface KpisDocumentales {
@@ -235,7 +229,7 @@ export default function PaginaControlDocumental() {
 
     try {
       // 2. Clientes / Propietarios reales
-      const resCli = await ClienteApi.get<any[]>('/deposito/propietarios');
+      const resCli = await ClienteApi.get<any[]>('/inventario/maestros/propietarios');
       if (resCli && Array.isArray(resCli)) {
         setClientes(resCli);
       }
@@ -545,15 +539,14 @@ export default function PaginaControlDocumental() {
     if (filtroFechaDesde) params.append('fechaDesde', filtroFechaDesde);
     if (filtroFechaHasta) params.append('fechaHasta', filtroFechaHasta);
 
-    const baseUrl = process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:4000/api/v1';
-    window.open(`${baseUrl}/archivo/expedientes-documentales/exportar?${params.toString()}`, '_blank');
+    window.open(`/api/v1/archivo/expedientes-documentales/exportar?${params.toString()}`, '_blank');
   };
 
   // Redirección directa al mapa del depósito con datos vinculados completos
   const redirigirADeposito = (exp: ExpedienteDocumental) => {
     if (!estaUbicadoEnDeposito(exp)) {
       setError(
-        `El expediente «${exp.numeroDocumento}» no cuenta con zona ni cuadrantes asignados en el depósito (o su zona fue retirada).`,
+        `El expediente «${exp.numeroDocumento}» no cuenta con zona ni cuadrantes asignados activos en el depósito (o su mercancía ya fue retirada/liberada).`,
       );
       setTimeout(() => setError(null), 5000);
       return;
@@ -562,8 +555,18 @@ export default function PaginaControlDocumental() {
       ingreso: exp.numeroDocumento,
       cliente: exp.clienteNombre || '',
     });
-    if (exp.almacenId) {
-      params.append('almacenId', exp.almacenId);
+    const almacenDestino = exp.almacenIdUbicado || exp.almacenId;
+    if (almacenDestino) {
+      params.append('almacenId', almacenDestino);
+    }
+    if (exp.pisoNumeroUbicado !== undefined && exp.pisoNumeroUbicado !== null) {
+      params.append('piso', exp.pisoNumeroUbicado.toString());
+    }
+    if (exp.movimientoOperativoId) {
+      params.append('movimientoId', exp.movimientoOperativoId);
+    }
+    if (exp.id) {
+      params.append('expedienteId', exp.id);
     }
     router.push(`/inventario-deposito?${params.toString()}`);
   };

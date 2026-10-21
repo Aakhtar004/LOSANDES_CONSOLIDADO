@@ -38,8 +38,15 @@ export class DatabaseProvider implements OnModuleDestroy {
   }
 
   async ejecutarAutenticacion<T = any>(query: string, params?: any[]): Promise<T[]> {
-    const res = await this.poolAutenticacion.query(query, params);
-    return res.rows;
+    const client = await this.poolAutenticacion.connect();
+    try {
+      await client.query('SET ROLE ejecucion_autenticacion');
+      const res = await client.query(query, params);
+      return res.rows;
+    } finally {
+      await client.query('RESET ROLE').catch(() => {});
+      client.release();
+    }
   }
 
   async ejecutarOperativo<T = any>(query: string, params?: any[]): Promise<T[]> {

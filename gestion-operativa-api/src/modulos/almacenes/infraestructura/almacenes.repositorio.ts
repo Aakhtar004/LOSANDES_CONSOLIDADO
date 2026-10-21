@@ -210,6 +210,7 @@ export class AlmacenesRepositorio {
         SELECT id, almacen_id AS "almacenId", codigo, nombre,
                COALESCE(piso_numero, 1)::int AS "pisoNumero",
                COALESCE(retiro_m, 0.0)::float AS "retiroMetros",
+               COALESCE(altura_metros, 3.0)::float AS "alturaMetros",
                poligono, esta_activo AS "estaActivo"
         FROM operacion.niveles_edificio
         WHERE organizacion_id = $1 AND almacen_id = $2 AND esta_activo = true
@@ -233,14 +234,16 @@ export class AlmacenesRepositorio {
       const maxPiso = totalPisosRes.rows[0].max_piso || 0;
       const siguienteNumero = dto.pisoNumero || (maxPiso + 1);
       const codigoPiso = dto.codigo || (siguienteNumero === 1 ? 'PB' : `P${siguienteNumero}`);
+      const altura = dto.alturaMetros && dto.alturaMetros > 0 ? dto.alturaMetros : 3.0;
 
       const sql = `
         INSERT INTO operacion.niveles_edificio (
-          organizacion_id, almacen_id, codigo, nombre, piso_numero, retiro_m, poligono, usuario_creacion_id
+          organizacion_id, almacen_id, codigo, nombre, piso_numero, retiro_m, altura_metros, poligono, usuario_creacion_id
         )
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
         RETURNING id, almacen_id AS "almacenId", codigo, nombre,
                   piso_numero AS "pisoNumero", retiro_m::float AS "retiroMetros",
+                  COALESCE(altura_metros, 3.0)::float AS "alturaMetros",
                   poligono, esta_activo AS "estaActivo"
       `;
       const res = await cliente.query(sql, [
@@ -250,6 +253,7 @@ export class AlmacenesRepositorio {
         dto.nombre.trim(),
         siguienteNumero,
         dto.retiroMetros || 0.0,
+        altura,
         dto.poligono ? JSON.stringify(dto.poligono) : null,
         contexto.usuarioId,
       ]);
@@ -273,22 +277,38 @@ export class AlmacenesRepositorio {
     dto: ActualizarPisoDto,
   ): Promise<PisoItem> {
     return await this.transaccional.ejecutarEnTransaccion(contexto, async (cliente) => {
+      let targetPisoId = pisoId;
+      const esUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(pisoId);
+      if (!esUuid) {
+        const num = parseInt(pisoId, 10);
+        const resNum = await cliente.query(
+          `SELECT id FROM operacion.niveles_edificio WHERE organizacion_id = $1 AND almacen_id = $2 AND piso_numero = $3 AND esta_activo = true LIMIT 1`,
+          [contexto.organizacionId, almacenId, isNaN(num) ? 1 : num],
+        );
+        if (resNum.rows.length > 0) {
+          targetPisoId = resNum.rows[0].id;
+        }
+      }
+
       const sql = `
         UPDATE operacion.niveles_edificio
         SET nombre = COALESCE($4, nombre),
             retiro_m = COALESCE($5, retiro_m),
-            poligono = COALESCE($6, poligono)
+            altura_metros = COALESCE($6, altura_metros),
+            poligono = COALESCE($7, poligono)
         WHERE organizacion_id = $1 AND almacen_id = $2 AND id = $3
         RETURNING id, almacen_id AS "almacenId", codigo, nombre,
                   piso_numero AS "pisoNumero", retiro_m::float AS "retiroMetros",
+                  COALESCE(altura_metros, 3.0)::float AS "alturaMetros",
                   poligono, esta_activo AS "estaActivo"
       `;
       const res = await cliente.query(sql, [
         contexto.organizacionId,
         almacenId,
-        pisoId,
+        targetPisoId,
         dto.nombre?.trim() || null,
         dto.retiroMetros !== undefined ? dto.retiroMetros : null,
+        dto.alturaMetros !== undefined ? dto.alturaMetros : null,
         dto.poligono ? JSON.stringify(dto.poligono) : null,
       ]);
       if (res.rows.length === 0) {
@@ -304,6 +324,19 @@ export class AlmacenesRepositorio {
     pisoId: UUID,
   ): Promise<{ id: UUID; mensaje: string }> {
     return await this.transaccional.ejecutarEnTransaccion(contexto, async (cliente) => {
+      let targetPisoId = pisoId;
+      const esUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(pisoId);
+      if (!esUuid) {
+        const num = parseInt(pisoId, 10);
+        const resNum = await cliente.query(
+          `SELECT id FROM operacion.niveles_edificio WHERE organizacion_id = $1 AND almacen_id = $2 AND piso_numero = $3 AND esta_activo = true LIMIT 1`,
+          [contexto.organizacionId, almacenId, isNaN(num) ? 1 : num],
+        );
+        if (resNum.rows.length > 0) {
+          targetPisoId = resNum.rows[0].id;
+        }
+      }
+
       const countRes = await cliente.query(
         `SELECT COUNT(*)::int AS total FROM operacion.niveles_edificio WHERE organizacion_id = $1 AND almacen_id = $2 AND esta_activo = true`,
         [contexto.organizacionId, almacenId],
@@ -313,16 +346,16 @@ export class AlmacenesRepositorio {
       }
 
       const asignacionesRes = await cliente.query(
-        `SELECT COUNT(*)::int AS total FROM operacion.asignaciones_cuadrantes_inventario WHERE organizacion_id = $1 AND nivel_edificio_id = $2`,
-        [contexto.organizacionId, pisoId],
+        `SELECT COUNT(*)::int AS total FROM operacion.asignaciones_cuadrantes_inventario WHERE organizacion_id = $1 AND nivel_edificio_id = $2 AND estado = 'activo'`,
+        [contexto.organizacionId, targetPisoId],
       );
       if (asignacionesRes.rows[0].total > 0) {
-        throw new ErrorDominio('No se puede eliminar un piso con mercancía asignada en sus cuadrantes.');
+        throw new ErrorDominio('No se puede eliminar un piso con mercancía activa asignada en sus cuadrantes.');
       }
 
       await cliente.query(
         `UPDATE operacion.niveles_edificio SET esta_activo = false WHERE organizacion_id = $1 AND almacen_id = $2 AND id = $3`,
-        [contexto.organizacionId, almacenId, pisoId],
+        [contexto.organizacionId, almacenId, targetPisoId],
       );
 
       await cliente.query(

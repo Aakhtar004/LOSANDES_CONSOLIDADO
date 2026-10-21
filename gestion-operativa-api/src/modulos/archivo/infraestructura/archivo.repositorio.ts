@@ -789,13 +789,37 @@ export class ArchivoRepositorio {
           COALESCE((
             SELECT COUNT(*)::int
             FROM operacion.asignaciones_cuadrantes_inventario aci
-            WHERE aci.movimiento_id = ed.movimiento_operativo_id
+            WHERE (aci.movimiento_id = ed.movimiento_operativo_id OR aci.expediente_documental_id = ed.id)
+              AND aci.estado = 'activo'
           ), 0) AS "cantidadCuadrantesAsignados",
           (
             SELECT json_agg(aci.codigo_cuadrante)
             FROM operacion.asignaciones_cuadrantes_inventario aci
-            WHERE aci.movimiento_id = ed.movimiento_operativo_id
+            WHERE (aci.movimiento_id = ed.movimiento_operativo_id OR aci.expediente_documental_id = ed.id)
+              AND aci.estado = 'activo'
           ) AS "cuadrantesAsignados",
+          (
+            SELECT aci.almacen_id
+            FROM operacion.asignaciones_cuadrantes_inventario aci
+            WHERE (aci.movimiento_id = ed.movimiento_operativo_id OR aci.expediente_documental_id = ed.id)
+              AND aci.estado = 'activo'
+            LIMIT 1
+          ) AS "almacenIdUbicado",
+          (
+            SELECT ne.piso_numero
+            FROM operacion.asignaciones_cuadrantes_inventario aci
+            JOIN operacion.niveles_edificio ne ON ne.id = aci.nivel_edificio_id
+            WHERE (aci.movimiento_id = ed.movimiento_operativo_id OR aci.expediente_documental_id = ed.id)
+              AND aci.estado = 'activo'
+            LIMIT 1
+          ) AS "pisoNumeroUbicado",
+          (
+            SELECT aci.nivel_edificio_id
+            FROM operacion.asignaciones_cuadrantes_inventario aci
+            WHERE (aci.movimiento_id = ed.movimiento_operativo_id OR aci.expediente_documental_id = ed.id)
+              AND aci.estado = 'activo'
+            LIMIT 1
+          ) AS "nivelEdificioIdUbicado",
           ed.fecha_archivo_fisico AS "fechaArchivoFisico",
           ed.observaciones,
           ed.version_fila AS "versionFila",

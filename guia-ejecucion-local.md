@@ -22,7 +22,7 @@ docker compose ps
 docker compose exec base-datos pg_isready -U administrador_bd -d gestion_operativa
 ```
 
-### 2.2 Aplicación de Migraciones Versionadas (01 a 10)
+### 2.2 Aplicación de Migraciones Versionadas (01 a 13)
 ```powershell
 cd d:\PY_LOSANDES_CONSOLIDADO\Base_Datos_Gestion_Operativa_v06
 python aplicar-migraciones.py --docker

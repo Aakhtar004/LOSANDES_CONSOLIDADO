@@ -38,12 +38,19 @@ export class RolesGuard implements CanActivate {
       return true;
     }
 
+    const ACCIONES_SENSIBLES = ['aprobar', 'contabilizar', 'anular', 'publicar'];
+
     // Verificar permiso explícito
-    const tiene = usuario.permisos.some(
-      (p) =>
-        (p.modulo === permiso.modulo || p.modulo === 'transversal') &&
-        (p.accion === permiso.accion || p.accion === 'escribir' || p.accion === 'configurar'),
-    );
+    const tiene = usuario.permisos.some((p) => {
+      const moduloCoincide = p.modulo === permiso.modulo || p.modulo === 'transversal';
+      if (!moduloCoincide) return false;
+      if (p.accion === permiso.accion) return true;
+      if (ACCIONES_SENSIBLES.includes(permiso.accion)) {
+        // Acciones sensibles exigen permiso exacto o 'configurar'
+        return p.accion === 'configurar';
+      }
+      return p.accion === 'escribir' || p.accion === 'configurar';
+    });
 
     if (!tiene) {
       throw new ErrorPermisoDenegado(

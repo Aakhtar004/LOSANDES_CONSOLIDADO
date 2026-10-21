@@ -118,45 +118,7 @@ export class GestionarMovimientosFinancierosCasoUso {
       throw new BadRequestException('El importe a transferir debe ser mayor a 0');
     }
 
-    // Verificar saldo disponible en cuenta origen
-    const cuentaOrigen = await this.repositorio.obtenerCuentaPorId({ organizacionId: orgId, usuarioId: usrId }, dto.cuentaOrigenId);
-    if (!cuentaOrigen) throw new NotFoundException('Cuenta origen no encontrada');
-    if (cuentaOrigen.saldoActual < dto.importe) {
-      throw new BadRequestException(`Saldo insuficiente en cuenta origen (${cuentaOrigen.saldoActual.toFixed(2)} PEN)`);
-    }
-
-    const cuentaDestino = await this.repositorio.obtenerCuentaPorId({ organizacionId: orgId, usuarioId: usrId }, dto.cuentaDestinoId);
-    if (!cuentaDestino) throw new NotFoundException('Cuenta destino no encontrada');
-
-    // Generar claves de idempotencia vinculadas
-    const claveEgreso = crypto.randomUUID();
-    const claveIngreso = crypto.randomUUID();
-
-    const egreso = await this.repositorio.registrarMovimiento({ organizacionId: orgId, usuarioId: usrId }, {
-      cuentaId: dto.cuentaOrigenId,
-      categoriaId: dto.categoriaEgresoId,
-      tipo: 'egreso',
-      importe: dto.importe,
-      fechaMovimiento: dto.fechaMovimiento,
-      descripcion: `Transferencia a ${cuentaDestino.nombre}: ${dto.descripcion}`,
-      estadoFacturacion: 'no_facturado',
-      contraparte: cuentaDestino.nombre,
-      claveIdempotencia: claveEgreso,
-    });
-
-    const ingreso = await this.repositorio.registrarMovimiento({ organizacionId: orgId, usuarioId: usrId }, {
-      cuentaId: dto.cuentaDestinoId,
-      categoriaId: dto.categoriaIngresoId,
-      tipo: 'ingreso',
-      importe: dto.importe,
-      fechaMovimiento: dto.fechaMovimiento,
-      descripcion: `Transferencia recibida de ${cuentaOrigen.nombre}: ${dto.descripcion}`,
-      estadoFacturacion: 'no_facturado',
-      contraparte: cuentaOrigen.nombre,
-      claveIdempotencia: claveIngreso,
-    });
-
-    return { egreso, ingreso };
+    return this.repositorio.transferirEntreCuentas({ organizacionId: orgId, usuarioId: usrId }, dto);
   }
 }
 

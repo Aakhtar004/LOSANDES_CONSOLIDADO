@@ -29,18 +29,39 @@ export class AlmacenamientoLocalService {
     tipoMime: string,
     buffer: Buffer,
   ): Promise<{ documentoId: UUID; versionId: UUID; huellaSha256: string; tamanoBytes: number }> {
+    const CONTENEDORES_PERMITIDOS = [
+      'comprobantes-financieros',
+      'documentos-deposito',
+      'evidencias-asistencia',
+      'evidencias-acceso',
+      'documentos-aduaneros',
+      'archivo-documental',
+    ];
+
+    const contenedorLimpio = path.basename(contenedorId);
+    if (!CONTENEDORES_PERMITIDOS.includes(contenedorLimpio)) {
+      throw new ErrorDominio(`Contenedor de almacenamiento no permitido: ${contenedorId}`);
+    }
+
     // Validar nombre y evitar directory traversal
     const nombreLimpio = path.basename(nombreOriginal);
     const huellaSha256 = crypto.createHash('sha256').update(buffer).digest('hex');
     const tamanoBytes = buffer.length;
 
-    const carpetaContenedor = path.join(this.rutaBaseArchivos, contenedorId);
+    const carpetaContenedor = path.resolve(this.rutaBaseArchivos, contenedorLimpio);
+    if (!carpetaContenedor.startsWith(path.resolve(this.rutaBaseArchivos))) {
+      throw new ErrorDominio('Ruta de contenedor inválida');
+    }
+
     if (!fs.existsSync(carpetaContenedor)) {
       fs.mkdirSync(carpetaContenedor, { recursive: true });
     }
 
     const claveObjeto = `${crypto.randomUUID()}-${nombreLimpio}`;
-    const rutaFisica = path.join(carpetaContenedor, claveObjeto);
+    const rutaFisica = path.resolve(carpetaContenedor, claveObjeto);
+    if (!rutaFisica.startsWith(carpetaContenedor)) {
+      throw new ErrorDominio('Ruta de archivo físico inválida');
+    }
 
     // Escribir archivo atómicamente
     await fs.promises.writeFile(rutaFisica, buffer);
@@ -170,7 +191,10 @@ export class AlmacenamientoLocalService {
       }
 
       const { versionId, documentoId, numeroVersion: numVer, contenedorId, claveObjeto, tipoMime, tamanoBytes, nombreOriginal } = res.rows[0];
-      const rutaFisica = path.join(this.rutaBaseArchivos, contenedorId, claveObjeto);
+      const rutaFisica = path.resolve(this.rutaBaseArchivos, path.basename(contenedorId), path.basename(claveObjeto));
+      if (!rutaFisica.startsWith(path.resolve(this.rutaBaseArchivos))) {
+        throw new ErrorDominio('Ruta de archivo físico no autorizada');
+      }
 
       if (!fs.existsSync(rutaFisica)) {
         throw new ErrorDominio('El archivo físico no se encuentra disponible en almacenamiento');

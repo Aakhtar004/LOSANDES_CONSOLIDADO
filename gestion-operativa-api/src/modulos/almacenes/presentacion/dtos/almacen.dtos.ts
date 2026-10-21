@@ -100,13 +100,20 @@ export class CrearPisoDto {
 
   @IsOptional()
   @IsNumber()
-  @Min(1)
+  @Min(1, { message: 'El número de piso debe ser al menos 1' })
+  @Max(10, { message: 'El número de piso no puede exceder 10' })
   pisoNumero?: number;
 
   @IsOptional()
   @IsNumber()
-  @Min(0)
+  @Min(0, { message: 'El retiro perimetral debe ser mayor o igual a 0' })
   retiroMetros?: number;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0.5, { message: 'La altura del piso debe ser de al menos 0.5 metros' })
+  @Max(30.0, { message: 'La altura del piso no puede exceder 30 metros' })
+  alturaMetros?: number;
 
   @IsOptional()
   @IsArray()
@@ -120,8 +127,14 @@ export class ActualizarPisoDto {
 
   @IsOptional()
   @IsNumber()
-  @Min(0)
+  @Min(0, { message: 'El retiro perimetral debe ser mayor o igual a 0' })
   retiroMetros?: number;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0.5, { message: 'La altura del piso debe ser de al menos 0.5 metros' })
+  @Max(30.0, { message: 'La altura del piso no puede exceder 30 metros' })
+  alturaMetros?: number;
 
   @IsOptional()
   @IsArray()

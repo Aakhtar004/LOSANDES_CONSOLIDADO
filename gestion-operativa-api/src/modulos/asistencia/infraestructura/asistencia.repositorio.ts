@@ -363,6 +363,10 @@ export class AsistenciaRepositorio {
         valores.push(dto.nuevaFechaSalida);
       }
 
+      if (campos.length === 0) {
+        throw new BadRequestException('Debe proporcionar al menos una fecha a corregir (nuevaFechaEntrada o nuevaFechaSalida)');
+      }
+
       const sqlUpdate = `
         UPDATE operacion.jornadas_asistencia
         SET ${campos.join(', ')}

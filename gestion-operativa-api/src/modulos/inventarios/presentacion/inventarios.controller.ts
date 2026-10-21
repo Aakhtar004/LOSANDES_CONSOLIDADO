@@ -29,6 +29,8 @@ import {
   RegistrarBloqueoDto,
   LiberarBloqueoDto,
   RegistrarIngresoDepositoDto,
+  ReubicarMercanciaDepositoDto,
+  RegistrarSalidaDepositoDto,
 } from './dtos/inventario.dtos';
 
 @Controller('inventario')
@@ -197,6 +199,20 @@ export class InventariosController {
       almacenId,
       nivelEdificioId,
     );
+  }
+
+  @PermisoRequerido('M03', 'contabilizar')
+  @Post('reubicaciones-deposito')
+  async reubicarMercanciaDeposito(@Req() req: any, @Body() dto: ReubicarMercanciaDepositoDto) {
+    const usuario = req.usuario as ContextoUsuario;
+    return this.movimientosCasoUso.reubicarMercanciaDeposito(usuario.organizacionId, usuario.usuarioId, dto);
+  }
+
+  @PermisoRequerido('M03', 'contabilizar')
+  @Post('salidas-deposito')
+  async registrarSalidaDeposito(@Req() req: any, @Body() dto: RegistrarSalidaDepositoDto) {
+    const usuario = req.usuario as ContextoUsuario;
+    return this.movimientosCasoUso.registrarSalidaDeposito(usuario.organizacionId, usuario.usuarioId, dto);
   }
 
 

@@ -1,9 +1,9 @@
 # Resumen de Traspaso (HANDOFF)
 
 **Proyecto:** Sistema de Gestión Operativa — Los Andes de América  
-**Versión:** 0.7 (CAM 007)  
-**Fecha:** 6 de octubre de 2026  
-**Estado General:** **SISTEMA COMPLETO IMPLEMENTADO, VALIDADO Y ENTREGADO (100%)**  
+**Versión:** 0.8 (Auditoría Maestra & Word 2026-10-21)  
+**Fecha:** 21 de octubre de 2026  
+**Estado General:** **IMPLEMENTACIÓN COMPLETA DE AUDITORÍA MAESTRA Y MATRIZ WORD ENTREGADA (100%)**  
 **Ramas Git Creadas y Versionadas:**
 - `feature/lay01-fundacion-shell`
 - `feature/lay02-06-deposito-plano`
@@ -124,6 +124,17 @@
        - **Auditoría de Cuadrantes en M06:** `listarExpedientesDocumentales` y `obtenerExpedienteDocumentalPorId` devuelven el conteo de cuadrantes activos asignados (`cantidadCuadrantesAsignados`).
        - **Botón GPS Condicional:** El botón con icono `MapPin` se muestra activo únicamente para documentos ubicados y afiliados a una zona operativa vigente. Para expedientes sin cuadrantes o con zona eliminada, se presenta atenuado con tooltip explicativo y alerta toast bloqueando la redirección ciega.
        - **Aviso Guiado en Depósito:** Al acceder mediante query param `?ingreso=...` a `/inventario-deposito`, si el documento no tiene cuadrantes asignados o su zona fue retirada en el diseñador CAD, se notifica de forma clara.
+    12. **HAL-030 Auditoría Maestra y Requerimientos Funcionales Word (21 de octubre de 2026):**
+        - **Migración 13 y Manifiesto Conciliado:** Hash de Migración 12 intacto (`0621e3...`). Migración 13 aplicada y registrada con SHA-256 (`13fbf8...`). Índice parcial `WHERE (estado = 'activo')` para reuso de celdas liberadas/reubicadas. Soporte para `altura_metros` y FK a expedientes.
+        - **Backend Robusto y Seguro:** Endpoints transaccionales dedicados `POST /api/v1/inventario/reubicaciones-deposito` y `POST /api/v1/inventario/salidas-deposito`. Detección 409 Conflict ante solapamiento de celdas. Resolución precisa UUID/piso ordinal. RolesGuard estricto para acciones sensibles (`aprobar`, `contabilizar`, `anular`, `publicar`). Adopción de rol `ejecucion_autenticacion` en login. Atomicidad con bloqueo determinista `FOR UPDATE` en transferencias M00. Sanitización de path traversal en almacenamiento local. Validación de horas y campos en M02.
+        - **Frontend Operativo Enriquecido:** Ficha contextual interactiva al hacer clic en celdas ocupadas con acciones directas de Salida, Reubicación y Consulta de Ficha Documental. Búsqueda reactiva con autocompletado en tiempo real contra expedientes M06 mostrando status badges (`● Ubicado` / `○ Sin ubicación`). Dirty state tracking en Diseñador CAD ("Guardar plano" inactivo si no hay modificaciones). Zoom envolvente adaptativo automático al centrar mercancía. Persistencia de último almacén visitado. Límites estrictos y altura de pisos en metros. Eliminación de datos demo/almacenes falsos. Corrección de rutas de exportación CSV y propietarios.
+        - **Compilación y Verificación de Tipos:** `pnpm run build` en NestJS API (0 errores) y `pnpm exec tsc --noEmit` en Next.js Web (0 errores).
+    13. **HAL-031 Corrección del Selector Global de Almacenes (M03):**
+        - **Causa Raíz:** Rebote involuntario al primer almacén al cambiar de opción en `#warehousePicker` debido a ciclo de dependencias en `cargarAlmacenes(almacenActivoId)` donde `ultimoAlmId` en localStorage prevalecía sobre `almacenActivoId`, sumado a candado de `searchParams` y desincronización de niveles de piso.
+        - **Solución:** Desacoplamiento mediante `almacenActivoIdRef`, función `cambiarAlmacenActivo` con persistencia síncrona en storage y purga de URL params, inicialización dinámica del primer piso según niveles del almacén activo y vaciado de selecciones operativas para prevenir mezcla de datos.
+        - **Verificación:** 0 errores en compilación TypeScript (`tsc --noEmit`).
+
+
 
 
 

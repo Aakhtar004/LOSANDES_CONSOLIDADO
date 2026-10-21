@@ -46,5 +46,9 @@
   {
     "archivo": "base-datos/migraciones/20261018180000_12_deposito_cuadrantes_pisos_v05.sql",
     "huella_sha256": "0621e307fe3727d26ef7334f21090bd8d7013d5f5221c8c205356392201b44be"
+  },
+  {
+    "archivo": "base-datos/migraciones/20261021180000_13_correcciones_deposito_pisos_m06.sql",
+    "huella_sha256": "13fbf82f01aadf618b63e22b4574d0dbe28f8adb00723d060bce4dabf179e7a1"
   }
 ]

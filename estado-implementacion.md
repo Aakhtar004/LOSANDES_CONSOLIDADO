@@ -1,7 +1,7 @@
 # Estado de Implementación
 
-**Última actualización:** 6 de octubre de 2026  
-**Fase actual:** **ALCANCE COMPLETO IMPLEMENTADO Y VALIDADO DE PUNTA A PUNTA** (LAY 01 a LAY 08, M00 a M06, M07 y M08 Informativos)
+**Última actualización:** 21 de octubre de 2026  
+**Fase actual:** **IMPLEMENTACIÓN INTEGRAL DE AUDITORÍA MAESTRA Y CORRECCIONES WORD COMPLETADA Y VERIFICADA** (Migración 13, W-01 a W-10, TEC-01 a TEC-24, Compilación 100% limpia)
 
 ## 1. Módulos e Incrementos
 
@@ -72,6 +72,51 @@
    - **Multi-Piso y Capa Fantasma (Ghost Layer):** Selector de nivel por piso con visualización semitransparente inerte del piso $n-1$ en el lienzo operativo (`geo.ghost`), slider de opacidad personalizable y switch de encendido/apagado.
    - **Base de Datos y Backend Real:** Migración SQL 12 (`20261018180000_12_deposito_cuadrantes_pisos_v05.sql`) aplicada y verificada con SHA-256 en manifiesto. Soporte de 5 formas de almacén en `operacion.almacenes`, niveles en `operacion.niveles_edificio`, malla CAD en `operacion.versiones_planos` y asignaciones físicas en `operacion.asignaciones_cuadrantes_inventario` con RLS, auditoría y outbox.
    - **Pruebas Automatizadas:** 100% de éxito en suites `test-e2e-deposito-documental.py` (8/8), `test-e2e-lay07.py` (16/16) y `test-e2e-lay02.py` (12/12).
+
+10. **Implementación de Auditoría Maestra y Correcciones Word (21 de octubre de 2026):**
+    - **Base de Datos & Migración 13:** Migración `20261021180000_13_correcciones_deposito_pisos_m06.sql` creada, registrada en `manifiesto.json` y aplicada en Docker PostgreSQL (puerto 5433).
+      - Sustitución de índice único rígido por índice parcial `WHERE (estado = 'activo')` en `operacion.asignaciones_cuadrantes_inventario` permitiendo reocupar celdas liberadas/reubicadas.
+      - Incorporación de `altura_metros NUMERIC(4,2)` a `operacion.niveles_edificio`.
+      - Clave foránea e índice `expediente_documental_id` en asignaciones de cuadrantes.
+    - **Backend NestJS (`gestion-operativa-api`):**
+      - Detección y rechazo de sobreposición de celdas ocupadas con `ConflictException` (409).
+      - Resolución robusta de pisos por UUID o número ordinal.
+      - Asignación espacial exacta de `zona_id`.
+      - Altura de pisos (`alturaMetros`) y límite de 10 pisos en creación/edición.
+      - Endpoint transaccional `POST /api/v1/inventario/reubicaciones-deposito` con verificación de destino, liberación de origen (`reubicado`) y actualización en M06.
+      - Endpoint transaccional `POST /api/v1/inventario/salidas-deposito` con verificación de saldo disponible, doble partida de inventario y liberación de celdas (`liberado`).
+      - `RolesGuard` estricto que exige permiso explícito o rol de configuración para acciones sensibles (`aprobar`, `contabilizar`, `anular`, `publicar`).
+      - Adopción segura de `SET LOCAL ROLE ejecucion_autenticacion` durante login.
+      - Transferencias atómicas deterministas en M00 con bloqueo `FOR UPDATE` ordenado para prevenir deadlocks.
+      - Validación de campos no vacíos en corrección de jornadas en M02.
+      - Sanitización de contenedores y protección contra path traversal en almacenamiento local.
+      - Compilación verificada: `pnpm run build` exit code 0.
+    - **Frontend Next.js (`gestion-operativa-web`):**
+      - Botón GPS en `/archivo-documental` validado contra cuadrantes activos; no redirige a almacenes vacíos o celdas inactivas.
+      - Persistencia y restauración del último almacén visitado en `sessionStorage` y `localStorage`.
+      - Clic en celda ocupada despliega ficha contextual lateral con detalles completos y accesos directos a Salida, Reubicación y Ficha Documental.
+      - Modal de creación/edición de pisos con campo de altura en metros y límite de 10 pisos.
+      - Dirty state tracking en Diseñador CAD; botón "Guardar plano" deshabilitado si no hay cambios.
+      - Centrado y zoom envolvente automático calculado desde el bounding box de celdas ocupadas.
+      - Selector reactivo con autocompletado contra M06 `/archivo/expedientes-documentales`, visualización de badges y persistencia del ID de expediente.
+      - Formularios modales conectados a los endpoints transaccionales reales con actualización de estados en base de datos.
+      - Eliminación de almacén falso por defecto `ALM-LURIN-01`; estados vacíos 100% verídicos.
+      - Corrección de ruta de catálogo a `/inventario/maestros/propietarios`.
+      - Corrección de exportación CSV a `/api/v1/archivo/expedientes-documentales/exportar`.
+      - Compilación verificada: `pnpm exec tsc --noEmit` exit code 0.
+11. **Corrección del Selector Global de Almacenes en M03 (HAL-031):**
+    - **Causa Raíz:** El selector `#warehousePicker` rebotaba al primer almacén tras ser seleccionado por el operador debido a:
+      1. Bucle de dependencias en `cargarAlmacenes`: al incluir `almacenActivoId` en su array de dependencias, el cambio de estado recreaba `cargarAlmacenes`, ejecutando el `useEffect(() => { cargarAlmacenes() }, [cargarAlmacenes])`. Como `sessionStorage` y `localStorage` (`m03_ultimo_almacen_id`) aún conservaban el almacén anterior y en la ternaria de prioridad `ultimoAlmId` tenía preferencia sobre `almacenActivoId`, el valor se forzaba de regreso al primer almacén.
+      2. Candado por parámetros de URL: el `useEffect` de navegación GPS no limpiaba ni marcaba como aplicados los query params `?almacenId=...`, volviendo a sobreescribir la selección del usuario.
+      3. Desincronización del nivel de piso activo: al cambiar de almacén se forzaba `setNivelActivo('1')` de forma genérica en lugar del ID real del primer piso registrado para ese almacén.
+    - **Corrección:**
+      - Desacoplamiento de `cargarAlmacenes` de `almacenActivoId` mediante `almacenActivoIdRef`.
+      - Función `cambiarAlmacenActivo` con actualización síncrona de estados y almacenamiento local (`sessionStorage` y `localStorage`), y limpieza de parámetros de URL GPS (`history.replaceState`).
+      - Inicialización coherente de pisos: `setNivelActivo(alm?.floors?.[0]?.id || '1')`.
+      - Vaciado preventivo de cuadrantes seleccionados (`celdasSeleccionadasOp`, `celdasSeleccionadasCad`, `grupoActivoId`) para evitar contaminación cruzada entre almacenes.
+      - Notificación informativa si el almacén persistido fue eliminado o perdió acceso.
+    - **Verificación:** `pnpm exec tsc --noEmit` en web y API con 0 errores.
+
 
 
 

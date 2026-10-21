@@ -55,8 +55,17 @@ export class ClienteApi {
     if (contentType && contentType.includes('application/json')) {
       const data = await respuesta.json();
       if (!respuesta.ok) {
+        let mensajeCompleto = data.mensaje || 'Error en la solicitud';
+        if (data.erroresCampos && typeof data.erroresCampos === 'object') {
+          const detalles = Object.values(data.erroresCampos)
+            .flatMap((v) => (Array.isArray(v) ? v : [v]))
+            .filter(Boolean);
+          if (detalles.length > 0) {
+            mensajeCompleto = `${mensajeCompleto}: ${detalles.join(' | ')}`;
+          }
+        }
         throw new ErrorApi(
-          data.mensaje || 'Error en la solicitud',
+          mensajeCompleto,
           data.codigo || 'ERROR_DESCONOCIDO',
           respuesta.status,
           data.erroresCampos,

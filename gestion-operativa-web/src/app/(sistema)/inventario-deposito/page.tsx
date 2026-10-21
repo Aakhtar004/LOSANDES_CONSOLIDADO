@@ -68,6 +68,7 @@ export interface IngresoDepositoV05 {
   client: string; // Cliente / Propietario
   product: string; // Producto
   qty: number; // Cantidad
+  saldoDisponible?: number; // Saldo disponible
   unit: string; // Unidad
   level: string; // Nivel / Piso ('1', '2', etc.)
   zoneId?: string; // ID de zona de estiba
@@ -77,6 +78,7 @@ export interface IngresoDepositoV05 {
   user: string; // Usuario responsable
   demo?: boolean;
   expedienteId?: string;
+  expedienteDocumentalId?: string;
 }
 
 export interface ExpedienteReferencia {
@@ -387,6 +389,8 @@ function ContenidoInventarioDeposito() {
   // 2. Multi-Almacén y Pisos (Selector Global)
   const [almacenes, setAlmacenes] = useState<AlmacenV05[]>([]);
   const [almacenActivoId, setAlmacenActivoId] = useState<string>('');
+  const almacenActivoIdRef = useRef<string>('');
+  const urlParamsAplicadosRef = useRef<boolean>(false);
   const [nivelActivo, setNivelActivo] = useState<string>('1');
 
   // Capa fantasma difuminada
@@ -408,6 +412,11 @@ function ContenidoInventarioDeposito() {
   );
   const [historialCad, setHistorialCad] = useState<string[]>([]);
   const [futuroCad, setFuturoCad] = useState<string[]>([]);
+  const [snapshotGrupos, setSnapshotGrupos] = useState<string>('');
+  const planoModificado = useMemo(
+    () => Boolean(snapshotGrupos && JSON.stringify(gruposPorPiso) !== snapshotGrupos),
+    [gruposPorPiso, snapshotGrupos],
+  );
 
   // 4. Estado Operativo (Pestaña 1 - Registro sobre Plano)
   const [zoomOp, setZoomOp] = useState<number>(1);
@@ -436,6 +445,9 @@ function ContenidoInventarioDeposito() {
   // 6. Expedientes Documentales M06
   const [expedientesM06, setExpedientesM06] = useState<ExpedienteReferencia[]>([]);
   const [expedienteSeleccionado, setExpedienteSeleccionado] = useState<ExpedienteReferencia | null>(null);
+  const [buscandoM06, setBuscandoM06] = useState(false);
+  const [sugerenciasM06, setSugerenciasM06] = useState<any[]>([]);
+  const [mostrarDropdownM06, setMostrarDropdownM06] = useState(false);
   const [pdfVisorActivo, setPdfVisorActivo] = useState<ArchivoPdfInfo | null>(null);
 
   // 7. Modales V05
@@ -573,21 +585,54 @@ function ContenidoInventarioDeposito() {
     const idsVistos = new Set<string>();
     return (pisos || []).map((p: any, idx: number) => {
       const numPiso = p.pisoNumero ?? p.piso_numero ?? (idx + 1);
-      let idStr = String(numPiso);
+      const realId = p.id ? String(p.id) : String(numPiso);
+      let idStr = realId;
       if (idsVistos.has(idStr)) {
         idStr = `${idStr}_${idx + 1}`;
       }
       idsVistos.add(idStr);
       return {
         id: idStr,
+        pisoNumero: numPiso,
         name: p.nombre || (numPiso === 1 ? 'Planta baja' : `Piso ${numPiso}`),
         inset: Number(p.retiroMetros ?? p.retiro_m ?? 0),
         height: Number(p.alturaMetros ?? p.altura_m ?? (idx * 3)),
+        codigo: p.codigo,
       };
     });
   }, []);
 
-  const cargarAlmacenes = useCallback(async () => {
+  const cambiarAlmacenActivo = useCallback((nuevoId: string) => {
+    if (!nuevoId) return;
+    setAlmacenActivoId(nuevoId);
+    almacenActivoIdRef.current = nuevoId;
+
+    if (typeof window !== 'undefined') {
+      try {
+        sessionStorage.setItem('m03_ultimo_almacen_id', nuevoId);
+        localStorage.setItem('m03_ultimo_almacen_id', nuevoId);
+
+        // Limpiar parámetros de consulta de localización/GPS para evitar que sigan forzando el almacén
+        const url = new URL(window.location.href);
+        if (
+          url.searchParams.has('almacenId') ||
+          url.searchParams.has('ingreso') ||
+          url.searchParams.has('movimientoId') ||
+          url.searchParams.has('piso')
+        ) {
+          url.searchParams.delete('almacenId');
+          url.searchParams.delete('ingreso');
+          url.searchParams.delete('movimientoId');
+          url.searchParams.delete('piso');
+          window.history.replaceState({}, '', url.pathname + (url.search ? url.search : ''));
+        }
+      } catch (err) {
+        console.warn('Error guardando almacén activo en almacenamiento local:', err);
+      }
+    }
+  }, []);
+
+  const cargarAlmacenes = useCallback(async (preferenciaId?: string) => {
     try {
       setCargando(true);
       const res = await ClienteApi.get<any[]>('/almacenes');
@@ -606,6 +651,7 @@ function ContenidoInventarioDeposito() {
               ? normalizarPisos(r.pisos)
               : Array.from({ length: Number(r.cantidadPisos || r.cantidad_pisos || 1) }, (_, i) => ({
                   id: String(i + 1),
+                  pisoNumero: i + 1,
                   name: i === 0 ? 'Planta baja' : i === 1 ? 'Segundo piso' : `Piso ${i + 1}`,
                   inset: i === 0 ? 0 : 0.5,
                   height: i * 3,
@@ -614,35 +660,51 @@ function ContenidoInventarioDeposito() {
           initial: false,
         }));
         setAlmacenes(formateados);
-        if (!almacenActivoId || !formateados.some((a) => a.id === almacenActivoId)) {
-          setAlmacenActivoId(formateados[0].id);
+
+        // W-03: Recordar último almacén visitado durante la sesión con consistencia y fallback seguro
+        const urlAlmId = (!urlParamsAplicadosRef.current && typeof window !== 'undefined')
+          ? new URLSearchParams(window.location.search).get('almacenId')
+          : null;
+        const ultimoAlmId = typeof window !== 'undefined'
+          ? (sessionStorage.getItem('m03_ultimo_almacen_id') || localStorage.getItem('m03_ultimo_almacen_id'))
+          : null;
+        const actualEnMemoria = almacenActivoIdRef.current;
+
+        let seleccionado = '';
+        if (preferenciaId && formateados.some((a) => a.id === preferenciaId)) {
+          seleccionado = preferenciaId;
+        } else if (urlAlmId && formateados.some((a) => a.id === urlAlmId)) {
+          seleccionado = urlAlmId;
+        } else if (actualEnMemoria && formateados.some((a) => a.id === actualEnMemoria)) {
+          seleccionado = actualEnMemoria;
+        } else if (ultimoAlmId && formateados.some((a) => a.id === ultimoAlmId)) {
+          seleccionado = ultimoAlmId;
+        } else {
+          seleccionado = formateados[0].id;
+          if (ultimoAlmId && !formateados.some((a) => a.id === ultimoAlmId)) {
+            showToast('El almacén seleccionado anteriormente ya no está disponible. Se seleccionó el primer depósito.', 'error');
+          }
+        }
+
+        setAlmacenActivoId(seleccionado);
+        almacenActivoIdRef.current = seleccionado;
+
+        if (typeof window !== 'undefined' && seleccionado) {
+          sessionStorage.setItem('m03_ultimo_almacen_id', seleccionado);
+          localStorage.setItem('m03_ultimo_almacen_id', seleccionado);
         }
       } else {
-        // Almacén inicial estándar para arranque limpio
-        const primero: AlmacenV05 = {
-          id: 'alm-principal-v05',
-          code: 'ALM-LURIN-01',
-          name: 'Almacén Central Lurín',
-          width: 20,
-          length: 13,
-          shape: 'rectangular',
-          shapeLabel: 'Rectangular',
-          vertices: [],
-          floors: [
-            { id: '1', name: 'Planta baja', inset: 0, height: 0 },
-            { id: '2', name: 'Segundo piso', inset: 0.5, height: 3 },
-          ],
-          initial: true,
-        };
-        setAlmacenes([primero]);
-        setAlmacenActivoId(primero.id);
+        // TEC-08: Estado vacío honesto: cero datos ficticios, sin almacén simulado
+        setAlmacenes([]);
+        setAlmacenActivoId('');
+        almacenActivoIdRef.current = '';
       }
     } catch (err: any) {
-      console.warn('Cargando almacén predeterminado:', err);
+      console.warn('Error cargando almacenes:', err);
     } finally {
       setCargando(false);
     }
-  }, [almacenActivoId]);
+  }, [normalizarPisos, showToast]);
 
   const cargarDatosAlmacenActivo = useCallback(
     async (almId: string) => {
@@ -656,11 +718,9 @@ function ContenidoInventarioDeposito() {
         ]);
 
         // 1. Grupos CAD por piso
-        if (cuadRes?.groups) {
-          setGruposPorPiso(cuadRes.groups);
-        } else {
-          setGruposPorPiso({ '1': [], '2': [] });
-        }
+        const loadedGroups = cuadRes?.groups || { '1': [], '2': [] };
+        setGruposPorPiso(loadedGroups);
+        setSnapshotGrupos(JSON.stringify(loadedGroups));
 
         // 2. Ingresos de mercancía reales
         if (Array.isArray(ingRes)) {
@@ -678,10 +738,13 @@ function ContenidoInventarioDeposito() {
               client: r.cliente || 'Consignatario Real',
               product: r.producto || 'Mercancía Registrada',
               qty: Number(r.cantidad || 0),
+              saldoDisponible: r.saldoDisponible !== undefined ? Number(r.saldoDisponible) : Number(r.cantidad || 0),
               unit: r.unidad || 'UND',
               level: String(r.pisoNumero || 1),
               cells: cellIndices,
               ref: r.motivo || '',
+              expedienteDocumentalId: r.expedienteDocumentalId || r.expediente_documental_id || undefined,
+              expedienteId: r.expedienteDocumentalId || r.expediente_documental_id || undefined,
               date: r.fechaCreacion
                 ? new Date(r.fechaCreacion).toLocaleString('es-PE', {
                     dateStyle: 'short',
@@ -720,6 +783,59 @@ function ContenidoInventarioDeposito() {
     [COLS, normalizarPisos],
   );
 
+  const buscarExpedientesM06 = useCallback(async (termino: string) => {
+    try {
+      setBuscandoM06(true);
+      const query = termino.trim();
+      const res = await ClienteApi.get<any>(
+        `/archivo/expedientes-documentales?limite=30${query ? `&busqueda=${encodeURIComponent(query)}` : ''}`,
+      );
+      const items = res?.items || (Array.isArray(res) ? res : []);
+      setSugerenciasM06(items);
+      setMostrarDropdownM06(true);
+    } catch (err) {
+      console.warn('Error buscando expedientes M06:', err);
+    } finally {
+      setBuscandoM06(false);
+    }
+  }, []);
+
+  // Mantener referencia sincronizada de almacén activo
+  useEffect(() => {
+    almacenActivoIdRef.current = almacenActivoId;
+  }, [almacenActivoId]);
+
+  // Efecto para procesar parámetros de URL (navegación desde M06 / GPS)
+  useEffect(() => {
+    if (!searchParams || urlParamsAplicadosRef.current) return;
+    const urlAlmId = searchParams.get('almacenId');
+    const urlPiso = searchParams.get('piso');
+    const urlIngreso = searchParams.get('ingreso');
+    const urlMovId = searchParams.get('movimientoId');
+
+    if (!urlAlmId && !urlPiso && !urlIngreso && !urlMovId) return;
+
+    if (urlAlmId && urlAlmId !== almacenActivoIdRef.current) {
+      cambiarAlmacenActivo(urlAlmId);
+    }
+    if (urlPiso) {
+      setNivelActivo(urlPiso);
+    }
+    if ((urlIngreso || urlMovId) && ingresos.length > 0) {
+      const target = ingresos.find(
+        (i) => (urlMovId && i.movimientoId === urlMovId) || (urlIngreso && i.number === urlIngreso),
+      );
+      if (target) {
+        setIngresoEnfocadoId(target.id);
+        if (target.level) setNivelActivo(target.level);
+        setTabActiva('visualizacion');
+        urlParamsAplicadosRef.current = true;
+      }
+    } else if (urlAlmId && !urlIngreso && !urlMovId) {
+      urlParamsAplicadosRef.current = true;
+    }
+  }, [searchParams, ingresos, cambiarAlmacenActivo]);
+
   useEffect(() => {
     cargarAlmacenes();
   }, [cargarAlmacenes]);
@@ -727,15 +843,18 @@ function ContenidoInventarioDeposito() {
   useEffect(() => {
     if (almacenActivoId) {
       cargarDatosAlmacenActivo(almacenActivoId);
-      setNivelActivo('1');
+      const alm = almacenes.find((w) => w.id === almacenActivoId);
+      const primerPisoId = alm?.floors?.[0]?.id || '1';
+      setNivelActivo(primerPisoId);
       setCeldasSeleccionadasOp(new Set());
       setCeldasSeleccionadasCad(new Set());
       setGrupoActivoId(null);
     }
-  }, [almacenActivoId, cargarDatosAlmacenActivo]);
+  }, [almacenActivoId, almacenes, cargarDatosAlmacenActivo]);
 
   // Manejo de query param ?ingreso=... para localización automática desde Archivo Documental
   useEffect(() => {
+    if (urlParamsAplicadosRef.current) return;
     const docQuery = searchParams.get('ingreso');
     if (docQuery && ingresos.length > 0) {
       const e = ingresos.find(
@@ -757,6 +876,7 @@ function ContenidoInventarioDeposito() {
         } else {
           showToast(`⚠️ El documento «${e.number}» no cuenta con cuadrantes asignados o su zona fue retirada del plano.`, 'error');
         }
+        urlParamsAplicadosRef.current = true;
       } else {
         showToast(`⚠️ No se encontró la ubicación física del documento «${docQuery}» en este almacén.`, 'error');
       }
@@ -968,8 +1088,13 @@ function ContenidoInventarioDeposito() {
       const ocupante = mapaOcupacionNivel.get(cell);
 
       if (ocupante) {
+        // W-04: Clic sobre cuadrante ocupado: selecciona el ingreso y abre la ficha contextual
+        setIngresoEnfocadoId(ocupante.id);
+        if (area) {
+          setZonaSeleccionadaId(area.id);
+        }
         setPistaOp(
-          `El cuadrante ${labels(cell)} ya tiene mercancía de ${ocupante.number}; utiliza una celda libre.`,
+          `Mercancía ubicada: ${ocupante.number} (${ocupante.client}) · ${ocupante.product}. Saldo disponible: ${ocupante.saldoDisponible ?? ocupante.qty} ${ocupante.unit}.`,
         );
         return;
       }
@@ -1008,7 +1133,13 @@ function ContenidoInventarioDeposito() {
     arrastreOpRef.current = true;
     accionPintadoOpRef.current = celdasSeleccionadasOp.has(id) ? 'remove' : 'add';
     canvasMapRef.current.setPointerCapture(e.pointerId);
-    setIngresoEnfocadoId(null);
+
+    const ocupante = mapaOcupacionNivel.get(id);
+    if (ocupante) {
+      setIngresoEnfocadoId(ocupante.id);
+    } else {
+      setIngresoEnfocadoId(null);
+    }
     marcarCeldaOperativa(id, accionPintadoOpRef.current);
   };
 
@@ -1458,6 +1589,7 @@ function ContenidoInventarioDeposito() {
         datosMalla: { groups: gruposPorPiso },
       });
       setEstadoGuardado('guardado');
+      setSnapshotGrupos(JSON.stringify(gruposPorPiso));
       showToast('Plano guardado exitosamente en el servidor.', 'success');
     } catch (err: any) {
       setEstadoGuardado('error');
@@ -1506,19 +1638,45 @@ function ContenidoInventarioDeposito() {
       return { fila: r, columna: c, codigo: labels(ci) };
     });
 
+    const esUuid = (val: any) =>
+      typeof val === 'string' &&
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val);
+
+    const floorObj = almacenActivo?.floors.find(
+      (f) => String(f.id) === String(nivelActivo) || String(f.pisoNumero) === String(nivelActivo),
+    );
+    const nivelEdificioIdFinal = floorObj?.id || (esUuid(nivelActivo) ? nivelActivo : undefined);
+    const pisoNumeroFinal = floorObj?.pisoNumero
+      ? Number(floorObj.pisoNumero)
+      : (!isNaN(Number(nivelActivo)) ? Number(nivelActivo) : 1);
+
+    const payload: any = {
+      almacenId: almacenActivoId,
+      pisoNumero: pisoNumeroFinal,
+      cuadrantes: celdasPayload,
+      producto: formProducto.trim(),
+      cantidad: cantidadNum,
+      unidad: formUnidad || 'BULTOS',
+      cliente: formCliente.trim(),
+      numeroIngreso: formIngreso.trim(),
+      claveIdempotencia: idempotenciaActiva,
+    };
+
+    if (nivelEdificioIdFinal) {
+      payload.nivelEdificioId = nivelEdificioIdFinal;
+    }
+    if (formManifiesto.trim()) {
+      payload.numeroManifiesto = formManifiesto.trim();
+    }
+    if (expedienteSeleccionado?.id && esUuid(expedienteSeleccionado.id)) {
+      payload.expedienteDocumentalId = expedienteSeleccionado.id;
+    }
+    if (zonaSeleccionadaId && esUuid(zonaSeleccionadaId)) {
+      payload.zonaId = zonaSeleccionadaId;
+    }
+
     try {
-      const res = await ClienteApi.post<any>('/inventario/ingresos-deposito', {
-        almacenId: almacenActivoId,
-        pisoNumero: Number(nivelActivo),
-        cuadrantes: celdasPayload,
-        producto: formProducto.trim(),
-        cantidad: cantidadNum,
-        unidad: formUnidad,
-        cliente: formCliente.trim(),
-        numeroIngreso: formIngreso.trim(),
-        numeroManifiesto: formManifiesto.trim() || undefined,
-        claveIdempotencia: idempotenciaActiva,
-      });
+      const res = await ClienteApi.post<any>('/inventario/ingresos-deposito', payload);
 
       const nuevoIngreso: IngresoDepositoV05 = {
         id: res.movimientoId || res.id,
@@ -1528,13 +1686,16 @@ function ContenidoInventarioDeposito() {
         client: formCliente.trim(),
         product: formProducto.trim(),
         qty: cantidadNum,
+        saldoDisponible: cantidadNum,
         unit: formUnidad,
         level: nivelActivo,
         zoneId: zonaSeleccionadaId || undefined,
         cells: [...celdasSeleccionadasOp],
         ref: formDoc.trim(),
+        expedienteDocumentalId: expedienteSeleccionado?.id,
+        expedienteId: expedienteSeleccionado?.id,
         date: formatDateLima(),
-        user: 'Administrador Real',
+        user: res.usuarioNombre || 'Administrador',
         demo: false,
       };
 
@@ -1553,7 +1714,10 @@ function ContenidoInventarioDeposito() {
       setFormIngreso('');
       setFormManifiesto('');
       setFormProducto('');
+      setExpedienteSeleccionado(null);
+      setFormDoc('');
       setIdempotenciaActiva(generarUuidV4());
+      if (almacenActivoId) cargarDatosAlmacenActivo(almacenActivoId);
     } catch (err: any) {
       console.error('Error registrando ingreso:', err);
       setEstadoGuardado('error');
@@ -1564,25 +1728,38 @@ function ContenidoInventarioDeposito() {
     }
   };
 
-  // Acción "Ubicar en plano" desde la Pestaña 2
+  // Acción "Ubicar en plano" desde la Pestaña 2 (W-07)
   const ubicarIngresoEnPlano = (e: IngresoDepositoV05) => {
     setNivelActivo(e.level);
     setIngresoEnfocadoId(e.id);
     setTabActiva('visualizacion');
     setPistaOp(
-      `📍 Ubicación de ${e.number}: ${e.cells.length} cuadrante(s) resaltados con contorno morado.`,
+      `📍 Ubicación de ${e.number}: ${e.cells.length} cuadrante(s) destacados. Saldo disponible: ${e.saldoDisponible ?? e.qty} ${e.unit}.`,
     );
 
     setTimeout(() => {
       if (scrollMapRef.current && e.cells.length > 0) {
-        const firstCell = e.cells[0];
-        const r = Math.floor(firstCell / COLS);
-        const c = firstCell % COLS;
+        let minR = Infinity, maxR = -Infinity, minC = Infinity, maxC = -Infinity;
+        for (const cell of e.cells) {
+          const r = Math.floor(cell / COLS);
+          const c = cell % COLS;
+          if (r < minR) minR = r;
+          if (r > maxR) maxR = r;
+          if (c < minC) minC = c;
+          if (c > maxC) maxC = c;
+        }
+
+        const centerR = (minR + maxR) / 2;
+        const centerC = (minC + maxC) / 2;
         const sz = Math.max(13, Math.round(23 * zoomOp));
-        scrollMapRef.current.scrollLeft = Math.max(0, c * sz + PAD_OP - scrollMapRef.current.clientWidth / 2);
-        scrollMapRef.current.scrollTop = Math.max(0, r * sz + PAD_OP - scrollMapRef.current.clientHeight / 2);
+
+        scrollMapRef.current.scrollTo({
+          left: Math.max(0, centerC * sz + PAD_OP - scrollMapRef.current.clientWidth / 2),
+          top: Math.max(0, centerR * sz + PAD_OP - scrollMapRef.current.clientHeight / 2),
+          behavior: 'smooth',
+        });
       }
-    }, 100);
+    }, 120);
   };
 
   // ============================================================================
@@ -1715,6 +1892,8 @@ function ContenidoInventarioDeposito() {
           cantidadPisos: almPisos,
         });
         showToast('Almacén actualizado exitosamente.', 'success');
+        setModalAlmacenAbierto(false);
+        await cargarAlmacenes(almacenActivo.id);
       } else {
         const res = await ClienteApi.post<any>('/almacenes', {
           codigo: code,
@@ -1725,10 +1904,9 @@ function ContenidoInventarioDeposito() {
           cantidadPisos: almPisos,
         });
         showToast('Almacén creado exitosamente.', 'success');
-        setAlmacenActivoId(res.id);
+        setModalAlmacenAbierto(false);
+        await cargarAlmacenes(res.id);
       }
-      setModalAlmacenAbierto(false);
-      await cargarAlmacenes();
     } catch (err: any) {
       setAlmErrorValidacion(err.message || 'Error guardando almacén');
     }
@@ -1740,8 +1918,8 @@ function ContenidoInventarioDeposito() {
 
   const abrirModalCrearPiso = () => {
     if (!almacenActivo) return;
-    if (almacenActivo.floors.length >= 8) {
-      showToast('Máximo 8 pisos permitidos.', 'error');
+    if (almacenActivo.floors.length >= 10) {
+      showToast('Máximo 10 pisos permitidos.', 'error');
       return;
     }
     setModoEdicionPiso(false);
@@ -1754,7 +1932,7 @@ function ContenidoInventarioDeposito() {
 
   const abrirModalGestionarPiso = () => {
     if (!almacenActivo) return;
-    const p = almacenActivo.floors.find((f) => String(f.id) === String(nivelActivo));
+    const p = almacenActivo.floors.find((f) => String(f.id) === String(nivelActivo) || String(f.pisoNumero) === String(nivelActivo));
     setModoEdicionPiso(true);
     setPisoNombre(p?.name || `Piso ${nivelActivo}`);
     setPisoInset(p?.inset || 0);
@@ -1776,24 +1954,32 @@ function ContenidoInventarioDeposito() {
 
     try {
       if (modoEdicionPiso) {
-        await ClienteApi.put(`/almacenes/${almacenActivo.id}/pisos/${nivelActivo}`, {
+        const floorObj = almacenActivo.floors.find(
+          (f) => String(f.id) === String(nivelActivo) || String(f.pisoNumero) === String(nivelActivo),
+        );
+        const pisoIdParam = floorObj?.id || nivelActivo;
+        await ClienteApi.put(`/almacenes/${almacenActivo.id}/pisos/${pisoIdParam}`, {
           nombre: name,
           retiroMetros: Number(nivelActivo) === 1 ? 0 : pisoInset,
-          alturaMetros: pisoAltura,
+          alturaMetros: Number(pisoAltura) || 3,
         });
         showToast('Piso actualizado.', 'success');
       } else {
+        if (almacenActivo.floors.length >= 10) {
+          setPisoError('Máximo 10 pisos permitidos.');
+          return;
+        }
         const res = await ClienteApi.post<any>(`/almacenes/${almacenActivo.id}/pisos`, {
           nombre: name,
           pisoNumero: almacenActivo.floors.length + 1,
           retiroMetros: pisoInset,
-          alturaMetros: pisoAltura,
+          alturaMetros: Number(pisoAltura) || 3,
         });
         showToast('Piso creado.', 'success');
         setNivelActivo(String(res.pisoNumero || almacenActivo.floors.length + 1));
       }
       setModalPisoAbierto(false);
-      await cargarAlmacenes();
+      await cargarAlmacenes(almacenActivo.id);
     } catch (err: any) {
       setPisoError(err.message || 'Error guardando piso');
     }
@@ -1933,16 +2119,33 @@ function ContenidoInventarioDeposito() {
     e.preventDefault();
     if (!ingresoParaSalida) return;
     try {
-      await ClienteApi.post('/inventario/movimientos', {
-        tipo: 'salida',
-        cantidad: cantidadSalida,
-        motivo: `Salida de mercancía: ${motivoSalida.trim() || 'Despacho ordinario'} (Ref: ${ingresoParaSalida.number})`,
+      const saldoMax =
+        ingresoParaSalida.saldoDisponible !== undefined
+          ? ingresoParaSalida.saldoDisponible
+          : ingresoParaSalida.qty;
+      if (cantidadSalida <= 0 || cantidadSalida > saldoMax) {
+        showToast(
+          `La cantidad debe ser mayor a 0 y no superar el saldo disponible (${saldoMax} ${ingresoParaSalida.unit}).`,
+          'error',
+        );
+        return;
+      }
+
+      const res = await ClienteApi.post<any>('/inventario/salidas-deposito', {
+        movimientoOrigenId: ingresoParaSalida.movimientoId,
+        cantidadSalida,
+        motivo: motivoSalida.trim() || undefined,
         claveIdempotencia: generarUuidV4(),
       });
-      showToast(`Salida de ${cantidadSalida} ${ingresoParaSalida.unit} registrada.`, 'success');
+
+      showToast(
+        `✓ Salida de ${cantidadSalida} ${ingresoParaSalida.unit} registrada. Remanente: ${res.saldoRestante}. Celdas liberadas: ${res.celdasLiberadas}.`,
+        'success',
+      );
       setModalSalidaAbierto(false);
       setIngresoParaSalida(null);
-      if (almacenActivoId) cargarDatosAlmacenActivo(almacenActivoId);
+      setMotivoSalida('');
+      if (almacenActivoId) await cargarDatosAlmacenActivo(almacenActivoId);
     } catch (err: any) {
       showToast(err.message || 'Error registrando salida', 'error');
     }
@@ -1952,12 +2155,52 @@ function ContenidoInventarioDeposito() {
     e.preventDefault();
     if (!ingresoParaTraslado) return;
     try {
-      showToast(`Traslado de ${ingresoParaTraslado.number} a nivel ${nivelDestinoTraslado} completado.`, 'success');
+      const esUuid = (val: any) =>
+        typeof val === 'string' &&
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val);
+
+      const fDestObj = almacenActivo?.floors.find(
+        (f) => String(f.id) === String(nivelDestinoTraslado) || String(f.pisoNumero) === String(nivelDestinoTraslado),
+      );
+      const nivelEdificioDestinoId = fDestObj?.id || (esUuid(nivelDestinoTraslado) ? nivelDestinoTraslado : undefined);
+      const pisoDestinoNumero = fDestObj?.pisoNumero
+        ? Number(fDestObj.pisoNumero)
+        : (!isNaN(Number(nivelDestinoTraslado)) ? Number(nivelDestinoTraslado) : 1);
+
+      const celdasElegidas =
+        celdasSeleccionadasOp.size > 0 ? [...celdasSeleccionadasOp] : ingresoParaTraslado.cells;
+
+      const cuadrantesDestinoPayload = celdasElegidas.map((ci) => {
+        const r = Math.floor(ci / COLS);
+        const c = ci % COLS;
+        return { fila: r, columna: c, codigo: labels(ci) };
+      });
+
+      const reubicacionPayload: any = {
+        movimientoOrigenId: ingresoParaTraslado.movimientoId,
+        almacenDestinoId: almacenActivoId,
+        pisoDestinoNumero,
+        cuadrantesDestino: cuadrantesDestinoPayload,
+        motivo: motivoTraslado.trim() || `Reubicación a piso ${pisoDestinoNumero}`,
+        claveIdempotencia: generarUuidV4(),
+      };
+      if (nivelEdificioDestinoId) {
+        reubicacionPayload.nivelEdificioDestinoId = nivelEdificioDestinoId;
+      }
+
+      const res = await ClienteApi.post<any>('/inventario/reubicaciones-deposito', reubicacionPayload);
+
+      showToast(
+        `✓ Mercancía reubicada exitosamente en ${res.celdasReubicadas} cuadrante(s) de Piso ${pisoDestinoNumero}.`,
+        'success',
+      );
       setModalTrasladoAbierto(false);
       setIngresoParaTraslado(null);
-      if (almacenActivoId) cargarDatosAlmacenActivo(almacenActivoId);
+      setMotivoTraslado('');
+      setNivelActivo(nivelEdificioDestinoId || String(pisoDestinoNumero));
+      if (almacenActivoId) await cargarDatosAlmacenActivo(almacenActivoId);
     } catch (err: any) {
-      showToast(err.message || 'Error en traslado', 'error');
+      showToast(err.message || 'Error en reubicación', 'error');
     }
   };
 
@@ -2013,7 +2256,7 @@ function ContenidoInventarioDeposito() {
               id="warehousePicker"
               aria-label="Elegir almacén activo"
               value={almacenActivoId}
-              onChange={(e) => setAlmacenActivoId(e.target.value)}
+              onChange={(e) => cambiarAlmacenActivo(e.target.value)}
             >
               {almacenes.map((a) => (
                 <option key={a.id} value={a.id}>
@@ -2143,7 +2386,7 @@ function ContenidoInventarioDeposito() {
             >
               {(almacenActivo?.floors || [{ id: '1', name: 'Planta baja' }]).map((f, idx) => (
                 <option key={`v4-fl-${f.id}-${idx}`} value={f.id}>
-                  Piso {f.id} · {f.name}
+                  Piso {f.pisoNumero || idx + 1} · {f.name}
                 </option>
               ))}
             </select>
@@ -2198,7 +2441,10 @@ function ContenidoInventarioDeposito() {
 
             <div className="v5-floor-bar">
               <span className="v5-floor-tag" id="v5OpFloor">
-                Piso {nivelActivo} ·{' '}
+                Piso{' '}
+                {almacenActivo?.floors.find((f) => String(f.id) === String(nivelActivo))?.pisoNumero ||
+                  (!isNaN(Number(nivelActivo)) ? Number(nivelActivo) : 1)}{' '}
+                ·{' '}
                 {almacenActivo?.floors.find((f) => String(f.id) === String(nivelActivo))?.name ||
                   'Planta baja'}
               </span>
@@ -2207,7 +2453,10 @@ function ContenidoInventarioDeposito() {
                   type="checkbox"
                   id="v5GhostOp"
                   checked={ghostActivo}
-                  disabled={Number(nivelActivo) === 1}
+                  disabled={
+                    (almacenActivo?.floors.find((f) => String(f.id) === String(nivelActivo))?.pisoNumero ||
+                      (!isNaN(Number(nivelActivo)) ? Number(nivelActivo) : 1)) <= 1
+                  }
                   onChange={(e) => setGhostActivo(e.target.checked)}
                 />{' '}
                 Ver piso inferior difuminado
@@ -2255,230 +2504,435 @@ function ContenidoInventarioDeposito() {
             </div>
           </div>
 
-          {/* PANEL LATERAL DE REGISTRO */}
+          {/* PANEL LATERAL DE REGISTRO / FICHA CONTEXTUAL (W-04 & W-08) */}
           <aside className="v4-intake-panel card">
-            <div className="v4-aside-heading">
-              <div>
-                <h2>Asignación de mercancía a cuadrantes</h2>
-                <small>Selecciona los espacios en el mapa y registra el ingreso.</small>
-              </div>
-              <span className="v4-mode-pill">REGISTRO</span>
-            </div>
+            {ingresoEnfocadoId && ingresos.find((i) => i.id === ingresoEnfocadoId || i.movimientoId === ingresoEnfocadoId) ? (
+              (() => {
+                const inf = ingresos.find((i) => i.id === ingresoEnfocadoId || i.movimientoId === ingresoEnfocadoId)!;
+                return (
+                  <div className="v4-context-card" style={{ padding: '6px 2px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start', borderBottom: '1px solid #e2e8f0', paddingBottom: '10px' }}>
+                      <div>
+                        <span style={{ fontSize: '10px', fontWeight: 800, textTransform: 'uppercase', color: '#2563eb', letterSpacing: '0.05em' }}>
+                          ● Mercancía Ubicada en Celda
+                        </span>
+                        <h2 style={{ margin: '3px 0 0', fontSize: '18px', fontWeight: 800, color: '#0f172a' }}>
+                          Ingreso {inf.number}
+                        </h2>
+                      </div>
+                      <button
+                        type="button"
+                        className="btn"
+                        style={{ fontSize: '11px', padding: '4px 8px' }}
+                        onClick={() => setIngresoEnfocadoId(null)}
+                      >
+                        ✕ Nuevo registro
+                      </button>
+                    </div>
 
-            <div
-              className="v4-demo-status"
-              id="v4RegStatus"
-              style={{
-                background:
-                  estadoRegTipo === 'error'
-                    ? '#fff0ef'
-                    : estadoRegTipo === 'ok'
-                    ? '#e8f8ef'
-                    : '#f3f7ff',
-                color:
-                  estadoRegTipo === 'error'
-                    ? '#ac3a4e'
-                    : estadoRegTipo === 'ok'
-                    ? '#126d52'
-                    : '#446381',
-              }}
-            >
-              {estadoRegTexto}
-            </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', background: '#f8fafc', padding: '12px', borderRadius: '8px', fontSize: '12px' }}>
+                      <div>
+                        <span style={{ color: '#64748b', fontSize: '10px', textTransform: 'uppercase' }}>Cliente / Propietario:</span>
+                        <div style={{ fontWeight: 700, color: '#1e293b' }}>{inf.client}</div>
+                      </div>
+                      <div>
+                        <span style={{ color: '#64748b', fontSize: '10px', textTransform: 'uppercase' }}>Producto:</span>
+                        <div style={{ fontWeight: 700, color: '#1e293b' }}>{inf.product}</div>
+                      </div>
+                      <div>
+                        <span style={{ color: '#64748b', fontSize: '10px', textTransform: 'uppercase' }}>Cantidad Original:</span>
+                        <div style={{ fontWeight: 700 }}>{inf.qty} {inf.unit}</div>
+                      </div>
+                      <div>
+                        <span style={{ color: '#64748b', fontSize: '10px', textTransform: 'uppercase' }}>Saldo Disponible:</span>
+                        <div style={{ fontWeight: 800, color: '#15803d' }}>
+                          {inf.saldoDisponible ?? inf.qty} {inf.unit}
+                        </div>
+                      </div>
+                      <div>
+                        <span style={{ color: '#64748b', fontSize: '10px', textTransform: 'uppercase' }}>Nivel / Piso:</span>
+                        <div style={{ fontWeight: 700 }}>Piso {inf.level} ({inf.cells.length} celdas)</div>
+                      </div>
+                      <div>
+                        <span style={{ color: '#64748b', fontSize: '10px', textTransform: 'uppercase' }}>Fecha de Registro:</span>
+                        <div>{inf.date}</div>
+                      </div>
+                    </div>
 
-            <form autoComplete="off" id="v4RegistroForm" onSubmit={manejarSubmitIngreso}>
-              <div className="v4-field v4-field-wide">
-                <label htmlFor="v4Doc">
-                  <span>
-                    Vincular con Archivo Documental <small>(referencia opcional M06)</small>
-                  </span>
-                </label>
-                <div style={{ display: 'flex', gap: '6px' }}>
-                  <input
-                    id="v4Doc"
-                    maxLength={70}
-                    placeholder="N.º de expediente o documento"
-                    type="text"
-                    value={formDoc}
-                    onChange={(e) => setFormDoc(e.target.value)}
-                  />
-                  {expedienteSeleccionado?.adjuntos && expedienteSeleccionado.adjuntos.length > 0 && (
-                    <button
-                      type="button"
-                      className="btn"
-                      title="Ver Ficha Documental y PDF"
-                      onClick={() => {
-                        const adj = expedienteSeleccionado.adjuntos![0];
-                        setPdfVisorActivo({
-                          documentoId: adj.id,
-                          nombreArchivo: adj.nombreOriginal || 'Expediente Documental.pdf',
-                        });
-                      }}
-                    >
-                      📄
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              <div className="v4-fields">
-                <div className="v4-field">
-                  <label htmlFor="v4Ingreso">
-                    <span>
-                      N.º ingreso <b>*</b>
-                    </span>
-                  </label>
-                  <input
-                    id="v4Ingreso"
-                    maxLength={35}
-                    placeholder="Ej.: 0501/26"
-                    required
-                    value={formIngreso}
-                    onChange={(e) => setFormIngreso(e.target.value)}
-                  />
-                </div>
-
-                <div className="v4-field">
-                  <label htmlFor="v4Manifiesto">
-                    <span>N.º manifiesto</span>
-                  </label>
-                  <input
-                    id="v4Manifiesto"
-                    maxLength={50}
-                    placeholder="Opcional"
-                    value={formManifiesto}
-                    onChange={(e) => setFormManifiesto(e.target.value)}
-                  />
-                </div>
-
-                <div className="v4-field v4-field-wide">
-                  <label htmlFor="v4Producto">
-                    <span>
-                      Producto / Mercancía <b>*</b>
-                    </span>
-                  </label>
-                  <input
-                    id="v4Producto"
-                    maxLength={130}
-                    placeholder="Descripción de mercancía"
-                    required
-                    value={formProducto}
-                    onChange={(e) => setFormProducto(e.target.value)}
-                  />
-                </div>
-
-                <div className="v4-field v4-field-wide">
-                  <label htmlFor="v4Cliente">
-                    <span>
-                      Cliente / Propietario <b>*</b>
-                    </span>
-                  </label>
-                  <input
-                    id="v4Cliente"
-                    maxLength={130}
-                    placeholder="Nombre o razón social"
-                    required
-                    value={formCliente}
-                    onChange={(e) => setFormCliente(e.target.value)}
-                  />
-                </div>
-
-                <div className="v4-field">
-                  <label htmlFor="v4Cantidad">
-                    <span>
-                      Cantidad total <b>*</b>
-                    </span>
-                  </label>
-                  <input
-                    id="v4Cantidad"
-                    min="1"
-                    placeholder="Ej.: 5"
-                    required
-                    step="1"
-                    type="number"
-                    value={formCantidad}
-                    onChange={(e) => setFormCantidad(e.target.value)}
-                  />
-                </div>
-
-                <div className="v4-field">
-                  <label htmlFor="v4Unidad">
-                    <span>Unidad de medida</span>
-                  </label>
-                  <select
-                    id="v4Unidad"
-                    value={formUnidad}
-                    onChange={(e) => setFormUnidad(e.target.value)}
-                  >
-                    <option value="BULTOS">BULTOS</option>
-                    <option value="CAJAS">CAJAS</option>
-                    <option value="UNIDADES">UNIDADES</option>
-                    <option value="PALLETS">PALLETS</option>
-                    <option value="KG">KG</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="v4-selection-info">
-                <div>
-                  <span>Zona de estiba</span>
-                  <strong id="v4AreaName">
-                    {zonaEstibaSeleccionada?.name || 'Sin seleccionar'}
-                  </strong>
-                </div>
-
-                <div>
-                  <span>Cuadrantes seleccionados</span>
-                  <strong id="v4Count">{celdasSeleccionadasOp.size}</strong>
-                </div>
-
-                <div className="v4-cell-tags" id="v4CellTags">
-                  {celdasSeleccionadasOp.size > 0 ? (
-                    <>
-                      {[...celdasSeleccionadasOp]
-                        .sort((a, b) => a - b)
-                        .slice(0, 18)
-                        .map((c) => (
-                          <em key={c}>{labels(c)}</em>
+                    <div>
+                      <span style={{ fontSize: '11px', color: '#64748b', fontWeight: 600, display: 'block', marginBottom: '5px' }}>
+                        Cuadrantes físicos ocupados:
+                      </span>
+                      <div className="v4-cell-tags" style={{ maxHeight: '90px', overflowY: 'auto' }}>
+                        {inf.cells.map((c) => (
+                          <em key={c} style={{ background: '#eff6ff', borderColor: '#bfdbfe', color: '#1e40af', fontWeight: 600 }}>
+                            {labels(c)}
+                          </em>
                         ))}
-                      {celdasSeleccionadasOp.size > 18 && (
-                        <em>+{celdasSeleccionadasOp.size - 18} más</em>
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '6px' }}>
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+                        <button
+                          type="button"
+                          className="btn primary"
+                          onClick={() => {
+                            setIngresoParaSalida(inf);
+                            setCantidadSalida(1);
+                            setModalSalidaAbierto(true);
+                          }}
+                        >
+                          📤 Salida de mercancía
+                        </button>
+                        <button
+                          type="button"
+                          className="btn"
+                          onClick={() => {
+                            setIngresoParaTraslado(inf);
+                            setNivelDestinoTraslado(inf.level);
+                            setModalTrasladoAbierto(true);
+                          }}
+                        >
+                          🔄 Reubicar en piso/zona
+                        </button>
+                      </div>
+
+                      {inf.expedienteDocumentalId && (
+                        <button
+                          type="button"
+                          className="btn"
+                          style={{ width: '100%' }}
+                          onClick={() => router.push(`/archivo-documental?busqueda=${encodeURIComponent(inf.number)}`)}
+                        >
+                          📄 Ver en Archivo Documental (M06)
+                        </button>
                       )}
-                    </>
-                  ) : (
-                    'Selecciona en el mapa.'
-                  )}
+                    </div>
+                  </div>
+                );
+              })()
+            ) : (
+              <>
+                <div className="v4-aside-heading">
+                  <div>
+                    <h2>Asignación de mercancía a cuadrantes</h2>
+                    <small>Selecciona los espacios en el mapa y registra el ingreso.</small>
+                  </div>
+                  <span className="v4-mode-pill">REGISTRO</span>
                 </div>
 
-                <button
-                  className="btn"
-                  id="v4Clear"
-                  type="button"
-                  onClick={limpiarSeleccionOp}
-                >
-                  Limpiar cuadrantes
-                </button>
-              </div>
-
-              <div className="v4-form-actions">
-                <button
-                  className="btn"
-                  type="reset"
-                  onClick={() => {
-                    setFormIngreso('');
-                    setFormManifiesto('');
-                    setFormProducto('');
-                    setFormCliente('');
-                    limpiarSeleccionOp();
+                <div
+                  className="v4-demo-status"
+                  id="v4RegStatus"
+                  style={{
+                    background:
+                      estadoRegTipo === 'error'
+                        ? '#fff0ef'
+                        : estadoRegTipo === 'ok'
+                        ? '#e8f8ef'
+                        : '#f3f7ff',
+                    color:
+                      estadoRegTipo === 'error'
+                        ? '#ac3a4e'
+                        : estadoRegTipo === 'ok'
+                        ? '#126d52'
+                        : '#446381',
                   }}
                 >
-                  Limpiar formulario
-                </button>
-                <button className="btn primary" type="submit">
-                  Registrar ingreso
-                </button>
-              </div>
-            </form>
+                  {estadoRegTexto}
+                </div>
+
+                <form autoComplete="off" id="v4RegistroForm" onSubmit={manejarSubmitIngreso}>
+                  <div className="v4-field v4-field-wide" style={{ position: 'relative' }}>
+                    <label htmlFor="v4Doc">
+                      <span>
+                        Vincular con Archivo Documental <small>(Búsqueda M06 por UUID / Expediente)</small>
+                      </span>
+                    </label>
+                    <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+                      <input
+                        id="v4Doc"
+                        maxLength={70}
+                        placeholder="Buscar expediente M06 por número o cliente..."
+                        type="text"
+                        value={formDoc}
+                        onFocus={() => {
+                          if (sugerenciasM06.length === 0) buscarExpedientesM06('');
+                          setMostrarDropdownM06(true);
+                        }}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setFormDoc(val);
+                          buscarExpedientesM06(val);
+                        }}
+                      />
+                      {expedienteSeleccionado && (
+                        <button
+                          type="button"
+                          className="btn"
+                          title="Desvincular expediente"
+                          style={{ color: '#b91c1c', fontWeight: 'bold' }}
+                          onClick={() => {
+                            setExpedienteSeleccionado(null);
+                            setFormDoc('');
+                          }}
+                        >
+                          ✕
+                        </button>
+                      )}
+                      {expedienteSeleccionado?.adjuntos && expedienteSeleccionado.adjuntos.length > 0 && (
+                        <button
+                          type="button"
+                          className="btn"
+                          title="Ver Ficha Documental y PDF"
+                          onClick={() => {
+                            const adj = expedienteSeleccionado.adjuntos![0];
+                            setPdfVisorActivo({
+                              documentoId: adj.documentoId || adj.id,
+                              nombreArchivo: adj.nombreArchivo || adj.nombreOriginal || 'Expediente Documental.pdf',
+                            });
+                          }}
+                        >
+                          📄
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Dropdown flotante con autocompletado y estado de ocupación */}
+                    {mostrarDropdownM06 && sugerenciasM06.length > 0 && (
+                      <div
+                        style={{
+                          position: 'absolute',
+                          top: '100%',
+                          left: 0,
+                          right: 0,
+                          background: 'white',
+                          border: '1px solid #cbd5e1',
+                          borderRadius: '8px',
+                          boxShadow: '0 10px 25px rgba(0,0,0,0.15)',
+                          maxHeight: '230px',
+                          overflowY: 'auto',
+                          zIndex: 60,
+                          padding: '4px 0',
+                        }}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 12px', borderBottom: '1px solid #f1f5f9', fontSize: '11px', color: '#64748b' }}>
+                          <span>{buscandoM06 ? 'Buscando...' : `${sugerenciasM06.length} expediente(s) encontrados`}</span>
+                          <button type="button" style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#94a3b8' }} onClick={() => setMostrarDropdownM06(false)}>Cerrar ✕</button>
+                        </div>
+                        {sugerenciasM06.map((exp: any) => {
+                          const tieneUbicacion = Boolean(exp.almacenIdUbicado || exp.almacenId || (exp.cantidadCuadrantesAsignados && exp.cantidadCuadrantesAsignados > 0));
+                          return (
+                            <div
+                              key={exp.id}
+                              style={{
+                                padding: '8px 12px',
+                                borderBottom: '1px solid #f8fafc',
+                                cursor: 'pointer',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                fontSize: '12px',
+                                backgroundColor: expedienteSeleccionado?.id === exp.id ? '#eff6ff' : 'transparent',
+                              }}
+                              onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#f1f5f9')}
+                              onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = expedienteSeleccionado?.id === exp.id ? '#eff6ff' : 'transparent')}
+                              onClick={() => {
+                                setExpedienteSeleccionado(exp);
+                                setFormDoc(exp.numeroDocumento);
+                                if (exp.clienteNombre && !formCliente) setFormCliente(exp.clienteNombre);
+                                if (exp.numeroDocumento && !formIngreso) setFormIngreso(exp.numeroDocumento);
+                                setMostrarDropdownM06(false);
+                              }}
+                            >
+                              <div>
+                                <strong>{exp.numeroDocumento}</strong> ({exp.anio || '2026'})
+                                <div style={{ fontSize: '11px', color: '#64748b' }}>
+                                  {exp.clienteNombre || 'Sin cliente'} · {exp.tipoMovimiento || 'ingreso'}
+                                </div>
+                              </div>
+                              <span
+                                style={{
+                                  fontSize: '10px',
+                                  fontWeight: 700,
+                                  padding: '2px 6px',
+                                  borderRadius: '4px',
+                                  backgroundColor: tieneUbicacion ? '#dbeafe' : '#f1f5f9',
+                                  color: tieneUbicacion ? '#1d4ed8' : '#475569',
+                                }}
+                              >
+                                {tieneUbicacion ? '● Ubicado' : '○ Sin ubicación'}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="v4-fields">
+                    <div className="v4-field">
+                      <label htmlFor="v4Ingreso">
+                        <span>
+                          N.º ingreso <b>*</b>
+                        </span>
+                      </label>
+                      <input
+                        id="v4Ingreso"
+                        maxLength={35}
+                        placeholder="Ej.: 0501/26"
+                        required
+                        value={formIngreso}
+                        onChange={(e) => setFormIngreso(e.target.value)}
+                      />
+                    </div>
+
+                    <div className="v4-field">
+                      <label htmlFor="v4Manifiesto">
+                        <span>N.º manifiesto</span>
+                      </label>
+                      <input
+                        id="v4Manifiesto"
+                        maxLength={50}
+                        placeholder="Opcional"
+                        value={formManifiesto}
+                        onChange={(e) => setFormManifiesto(e.target.value)}
+                      />
+                    </div>
+
+                    <div className="v4-field v4-field-wide">
+                      <label htmlFor="v4Producto">
+                        <span>
+                          Producto / Mercancía <b>*</b>
+                        </span>
+                      </label>
+                      <input
+                        id="v4Producto"
+                        maxLength={130}
+                        placeholder="Descripción de mercancía"
+                        required
+                        value={formProducto}
+                        onChange={(e) => setFormProducto(e.target.value)}
+                      />
+                    </div>
+
+                    <div className="v4-field v4-field-wide">
+                      <label htmlFor="v4Cliente">
+                        <span>
+                          Cliente / Propietario <b>*</b>
+                        </span>
+                      </label>
+                      <input
+                        id="v4Cliente"
+                        maxLength={130}
+                        placeholder="Nombre o razón social"
+                        required
+                        value={formCliente}
+                        onChange={(e) => setFormCliente(e.target.value)}
+                      />
+                    </div>
+
+                    <div className="v4-field">
+                      <label htmlFor="v4Cantidad">
+                        <span>
+                          Cantidad total <b>*</b>
+                        </span>
+                      </label>
+                      <input
+                        id="v4Cantidad"
+                        min="1"
+                        placeholder="Ej.: 5"
+                        required
+                        step="1"
+                        type="number"
+                        value={formCantidad}
+                        onChange={(e) => setFormCantidad(e.target.value)}
+                      />
+                    </div>
+
+                    <div className="v4-field">
+                      <label htmlFor="v4Unidad">
+                        <span>Unidad de medida</span>
+                      </label>
+                      <select
+                        id="v4Unidad"
+                        value={formUnidad}
+                        onChange={(e) => setFormUnidad(e.target.value)}
+                      >
+                        <option value="BULTOS">BULTOS</option>
+                        <option value="CAJAS">CAJAS</option>
+                        <option value="UNIDADES">UNIDADES</option>
+                        <option value="PALLETS">PALLETS</option>
+                        <option value="KG">KG</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="v4-selection-info">
+                    <div>
+                      <span>Zona de estiba</span>
+                      <strong id="v4AreaName">
+                        {zonaEstibaSeleccionada?.name || 'Sin seleccionar'}
+                      </strong>
+                    </div>
+
+                    <div>
+                      <span>Cuadrantes seleccionados</span>
+                      <strong id="v4Count">{celdasSeleccionadasOp.size}</strong>
+                    </div>
+
+                    <div className="v4-cell-tags" id="v4CellTags">
+                      {celdasSeleccionadasOp.size > 0 ? (
+                        <>
+                          {[...celdasSeleccionadasOp]
+                            .sort((a, b) => a - b)
+                            .slice(0, 18)
+                            .map((c) => (
+                              <em key={c}>{labels(c)}</em>
+                            ))}
+                          {celdasSeleccionadasOp.size > 18 && (
+                            <em>+{celdasSeleccionadasOp.size - 18} más</em>
+                          )}
+                        </>
+                      ) : (
+                        'Selecciona en el mapa.'
+                      )}
+                    </div>
+
+                    <button
+                      className="btn"
+                      id="v4Clear"
+                      type="button"
+                      onClick={limpiarSeleccionOp}
+                    >
+                      Limpiar cuadrantes
+                    </button>
+                  </div>
+
+                  <div className="v4-form-actions">
+                    <button
+                      className="btn"
+                      type="reset"
+                      onClick={() => {
+                        setFormIngreso('');
+                        setFormManifiesto('');
+                        setFormProducto('');
+                        setFormCliente('');
+                        setExpedienteSeleccionado(null);
+                        setFormDoc('');
+                        limpiarSeleccionOp();
+                      }}
+                    >
+                      Limpiar formulario
+                    </button>
+                    <button className="btn primary" type="submit">
+                      Registrar ingreso
+                    </button>
+                  </div>
+                </form>
+              </>
+            )}
 
             <p className="v4-warning">
               La cantidad de mercancía y el espacio ocupado son datos diferentes. Los cuadrantes
@@ -2819,8 +3273,21 @@ function ContenidoInventarioDeposito() {
               >
                 Restablecer
               </button>
-              <button className="btn primary" id="exportBtn" onClick={guardarPlanoEnApi}>
-                Guardar plano
+              <button
+                className="btn primary"
+                id="exportBtn"
+                disabled={!planoModificado || estadoGuardado === 'guardando'}
+                style={{
+                  opacity: !planoModificado && estadoGuardado !== 'guardando' ? 0.6 : 1,
+                  cursor: !planoModificado ? 'not-allowed' : 'pointer',
+                }}
+                onClick={guardarPlanoEnApi}
+              >
+                {estadoGuardado === 'guardando'
+                  ? 'Guardando...'
+                  : planoModificado
+                  ? '● Guardar plano'
+                  : '✓ Plano al día'}
               </button>
             </div>
           </section>
@@ -2857,7 +3324,7 @@ function ContenidoInventarioDeposito() {
                 >
                   {(almacenActivo?.floors || [{ id: '1', name: 'Planta baja' }]).map((f, idx) => (
                     <option key={`cad-fl-${f.id}-${idx}`} value={f.id}>
-                      Piso {f.id} · {f.name}
+                      Piso {f.pisoNumero || idx + 1} · {f.name}
                     </option>
                   ))}
                 </select>
@@ -2913,7 +3380,10 @@ function ContenidoInventarioDeposito() {
 
             <div className="v5-floor-bar">
               <span className="v5-floor-tag" id="v5CadFloor">
-                Piso {nivelActivo} ·{' '}
+                Piso{' '}
+                {almacenActivo?.floors.find((f) => String(f.id) === String(nivelActivo))?.pisoNumero ||
+                  (!isNaN(Number(nivelActivo)) ? Number(nivelActivo) : 1)}{' '}
+                ·{' '}
                 {almacenActivo?.floors.find((f) => String(f.id) === String(nivelActivo))?.name ||
                   'Planta baja'}
               </span>
@@ -2922,7 +3392,10 @@ function ContenidoInventarioDeposito() {
                   type="checkbox"
                   id="v5GhostCad"
                   checked={ghostActivo}
-                  disabled={Number(nivelActivo) === 1}
+                  disabled={
+                    (almacenActivo?.floors.find((f) => String(f.id) === String(nivelActivo))?.pisoNumero ||
+                      (!isNaN(Number(nivelActivo)) ? Number(nivelActivo) : 1)) <= 1
+                  }
                   onChange={(e) => setGhostActivo(e.target.checked)}
                 />{' '}
                 Ver planta inferior
@@ -2935,13 +3408,17 @@ function ContenidoInventarioDeposito() {
                   min="10"
                   max="70"
                   value={Math.round(ghostAlpha * 100)}
-                  disabled={Number(nivelActivo) === 1}
+                  disabled={
+                    (almacenActivo?.floors.find((f) => String(f.id) === String(nivelActivo))?.pisoNumero ||
+                      (!isNaN(Number(nivelActivo)) ? Number(nivelActivo) : 1)) <= 1
+                  }
                   onChange={(e) => setGhostAlpha(Number(e.target.value) / 100)}
                 />
               </label>
               <span id="v5OpacityLabel">{Math.round(ghostAlpha * 100)} %</span>
               <span id="v5FloorGuide">
-                {Number(nivelActivo) > 1
+                {(almacenActivo?.floors.find((f) => String(f.id) === String(nivelActivo))?.pisoNumero ||
+                  (!isNaN(Number(nivelActivo)) ? Number(nivelActivo) : 1)) > 1
                   ? 'El piso anterior es una guía difuminada. Solo el negro es editable.'
                   : 'Planta baja · no hay piso inferior.'}
               </span>
@@ -3782,7 +4259,7 @@ function ContenidoInventarioDeposito() {
                   >
                     {(almacenActivo?.floors || []).map((f, idx) => (
                       <option key={`traslado-fl-${f.id}-${idx}`} value={f.id}>
-                        Piso {f.id} · {f.name}
+                        Piso {f.pisoNumero || idx + 1} · {f.name}
                       </option>
                     ))}
                   </select>

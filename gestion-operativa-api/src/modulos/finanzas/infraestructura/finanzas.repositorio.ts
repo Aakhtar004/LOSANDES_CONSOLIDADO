@@ -12,6 +12,7 @@ import {
   AnularMovimientoFinancieroDto,
   MovimientoFinancieroResponseDto,
   ResumenFinancieroDto,
+  TransferenciaEntreCuentasDto,
 } from '../presentacion/dtos/finanzas.dtos';
 
 @Injectable()
@@ -355,6 +356,82 @@ export class FinanzasRepositorio {
         ...r,
         importe: Number(r.importe),
       }));
+    });
+  }
+
+  async transferirEntreCuentas(
+    contexto: Partial<ContextoUsuario>,
+    dto: TransferenciaEntreCuentasDto,
+  ): Promise<{ egreso: MovimientoFinancieroResponseDto; ingreso: MovimientoFinancieroResponseDto }> {
+    return await this.transaccional.ejecutarEnTransaccion(contexto, async (cliente) => {
+      // Bloqueo de concurrencia a nivel de organización
+      await cliente.query(`SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))`, [contexto.organizacionId]);
+
+      // Bloquear cuentas en orden determinista de ID para evitar interbloqueos
+      const [primeraId, segundaId] = [dto.cuentaOrigenId, dto.cuentaDestinoId].sort();
+      const resCuentas = await cliente.query(
+        `SELECT id, nombre, saldo_actual as "saldoActual", esta_activo as "estaActivo"
+         FROM operacion.cuentas_financieras
+         WHERE organizacion_id = $1 AND id IN ($2, $3)
+         FOR UPDATE`,
+        [contexto.organizacionId, primeraId, segundaId],
+      );
+
+      const cuentaOrigen = resCuentas.rows.find((c: any) => c.id === dto.cuentaOrigenId);
+      const cuentaDestino = resCuentas.rows.find((c: any) => c.id === dto.cuentaDestinoId);
+
+      if (!cuentaOrigen) throw new NotFoundException('Cuenta origen no encontrada');
+      if (!cuentaDestino) throw new NotFoundException('Cuenta destino no encontrada');
+      if (!cuentaOrigen.estaActivo) throw new BadRequestException('La cuenta de origen está inactiva');
+      if (!cuentaDestino.estaActivo) throw new BadRequestException('La cuenta de destino está inactiva');
+
+      if (Number(cuentaOrigen.saldoActual) < dto.importe) {
+        throw new BadRequestException(`Saldo insuficiente en cuenta origen (${Number(cuentaOrigen.saldoActual).toFixed(2)} PEN)`);
+      }
+
+      const claveEgreso = crypto.randomUUID();
+      const claveIngreso = crypto.randomUUID();
+
+      const sqlInsert = `
+        INSERT INTO operacion.movimientos_financieros (
+          organizacion_id, cuenta_id, categoria_id, tipo, importe, moneda,
+          fecha_movimiento, descripcion, estado_facturacion, tipo_comprobante,
+          serie_comprobante, numero_comprobante, ruc_emisor, contraparte,
+          documento_id, clave_idempotencia, usuario_creacion_id
+        ) VALUES ($1, $2, $3, $4, $5, 'PEN', $6, $7, 'no_facturado', null, null, null, null, $8, null, $9, $10)
+        RETURNING id
+      `;
+
+      const resEgreso = await cliente.query(sqlInsert, [
+        contexto.organizacionId,
+        dto.cuentaOrigenId,
+        dto.categoriaEgresoId,
+        'egreso',
+        dto.importe,
+        dto.fechaMovimiento,
+        `Transferencia a ${cuentaDestino.nombre}: ${dto.descripcion.trim()}`,
+        cuentaDestino.nombre,
+        claveEgreso,
+        contexto.usuarioId,
+      ]);
+
+      const resIngreso = await cliente.query(sqlInsert, [
+        contexto.organizacionId,
+        dto.cuentaDestinoId,
+        dto.categoriaIngresoId,
+        'ingreso',
+        dto.importe,
+        dto.fechaMovimiento,
+        `Transferencia recibida de ${cuentaOrigen.nombre}: ${dto.descripcion.trim()}`,
+        cuentaOrigen.nombre,
+        claveIngreso,
+        contexto.usuarioId,
+      ]);
+
+      const egreso = await this.buscarMovimientoCliente(cliente, contexto.organizacionId!, resEgreso.rows[0].id);
+      const ingreso = await this.buscarMovimientoCliente(cliente, contexto.organizacionId!, resIngreso.rows[0].id);
+
+      return { egreso: egreso!, ingreso: ingreso! };
     });
   }
 

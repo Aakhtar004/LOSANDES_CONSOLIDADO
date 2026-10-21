@@ -21,6 +21,8 @@ import {
   DisponibilidadInventarioDto,
   RegistrarIngresoDepositoDto,
   IngresoDepositoResponseDto,
+  ReubicarMercanciaDepositoDto,
+  RegistrarSalidaDepositoDto,
 } from '../presentacion/dtos/inventario.dtos';
 
 @Injectable()
@@ -140,6 +142,22 @@ export class GestionarMovimientosInventarioCasoUso {
     nivelEdificioId?: UUID,
   ): Promise<IngresoDepositoResponseDto[]> {
     return this.repositorio.listarIngresosDeposito({ organizacionId: orgId, usuarioId: usrId }, almacenId, nivelEdificioId);
+  }
+
+  async reubicarMercanciaDeposito(
+    orgId: UUID,
+    usrId: UUID,
+    dto: ReubicarMercanciaDepositoDto,
+  ): Promise<{ movimientoId: string; celdasReubicadas: number; expedienteActualizado?: boolean }> {
+    return this.repositorio.reubicarMercanciaDeposito({ organizacionId: orgId, usuarioId: usrId }, dto);
+  }
+
+  async registrarSalidaDeposito(
+    orgId: UUID,
+    usrId: UUID,
+    dto: RegistrarSalidaDepositoDto,
+  ): Promise<{ salidaId: string; saldoRestante: number; celdasLiberadas: number; estadoExpediente?: string }> {
+    return this.repositorio.registrarSalidaDeposito({ organizacionId: orgId, usuarioId: usrId }, dto);
   }
 }
 

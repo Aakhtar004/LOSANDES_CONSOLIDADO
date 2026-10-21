@@ -365,11 +365,10 @@ export class RegistrarIngresoDepositoDto {
   @IsNotEmpty()
   almacenId!: string;
 
-  @IsUUID()
+  @IsString()
   @IsOptional()
   nivelEdificioId?: string;
 
-  @IsNumber()
   @IsOptional()
   pisoNumero?: number;
 
@@ -403,13 +402,21 @@ export class RegistrarIngresoDepositoDto {
 
   @IsString()
   @IsOptional()
+  expedienteDocumentalId?: string;
+
+  @IsString()
+  @IsOptional()
+  zonaId?: string;
+
+  @IsString()
+  @IsOptional()
   tipoCarga?: string;
 
   @IsString()
   @IsOptional()
   color?: string;
 
-  @IsUUID()
+  @IsString()
   @IsOptional()
   claveIdempotencia?: string;
 }
@@ -422,8 +429,10 @@ export class IngresoDepositoResponseDto {
   pisoNumero!: number;
   numeroIngreso!: string;
   numeroManifiesto?: string;
+  expedienteDocumentalId?: string;
   producto!: string;
   cantidad!: number;
+  saldoDisponible?: number;
   unidad!: string;
   cliente!: string;
   tipoCarga!: string;
@@ -432,3 +441,72 @@ export class IngresoDepositoResponseDto {
   fechaCreacion!: Date;
   usuarioCreacionNombre!: string;
 }
+
+export class ReubicarMercanciaDepositoDto {
+  @IsUUID()
+  @IsNotEmpty()
+  movimientoOrigenId!: string;
+
+  @IsUUID()
+  @IsNotEmpty()
+  almacenDestinoId!: string;
+
+  @IsOptional()
+  pisoDestinoNumero?: number;
+
+  @IsOptional()
+  @IsString()
+  nivelEdificioDestinoId?: string;
+
+  @IsOptional()
+  @IsString()
+  zonaDestinoId?: string;
+
+  @IsArray()
+  @IsNotEmpty()
+  cuadrantesDestino!: CuadranteAsignadoDto[];
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0.0001)
+  cantidadReubicar?: number;
+
+  @IsOptional()
+  @IsString()
+  motivo?: string;
+
+  @IsOptional()
+  @IsString()
+  claveIdempotencia?: string;
+}
+
+export class RegistrarSalidaDepositoDto {
+  @IsUUID()
+  @IsNotEmpty()
+  movimientoOrigenId!: string;
+
+  @IsNumber()
+  @Min(0.0001)
+  cantidadSalida!: number;
+
+  @IsOptional()
+  @IsString()
+  numeroSalida?: string;
+
+  @IsOptional()
+  @IsString()
+  motivo?: string;
+
+  @IsOptional()
+  @IsString()
+  documentoSalidaId?: string;
+
+  @IsOptional()
+  @IsArray()
+  cuadrantesLiberar?: CuadranteAsignadoDto[];
+
+  @IsOptional()
+  @IsString()
+  claveIdempotencia?: string;
+}
+

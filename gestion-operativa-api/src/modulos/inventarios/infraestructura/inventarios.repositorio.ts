@@ -1,4 +1,4 @@
-import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
+import { Injectable, BadRequestException, NotFoundException, ConflictException } from '@nestjs/common';
 import { ContextoTransaccionalService } from '@infraestructura/base-datos/contexto-transaccional.service';
 import { ContextoUsuario, UUID } from '@compartido/tipos/comunes';
 import {
@@ -23,7 +23,11 @@ import {
   RegistrarIngresoDepositoDto,
   IngresoDepositoResponseDto,
   CuadranteAsignadoDto,
+  ReubicarMercanciaDepositoDto,
+  RegistrarSalidaDepositoDto,
 } from '../presentacion/dtos/inventario.dtos';
+
+const ES_UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 @Injectable()
 export class InventariosRepositorio {
@@ -637,49 +641,88 @@ export class InventariosRepositorio {
       }
 
       // 2. Resolver Nivel de Edificio (Piso)
-      let nivelId = dto.nivelEdificioId;
-      let pisoNum = dto.pisoNumero || 1;
-      if (!nivelId) {
+      let nivelId = (dto.nivelEdificioId && ES_UUID_REGEX.test(dto.nivelEdificioId)) ? dto.nivelEdificioId : undefined;
+      let pisoNum = (dto.pisoNumero && !isNaN(Number(dto.pisoNumero))) ? Number(dto.pisoNumero) : 1;
+
+      if (!nivelId && dto.pisoNumero && typeof dto.pisoNumero === 'string' && ES_UUID_REGEX.test(dto.pisoNumero)) {
+        nivelId = dto.pisoNumero;
+      }
+      if (!nivelId && dto.nivelEdificioId && !isNaN(Number(dto.nivelEdificioId))) {
+        pisoNum = Number(dto.nivelEdificioId);
+      }
+
+      if (nivelId) {
         const nivelRes = await cliente.query(
           `SELECT id, piso_numero FROM operacion.niveles_edificio
-           WHERE organizacion_id = $1 AND almacen_id = $2 AND esta_activo = true
-           ORDER BY piso_numero ASC LIMIT 1`,
-          [contexto.organizacionId, dto.almacenId],
+           WHERE organizacion_id = $1 AND almacen_id = $2 AND id = $3 AND esta_activo = true`,
+          [contexto.organizacionId, dto.almacenId, nivelId],
+        );
+        if (nivelRes.rows.length > 0) {
+          pisoNum = nivelRes.rows[0].piso_numero;
+        }
+      } else {
+        const nivelRes = await cliente.query(
+          `SELECT id, piso_numero FROM operacion.niveles_edificio
+           WHERE organizacion_id = $1 AND almacen_id = $2 AND piso_numero = $3 AND esta_activo = true
+           LIMIT 1`,
+          [contexto.organizacionId, dto.almacenId, pisoNum],
         );
         if (nivelRes.rows.length > 0) {
           nivelId = nivelRes.rows[0].id;
           pisoNum = nivelRes.rows[0].piso_numero;
         } else {
-          // Crear nivel PB si no existe
-          const nuevoNivel = await cliente.query(
-            `INSERT INTO operacion.niveles_edificio (
-               organizacion_id, almacen_id, codigo, nombre, piso_numero, usuario_creacion_id
-             ) VALUES ($1, $2, 'PB', 'Planta Baja', 1, $3) RETURNING id`,
-            [contexto.organizacionId, dto.almacenId, contexto.usuarioId],
+          const primerNivel = await cliente.query(
+            `SELECT id, piso_numero FROM operacion.niveles_edificio
+             WHERE organizacion_id = $1 AND almacen_id = $2 AND esta_activo = true
+             ORDER BY piso_numero ASC LIMIT 1`,
+            [contexto.organizacionId, dto.almacenId],
           );
-          nivelId = nuevoNivel.rows[0].id;
-          pisoNum = 1;
+          if (primerNivel.rows.length > 0) {
+            nivelId = primerNivel.rows[0].id;
+            pisoNum = primerNivel.rows[0].piso_numero;
+          } else {
+            // Crear nivel PB si no existe
+            const nuevoNivel = await cliente.query(
+              `INSERT INTO operacion.niveles_edificio (
+                 organizacion_id, almacen_id, codigo, nombre, piso_numero, usuario_creacion_id
+               ) VALUES ($1, $2, 'PB', 'Planta Baja', 1, $3) RETURNING id`,
+              [contexto.organizacionId, dto.almacenId, contexto.usuarioId],
+            );
+            nivelId = nuevoNivel.rows[0].id;
+            pisoNum = 1;
+          }
         }
       }
 
       // 3. Resolver o crear Zona activa en el almacén
-      let zonaId: string;
-      const zonaRes = await cliente.query(
-        `SELECT id FROM operacion.zonas
-         WHERE organizacion_id = $1 AND almacen_id = $2 AND esta_activo = true
-         ORDER BY (CASE WHEN finalidad = 'almacenamiento' THEN 1 ELSE 2 END) ASC LIMIT 1`,
-        [contexto.organizacionId, dto.almacenId],
-      );
-      if (zonaRes.rows.length > 0) {
-        zonaId = zonaRes.rows[0].id;
-      } else {
-        const nuevaZona = await cliente.query(
-          `INSERT INTO operacion.zonas (
-             organizacion_id, almacen_id, codigo, nombre, finalidad, usuario_creacion_id
-           ) VALUES ($1, $2, 'ZONA-ESTIBA', 'Zona General de Estiba', 'almacenamiento', $3) RETURNING id`,
-          [contexto.organizacionId, dto.almacenId, contexto.usuarioId],
+      let zonaId: string | undefined = undefined;
+      if (dto.zonaId && ES_UUID_REGEX.test(dto.zonaId)) {
+        const zRes = await cliente.query(
+          `SELECT id FROM operacion.zonas WHERE organizacion_id = $1 AND almacen_id = $2 AND id = $3 AND esta_activo = true`,
+          [contexto.organizacionId, dto.almacenId, dto.zonaId],
         );
-        zonaId = nuevaZona.rows[0].id;
+        if (zRes.rows.length > 0) {
+          zonaId = zRes.rows[0].id;
+        }
+      }
+      if (!zonaId) {
+        const zonaRes = await cliente.query(
+          `SELECT id FROM operacion.zonas
+           WHERE organizacion_id = $1 AND almacen_id = $2 AND esta_activo = true
+           ORDER BY (CASE WHEN finalidad = 'almacenamiento' THEN 1 ELSE 2 END) ASC LIMIT 1`,
+          [contexto.organizacionId, dto.almacenId],
+        );
+        if (zonaRes.rows.length > 0) {
+          zonaId = zonaRes.rows[0].id;
+        } else {
+          const nuevaZona = await cliente.query(
+            `INSERT INTO operacion.zonas (
+               organizacion_id, almacen_id, codigo, nombre, finalidad, usuario_creacion_id
+             ) VALUES ($1, $2, 'ZONA-ESTIBA', 'Zona General de Estiba', 'almacenamiento', $3) RETURNING id`,
+            [contexto.organizacionId, dto.almacenId, contexto.usuarioId],
+          );
+          zonaId = nuevaZona.rows[0].id;
+        }
       }
 
       // 4. Resolver o crear Ubicación física activa en la zona
@@ -1009,17 +1052,40 @@ export class InventariosRepositorio {
       );
       const movimientoId = movRes.rows[0].id;
 
-      // 9. Registrar asignaciones de cuadrantes en operacion.asignaciones_cuadrantes_inventario
+      // 9. Validar conflicto de celdas ocupadas activas (TEC-02)
+      for (const celda of dto.cuadrantes) {
+        const celdaOcupada = await cliente.query(
+          `SELECT codigo_cuadrante, movimiento_id
+           FROM operacion.asignaciones_cuadrantes_inventario
+           WHERE organizacion_id = $1 AND almacen_id = $2 AND nivel_edificio_id = $3
+             AND fila = $4 AND columna = $5 AND estado = 'activo'
+           LIMIT 1`,
+          [contexto.organizacionId, dto.almacenId, nivelId, celda.fila, celda.columna],
+        );
+        if (celdaOcupada.rows.length > 0 && celdaOcupada.rows[0].movimiento_id !== movimientoId) {
+          throw new ConflictException(
+            `El cuadrante ${celda.codigo || celdaOcupada.rows[0].codigo_cuadrante} (Fila ${celda.fila + 1}, Columna ${celda.columna + 1}) ya se encuentra ocupado por otra mercancía activa.`,
+          );
+        }
+      }
+
+      // 10. Registrar asignaciones de cuadrantes en operacion.asignaciones_cuadrantes_inventario
+      const expedienteIdFinal =
+        dto.expedienteDocumentalId && ES_UUID_REGEX.test(dto.expedienteDocumentalId)
+          ? dto.expedienteDocumentalId
+          : null;
+
       for (const celda of dto.cuadrantes) {
         await cliente.query(
           `INSERT INTO operacion.asignaciones_cuadrantes_inventario (
              organizacion_id, movimiento_id, almacen_id, nivel_edificio_id, zona_id,
-             fila, columna, codigo_cuadrante, usuario_creacion_id
+             fila, columna, codigo_cuadrante, estado, expediente_documental_id, usuario_creacion_id
            )
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-           ON CONFLICT (organizacion_id, almacen_id, nivel_edificio_id, fila, columna)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'activo', $9, $10)
+           ON CONFLICT (organizacion_id, almacen_id, nivel_edificio_id, fila, columna) WHERE (estado = 'activo')
            DO UPDATE SET movimiento_id = EXCLUDED.movimiento_id,
-                         codigo_cuadrante = EXCLUDED.codigo_cuadrante`,
+                         codigo_cuadrante = EXCLUDED.codigo_cuadrante,
+                         expediente_documental_id = EXCLUDED.expediente_documental_id`,
           [
             contexto.organizacionId,
             movimientoId,
@@ -1029,12 +1095,47 @@ export class InventariosRepositorio {
             celda.fila,
             celda.columna,
             celda.codigo,
+            expedienteIdFinal,
             contexto.usuarioId,
           ],
         );
       }
 
-      // 10. Obtener nombre del usuario que registra
+      // 11. Actualizar metadatos normalizados en el movimiento
+      await cliente.query(
+        `UPDATE operacion.movimientos_inventario
+         SET expediente_documental_id = $2,
+             cliente_nombre = $3,
+             numero_ingreso = $4,
+             numero_manifiesto = $5
+         WHERE id = $1`,
+        [
+          movimientoId,
+          expedienteIdFinal,
+          dto.cliente?.trim() || 'Cliente General',
+          dto.numeroIngreso.trim(),
+          dto.numeroManifiesto?.trim() || null,
+        ],
+      );
+
+      // 12. Vincular expediente documental M06 si se especificó (W-08)
+      if (dto.expedienteDocumentalId) {
+        const codigosCeldas = dto.cuadrantes.map((c) => c.codigo).join(', ');
+        const ubicacionTexto = `${almRes.rows[0].nombre} - Piso ${pisoNum} - Celdas: ${codigosCeldas}`;
+        await cliente.query(
+          `UPDATE operacion.expedientes_documentales
+           SET movimiento_operativo_id = $2,
+               almacen_id = $3,
+               ubicacion_fisica = $4,
+               estado = 'archivado_fisico',
+               fecha_archivo_fisico = now(),
+               fecha_modificacion = now()
+           WHERE organizacion_id = $1 AND id = $5`,
+          [contexto.organizacionId, movimientoId, dto.almacenId, ubicacionTexto, dto.expedienteDocumentalId],
+        );
+      }
+
+      // 13. Obtener nombre del usuario que registra
       const usrRes = await cliente.query(
         `SELECT nombre_completo FROM seguridad.usuarios WHERE id = $1`,
         [contexto.usuarioId],
@@ -1049,8 +1150,10 @@ export class InventariosRepositorio {
         pisoNumero: pisoNum,
         numeroIngreso: dto.numeroIngreso.trim(),
         numeroManifiesto: dto.numeroManifiesto?.trim() || undefined,
+        expedienteDocumentalId: dto.expedienteDocumentalId || undefined,
         producto: dto.producto.trim(),
         cantidad: Number(dto.cantidad),
+        saldoDisponible: Number(dto.cantidad),
         unidad: dto.unidad || 'Bultos',
         cliente: dto.cliente?.trim() || 'Cliente General',
         tipoCarga: dto.tipoCarga || 'general',
@@ -1074,14 +1177,19 @@ export class InventariosRepositorio {
           m.id AS "movimientoId",
           m.fecha_creacion AS "fechaCreacion",
           m.motivo,
+          m.cliente_nombre AS "clienteNombre",
+          m.numero_ingreso AS "numIngresoDirecto",
+          m.numero_manifiesto AS "numManifiestoDirecto",
+          m.expediente_documental_id AS "expedienteDocumentalId",
           u.nombre_completo AS "usuarioCreacionNombre",
           ne.id AS "nivelEdificioId",
           ne.piso_numero AS "pisoNumero",
           asi.cantidad,
+          asi.partida_mercancia_id AS "partidaId",
           pr.nombre AS "producto",
           um.codigo AS "unidad",
           pt.numero_lote AS "lote",
-          json_agg(json_build_object(
+          json_agg(DISTINCT jsonb_build_object(
             'fila', ac.fila,
             'columna', ac.columna,
             'codigo', ac.codigo_cuadrante
@@ -1094,7 +1202,7 @@ export class InventariosRepositorio {
         JOIN operacion.unidades_medida um ON (um.organizacion_id, um.id) = (pr.organizacion_id, pr.unidad_medida_id)
         JOIN operacion.asignaciones_cuadrantes_inventario ac ON (ac.organizacion_id, ac.movimiento_id) = (m.organizacion_id, m.id)
         JOIN operacion.niveles_edificio ne ON (ne.organizacion_id, ne.id) = (ac.organizacion_id, ac.nivel_edificio_id)
-        WHERE m.organizacion_id = $1 AND ac.almacen_id = $2 AND m.tipo = 'ingreso'
+        WHERE m.organizacion_id = $1 AND ac.almacen_id = $2 AND m.tipo = 'ingreso' AND ac.estado = 'activo'
       `;
 
       if (nivelEdificioId) {
@@ -1103,16 +1211,17 @@ export class InventariosRepositorio {
       }
 
       query += `
-        GROUP BY m.id, m.fecha_creacion, m.motivo, u.nombre_completo, ne.id, ne.piso_numero, asi.cantidad, pr.nombre, um.codigo, pt.numero_lote
+        GROUP BY m.id, m.fecha_creacion, m.motivo, m.cliente_nombre, m.numero_ingreso, m.numero_manifiesto,
+                 m.expediente_documental_id, u.nombre_completo, ne.id, ne.piso_numero, asi.cantidad, asi.partida_mercancia_id,
+                 pr.nombre, um.codigo, pt.numero_lote
         ORDER BY m.fecha_creacion DESC
       `;
 
       const res = await cliente.query(query, params);
 
       return res.rows.map((row: any) => {
-        // Extraer numeroIngreso y cliente del motivo si es posible
         const partes = (row.motivo || '').split(' - ');
-        const numIngreso = partes[0] ? partes[0].replace('Ingreso N° ', '').trim() : row.movimientoId.slice(0, 8);
+        const numIngreso = row.numIngresoDirecto || (partes[0] ? partes[0].replace('Ingreso N° ', '').trim() : row.movimientoId.slice(0, 8));
         return {
           id: row.movimientoId,
           movimientoId: row.movimientoId,
@@ -1120,11 +1229,13 @@ export class InventariosRepositorio {
           nivelEdificioId: row.nivelEdificioId,
           pisoNumero: row.pisoNumero || 1,
           numeroIngreso: numIngreso,
-          numeroManifiesto: row.lote || undefined,
+          numeroManifiesto: row.numManifiestoDirecto || row.lote || undefined,
+          expedienteDocumentalId: row.expedienteDocumentalId || undefined,
           producto: row.producto,
           cantidad: Number(row.cantidad),
+          saldoDisponible: Number(row.cantidad),
           unidad: row.unidad || 'Bultos',
-          cliente: 'Cliente Registrado',
+          cliente: row.clienteNombre || 'Cliente Registrado',
           tipoCarga: 'general',
           color: '#3b82f6',
           cuadrantes: Array.isArray(row.cuadrantes) ? row.cuadrantes : [],
@@ -1134,4 +1245,304 @@ export class InventariosRepositorio {
       });
     });
   }
+
+  // ==========================================
+  // REUBICACIÓN DE MERCANCÍA (W-09)
+  // ==========================================
+  async reubicarMercanciaDeposito(
+    contexto: Partial<ContextoUsuario>,
+    dto: ReubicarMercanciaDepositoDto,
+  ): Promise<any> {
+    return await this.transaccional.ejecutarEnTransaccion(contexto, async (cliente) => {
+      // 1. Obtener y validar movimiento origen
+      const movOrig = await cliente.query(
+        `SELECT m.id, m.almacen_id, m.cliente_nombre, m.numero_ingreso, m.numero_manifiesto,
+                m.expediente_documental_id, asi.partida_mercancia_id, asi.cantidad,
+                asi.ubicacion_id
+         FROM operacion.movimientos_inventario m
+         JOIN operacion.asientos_inventario asi ON (asi.organizacion_id, asi.movimiento_id) = (m.organizacion_id, m.id)
+         WHERE m.organizacion_id = $1 AND m.id = $2
+         LIMIT 1`,
+        [contexto.organizacionId, dto.movimientoOrigenId],
+      );
+      if (movOrig.rows.length === 0) {
+        throw new NotFoundException('Movimiento de origen no encontrado.');
+      }
+      const origen = movOrig.rows[0];
+
+      // 2. Obtener asignaciones activas actuales
+      const asigActuales = await cliente.query(
+        `SELECT id, almacen_id, nivel_edificio_id, fila, columna, codigo_cuadrante
+         FROM operacion.asignaciones_cuadrantes_inventario
+         WHERE organizacion_id = $1 AND movimiento_id = $2 AND estado = 'activo'`,
+        [contexto.organizacionId, dto.movimientoOrigenId],
+      );
+      if (asigActuales.rows.length === 0) {
+        throw new BadRequestException('El movimiento de origen no tiene cuadrantes activos asignados.');
+      }
+
+      // 3. Resolver Nivel y Piso Destino
+      let nivelDestinoId =
+        dto.nivelEdificioDestinoId && ES_UUID_REGEX.test(dto.nivelEdificioDestinoId)
+          ? dto.nivelEdificioDestinoId
+          : undefined;
+      let pisoDestinoNum =
+        dto.pisoDestinoNumero && !isNaN(Number(dto.pisoDestinoNumero))
+          ? Number(dto.pisoDestinoNumero)
+          : 1;
+
+      if (!nivelDestinoId && dto.pisoDestinoNumero && typeof dto.pisoDestinoNumero === 'string' && ES_UUID_REGEX.test(dto.pisoDestinoNumero)) {
+        nivelDestinoId = dto.pisoDestinoNumero;
+      }
+      if (!nivelDestinoId && dto.nivelEdificioDestinoId && !isNaN(Number(dto.nivelEdificioDestinoId))) {
+        pisoDestinoNum = Number(dto.nivelEdificioDestinoId);
+      }
+
+      if (nivelDestinoId) {
+        const nRes = await cliente.query(
+          `SELECT id, piso_numero FROM operacion.niveles_edificio WHERE organizacion_id = $1 AND almacen_id = $2 AND id = $3 AND esta_activo = true`,
+          [contexto.organizacionId, dto.almacenDestinoId, nivelDestinoId],
+        );
+        if (nRes.rows.length > 0) pisoDestinoNum = nRes.rows[0].piso_numero;
+      } else {
+        const nRes = await cliente.query(
+          `SELECT id, piso_numero FROM operacion.niveles_edificio WHERE organizacion_id = $1 AND almacen_id = $2 AND piso_numero = $3 AND esta_activo = true LIMIT 1`,
+          [contexto.organizacionId, dto.almacenDestinoId, pisoDestinoNum],
+        );
+        if (nRes.rows.length > 0) {
+          nivelDestinoId = nRes.rows[0].id;
+          pisoDestinoNum = nRes.rows[0].piso_numero;
+        } else {
+          const primerNivel = await cliente.query(
+            `SELECT id, piso_numero FROM operacion.niveles_edificio WHERE organizacion_id = $1 AND almacen_id = $2 AND esta_activo = true ORDER BY piso_numero ASC LIMIT 1`,
+            [contexto.organizacionId, dto.almacenDestinoId],
+          );
+          if (primerNivel.rows.length > 0) {
+            nivelDestinoId = primerNivel.rows[0].id;
+            pisoDestinoNum = primerNivel.rows[0].piso_numero;
+          } else {
+            throw new BadRequestException('El almacén de destino no tiene niveles configurados.');
+          }
+        }
+      }
+
+      // 4. Validar conflicto en cuadrantes destino (TEC-02)
+      for (const celda of dto.cuadrantesDestino) {
+        const conflicto = await cliente.query(
+          `SELECT codigo_cuadrante FROM operacion.asignaciones_cuadrantes_inventario
+           WHERE organizacion_id = $1 AND almacen_id = $2 AND nivel_edificio_id = $3
+             AND fila = $4 AND columna = $5 AND estado = 'activo' LIMIT 1`,
+          [contexto.organizacionId, dto.almacenDestinoId, nivelDestinoId, celda.fila, celda.columna],
+        );
+        if (conflicto.rows.length > 0) {
+          throw new ConflictException(
+            `El cuadrante de destino ${celda.codigo || conflicto.rows[0].codigo_cuadrante} ya se encuentra ocupado.`,
+          );
+        }
+      }
+
+      // 5. Resolver Zona Destino
+      let zonaDestinoId: string | undefined = undefined;
+      if (dto.zonaDestinoId && ES_UUID_REGEX.test(dto.zonaDestinoId)) {
+        const zRes = await cliente.query(
+          `SELECT id FROM operacion.zonas WHERE organizacion_id = $1 AND almacen_id = $2 AND id = $3 AND esta_activo = true`,
+          [contexto.organizacionId, dto.almacenDestinoId, dto.zonaDestinoId],
+        );
+        if (zRes.rows.length > 0) zonaDestinoId = zRes.rows[0].id;
+      }
+      if (!zonaDestinoId) {
+        const zRes = await cliente.query(
+          `SELECT id FROM operacion.zonas WHERE organizacion_id = $1 AND almacen_id = $2 AND esta_activo = true ORDER BY 1 LIMIT 1`,
+          [contexto.organizacionId, dto.almacenDestinoId],
+        );
+        if (zRes.rows.length > 0) zonaDestinoId = zRes.rows[0].id;
+      }
+
+      // 6. Marcar cuadrantes de origen como 'reubicado'
+      await cliente.query(
+        `UPDATE operacion.asignaciones_cuadrantes_inventario
+         SET estado = 'reubicado', fecha_modificacion = now()
+         WHERE organizacion_id = $1 AND movimiento_id = $2 AND estado = 'activo'`,
+        [contexto.organizacionId, dto.movimientoOrigenId],
+      );
+
+      // 7. Insertar nuevas asignaciones activas en destino
+      for (const celda of dto.cuadrantesDestino) {
+        await cliente.query(
+          `INSERT INTO operacion.asignaciones_cuadrantes_inventario (
+             organizacion_id, movimiento_id, almacen_id, nivel_edificio_id, zona_id,
+             fila, columna, codigo_cuadrante, estado, expediente_documental_id, usuario_creacion_id
+           )
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'activo', $9, $10)`,
+          [
+            contexto.organizacionId,
+            dto.movimientoOrigenId,
+            dto.almacenDestinoId,
+            nivelDestinoId,
+            zonaDestinoId || null,
+            celda.fila,
+            celda.columna,
+            celda.codigo,
+            origen.expediente_documental_id || null,
+            contexto.usuarioId,
+          ],
+        );
+      }
+
+      // 8. Actualizar ubicación física en expediente documental si está vinculado
+      if (origen.expediente_documental_id) {
+        const almDestRes = await cliente.query(
+          `SELECT nombre FROM operacion.almacenes WHERE organizacion_id = $1 AND id = $2`,
+          [contexto.organizacionId, dto.almacenDestinoId],
+        );
+        const almNombre = almDestRes.rows[0]?.nombre || 'Almacén';
+        const codigosCeldas = dto.cuadrantesDestino.map((c) => c.codigo).join(', ');
+        const nuevaUbicacion = `${almNombre} - Piso ${pisoDestinoNum} - Celdas: ${codigosCeldas}`;
+        await cliente.query(
+          `UPDATE operacion.expedientes_documentales
+           SET almacen_id = $2, ubicacion_fisica = $3, fecha_modificacion = now()
+           WHERE organizacion_id = $1 AND id = $4`,
+          [contexto.organizacionId, dto.almacenDestinoId, nuevaUbicacion, origen.expediente_documental_id],
+        );
+      }
+
+      return {
+        mensaje: 'Mercancía reubicada exitosamente.',
+        movimientoId: dto.movimientoOrigenId,
+        almacenDestinoId: dto.almacenDestinoId,
+        pisoDestinoNumero: pisoDestinoNum,
+        cuadrantesReubicados: dto.cuadrantesDestino,
+      };
+    });
+  }
+
+  // ==========================================
+  // SALIDA DE MERCANCÍA DEL DEPÓSITO (W-10)
+  // ==========================================
+  async registrarSalidaDeposito(
+    contexto: Partial<ContextoUsuario>,
+    dto: RegistrarSalidaDepositoDto,
+  ): Promise<any> {
+    return await this.transaccional.ejecutarEnTransaccion(contexto, async (cliente) => {
+      // 1. Obtener movimiento de origen y validar
+      const movOrig = await cliente.query(
+        `SELECT m.id, m.almacen_id, m.cliente_nombre, m.numero_ingreso, m.numero_manifiesto,
+                m.expediente_documental_id, asi.partida_mercancia_id, asi.cantidad, asi.ubicacion_id
+         FROM operacion.movimientos_inventario m
+         JOIN operacion.asientos_inventario asi ON (asi.organizacion_id, asi.movimiento_id) = (m.organizacion_id, m.id)
+         WHERE m.organizacion_id = $1 AND m.id = $2
+         LIMIT 1`,
+        [contexto.organizacionId, dto.movimientoOrigenId],
+      );
+      if (movOrig.rows.length === 0) {
+        throw new NotFoundException('Movimiento de origen no encontrado.');
+      }
+      const origen = movOrig.rows[0];
+
+      // 2. Calcular saldo disponible actual de la partida
+      const saldoRes = await cliente.query(
+        `SELECT COALESCE(SUM(CASE WHEN tipo_movimiento = 'ingreso' THEN cantidad ELSE -cantidad END), 0)::numeric AS saldo
+         FROM operacion.asientos_inventario
+         WHERE organizacion_id = $1 AND partida_mercancia_id = $2`,
+        [contexto.organizacionId, origen.partida_mercancia_id],
+      );
+      const saldoActual = Number(saldoRes.rows[0]?.saldo || 0);
+      if (dto.cantidadSalida > saldoActual) {
+        throw new BadRequestException(
+          `La cantidad a retirar (${dto.cantidadSalida}) excede el saldo disponible actual (${saldoActual}).`,
+        );
+      }
+
+      // 3. Registrar movimiento de salida
+      const claveIdem = dto.claveIdempotencia || `${Date.now()}-${Math.random()}`;
+      const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+      const claveUuid = uuidRegex.test(claveIdem)
+        ? claveIdem
+        : (await cliente.query(`SELECT gen_random_uuid() AS id`)).rows[0].id;
+
+      const numSalida = dto.numeroSalida?.trim() || `SAL-${Date.now().toString().slice(-6)}`;
+      const motivoSalida = dto.motivo?.trim() || `Salida N° ${numSalida} de ${origen.numero_ingreso || 'Ingreso'}`;
+
+      const salidaRes = await cliente.query(
+        `SELECT operacion.registrar_movimiento_inventario(
+           $1::uuid, 'salida'::text, $2::uuid, $3::numeric, $4::uuid, NULL::uuid, $5::text, $6::uuid, NULL::uuid
+         ) AS id`,
+        [
+          contexto.organizacionId,
+          origen.partida_mercancia_id,
+          dto.cantidadSalida,
+          origen.ubicacion_id,
+          motivoSalida,
+          claveUuid,
+        ],
+      );
+      const salidaMovimientoId = salidaRes.rows[0].id;
+
+      // 4. Actualizar metadata de salida
+      await cliente.query(
+        `UPDATE operacion.movimientos_inventario
+         SET expediente_documental_id = $2,
+             cliente_nombre = $3,
+             numero_ingreso = $4
+         WHERE id = $1`,
+        [
+          salidaMovimientoId,
+          dto.documentoSalidaId || origen.expediente_documental_id || null,
+          origen.cliente_nombre,
+          numSalida,
+        ],
+      );
+
+      // 5. Liberar cuadrantes según salida total o parcial
+      const nuevoSaldo = saldoActual - dto.cantidadSalida;
+      let cuadrantesLiberados = 0;
+
+      if (nuevoSaldo <= 0.0001) {
+        // Salida total: liberar TODOS los cuadrantes activos
+        const libRes = await cliente.query(
+          `UPDATE operacion.asignaciones_cuadrantes_inventario
+           SET estado = 'liberado',
+               documento_salida_id = $3,
+               fecha_modificacion = now()
+           WHERE organizacion_id = $1 AND movimiento_id = $2 AND estado = 'activo'`,
+          [contexto.organizacionId, dto.movimientoOrigenId, dto.documentoSalidaId || null],
+        );
+        cuadrantesLiberados = libRes.rowCount || 0;
+      } else if (dto.cuadrantesLiberar && dto.cuadrantesLiberar.length > 0) {
+        // Salida parcial con cuadrantes específicos a liberar
+        for (const c of dto.cuadrantesLiberar) {
+          await cliente.query(
+            `UPDATE operacion.asignaciones_cuadrantes_inventario
+             SET estado = 'liberado',
+                 documento_salida_id = $5,
+                 fecha_modificacion = now()
+             WHERE organizacion_id = $1 AND movimiento_id = $2
+               AND fila = $3 AND columna = $4 AND estado = 'activo'`,
+            [contexto.organizacionId, dto.movimientoOrigenId, c.fila, c.columna, dto.documentoSalidaId || null],
+          );
+          cuadrantesLiberados++;
+        }
+      }
+
+      // 6. Actualizar expediente documental M06 si corresponde
+      if (origen.expediente_documental_id) {
+        const estadoExp = nuevoSaldo <= 0.0001 ? 'traspaso' : 'archivado_fisico';
+        await cliente.query(
+          `UPDATE operacion.expedientes_documentales
+           SET estado = $2, fecha_modificacion = now()
+           WHERE organizacion_id = $1 AND id = $3`,
+          [contexto.organizacionId, estadoExp, origen.expediente_documental_id],
+        );
+      }
+
+      return {
+        mensaje: nuevoSaldo <= 0.0001 ? 'Salida total registrada y cuadrantes liberados.' : 'Salida parcial registrada.',
+        movimientoSalidaId: salidaMovimientoId,
+        saldoRestante: nuevoSaldo,
+        cuadrantesLiberados,
+        esSalidaTotal: nuevoSaldo <= 0.0001,
+      };
+    });
+  }
 }
+
