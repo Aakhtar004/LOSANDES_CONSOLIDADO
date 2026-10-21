@@ -743,11 +743,11 @@ export class InventariosRepositorio {
                organizacion_id, almacen_id, numero_revision, estado,
                usuario_creacion_id, datos_malla
              )
-             SELECT organizacion_id, almacen_id, $3, 'borrador', $4, datos_malla
+             SELECT organizacion_id, almacen_id, $1::int, 'borrador', $2::uuid, datos_malla
              FROM operacion.versiones_planos
-             WHERE id = $5
+             WHERE id = $3::uuid
              RETURNING id`,
-            [contexto.organizacionId, dto.almacenId, nextRev, contexto.usuarioId, versionPlanoId],
+            [nextRev, contexto.usuarioId, versionPlanoId],
           );
           const nuevaVersionId = nuevaRevRes.rows[0].id;
 
@@ -757,10 +757,10 @@ export class InventariosRepositorio {
                organizacion_id, version_plano_id, nivel_edificio_id, elevacion_m,
                altura_libre_m, contorno, usuario_creacion_id
              )
-             SELECT organizacion_id, $2, nivel_edificio_id, elevacion_m,
-                    altura_libre_m, contorno, $3
+             SELECT organizacion_id, $2::uuid, nivel_edificio_id, elevacion_m,
+                    altura_libre_m, contorno, $3::uuid
              FROM operacion.niveles_planos
-             WHERE organizacion_id = $1 AND version_plano_id = $4`,
+             WHERE organizacion_id = $1::uuid AND version_plano_id = $4::uuid`,
             [contexto.organizacionId, nuevaVersionId, contexto.usuarioId, versionPlanoId],
           );
 
@@ -771,13 +771,38 @@ export class InventariosRepositorio {
                zona_id, ubicacion_id, estanteria_id, etiqueta, poligono,
                cota_z_m, altura_m, rotacion_grados, apariencia, usuario_creacion_id
              )
-             SELECT organizacion_id, $2, nivel_edificio_id, tipo,
+             SELECT organizacion_id, $2::uuid, nivel_edificio_id, tipo,
                     zona_id, ubicacion_id, estanteria_id, etiqueta, poligono,
-                    cota_z_m, altura_m, rotacion_grados, apariencia, $3
+                    cota_z_m, altura_m, rotacion_grados, apariencia, $3::uuid
              FROM operacion.elementos_planos
-             WHERE organizacion_id = $1 AND version_plano_id = $4`,
+             WHERE organizacion_id = $1::uuid AND version_plano_id = $4::uuid`,
             [contexto.organizacionId, nuevaVersionId, contexto.usuarioId, versionPlanoId],
           );
+
+          // Asegurar que exista nivel_plano en la nueva revisión para el nivel indicado
+          const npRevRes = await cliente.query(
+            `SELECT id FROM operacion.niveles_planos
+             WHERE organizacion_id = $1 AND version_plano_id = $2 AND nivel_edificio_id = $3 LIMIT 1`,
+            [contexto.organizacionId, nuevaVersionId, nivelId],
+          );
+          if (npRevRes.rows.length === 0) {
+            const contornoBase =
+              almRes.rows[0]?.vertices && Array.isArray(almRes.rows[0].vertices) && almRes.rows[0].vertices.length >= 3
+                ? almRes.rows[0].vertices
+                : [
+                    { x: 0, y: 0 },
+                    { x: Number(almRes.rows[0]?.ancho_m || 20), y: 0 },
+                    { x: Number(almRes.rows[0]?.ancho_m || 20), y: Number(almRes.rows[0]?.largo_m || 20) },
+                    { x: 0, y: Number(almRes.rows[0]?.largo_m || 20) },
+                  ];
+            await cliente.query(
+              `INSERT INTO operacion.niveles_planos (
+                 organizacion_id, version_plano_id, nivel_edificio_id,
+                 elevacion_m, altura_libre_m, contorno, usuario_creacion_id
+               ) VALUES ($1, $2, $3, 0.0, 6.0, $4, $5)`,
+              [contexto.organizacionId, nuevaVersionId, nivelId, JSON.stringify(contornoBase), contexto.usuarioId],
+            );
+          }
 
           // Insertar la nueva ubicación en elementos_planos mientras está en borrador
           await cliente.query(
