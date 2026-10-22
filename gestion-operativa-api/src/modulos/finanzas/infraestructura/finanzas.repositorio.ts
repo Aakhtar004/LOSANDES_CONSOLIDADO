@@ -370,7 +370,7 @@ export class FinanzasRepositorio {
       // Bloquear cuentas en orden determinista de ID para evitar interbloqueos
       const [primeraId, segundaId] = [dto.cuentaOrigenId, dto.cuentaDestinoId].sort();
       const resCuentas = await cliente.query(
-        `SELECT id, nombre, saldo_actual as "saldoActual", esta_activo as "estaActivo"
+        `SELECT id, nombre, esta_activo as "estaActivo"
          FROM operacion.cuentas_financieras
          WHERE organizacion_id = $1 AND id IN ($2, $3)
          FOR UPDATE`,
@@ -385,8 +385,10 @@ export class FinanzasRepositorio {
       if (!cuentaOrigen.estaActivo) throw new BadRequestException('La cuenta de origen está inactiva');
       if (!cuentaDestino.estaActivo) throw new BadRequestException('La cuenta de destino está inactiva');
 
-      if (Number(cuentaOrigen.saldoActual) < dto.importe) {
-        throw new BadRequestException(`Saldo insuficiente en cuenta origen (${Number(cuentaOrigen.saldoActual).toFixed(2)} PEN)`);
+      const cuentaOrigenInfo = await this.buscarCuentaCliente(cliente, contexto.organizacionId!, dto.cuentaOrigenId);
+      if (!cuentaOrigenInfo) throw new NotFoundException('Cuenta origen no encontrada');
+      if (cuentaOrigenInfo.saldoActual < dto.importe) {
+        throw new BadRequestException(`Saldo insuficiente en cuenta origen (${cuentaOrigenInfo.saldoActual.toFixed(2)} PEN)`);
       }
 
       const claveEgreso = crypto.randomUUID();

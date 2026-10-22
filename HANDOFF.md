@@ -36,10 +36,10 @@
 ---
 
 ## 2. Indicadores de Calidad y Pruebas
-- **Total de Pruebas Automatizadas:** 99 pruebas E2E ejecutadas.
-- **Tasa de Aprobación:** **100% (99/99 exitosas)**.
+- **Total de Pruebas Automatizadas:** 120 pruebas E2E ejecutadas (11 suites completas: LAY 01, LAY 02, LAY 07, M00, M01, M02, M04, M05, M06, M03-M06 Integración, M03 Flujo Integral).
+- **Tasa de Aprobación:** **100% (120/120 exitosas)**.
 - **Compilación de Backend NestJS:** `pnpm run build` completado sin errores.
-- **Compilación de Frontend Next.js 15:** `pnpm run build` completado con 20 rutas estáticas optimizadas.
+- **Compilación de Frontend Next.js 15:** `pnpm run build` completado con 20 rutas estáticas optimizadas (`pnpm exec tsc --noEmit` exit 0).
 - **Cero Datos Ficticios:** Todos los módulos operan sobre PostgreSQL 17 real con estados vacíos naturales y aislamiento estricto por RLS.
 - **Nomenclatura en Español:** 100% de apego a convenciones de nombrado en base de datos, código y contratos de API.
 
@@ -133,6 +133,14 @@
         - **Causa Raíz:** Rebote involuntario al primer almacén al cambiar de opción en `#warehousePicker` debido a ciclo de dependencias en `cargarAlmacenes(almacenActivoId)` donde `ultimoAlmId` en localStorage prevalecía sobre `almacenActivoId`, sumado a candado de `searchParams` y desincronización de niveles de piso.
         - **Solución:** Desacoplamiento mediante `almacenActivoIdRef`, función `cambiarAlmacenActivo` con persistencia síncrona en storage y purga de URL params, inicialización dinámica del primer piso según niveles del almacén activo y vaciado de selecciones operativas para prevenir mezcla de datos.
         - **Verificación:** 0 errores en compilación TypeScript (`tsc --noEmit`).
+    14. **HAL-032 Corrección de Bloqueo y Consulta de Saldos en Transferencias M00:**
+        - **Causa Raíz:** Consulta `FOR UPDATE` en `transferirEntreCuentas` intentaba proyectar la columna física inexistente `saldo_actual` de `operacion.cuentas_financieras`.
+        - **Solución:** Corrección de consulta para bloquear columnas existentes (`id, nombre, esta_activo`) y cálculo dinámico seguro del saldo de origen a través de `buscarCuentaCliente(...)`.
+        - **Verificación:** Suite `test-e2e-m00.py` aprobada 9/9.
+    15. **HAL-033 Corrección de Proyecciones y Saldos en Reubicaciones y Salidas M03:**
+        - **Causa Raíz:** En `reubicarMercanciaDeposito` y `registrarSalidaDeposito` se proyectaba la columna inexistente `m.almacen_id` en `operacion.movimientos_inventario`, y en salidas se consultaba `tipo_movimiento` en `operacion.asientos_inventario`.
+        - **Solución:** Eliminación de `m.almacen_id` de la proyección directa y cálculo de saldo acumulado mediante `COALESCE(SUM(cantidad), 0)`.
+        - **Verificación:** Suite `test-e2e-m03-flujo-integral.py` aprobada 13/13 (100% de aserciones en ciclo completo de almacén, pisos con altura, zonificación CAD, ingreso, colisión 409, reubicación gráfica, salidas y reocupación de cuadrantes liberados).
 
 
 

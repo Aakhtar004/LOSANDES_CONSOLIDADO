@@ -1256,7 +1256,7 @@ export class InventariosRepositorio {
     return await this.transaccional.ejecutarEnTransaccion(contexto, async (cliente) => {
       // 1. Obtener y validar movimiento origen
       const movOrig = await cliente.query(
-        `SELECT m.id, m.almacen_id, m.cliente_nombre, m.numero_ingreso, m.numero_manifiesto,
+        `SELECT m.id, m.cliente_nombre, m.numero_ingreso, m.numero_manifiesto,
                 m.expediente_documental_id, asi.partida_mercancia_id, asi.cantidad,
                 asi.ubicacion_id
          FROM operacion.movimientos_inventario m
@@ -1426,7 +1426,7 @@ export class InventariosRepositorio {
     return await this.transaccional.ejecutarEnTransaccion(contexto, async (cliente) => {
       // 1. Obtener movimiento de origen y validar
       const movOrig = await cliente.query(
-        `SELECT m.id, m.almacen_id, m.cliente_nombre, m.numero_ingreso, m.numero_manifiesto,
+        `SELECT m.id, m.cliente_nombre, m.numero_ingreso, m.numero_manifiesto,
                 m.expediente_documental_id, asi.partida_mercancia_id, asi.cantidad, asi.ubicacion_id
          FROM operacion.movimientos_inventario m
          JOIN operacion.asientos_inventario asi ON (asi.organizacion_id, asi.movimiento_id) = (m.organizacion_id, m.id)
@@ -1441,7 +1441,7 @@ export class InventariosRepositorio {
 
       // 2. Calcular saldo disponible actual de la partida
       const saldoRes = await cliente.query(
-        `SELECT COALESCE(SUM(CASE WHEN tipo_movimiento = 'ingreso' THEN cantidad ELSE -cantidad END), 0)::numeric AS saldo
+        `SELECT COALESCE(SUM(cantidad), 0)::numeric AS saldo
          FROM operacion.asientos_inventario
          WHERE organizacion_id = $1 AND partida_mercancia_id = $2`,
         [contexto.organizacionId, origen.partida_mercancia_id],
