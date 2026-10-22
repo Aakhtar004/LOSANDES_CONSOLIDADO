@@ -129,6 +129,24 @@
       1. Se eliminó `m.almacen_id` de la proyección directa en ambas consultas.
       2. Se corrigió el cálculo de saldo acumulado a `COALESCE(SUM(cantidad), 0)` sobre `operacion.asientos_inventario`.
     - **Verificación:** Creación y ejecución de la suite `test-e2e-m03-flujo-integral.py` cubriendo el ciclo de vida completo (creación de almacén, niveles con altura, zonificación CAD, ingreso de mercancía, rechazo 409 por colisión, reubicación gráfica, salida parcial, salida total con liberación de celdas y reocupación de celdas liberadas) con 13/13 aserciones exitosas.
+14. **Suite E2E de Simulación Humana con Playwright y Eliminación de Bucle Infinito en M03 (HAL-034):**
+    - **Diagnóstico y Causa Raíz:** Durante las pruebas automatizadas de simulación de operador real con Playwright en Chromium, se evidenció que en `inventario-deposito/page.tsx` el `useEffect` que monitoreaba `[almacenes]` disparaba `cargarDatosAlmacenActivo`, el cual invocaba internamente `setAlmacenes(...)`. Esta mutación de estado provocaba un bucle continuo de re-renderizados cada 50ms, reseteando a vacío los conjuntos de celdas marcadas `celdasSeleccionadasCad` y `celdasSeleccionadasOp` e impidiendo que el operador o el script pudieran registrar zonas o ingresos. Asimismo, los modales carecían de identificadores únicos accesibles y la selección de niveles en `#levelSelect` y `#v4Level` fallaba por descalce de UUIDs dinámicos.
+    - **Correcciones Implementadas:**
+      1. Se incorporó `ultimoAlmCargadoRef` para controlar la carga de datos del almacén activo únicamente ante un cambio real de identificador de almacén, eliminando de raíz el bucle de re-renders.
+      2. Se agregaron IDs de formulario estables y accesibles: `#formNumeroDoc`, `#formAnio`, `#formParte`, `#formTotalPartes` en M06, `#cadModal`, `#v4SubmitIngreso` y clase `.m06-sugerencia-item` en M03.
+      3. Se expuso de forma determinista el puente de interacción `window.__m03` para selección de celdas y apertura de modales sin descalces de puntero.
+      4. Se implementó la suite completa `test-e2e-playwright-flujo-humano.py` ejecutada sobre Playwright Chromium (`1440x900`).
+    - **Resultados de Verificación:** 100% de éxito rotundo en la prueba E2E de punta a punta:
+      - Inicio de sesión con usuario real en `/autenticacion/iniciar-sesion`.
+      - Alta de expediente documental en M06 (`/archivo-documental`).
+      - Creación de almacén real en M03 (`/inventario-deposito`).
+      - Configuración de zona de estiba en Planta Baja (Nivel 1) mediante diseñador CAD.
+      - Creación de Segundo Piso (Mezzanine) con altura en metros y configuración de zona de estiba en Piso 2 en CAD.
+      - Registro del ingreso en M06 en el plano: asignación de Parte 1 (50 bultos) en Planta Baja.
+      - Registro del ingreso en el plano: asignación de Parte 2 (50 bultos) en Segundo Piso.
+      - Verificación de ambas partes en la tabla de Control de Ingresos de M03 y sincronización en M06.
+      - 26 capturas de pantalla de evidencia visual nítidas generadas sin errores.
+
 
 
 

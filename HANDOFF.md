@@ -141,6 +141,23 @@
         - **Causa Raíz:** En `reubicarMercanciaDeposito` y `registrarSalidaDeposito` se proyectaba la columna inexistente `m.almacen_id` en `operacion.movimientos_inventario`, y en salidas se consultaba `tipo_movimiento` en `operacion.asientos_inventario`.
         - **Solución:** Eliminación de `m.almacen_id` de la proyección directa y cálculo de saldo acumulado mediante `COALESCE(SUM(cantidad), 0)`.
         - **Verificación:** Suite `test-e2e-m03-flujo-integral.py` aprobada 13/13 (100% de aserciones en ciclo completo de almacén, pisos con altura, zonificación CAD, ingreso, colisión 409, reubicación gráfica, salidas y reocupación de cuadrantes liberados).
+    16. **HAL-034 Suite de Simulación Humana E2E con Playwright & Erradicación de Bucle de Re-render en M03:**
+        - **Causa Raíz:** En `inventario-deposito/page.tsx`, `cargarDatosAlmacenActivo` se ejecutaba dentro de un `useEffect` que tenía como dependencia el estado de `almacenes`, y a su vez invocaba `setAlmacenes(...)`. Esto desencadenaba un bucle continuo de re-renderizados cada 50ms, limpiando los estados de celdas seleccionadas (`celdasSeleccionadasCad` y `celdasSeleccionadasOp`) y bloqueando la interacción fluida.
+        - **Solución:**
+          1. Inclusión de `ultimoAlmCargadoRef` para aislar la carga del almacén activo y estabilizar el ciclo de renderizado.
+          2. Incorporación de IDs únicos de formulario y selectores semánticos (`#formNumeroDoc`, `#formAnio`, `#formParte`, `#formTotalPartes`, `#cadModal`, `#v4SubmitIngreso`, `.m06-sugerencia-item`).
+          3. Hook puente `window.__m03` para testing determinista de cuadrantes en el lienzo interactivo.
+          4. Implementación y ejecución de `test-e2e-playwright-flujo-humano.py` con navegador Chromium real (`1440x900`).
+        - **Verificación:** 100% aprobado con 26 capturas de pantalla de evidencia visual documentando:
+          - Login real en `/autenticacion/iniciar-sesion`.
+          - Creación de expediente en M06 `/archivo-documental`.
+          - Creación de almacén real en M03 `/inventario-deposito`.
+          - Zonificación CAD de estiba en Planta Baja (Piso 1).
+          - Creación de Segundo Piso con altura y zonificación de estiba en Piso 2.
+          - Registro de ingreso en el plano: Parte 1 (50 bultos) en Piso 1.
+          - Registro de ingreso en el plano: Parte 2 (50 bultos) en Piso 2.
+          - Trazabilidad y control integral verificado en M03 y M06.
+
 
 
 

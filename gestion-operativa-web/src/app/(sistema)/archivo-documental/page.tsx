@@ -1189,10 +1189,11 @@ export default function PaginaControlDocumental() {
 
                 {/* Número de documento */}
                 <div>
-                  <label className="text-xs font-bold text-slate-700 dark:text-slate-200 block mb-1">
+                  <label htmlFor="formNumeroDoc" className="text-xs font-bold text-slate-700 dark:text-slate-200 block mb-1">
                     N° Documento (ej. 0501/26) *
                   </label>
                   <input
+                    id="formNumeroDoc"
                     type="text"
                     placeholder="0501/26"
                     value={formNumero}
@@ -1204,10 +1205,11 @@ export default function PaginaControlDocumental() {
 
                 {/* Año */}
                 <div>
-                  <label className="text-xs font-bold text-slate-700 dark:text-slate-200 block mb-1">
+                  <label htmlFor="formAnio" className="text-xs font-bold text-slate-700 dark:text-slate-200 block mb-1">
                     Año *
                   </label>
                   <input
+                    id="formAnio"
                     type="number"
                     value={formAnio}
                     onChange={(e) => setFormAnio(Number(e.target.value))}
@@ -1330,10 +1332,11 @@ export default function PaginaControlDocumental() {
               {/* Partes: "01/03" */}
               <div className="grid grid-cols-2 gap-3 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700">
                 <div>
-                  <label className="text-xs font-bold text-slate-700 dark:text-slate-200 block mb-1">
+                  <label htmlFor="formParte" className="text-xs font-bold text-slate-700 dark:text-slate-200 block mb-1">
                     N° Parte Registrada *
                   </label>
                   <input
+                    id="formParte"
                     type="number"
                     min={1}
                     value={formParte}
@@ -1344,10 +1347,11 @@ export default function PaginaControlDocumental() {
                 </div>
 
                 <div>
-                  <label className="text-xs font-bold text-slate-700 dark:text-slate-200 block mb-1">
+                  <label htmlFor="formTotalPartes" className="text-xs font-bold text-slate-700 dark:text-slate-200 block mb-1">
                     Total de Partes *
                   </label>
                   <input
+                    id="formTotalPartes"
                     type="number"
                     min={1}
                     value={formTotalPartes}

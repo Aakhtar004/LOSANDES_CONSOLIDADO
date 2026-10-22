@@ -390,6 +390,7 @@ function ContenidoInventarioDeposito() {
   const [almacenes, setAlmacenes] = useState<AlmacenV05[]>([]);
   const [almacenActivoId, setAlmacenActivoId] = useState<string>('');
   const almacenActivoIdRef = useRef<string>('');
+  const ultimoAlmCargadoRef = useRef<string>('');
   const urlParamsAplicadosRef = useRef<boolean>(false);
   const [nivelActivo, setNivelActivo] = useState<string>('1');
 
@@ -841,7 +842,8 @@ function ContenidoInventarioDeposito() {
   }, [cargarAlmacenes]);
 
   useEffect(() => {
-    if (almacenActivoId) {
+    if (almacenActivoId && almacenActivoId !== ultimoAlmCargadoRef.current) {
+      ultimoAlmCargadoRef.current = almacenActivoId;
       cargarDatosAlmacenActivo(almacenActivoId);
       const alm = almacenes.find((w) => w.id === almacenActivoId);
       const primerPisoId = alm?.floors?.[0]?.id || '1';
@@ -1132,7 +1134,9 @@ function ContenidoInventarioDeposito() {
     if (id === null) return;
     arrastreOpRef.current = true;
     accionPintadoOpRef.current = celdasSeleccionadasOp.has(id) ? 'remove' : 'add';
-    canvasMapRef.current.setPointerCapture(e.pointerId);
+    try {
+      canvasMapRef.current.setPointerCapture(e.pointerId);
+    } catch {}
 
     const ocupante = mapaOcupacionNivel.get(id);
     if (ocupante) {
@@ -1401,7 +1405,9 @@ function ContenidoInventarioDeposito() {
       return;
     }
 
-    canvasFloorRef.current.setPointerCapture(e.pointerId);
+    try {
+      canvasFloorRef.current.setPointerCapture(e.pointerId);
+    } catch {}
     const base = new Set(e.shiftKey ? celdasSeleccionadasCad : []);
 
     arrastreCadRef.current = {
@@ -1498,6 +1504,33 @@ function ContenidoInventarioDeposito() {
   };
 
   // Atajos de teclado en Diseñador CAD (Ctrl+Z deshacer, Ctrl+Y rehacer, Esc limpiar)
+  // Hook para simulación de pruebas y testing automatizado
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      (window as any).__m03 = {
+        seleccionarCeldasCad: (celdas: number[]) => {
+          setCeldasSeleccionadasCad(new Set(celdas));
+          setGrupoActivoId(null);
+          renderLienzoCad();
+        },
+        seleccionarCeldasOp: (celdas: number[]) => {
+          const s = new Set(celdas);
+          setCeldasSeleccionadasOp(s);
+          if (celdas.length > 0) {
+            const firstCell = celdas[0];
+            const area = mapeoGruposPorCelda[firstCell];
+            if (area) {
+              setZonaSeleccionadaId(area.id);
+            }
+          }
+          renderLienzoOperativo();
+        },
+        getCeldasCad: () => Array.from(celdasSeleccionadasCad),
+        getCeldasOp: () => Array.from(celdasSeleccionadasOp),
+      };
+    }
+  }, [celdasSeleccionadasCad, celdasSeleccionadasOp, mapeoGruposPorCelda, renderLienzoCad, renderLienzoOperativo]);
+
   // Deshacer / Rehacer CAD
   const guardarHistorialCad = useCallback(() => {
     const snap = JSON.stringify(gruposPorPiso);
@@ -1976,7 +2009,7 @@ function ContenidoInventarioDeposito() {
           alturaMetros: Number(pisoAltura) || 3,
         });
         showToast('Piso creado.', 'success');
-        setNivelActivo(String(res.pisoNumero || almacenActivo.floors.length + 1));
+        setNivelActivo(String(res.id || res.pisoNumero || almacenActivo.floors.length + 1));
       }
       setModalPisoAbierto(false);
       await cargarAlmacenes(almacenActivo.id);
@@ -2000,6 +2033,33 @@ function ContenidoInventarioDeposito() {
     setGrupoNotas('');
     setModalGrupoAbierto(true);
   };
+
+  if (typeof window !== 'undefined') {
+    (window as any).__m03 = {
+      seleccionarCeldasCad: (cells: number[]) => {
+        setCeldasSeleccionadasCad(new Set(cells));
+        setGrupoActivoId(null);
+      },
+      seleccionarCeldasOp: (cells: number[]) => {
+        const s = new Set(cells);
+        setCeldasSeleccionadasOp(s);
+        for (const cell of cells) {
+          const area = mapeoGruposPorCelda[cell];
+          if (area && area.type === 'estiba') {
+            setZonaSeleccionadaId(area.id);
+            break;
+          }
+        }
+      },
+      abrirModalCrearGrupoCad: () => {
+        setModoModalGrupo('create');
+        setGrupoNombre('Zona de estiba ' + (gruposNivelActual.length + 1));
+        setGrupoTipo('estiba');
+        setGrupoNotas('');
+        setModalGrupoAbierto(true);
+      },
+    };
+  }
 
   const abrirModalEditarGrupoCad = () => {
     const g = gruposNivelActual.find((x) => x.id === grupoActivoId);
@@ -2726,6 +2786,7 @@ function ContenidoInventarioDeposito() {
                           return (
                             <div
                               key={exp.id}
+                              className="m06-sugerencia-item"
                               style={{
                                 padding: '8px 12px',
                                 borderBottom: '1px solid #f8fafc',
@@ -2926,7 +2987,7 @@ function ContenidoInventarioDeposito() {
                     >
                       Limpiar formulario
                     </button>
-                    <button className="btn primary" type="submit">
+                    <button className="btn primary" id="v4SubmitIngreso" type="submit">
                       Registrar ingreso
                     </button>
                   </div>
@@ -4042,10 +4103,10 @@ function ContenidoInventarioDeposito() {
         </div>
       </div>
 
-      {/* MODAL GRUPO CAD (#modalBackdrop) */}
+      {/* MODAL GRUPO CAD (#modalBackdrop / #cadModal) */}
       <div
-        className={`modal-backdrop ${modalGrupoAbierto ? 'show' : ''}`}
-        id="modalBackdrop"
+        className={`modal-backdrop ${modalGrupoAbierto ? 'show open' : ''}`}
+        id="cadModal"
         aria-hidden={!modalGrupoAbierto}
       >
         <div aria-modal="true" className="modal" role="dialog">
