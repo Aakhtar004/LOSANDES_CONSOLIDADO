@@ -12,6 +12,7 @@ import {
   IsDateString,
   ValidateNested,
   IsArray,
+  ArrayNotEmpty,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 
@@ -373,7 +374,9 @@ export class RegistrarIngresoDepositoDto {
   pisoNumero?: number;
 
   @IsArray()
-  @IsNotEmpty()
+  @ArrayNotEmpty({ message: 'Debe especificar al menos un cuadrante de estiba' })
+  @ValidateNested({ each: true })
+  @Type(() => CuadranteAsignadoDto)
   cuadrantes!: CuadranteAsignadoDto[];
 
   @IsString()
@@ -463,7 +466,9 @@ export class ReubicarMercanciaDepositoDto {
   zonaDestinoId?: string;
 
   @IsArray()
-  @IsNotEmpty()
+  @ArrayNotEmpty({ message: 'Debe especificar al menos un cuadrante de destino' })
+  @ValidateNested({ each: true })
+  @Type(() => CuadranteAsignadoDto)
   cuadrantesDestino!: CuadranteAsignadoDto[];
 
   @IsOptional()

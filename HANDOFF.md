@@ -157,6 +157,19 @@
           - Registro de ingreso en el plano: Parte 1 (50 bultos) en Piso 1.
           - Registro de ingreso en el plano: Parte 2 (50 bultos) en Piso 2.
           - Trazabilidad y control integral verificado en M03 y M06.
+    17. **HAL-035 Flexibilidad Operativa de Movilidad en M03 y Blindaje Documental en M06:**
+        - **M03 Traslados y Movilidad Libre:**
+          - Sincronización automática de vista del mapa hacia el piso destino al cambiar de nivel en el modal de reubicación.
+          - Validación que exige seleccionar en el plano los cuadrantes de destino antes de confirmar, evitando errores 409 y asignaciones a ciegas.
+          - Flexibilidad operativa total: cero restricciones matemáticas sobre el tamaño del grupo de cuadrantes o ratio stock/celda (el operador puede compactar de 4 celdas a 1 o expandir libremente con avisos informativos suaves no bloqueantes).
+          - Prevención de auto-conflicto en backend para reajustes de huella sobre cuadrantes propios del mismo movimiento.
+          - DTOs de inventario reforzados con `@ArrayNotEmpty()`, `@ValidateNested()` y `@Type()`.
+        - **M06 Integridad y Custodia Documental:**
+          - Bloqueo en frontend y backend contra la eliminación de expedientes con cuadrantes activos en el depósito.
+          - Rango entero obligatorio (`@IsInt()`, `@Min(1)`) en partes y año documental.
+          - Ubicación física obligatoria para expedientes en estado `'archivado_fisico'`.
+        - **Verificación:** Builds limpios en NestJS API y Next.js Web, y prueba E2E de Playwright verificada con 100% de éxito.
+
 
 
 

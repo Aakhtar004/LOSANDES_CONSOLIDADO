@@ -881,6 +881,9 @@ export class ArchivoRepositorio {
     if (dto.estado === 'pendiente' && (!dto.motivoPendiente || dto.motivoPendiente.trim() === '')) {
       throw new BadRequestException('El motivo es obligatorio cuando el estado de documentación está pendiente');
     }
+    if (dto.estado === 'archivado_fisico' && (!dto.ubicacionFisica || dto.ubicacionFisica.trim() === '')) {
+      throw new BadRequestException('Debe especificar la ubicación física (estante, caja o posición) cuando el estado es archivado físico');
+    }
 
     return this.db.ejecutarEnTransaccion(contexto, async (cliente) => {
       // 1. Validar no duplicidad
@@ -1200,6 +1203,19 @@ export class ArchivoRepositorio {
     dto: EliminarExpedienteDocumentalDto,
   ): Promise<{ mensaje: string; id: string }> {
     return this.db.ejecutarEnTransaccion(contexto, async (cliente) => {
+      // Validar que no tenga mercancía física activa asignada en M03
+      const checkStock = await cliente.query(
+        `SELECT COUNT(*) AS total
+         FROM operacion.asignaciones_cuadrantes_inventario
+         WHERE organizacion_id = $1 AND expediente_documental_id = $2 AND estado = 'activo'`,
+        [contexto.organizacionId, id],
+      );
+      if (Number(checkStock.rows[0]?.total || 0) > 0) {
+        throw new ConflictException(
+          'No se puede eliminar el expediente porque tiene mercancía física activa estibada en el depósito (M03). Realice la salida de la mercancía antes de eliminar el expediente.',
+        );
+      }
+
       const sql = `
         UPDATE operacion.expedientes_documentales
         SET

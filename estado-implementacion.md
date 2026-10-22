@@ -146,6 +146,19 @@
       - Registro del ingreso en el plano: asignación de Parte 2 (50 bultos) en Segundo Piso.
       - Verificación de ambas partes en la tabla de Control de Ingresos de M03 y sincronización en M06.
       - 26 capturas de pantalla de evidencia visual nítidas generadas sin errores.
+15. **Flexibilidad Operativa de Movilidad en M03 y Blindaje Documental en M06 (HAL-035):**
+    - **M03 Traslados y Movilidad Libre:**
+      - El modal de traslado ahora sincroniza dinámicamente la vista del plano hacia el piso de destino al cambiar de nivel en el selector.
+      - Se exige seleccionar explícitamente los cuadrantes de destino en el mapa, impidiendo reubicar a ciegas sobre las celdas de origen o generar errores 409 inadvertidos.
+      - Se implementó la directriz de **máxima agilidad operativa**: cero bloqueos por cantidad de cuadrantes o ratio stock/celda; el sistema permite compactar carga (ej. de 4 cuadrantes a 1) o expandirla libremente, mostrando avisos informativos suaves no restrictivos.
+      - Prevención de conflicto consigo mismo en el backend `reubicarMercanciaDeposito` para ajustes parciales de huella.
+      - DTOs de inventario reforzados con `@ArrayNotEmpty()`, `@ValidateNested()` y `@Type()`.
+    - **M06 Seguridad Documental:**
+      - Bloqueo en frontend y backend (`eliminarExpedienteDocumental`) que impide dar de baja expedientes que mantienen mercancía física activa en el depósito (`operacion.asignaciones_cuadrantes_inventario` con `estado = 'activo'`).
+      - Validaciones numéricas de rango entero (`@IsInt()`, `@Min(1)`) en partes y año documental.
+      - Validación obligatoria de `ubicacionFisica` al seleccionar estado `'archivado_fisico'`.
+    - **Verificación:** Builds limpios en NestJS (`nest build` exit 0), Next.js (`tsc --noEmit` exit 0) y suite de simulación humana Playwright aprobada al 100%.
+
 
 
 

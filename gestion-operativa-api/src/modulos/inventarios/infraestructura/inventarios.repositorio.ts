@@ -1326,17 +1326,22 @@ export class InventariosRepositorio {
         }
       }
 
+      // 3.1. Validar que vengan cuadrantes destino
+      if (!dto.cuadrantesDestino || dto.cuadrantesDestino.length === 0) {
+        throw new BadRequestException('Debe seleccionar al menos un cuadrante de destino.');
+      }
+
       // 4. Validar conflicto en cuadrantes destino (TEC-02)
       for (const celda of dto.cuadrantesDestino) {
         const conflicto = await cliente.query(
-          `SELECT codigo_cuadrante FROM operacion.asignaciones_cuadrantes_inventario
+          `SELECT codigo_cuadrante, movimiento_id FROM operacion.asignaciones_cuadrantes_inventario
            WHERE organizacion_id = $1 AND almacen_id = $2 AND nivel_edificio_id = $3
              AND fila = $4 AND columna = $5 AND estado = 'activo' LIMIT 1`,
           [contexto.organizacionId, dto.almacenDestinoId, nivelDestinoId, celda.fila, celda.columna],
         );
-        if (conflicto.rows.length > 0) {
+        if (conflicto.rows.length > 0 && conflicto.rows[0].movimiento_id !== dto.movimientoOrigenId) {
           throw new ConflictException(
-            `El cuadrante de destino ${celda.codigo || conflicto.rows[0].codigo_cuadrante} ya se encuentra ocupado.`,
+            `El cuadrante de destino ${celda.codigo || conflicto.rows[0].codigo_cuadrante} ya se encuentra ocupado por otra mercancía activa.`,
           );
         }
       }

@@ -2227,8 +2227,31 @@ function ContenidoInventarioDeposito() {
         ? Number(fDestObj.pisoNumero)
         : (!isNaN(Number(nivelDestinoTraslado)) ? Number(nivelDestinoTraslado) : 1);
 
-      const celdasElegidas =
-        celdasSeleccionadasOp.size > 0 ? [...celdasSeleccionadasOp] : ingresoParaTraslado.cells;
+      if (celdasSeleccionadasOp.size === 0) {
+        showToast('Selecciona en el mapa los cuadrantes de destino donde deseas ubicar la mercancía.', 'error');
+        return;
+      }
+
+      const celdasElegidas = [...celdasSeleccionadasOp];
+
+      const celdasOrigenSet = new Set(ingresoParaTraslado.cells);
+      const mismoNivel = String(ingresoParaTraslado.level) === String(nivelDestinoTraslado) ||
+                         String(ingresoParaTraslado.level) === String(pisoDestinoNumero);
+      const sonExactamenteLasMismas =
+        mismoNivel &&
+        celdasElegidas.length === ingresoParaTraslado.cells.length &&
+        celdasElegidas.every((c) => celdasOrigenSet.has(c));
+
+      if (sonExactamenteLasMismas) {
+        showToast('Los cuadrantes seleccionados son los mismos de origen. Selecciona una nueva ubicación en el plano.', 'error');
+        return;
+      }
+
+      if (celdasElegidas.length !== ingresoParaTraslado.cells.length) {
+        showToast(
+          `ℹ️ Redistribución libre: Reorganizando carga de ${ingresoParaTraslado.cells.length} a ${celdasElegidas.length} cuadrante(s).`,
+        );
+      }
 
       const cuadrantesDestinoPayload = celdasElegidas.map((ci) => {
         const r = Math.floor(ci / COLS);
@@ -2257,6 +2280,7 @@ function ContenidoInventarioDeposito() {
       setModalTrasladoAbierto(false);
       setIngresoParaTraslado(null);
       setMotivoTraslado('');
+      limpiarSeleccionOp();
       setNivelActivo(nivelEdificioDestinoId || String(pisoDestinoNumero));
       if (almacenActivoId) await cargarDatosAlmacenActivo(almacenActivoId);
     } catch (err: any) {
@@ -4311,12 +4335,16 @@ function ContenidoInventarioDeposito() {
               </button>
             </div>
             <form onSubmit={manejarReubicarTraslado}>
-              <div className="modal-body">
+              <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
                 <div className="field">
                   <label>Piso destino *</label>
                   <select
                     value={nivelDestinoTraslado}
-                    onChange={(e) => setNivelDestinoTraslado(e.target.value)}
+                    onChange={(e) => {
+                      const nuevoNivel = e.target.value;
+                      setNivelDestinoTraslado(nuevoNivel);
+                      setNivelActivo(nuevoNivel);
+                    }}
                   >
                     {(almacenActivo?.floors || []).map((f, idx) => (
                       <option key={`traslado-fl-${f.id}-${idx}`} value={f.id}>
@@ -4325,6 +4353,59 @@ function ContenidoInventarioDeposito() {
                     ))}
                   </select>
                 </div>
+
+                {/* Resumen de Cuadrantes Origen y Destino */}
+                <div
+                  style={{
+                    background: '#f8fafc',
+                    border: '1px solid #e2e8f0',
+                    borderRadius: '8px',
+                    padding: '10px 12px',
+                    fontSize: '12px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '6px',
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <span style={{ color: '#64748b', fontWeight: 600 }}>Ubicación actual:</span>
+                    <span style={{ color: '#1e293b', fontWeight: 700 }}>
+                      Piso {ingresoParaTraslado.level || '1'} · {ingresoParaTraslado.cells.length} cuadrante(s)
+                    </span>
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span style={{ color: '#64748b', fontWeight: 600 }}>Destino seleccionado:</span>
+                    <span
+                      style={{
+                        fontWeight: 700,
+                        color: celdasSeleccionadasOp.size > 0 ? '#166534' : '#b91c1c',
+                      }}
+                    >
+                      {celdasSeleccionadasOp.size > 0
+                        ? `${celdasSeleccionadasOp.size} cuadrante(s)`
+                        : '⚠️ Ninguno (Marca en el mapa)'}
+                    </span>
+                  </div>
+
+                  {celdasSeleccionadasOp.size > 0 &&
+                    celdasSeleccionadasOp.size !== ingresoParaTraslado.cells.length && (
+                      <div
+                        style={{
+                          marginTop: '4px',
+                          padding: '6px 8px',
+                          background: '#eff6ff',
+                          borderRadius: '6px',
+                          color: '#1d4ed8',
+                          fontSize: '11px',
+                          lineHeight: '1.4',
+                        }}
+                      >
+                        ℹ️ <strong>Redistribución libre:</strong> La mercancía pasará de{' '}
+                        {ingresoParaTraslado.cells.length} a {celdasSeleccionadasOp.size} cuadrante(s).
+                      </div>
+                    )}
+                </div>
+
                 <div className="field">
                   <label>Motivo de la reubicación</label>
                   <textarea
@@ -4342,7 +4423,16 @@ function ContenidoInventarioDeposito() {
                 >
                   Cancelar
                 </button>
-                <button type="submit" className="btn primary">
+                <button
+                  type="submit"
+                  className="btn primary"
+                  disabled={celdasSeleccionadasOp.size === 0}
+                  title={
+                    celdasSeleccionadasOp.size === 0
+                      ? 'Primero selecciona los cuadrantes de destino en el mapa'
+                      : 'Confirmar reubicación'
+                  }
+                >
                   Confirmar Traslado
                 </button>
               </div>

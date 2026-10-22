@@ -6,6 +6,9 @@ import {
   IsDateString,
   IsIn,
   ValidateIf,
+  IsInt,
+  Min,
+  Max,
 } from 'class-validator';
 
 export class CrearUbicacionArchivoDto {
@@ -94,6 +97,9 @@ export class CrearExpedienteDocumentalDto {
   numeroDocumento!: string;
 
   @IsNotEmpty({ message: 'El año es obligatorio' })
+  @IsInt({ message: 'El año debe ser un número entero' })
+  @Min(1980, { message: 'El año no puede ser anterior a 1980' })
+  @Max(2100, { message: 'El año no es válido' })
   anio!: number;
 
   @IsOptional()
@@ -125,9 +131,13 @@ export class CrearExpedienteDocumentalDto {
   fechaDocumento!: string;
 
   @IsNotEmpty({ message: 'El número de parte es obligatorio' })
+  @IsInt({ message: 'El número de parte debe ser un número entero' })
+  @Min(1, { message: 'El número de parte debe ser como mínimo 1' })
   numeroParte!: number;
 
   @IsNotEmpty({ message: 'El total de partes es obligatorio' })
+  @IsInt({ message: 'El total de partes debe ser un número entero' })
+  @Min(1, { message: 'El total de partes debe ser como mínimo 1' })
   totalPartes!: number;
 
   @IsNotEmpty({ message: 'El estado de la documentación es obligatorio' })
@@ -170,6 +180,9 @@ export class ActualizarExpedienteDocumentalDto {
   numeroDocumento?: string;
 
   @IsOptional()
+  @IsInt()
+  @Min(1980)
+  @Max(2100)
   anio?: number;
 
   @IsOptional()
@@ -199,9 +212,13 @@ export class ActualizarExpedienteDocumentalDto {
   fechaDocumento?: string;
 
   @IsOptional()
+  @IsInt()
+  @Min(1)
   numeroParte?: number;
 
   @IsOptional()
+  @IsInt()
+  @Min(1)
   totalPartes?: number;
 
   @IsOptional()

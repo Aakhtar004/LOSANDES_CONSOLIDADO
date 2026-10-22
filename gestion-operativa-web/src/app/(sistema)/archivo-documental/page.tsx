@@ -174,7 +174,7 @@ export default function PaginaControlDocumental() {
   const [modalEditar, setModalEditar] = useState<ExpedienteDocumental | null>(null);
   const [modalDetalle, setModalDetalle] = useState<ExpedienteDocumental | null>(null);
   const [pdfVisorActivo, setPdfVisorActivo] = useState<ArchivoPdfInfo | null>(null);
-  const [modalEliminar, setModalEliminar] = useState<{ id: string; numero: string } | null>(null);
+  const [modalEliminar, setModalEliminar] = useState<{ id: string; numero: string; cantidadCuadrantesAsignados?: number } | null>(null);
   const [motivoEliminacion, setMotivoEliminacion] = useState('');
 
   // Gestión de versiones de documentos digitales
@@ -472,6 +472,10 @@ export default function PaginaControlDocumental() {
   // Eliminar lógicamente (soft-delete)
   const handleConfirmarEliminar = async () => {
     if (!modalEliminar) return;
+    if ((modalEliminar.cantidadCuadrantesAsignados ?? 0) > 0) {
+      alert('No se puede eliminar el expediente porque tiene mercancía física activa en el depósito (M03). Registre la salida de la mercancía antes de eliminar.');
+      return;
+    }
     if (!motivoEliminacion.trim()) {
       alert('Debe ingresar obligatoriamente un motivo para la eliminación');
       return;
@@ -1091,7 +1095,11 @@ export default function PaginaControlDocumental() {
                         {/* Eliminar lógicamente */}
                         <button
                           onClick={() =>
-                            setModalEliminar({ id: exp.id, numero: exp.numeroDocumento })
+                            setModalEliminar({
+                              id: exp.id,
+                              numero: exp.numeroDocumento,
+                              cantidadCuadrantesAsignados: exp.cantidadCuadrantesAsignados,
+                            })
                           }
                           className="p-1.5 rounded-lg border border-border hover:bg-rose-500/10 text-muted-foreground hover:text-rose-600 transition-colors"
                           title="Eliminar lógicamente con motivo"
@@ -1928,6 +1936,12 @@ export default function PaginaControlDocumental() {
               Esta acción no borra físicamente el registro de la base de datos, pero lo ocultará del catálogo operativo. Ingrese el motivo de la baja:
             </p>
 
+            {(modalEliminar.cantidadCuadrantesAsignados ?? 0) > 0 ? (
+              <div className="p-3 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 text-amber-800 dark:text-amber-200 text-xs">
+                ⚠️ <strong>Bloqueo de seguridad:</strong> Este expediente tiene mercancía física activa estibada en el depósito ({modalEliminar.cantidadCuadrantesAsignados} cuadrantes). Debe registrar la salida de la mercancía en M03 antes de poder eliminarlo.
+              </div>
+            ) : null}
+
             <textarea
               rows={3}
               placeholder="Motivo obligatorio de la eliminación..."
@@ -1935,6 +1949,7 @@ export default function PaginaControlDocumental() {
               onChange={(e) => setMotivoEliminacion(e.target.value)}
               className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-medium shadow-2xs placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:ring-2 focus:ring-rose-600 focus:border-rose-600"
               required
+              disabled={(modalEliminar.cantidadCuadrantesAsignados ?? 0) > 0}
             />
 
             <div className="flex items-center justify-end gap-2.5 pt-2">
@@ -1949,7 +1964,8 @@ export default function PaginaControlDocumental() {
               </button>
               <button
                 onClick={handleConfirmarEliminar}
-                className="px-4 py-2 text-xs font-bold rounded-lg bg-rose-600 hover:bg-rose-700 text-white shadow-md shadow-rose-600/20 transition-colors"
+                disabled={(modalEliminar.cantidadCuadrantesAsignados ?? 0) > 0}
+                className="px-4 py-2 text-xs font-bold rounded-lg bg-rose-600 hover:bg-rose-700 disabled:opacity-50 disabled:cursor-not-allowed text-white shadow-md shadow-rose-600/20 transition-colors"
               >
                 Confirmar Eliminación
               </button>
