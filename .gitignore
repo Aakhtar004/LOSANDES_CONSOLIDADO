@@ -41,3 +41,7 @@ Thumbs.db
 # Playwright Traces y Videos binarios
 evidencias_playwright/*.zip
 evidencias_playwright/videos/
+
+# Respaldos de base de datos
+respaldos_bd/
+*.sql

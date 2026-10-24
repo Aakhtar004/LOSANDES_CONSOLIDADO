@@ -694,36 +694,16 @@ export class InventariosRepositorio {
         }
       }
 
-      // 3. Resolver o crear Zona activa en el almacén
-      let zonaId: string | undefined = undefined;
-      if (dto.zonaId && ES_UUID_REGEX.test(dto.zonaId)) {
-        const zRes = await cliente.query(
-          `SELECT id FROM operacion.zonas WHERE organizacion_id = $1 AND almacen_id = $2 AND id = $3 AND esta_activo = true`,
-          [contexto.organizacionId, dto.almacenId, dto.zonaId],
-        );
-        if (zRes.rows.length > 0) {
-          zonaId = zRes.rows[0].id;
-        }
-      }
-      if (!zonaId) {
-        const zonaRes = await cliente.query(
-          `SELECT id FROM operacion.zonas
-           WHERE organizacion_id = $1 AND almacen_id = $2 AND esta_activo = true
-           ORDER BY (CASE WHEN finalidad = 'almacenamiento' THEN 1 ELSE 2 END) ASC LIMIT 1`,
-          [contexto.organizacionId, dto.almacenId],
-        );
-        if (zonaRes.rows.length > 0) {
-          zonaId = zonaRes.rows[0].id;
-        } else {
-          const nuevaZona = await cliente.query(
-            `INSERT INTO operacion.zonas (
-               organizacion_id, almacen_id, codigo, nombre, finalidad, usuario_creacion_id
-             ) VALUES ($1, $2, 'ZONA-ESTIBA', 'Zona General de Estiba', 'almacenamiento', $3) RETURNING id`,
-            [contexto.organizacionId, dto.almacenId, contexto.usuarioId],
-          );
-          zonaId = nuevaZona.rows[0].id;
-        }
-      }
+      // 3. Validar obligatoriamente cuadrantes contra zona de estiba en Diseñador CAD (RN-01 a RN-06)
+      const { zonaId: zonaValidadaId } = await this.validarCuadrantesEnZonaEstibaCad(
+        cliente,
+        contexto,
+        dto.almacenId,
+        pisoNum,
+        nivelId,
+        dto.cuadrantes,
+      );
+      const zonaId = zonaValidadaId;
 
       // 4. Resolver o crear Ubicación física activa en la zona
       let ubicacionId: string;
@@ -735,11 +715,12 @@ export class InventariosRepositorio {
       if (ubcRes.rows.length > 0) {
         ubicacionId = ubcRes.rows[0].id;
       } else {
+        const codUbc = 'UB-' + (dto.cuadrantes[0]?.codigo || 'EST-01').slice(0, 10);
         const nuevaUbc = await cliente.query(
           `INSERT INTO operacion.ubicaciones (
              organizacion_id, almacen_id, zona_id, codigo, usuario_creacion_id
-           ) VALUES ($1, $2, $3, 'UB-EST-01', $4) RETURNING id`,
-          [contexto.organizacionId, dto.almacenId, zonaId, contexto.usuarioId],
+           ) VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+          [contexto.organizacionId, dto.almacenId, zonaId, codUbc, contexto.usuarioId],
         );
         ubicacionId = nuevaUbc.rows[0].id;
       }
@@ -1355,22 +1336,16 @@ export class InventariosRepositorio {
         }
       }
 
-      // 5. Resolver Zona Destino
-      let zonaDestinoId: string | undefined = undefined;
-      if (dto.zonaDestinoId && ES_UUID_REGEX.test(dto.zonaDestinoId)) {
-        const zRes = await cliente.query(
-          `SELECT id FROM operacion.zonas WHERE organizacion_id = $1 AND almacen_id = $2 AND id = $3 AND esta_activo = true`,
-          [contexto.organizacionId, dto.almacenDestinoId, dto.zonaDestinoId],
-        );
-        if (zRes.rows.length > 0) zonaDestinoId = zRes.rows[0].id;
-      }
-      if (!zonaDestinoId) {
-        const zRes = await cliente.query(
-          `SELECT id FROM operacion.zonas WHERE organizacion_id = $1 AND almacen_id = $2 AND esta_activo = true ORDER BY 1 LIMIT 1`,
-          [contexto.organizacionId, dto.almacenDestinoId],
-        );
-        if (zRes.rows.length > 0) zonaDestinoId = zRes.rows[0].id;
-      }
+      // 5. Validar obligatoriamente cuadrantes destino contra zona de estiba en Diseñador CAD (RN-07)
+      const { zonaId: zonaDestinoValidadaId } = await this.validarCuadrantesEnZonaEstibaCad(
+        cliente,
+        contexto,
+        dto.almacenDestinoId,
+        pisoDestinoNum,
+        nivelDestinoId,
+        dto.cuadrantesDestino,
+      );
+      const zonaDestinoId = zonaDestinoValidadaId;
 
       // 6. Marcar cuadrantes de origen como 'reubicado'
       await cliente.query(
@@ -1558,6 +1533,130 @@ export class InventariosRepositorio {
         esSalidaTotal: nuevoSaldo <= 0.0001,
       };
     });
+  }
+
+  /**
+   * Validación arquitectónica de pertenencia de cuadrantes a una zona de estiba CAD válida (RN-01 a RN-07).
+   */
+  private async validarCuadrantesEnZonaEstibaCad(
+    cliente: any,
+    contexto: Partial<ContextoUsuario>,
+    almacenId: string,
+    pisoNumero: number,
+    nivelEdificioId: string | undefined,
+    cuadrantes: Array<{ fila: number; columna: number; codigo?: string }>,
+  ): Promise<{ zonaId: string; zonaNombre: string }> {
+    // 1. Obtener almacén y dimensiones
+    const almRes = await cliente.query(
+      `SELECT id, nombre, ancho_m, largo_m FROM operacion.almacenes WHERE organizacion_id = $1 AND id = $2 AND esta_activo = true`,
+      [contexto.organizacionId, almacenId],
+    );
+    if (almRes.rows.length === 0) {
+      throw new NotFoundException('Almacén no encontrado o inactivo.');
+    }
+    const ancho = Number(almRes.rows[0].ancho_m || 20);
+    const largo = Number(almRes.rows[0].largo_m || 13);
+    const cols = Math.round(ancho / 0.5);
+    const rows = Math.round(largo / 0.5);
+
+    // 2. Obtener versión de plano con datos_malla (publicado o borrador con malla)
+    const planoRes = await cliente.query(
+      `SELECT id, datos_malla FROM operacion.versiones_planos
+       WHERE organizacion_id = $1 AND almacen_id = $2
+       ORDER BY (estado = 'publicado') DESC, (datos_malla IS NOT NULL AND datos_malla != '{}'::jsonb) DESC, numero_revision DESC
+       LIMIT 1`,
+      [contexto.organizacionId, almacenId],
+    );
+
+    const datosMalla = planoRes.rows[0]?.datos_malla;
+    if (!datosMalla || !datosMalla.groups || typeof datosMalla.groups !== 'object') {
+      throw new BadRequestException(
+        `El almacén «${almRes.rows[0].nombre}» no dispone de zonas de estiba configuradas en el Diseñador CAD. Debe crear y guardar una zona de estiba antes de registrar o reubicar mercancía (RN-01, RN-02).`,
+      );
+    }
+
+    // 3. Buscar grupos del piso destino
+    const pisoKey = String(pisoNumero);
+    const gruposPiso: any[] =
+      datosMalla.groups[pisoKey] || (nivelEdificioId ? datosMalla.groups[nivelEdificioId] : []) || [];
+    if (!Array.isArray(gruposPiso) || gruposPiso.length === 0) {
+      throw new BadRequestException(
+        `El Piso ${pisoNumero} del almacén «${almRes.rows[0].nombre}» no tiene zonas de estiba configuradas en el Diseñador CAD (RN-02).`,
+      );
+    }
+
+    // 4. Validar pertenencia de cada celda a una zona de estiba válida
+    let grupoEstibaSeleccionado: any = null;
+
+    for (const celda of cuadrantes) {
+      // Validar cuadrícula
+      if (celda.fila < 0 || celda.fila >= rows || celda.columna < 0 || celda.columna >= cols) {
+        throw new BadRequestException(
+          `El cuadrante ${celda.codigo || `Fila ${celda.fila + 1}, Columna ${celda.columna + 1}`} está fuera de los límites de la cuadrícula del almacén (${cols} cols x ${rows} filas).`,
+        );
+      }
+
+      const cellIndex = celda.fila * cols + celda.columna;
+      const grupoContenedor = gruposPiso.find(
+        (g: any) => Array.isArray(g.cells) && g.cells.includes(cellIndex),
+      );
+
+      if (!grupoContenedor) {
+        throw new BadRequestException(
+          `El cuadrante ${celda.codigo || `Fila ${celda.fila + 1}, Columna ${celda.columna + 1}`} no pertenece a ninguna zona configurada en el Diseñador CAD (RN-03).`,
+        );
+      }
+
+      if (grupoContenedor.type !== 'estiba') {
+        throw new BadRequestException(
+          `El cuadrante ${celda.codigo || `Fila ${celda.fila + 1}, Columna ${celda.columna + 1}`} pertenece a una zona de ${grupoContenedor.type} («${grupoContenedor.name}»). Solo se permite registrar o reubicar mercancía en zonas de estiba (RN-03).`,
+        );
+      }
+
+      if (!grupoEstibaSeleccionado) {
+        grupoEstibaSeleccionado = grupoContenedor;
+      } else if (
+        (grupoContenedor.id || grupoContenedor.name) !==
+        (grupoEstibaSeleccionado.id || grupoEstibaSeleccionado.name)
+      ) {
+        throw new BadRequestException(
+          `Todos los cuadrantes seleccionados deben pertenecer a una misma zona de estiba. Se detectaron celdas entre «${grupoEstibaSeleccionado.name}» y «${grupoContenedor.name}» (RN-04).`,
+        );
+      }
+    }
+
+    if (!grupoEstibaSeleccionado) {
+      throw new BadRequestException('No se identificó una zona de estiba válida para los cuadrantes seleccionados.');
+    }
+
+    // 5. Resolver o persistir la zona correspondiente en operacion.zonas
+    const codZona =
+      'ZON-' +
+      (grupoEstibaSeleccionado.id || 'EST').replace(/[^a-zA-Z0-9]/g, '').slice(0, 15).toUpperCase();
+    const zonaRow = await cliente.query(
+      `SELECT id FROM operacion.zonas
+       WHERE organizacion_id = $1 AND almacen_id = $2
+         AND (codigo = $3 OR LOWER(nombre) = LOWER($4))
+         AND esta_activo = true
+       LIMIT 1`,
+      [contexto.organizacionId, almacenId, codZona, grupoEstibaSeleccionado.name],
+    );
+
+    let zonaIdFinal: string;
+    if (zonaRow.rows.length > 0) {
+      zonaIdFinal = zonaRow.rows[0].id;
+    } else {
+      const nuevaZona = await cliente.query(
+        `INSERT INTO operacion.zonas (
+           organizacion_id, almacen_id, codigo, nombre, finalidad, esta_activo, usuario_creacion_id
+         ) VALUES ($1, $2, $3, $4, 'almacenamiento', true, $5)
+         RETURNING id`,
+        [contexto.organizacionId, almacenId, codZona, grupoEstibaSeleccionado.name, contexto.usuarioId],
+      );
+      zonaIdFinal = nuevaZona.rows[0].id;
+    }
+
+    return { zonaId: zonaIdFinal, zonaNombre: grupoEstibaSeleccionado.name };
   }
 }
 

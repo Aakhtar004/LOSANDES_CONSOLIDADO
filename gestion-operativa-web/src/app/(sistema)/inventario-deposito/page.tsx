@@ -2233,7 +2233,7 @@ function ContenidoInventarioDeposito() {
 
     if (modoModalGrupo === 'create') {
       const nuevo: GrupoCadV05 = {
-        id: 'grp-' + Date.now().toString(36),
+        id: typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : ('grp-' + Date.now().toString(36)),
         name,
         type: grupoTipo,
         cells: [...celdasSeleccionadasCad].sort((a, b) => a - b),

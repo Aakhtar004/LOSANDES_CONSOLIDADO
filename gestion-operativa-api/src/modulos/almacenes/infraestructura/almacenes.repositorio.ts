@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, BadRequestException } from '@nestjs/common';
 import { DatabaseProvider } from '@infraestructura/base-datos/database.provider';
 import { ContextoTransaccionalService } from '@infraestructura/base-datos/contexto-transaccional.service';
 import { UUID, ContextoUsuario } from '@compartido/tipos/comunes';
@@ -388,6 +388,71 @@ export class AlmacenesRepositorio {
 
   async guardarCuadrantesCad(contexto: ContextoUsuario, almacenId: UUID, datosMalla: any): Promise<any> {
     return await this.transaccional.ejecutarEnTransaccion(contexto, async (cliente) => {
+      // Validar RN-08: Protección estricta de zonas ocupadas
+      const ocupacionesActivas = await cliente.query(
+        `SELECT aci.fila, aci.columna, aci.codigo_cuadrante, ne.piso_numero, ne.id AS nivel_id, m.numero_ingreso
+         FROM operacion.asignaciones_cuadrantes_inventario aci
+         JOIN operacion.niveles_edificio ne ON ne.id = aci.nivel_edificio_id
+         JOIN operacion.movimientos_inventario m ON m.id = aci.movimiento_id
+         WHERE aci.organizacion_id = $1 AND aci.almacen_id = $2 AND aci.estado = 'activo'`,
+        [contexto.organizacionId, almacenId],
+      );
+
+      if (ocupacionesActivas.rows.length > 0) {
+        const almRes = await cliente.query(
+          `SELECT ancho_m FROM operacion.almacenes WHERE organizacion_id = $1 AND id = $2`,
+          [contexto.organizacionId, almacenId],
+        );
+        const ancho = Number(almRes.rows[0]?.ancho_m || 20);
+        const cols = Math.round(ancho / 0.5);
+        const nuevosGrupos = datosMalla?.groups || {};
+
+        for (const ocupacion of ocupacionesActivas.rows) {
+          const pisoKey = String(ocupacion.piso_numero);
+          const gruposPiso = nuevosGrupos[pisoKey] || nuevosGrupos[ocupacion.nivel_id] || [];
+          const cellIndex = ocupacion.fila * cols + ocupacion.columna;
+
+          const grupoContenedor = gruposPiso.find(
+            (g: any) => Array.isArray(g.cells) && g.cells.includes(cellIndex),
+          );
+
+          if (!grupoContenedor) {
+            throw new BadRequestException(
+              `No se puede eliminar la zona que contiene el cuadrante ${ocupacion.codigo_cuadrante} (Piso ${ocupacion.piso_numero}) porque contiene mercancía activa registrada (${ocupacion.numero_ingreso || 'Ingreso'}). (RN-08)`,
+            );
+          }
+
+          if (grupoContenedor.type !== 'estiba') {
+            throw new BadRequestException(
+              `No se puede cambiar a «${grupoContenedor.type}» la zona que contiene el cuadrante ${ocupacion.codigo_cuadrante} (Piso ${ocupacion.piso_numero}) porque contiene mercancía activa registrada (${ocupacion.numero_ingreso || 'Ingreso'}). Solamente puede ser de tipo estiba. (RN-08)`,
+            );
+          }
+        }
+      }
+
+      // Sincronizar zonas CAD con operacion.zonas
+      if (datosMalla?.groups && typeof datosMalla.groups === 'object') {
+        for (const pisoKey of Object.keys(datosMalla.groups)) {
+          const grupos = datosMalla.groups[pisoKey];
+          if (Array.isArray(grupos)) {
+            for (const g of grupos) {
+              if (g && g.name) {
+                const codZona = 'ZON-' + (g.id || 'EST').replace(/[^a-zA-Z0-9]/g, '').slice(0, 15).toUpperCase();
+                const finalidad = g.type === 'estiba' ? 'almacenamiento' : 'circulacion';
+                await cliente.query(
+                  `INSERT INTO operacion.zonas (
+                     organizacion_id, almacen_id, codigo, nombre, finalidad, esta_activo, usuario_creacion_id
+                   ) VALUES ($1, $2, $3, $4, $5, true, $6)
+                   ON CONFLICT (organizacion_id, almacen_id, codigo)
+                   DO UPDATE SET nombre = EXCLUDED.nombre, finalidad = EXCLUDED.finalidad, esta_activo = true`,
+                  [contexto.organizacionId, almacenId, codZona, g.name, finalidad, contexto.usuarioId],
+                );
+              }
+            }
+          }
+        }
+      }
+
       // 1. Buscar si hay una versión activa en estado 'borrador'
       const borradorRes = await cliente.query(
         `SELECT id, numero_revision FROM operacion.versiones_planos

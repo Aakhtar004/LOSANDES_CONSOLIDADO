@@ -179,14 +179,47 @@
       - Se identificó que en la base de datos existían movimientos previos que chocaban entre sí: el Expediente 15 tenía todas sus 120 celdas liberadas por una salida de prueba previa, mientras que el Expediente 552 residía únicamente en el almacén `[ALM-LOA-B]` (distinto al primer almacén alfabético).
       - Conforme a la solicitud del usuario de limpiar los datos para probar desde cero sin colisiones, se ejecutó una transacción administrativa que reseteó las tablas operativas de movimientos y cuadrantes asignados (`operacion.movimientos_inventario`, `operacion.asientos_inventario`, `operacion.asignaciones_cuadrantes_inventario`), desvinculando referencias en expedientes documentales.
     - **Verificación:** Ambas aplicaciones (`gestion-operativa-web` y `gestion-operativa-api`) compilan con 0 errores (`pnpm exec tsc --noEmit` exit 0).
-18. **Eliminación Definitiva de Distorsión Diagonal (40 vs 59 cols) y Preservación de Navegación M06 (HAL-038):**
-    - **Causa Raíz:** `cargarDatosAlmacenActivo` calculaba los índices 1D con un fallback a 40 columnas porque `almacenes` era `[]` en el primer tick de montaje. Al decodificar con `COLS = 59`, se producía un corrimiento de 19 columnas por fila (`F02-C56..59`, `F03-C37..40`, `F04-C18..21`). Además, las etiquetas de la ficha lateral y la tabla de movimientos seguían llamando a `labels(c)` sobre el índice 1D corrupto, y `cambiarAlmacenActivo` borraba los query params de navegación antes de la llegada de la respuesta HTTP.
-    - **Solución Implementada:**
-      - Sincronización inmediata de dimensiones mediante `almacenesRef` y consulta directa a la API si el almacén no estuviese en memoria, garantizando `colsParaAlm = 59`.
-      - Presentación directa de códigos inmutables `cd.codigo` desde `cuadrantesDetalle` en las etiquetas de celdas físicas ocupadas y mini-tags de la tabla de movimientos.
-      - Baliza GPS y celdas parpadeantes operando al 100% con `(fila, columna)` 2D.
-      - Parámetro `limpiarParams = false` en `cambiarAlmacenActivo`, permitiendo que la navegación desde M06 conserve los parámetros, ubique la mercancía, active la baliza y abra la ficha sin pérdida de contexto.
-    - **Verificación:** TypeScript 0 errores en Frontend y Backend (`pnpm exec tsc --noEmit` exit 0).
+19. **Corrección de Flujo CSS en Celdas de Pulso de Mercancía (HAL-039):**
+    - En `globals.css`, se reemplazó `position: relative` por `position: absolute !important` en `.animacion-respiracion-mercancia`.
+    - En `inventario-deposito/page.tsx`, se forzó `position: 'absolute'` en los estilos inline de cada celda de respiración, eliminando el apilamiento vertical inducido por el flujo normal de documento que provocaba un escalonamiento oblicuo a 45°.
+    - Suite de 5 pruebas exclusivas en Playwright (`tests_playwright_localizacion.py`): 5/5 aprobadas en 59.48s.
+
+20. **Implementación y Blindaje Integral de Reglas de Negocio de Estiba RN-01 a RN-10 (HAL-040):**
+    - **Causa Raíz:** Desconexión estructural entre el Diseñador CAD y la validación de inventario. En el frontend, los grupos CAD generaban IDs tipo `grp-...` que fallaban la validación `esUuid()`, impidiendo enviar `zonaId`. El backend poseía un fallback que creaba una "Zona General de Estiba" ficticia y permitía registrar en celdas sin función asignada o pasillos sin contrastar contra la geometría de `datos_malla`.
+    - **Solución Arquitectónica:**
+      - **RN-01, RN-02, RN-03, RN-04:** En `inventarios.repositorio.ts`, se implementó `validarCuadrantesEnZonaEstibaCad`, verificando límites físicos del plano, pertenencia estricta de cada cuadrante a un grupo de tipo `estiba` en `datos_malla`, consistencia de zona única para toda la selección y sincronización atómica con `operacion.zonas`. Eliminación completa del fallback de zona ficticia.
+      - **RN-05, RN-06:** Control transaccional de celdas libres con código HTTP 409 Conflict ante intento de doble ocupación concurrente o existente.
+      - **RN-07:** Verificación de zona de estiba válida en reubicaciones hacia pisos superiores o dentro del mismo almacén.
+      - **RN-08:** En `almacenes.repositorio.ts` (`guardarCuadrantesCad`), validación preventiva que rechaza con `BadRequestException` (HTTP 400) la eliminación, reducción o cambio de tipo a no-estiba de cualquier cuadrante que contenga mercancía activa.
+      - **RN-09, RN-10:** Liberación atómica de cuadrantes en salidas totales y persistencia síncrona en PostgreSQL.
+      - **Frontend Next.js:** Generación de identificadores UUID RFC 4122 válidos (`crypto.randomUUID()`) en grupos CAD y vinculación nativa de `zonaId`.
+    - **Aprovisionamiento y Regularización de Base de Datos:**
+      - Respaldo de seguridad verificado: `respaldos_bd/respaldo_pre_limpieza_estiba_20261024.sql` (111.89 MB).
+      - Regularización de `ALM-LOA-B`: Renombrado a `Zona Estiba B1` (`ZON-ESTIBA-B1`) e inyección en `datos_malla` protegiendo el Ingreso 15 real intacto.
+      - Depuración autorizada de 16 almacenes efímeros de pruebas previas.
+      - Creación de almacén de pruebas controladas `ALM-ESTIBA-TEST` (`c855de9d-928b-4a15-9fbf-e3dc54a11992`), 20x13m (cuadrícula 40x26), 2 pisos, con Zona Estiba PB, Pasillo Central PB y Zona Estiba Piso 2.
+    - **Verificación Automatizada Exclusiva Playwright (18/18 Escenarios Aprobados):**
+      - Suite: `tests_playwright_estiba_reglas.py`.
+      - **P01:** Almacén sin zona de estiba configurada (Rechazado HTTP 400 - PASSED).
+      - **P02:** Celda sin función operativa asignada (Rechazado HTTP 400 - PASSED).
+      - **P03:** Celda zonificada como pasillo (Rechazado HTTP 400 - PASSED).
+      - **P04:** Selección mixta de celdas estiba/pasillo (Rechazado HTTP 400 - PASSED).
+      - **P05:** Conflicto por celda ya ocupada (Rechazado HTTP 409 - PASSED).
+      - **P06:** Cuadrantes fuera de la cuadrícula física (Rechazado HTTP 400 - PASSED).
+      - **P07:** Reubicación hacia zona no autorizada (Rechazado HTTP 400 - PASSED).
+      - **P08:** Intento de eliminar o degradar zona ocupada en CAD - RN-08 (Rechazado HTTP 400 - PASSED).
+      - **P09:** Comprobación visual y DOM de Diseñador CAD con estiba y pasillo (PASSED - Captura `p09_cad_configurado_estiba_pasillo.png`).
+      - **P10:** Registro correcto de mercancía en zona de estiba válida (PASSED - HTTP 201).
+      - **P11:** Localización desde Control de Ingresos M03 con baliza interactiva (PASSED - Captura `p11_m03_ubicacion_nuevo_ingreso.png`).
+      - **P12:** Localización desde Archivo Documental M06 con redirección GPS a M03 (PASSED - Captura `p12_m06_redireccion_m03.png`).
+      - **P13:** Reubicación válida hacia Zona Estiba Piso 2 (PASSED - HTTP 200).
+      - **P14:** Salida parcial de 3 unidades sobre mercancía reubicada (PASSED - Saldo remanente 7).
+      - **P15:** Salida total de 7 unidades restantes y liberación de cuadrantes (PASSED - Cuadrantes liberados: 3).
+      - **P16:** Estabilidad y persistencia tras recarga F5 y navegación cruzada (PASSED - Captura `p16_recarga_f5_estabilidad.png`).
+      - **P17:** Alternancia multi-almacén y multipiso sin fuga de datos (PASSED).
+      - **P18:** Concurrencia de registros simultáneos en la misma celda (PASSED - Aprobado 201 y Rechazado con conflicto 409).
+      - **Reporte Oficial:** `evidencias_playwright/reporte_playwright_estiba.html` y traza `trace_suite_estiba.zip`.
+
 
 
 

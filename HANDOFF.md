@@ -196,5 +196,16 @@
           - `test_04_zoom_scroll_navegacion`: PASSED (Pruebas dinámicas con zoom al 70%, 130%, 100%, paneado y recarga F5).
           - `test_05_integridad_datos_postgre_sql`: PASSED (Consulta directa a PostgreSQL confirmando los 12 cuadrantes F03-F05/C35-C38 intactos sin alteraciones).
           - Evidencias generadas: reporte HTML (`evidencias_playwright/reporte_playwright.html`), trazas de ejecución (`evidencias_playwright/trace_suite_localizacion.zip`), capturas de pantalla de alta resolución.
+    22. **HAL-040 Blindaje Integral de Reglas de Negocio de Estiba (RN-01 a RN-10) y Suite E2E Playwright P01-P18:**
+        - **Causa Raíz:** Se detectó mercancía sobre celdas sin función asignada en CAD o pasillos. Ocurría por una desconexión estructural: los grupos CAD generaban IDs tipo `grp-...` que fallaban la validación UUID y no enviaban `zonaId` a la API; el backend poseía un fallback que creaba una "Zona General de Estiba" ficticia y no validaba contra la geometría `datos_malla`; y no existía protección en `guardarCuadrantesCad` para evitar degradar zonas CAD con mercancía activa (RN-08).
+        - **Solución Definitiva:**
+          1. Backend: Implementación de `validarCuadrantesEnZonaEstibaCad` en `inventarios.repositorio.ts` (RN-01 a RN-04, RN-07) y eliminación del fallback de zona ficticia.
+          2. Backend: Implementación de validación RN-08 en `almacenes.repositorio.ts` que rechaza con `BadRequestException` (HTTP 400) la eliminación o cambio de función de zonas con mercancía activa.
+          3. Frontend: Generación de identificadores UUID RFC 4122 válidos (`crypto.randomUUID()`) en grupos CAD y propagación de `zonaId`.
+          4. Base de datos: Respaldo de seguridad previo (`respaldos_bd/respaldo_pre_limpieza_estiba_20261024.sql`, 111.89 MB), regularización de `ALM-LOA-B` (`ZON-ESTIBA-B1`) protegiendo el Ingreso 15 real, depuración autorizada de 16 almacenes de prueba y aprovisionamiento del almacén de pruebas controladas `ALM-ESTIBA-TEST` (`c855de9d-928b-4a15-9fbf-e3dc54a11992`).
+        - **Validación Automatizada Playwright (18/18 Pruebas Exitosas en 22.26s):**
+          - Suite `tests_playwright_estiba_reglas.py` cubriendo P01 a P18 (pruebas negativas RN-01 a RN-08, verificación CAD P09, registro P10, localización M03 P11, localización GPS M06 P12, reubicación P13, salidas P14/P15, recarga F5 P16, multi-almacén P17 y concurrencia 409 P18).
+          - Evidencias: `evidencias_playwright/reporte_playwright_estiba.html`, capturas `p09_...png`, `p11_...png`, `p12_...png`, `p16_...png` y traza `trace_suite_estiba.zip`.
+
 
 
