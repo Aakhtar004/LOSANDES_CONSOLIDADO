@@ -219,6 +219,24 @@
       - **P17:** Alternancia multi-almacén y multipiso sin fuga de datos (PASSED).
       - **P18:** Concurrencia de registros simultáneos en la misma celda (PASSED - Aprobado 201 y Rechazado con conflicto 409).
       - **Reporte Oficial:** `evidencias_playwright/reporte_playwright_estiba.html` y traza `trace_suite_estiba.zip`.
+  11. **Corrección Definitiva: Persistencia Visual de Ocupación Permanente vs. Enfoque Temporal GPS (HAL-041):**
+      - **Objetivo:** Resolver definitivamente la pérdida visual de mercancía en el canvas base tras cerrar el GPS («✕ Nuevo registro») y eliminar la reactivación no deseada del resalte tras recargar con F5.
+      - **Implementación Técnica:**
+        1. Helper unificado `pisoCoincideConNivelActivo`: desacopla el formato de clave de piso (UUID PostgreSQL vs número de piso '1'), garantizando que `mapaOcupacionNivel` siempre identifique las celdas ocupadas de `ALM-LOA-B`.
+        2. Desacoplamiento de capas: la capa física del canvas 2D renderiza permanentemente las celdas ocupadas en color naranja (`#efb151`), completamente desacoplada de la capa DOM transitoria de animación GPS (`.animacion-respiracion-mercancia`).
+        3. Cierre limpio y sanitización de URL: función `cerrarEnfoqueGps(limpiarParams = true)` que apaga el resalte y elimina los query params (`ingreso`, `movimientoId`, `piso`, `expedienteId`) con `window.history.replaceState` sin recargar la página, impidiendo que F5 reactive la localización.
+      - **Suite Playwright `tests_playwright_persistencia_gps.py` (10/10 Pruebas Exitosas en 31.71s):**
+        - **P01:** Ocupación al abrir M03 (12 celdas naranjas en canvas `#efb151` sin GPS - PASSED).
+        - **P02:** Localización desde Control de Ingresos (12 celdas azules pulsantes y baliza GPS flotante - PASSED).
+        - **P03:** Cierre con «✕ Nuevo registro» (desaparece GPS y baliza, 12 celdas naranjas permanecen intactas en canvas - PASSED).
+        - **P04:** Actualización F5 tras cerrar (sin reactivación de GPS, 12 celdas naranjas permanecen - PASSED).
+        - **P05:** Localización GPS desde M06 (redirección a M03, 12 celdas pulsantes y fondo naranja - PASSED).
+        - **P06:** Cierre de GPS proveniente de M06 (desaparece GPS, ocupación naranja permanece - PASSED).
+        - **P07:** Nueva actualización F5 (sin reactivación de GPS anterior, celdas naranjas visibles - PASSED).
+        - **P08:** Alternancia de pestañas (Plano -> Ingresos -> CAD -> Plano, ocupación intacta - PASSED).
+        - **P09:** Cambio de piso y almacén (aislamiento total, mercancía no se pierde ni sangra - PASSED).
+        - **P10:** Verificación visual y de datos (12 asignaciones activas en PostgreSQL correlacionadas al 100% con canvas - PASSED).
+      - **Evidencias Oficiales:** Reporte HTML `evidencias_playwright/reporte_playwright_persistencia_gps.html`, 10 capturas de pantalla (`P01_...` a `P10_...`), video en `videos_persistencia/` y traza `trace_suite_persistencia.zip`.
 
 
 

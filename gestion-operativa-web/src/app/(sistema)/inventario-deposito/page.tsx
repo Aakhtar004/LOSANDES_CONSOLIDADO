@@ -71,6 +71,9 @@ export interface IngresoDepositoV05 {
   saldoDisponible?: number; // Saldo disponible
   unit: string; // Unidad
   level: string; // Nivel / Piso ('1', '2', etc.)
+  pisoNumero?: number; // Número de piso real (1, 2, etc.)
+  nivelEdificioId?: string; // UUID de nivel_edificio
+  almacenId?: string; // UUID del almacén
   zoneId?: string; // ID de zona de estiba
   cells: number[]; // Índices de cuadrantes
   cuadrantesDetalle?: { fila: number; columna: number; codigo: string }[];
@@ -208,7 +211,7 @@ const geo = {
         [0, H],
       ];
     }
-    const f = (w.floors || []).find((fl) => String(fl.id) === String(level));
+    const f = (w.floors || []).find((fl) => String(fl.id) === String(level) || String(fl.pisoNumero) === String(level));
     const inset = Number(f?.inset || 0);
     if (inset > 0 && W > 2 * inset && H > 2 * inset) {
       const sx = (W - 2 * inset) / W;
@@ -283,9 +286,12 @@ const geo = {
     alpha: number = 0.35,
     on: boolean = true,
   ) {
-    const n = Number(level);
-    if (!w || n < 2 || !on) return;
-    const previous = String(n - 1);
+    const floorObj = (w.floors || []).find((fl) => String(fl.id) === String(level) || String(fl.pisoNumero) === String(level));
+    const n = floorObj ? Number(floorObj.pisoNumero) : Number(level);
+    if (!w || !n || n < 2 || !on) return;
+    const prevFloor = (w.floors || []).find((fl) => Number(fl.pisoNumero) === n - 1);
+    const previous = prevFloor?.id || String(n - 1);
+    const previousNumStr = String(n - 1);
 
     ctx.save();
     this.path(ctx, w, previous, size);
@@ -299,7 +305,8 @@ const geo = {
     this.path(ctx, w, previous, size);
     ctx.clip();
 
-    for (const g of groups[previous] || []) {
+    const gruposAnteriores = groups[previous] || groups[previousNumStr] || [];
+    for (const g of gruposAnteriores) {
       ctx.globalAlpha = alpha * 0.88;
       ctx.fillStyle = TYPES[g.type]?.color || '#718dba';
       for (const i of g.cells) {
@@ -309,7 +316,12 @@ const geo = {
       }
     }
     for (const e of stock) {
-      if (String(e.level) !== previous) continue;
+      const coincidePrevio =
+        (e.nivelEdificioId && String(e.nivelEdificioId) === previous) ||
+        String(e.level) === previous ||
+        String(e.level) === previousNumStr ||
+        (e.pisoNumero !== undefined && String(e.pisoNumero) === previousNumStr);
+      if (!coincidePrevio) continue;
       ctx.globalAlpha = alpha * 0.9;
       ctx.fillStyle = '#e6a43a';
       for (const i of e.cells) {
@@ -539,8 +551,81 @@ function ContenidoInventarioDeposito() {
   const ROWS = useMemo(() => (almacenActivo ? Math.round(almacenActivo.length / METERS) : 26), [almacenActivo]);
   const TOTAL = COLS * ROWS;
 
+  // Helper unificado de coincidencia inequívoca de piso (soporta UUID de PostgreSQL y número de piso)
+  const pisoCoincideConNivelActivo = useCallback(
+    (
+      ingreso: { level?: string | number; pisoNumero?: number; nivelEdificioId?: string },
+      targetNivel: string | number | undefined,
+      alm: AlmacenV05 | null,
+    ): boolean => {
+      if (!targetNivel) return false;
+      const targetStr = String(targetNivel);
+
+      // 1. Coincidencia directa con nivelEdificioId (UUID)
+      if (ingreso.nivelEdificioId && String(ingreso.nivelEdificioId) === targetStr) {
+        return true;
+      }
+
+      // 2. Coincidencia directa con level string o número
+      if (ingreso.level && String(ingreso.level) === targetStr) {
+        return true;
+      }
+
+      // 3. Coincidencia directa con pisoNumero
+      if (ingreso.pisoNumero !== undefined && String(ingreso.pisoNumero) === targetStr) {
+        return true;
+      }
+
+      if (!alm || !alm.floors || alm.floors.length === 0) {
+        return false;
+      }
+
+      // 4. Buscar el objeto piso activo en el almacén
+      const floorTarget = alm.floors.find(
+        (f) => String(f.id) === targetStr || String(f.pisoNumero) === targetStr,
+      );
+
+      if (!floorTarget) return false;
+
+      // 5. Comparar si el nivelEdificioId del ingreso coincide con el id del piso activo
+      if (ingreso.nivelEdificioId && String(ingreso.nivelEdificioId) === String(floorTarget.id)) {
+        return true;
+      }
+
+      // 6. Comparar si el pisoNumero coincide
+      const ingresoPisoNum =
+        ingreso.pisoNumero !== undefined
+          ? Number(ingreso.pisoNumero)
+          : !isNaN(Number(ingreso.level))
+            ? Number(ingreso.level)
+            : null;
+
+      if (ingresoPisoNum !== null && Number(floorTarget.pisoNumero) === ingresoPisoNum) {
+        return true;
+      }
+
+      return false;
+    },
+    [],
+  );
+
   const gruposNivelActual = useMemo(() => {
-    return (almacenActivo && gruposPorPiso[nivelActivo]) || [];
+    if (!almacenActivo) return [];
+    if (gruposPorPiso[nivelActivo] && gruposPorPiso[nivelActivo].length > 0) {
+      return gruposPorPiso[nivelActivo];
+    }
+    const floorObj = almacenActivo.floors.find((f) => String(f.id) === String(nivelActivo));
+    if (floorObj) {
+      const numKey = String(floorObj.pisoNumero);
+      if (gruposPorPiso[numKey] && gruposPorPiso[numKey].length > 0) {
+        return gruposPorPiso[numKey];
+      }
+    }
+    const floorByNum = almacenActivo.floors.find((f) => String(f.pisoNumero) === String(nivelActivo));
+    if (floorByNum && floorByNum.id && gruposPorPiso[floorByNum.id] && gruposPorPiso[floorByNum.id].length > 0) {
+      return gruposPorPiso[floorByNum.id];
+    }
+    return gruposPorPiso[nivelActivo] || [];
   }, [almacenActivo, gruposPorPiso, nivelActivo]);
 
   const mapeoGruposPorCelda = useMemo(() => {
@@ -556,18 +641,22 @@ function ContenidoInventarioDeposito() {
   const mapaOcupacionNivel = useMemo(() => {
     const map = new Map<number, IngresoDepositoV05>();
     ingresos
-      .filter((e) => String(e.level) === String(nivelActivo))
+      .filter(
+        (e) =>
+          (!e.almacenId || !almacenActivo || e.almacenId === almacenActivo.id) &&
+          pisoCoincideConNivelActivo(e, nivelActivo, almacenActivo),
+      )
       .forEach((e) => {
         if (e.cuadrantesDetalle && e.cuadrantesDetalle.length > 0) {
           e.cuadrantesDetalle.forEach((cd) => {
-            map.set(cd.fila * COLS + cd.columna, e);
+            map.set(Number(cd.fila) * COLS + Number(cd.columna), e);
           });
         } else {
           e.cells.forEach((c) => map.set(c, e));
         }
       });
     return map;
-  }, [ingresos, nivelActivo, COLS]);
+  }, [ingresos, nivelActivo, almacenActivo, COLS, pisoCoincideConNivelActivo]);
 
   const labels = useCallback(
     (i: number) => {
@@ -584,24 +673,11 @@ function ContenidoInventarioDeposito() {
       ingresos.find((i) => i.id === ingresoEnfocadoId || i.movimientoId === ingresoEnfocadoId) || null;
     if (!ingresoEnfocado) return null;
 
-    // Verificar si el ingreso pertenece al piso activo
-    const pisoActualNum =
-      almacenActivo?.floors.find((f) => String(f.id) === String(nivelActivo))?.pisoNumero ??
-      (!isNaN(Number(nivelActivo)) ? Number(nivelActivo) : 1);
-    const ingresoPisoNum = !isNaN(Number(ingresoEnfocado.level)) ? Number(ingresoEnfocado.level) : 1;
-
-    const pisoCoincide =
-      String(nivelActivo) === String(ingresoEnfocado.level) ||
-      pisoActualNum === ingresoPisoNum ||
-      Boolean(
-        almacenActivo?.floors.some(
-          (f) =>
-            (String(f.id) === String(nivelActivo) || String(f.pisoNumero) === String(nivelActivo)) &&
-            (String(f.id) === String(ingresoEnfocado.level) || String(f.pisoNumero) === String(ingresoEnfocado.level)),
-        ),
-      );
-
-    if (!pisoCoincide) {
+    // Verificar si el ingreso pertenece al piso y almacén activo
+    if (ingresoEnfocado.almacenId && almacenActivo && ingresoEnfocado.almacenId !== almacenActivo.id) {
+      return null;
+    }
+    if (!pisoCoincideConNivelActivo(ingresoEnfocado, nivelActivo, almacenActivo)) {
       return null;
     }
 
@@ -640,7 +716,7 @@ function ContenidoInventarioDeposito() {
       beaconY,
       ingreso: ingresoEnfocado,
     };
-  }, [ingresoEnfocadoId, ingresos, nivelActivo, almacenActivo, zoomOp, COLS, labels]);
+  }, [ingresoEnfocadoId, ingresos, nivelActivo, almacenActivo, zoomOp, COLS, labels, pisoCoincideConNivelActivo]);
 
 
   const showToast = useCallback((msg: string, kind: 'success' | 'error' | '' = '') => {
@@ -677,10 +753,97 @@ function ContenidoInventarioDeposito() {
     });
   }, []);
 
+  // Cierre limpio de localización GPS y sanitización de parámetros URL
+  const cerrarEnfoqueGps = useCallback((limpiarParams: boolean = true) => {
+    setIngresoEnfocadoId(null);
+    setPistaOp('');
+    if (limpiarParams && typeof window !== 'undefined') {
+      try {
+        const url = new URL(window.location.href);
+        let huboCambios = false;
+        ['ingreso', 'movimientoId', 'expedienteId', 'piso', 'cliente', 'avisoHistorico'].forEach((param) => {
+          if (url.searchParams.has(param)) {
+            url.searchParams.delete(param);
+            huboCambios = true;
+          }
+        });
+        if (huboCambios) {
+          const nuevaUrl = url.pathname + (url.search ? url.search : '');
+          window.history.replaceState({}, '', nuevaUrl);
+        }
+      } catch (err) {
+        console.warn('Error limpiando parámetros GPS de la URL:', err);
+      }
+    }
+  }, []);
+
+  // Enfoque visual GPS de mercancía con scroll asistido y sincronización de URL
+  const enfocarIngresoGps = useCallback(
+    (e: IngresoDepositoV05, sincronizarUrl: boolean = true) => {
+      const floorObj = almacenActivo?.floors.find(
+        (f) =>
+          String(f.pisoNumero) === String(e.level) ||
+          String(f.id) === String(e.level) ||
+          (e.nivelEdificioId && String(f.id) === String(e.nivelEdificioId)),
+      );
+      const pisoId = floorObj?.id || e.nivelEdificioId || e.level || '1';
+      setNivelActivo(pisoId);
+      setIngresoEnfocadoId(e.id);
+      setTabActiva('visualizacion');
+      setPistaOp(
+        `📍 Ubicación GPS: Ingreso ${e.number} · ${e.cuadrantesDetalle?.length || e.cells.length} cuadrante(s) destacados. Saldo disponible: ${e.saldoDisponible ?? e.qty} ${e.unit}.`,
+      );
+
+      if (sincronizarUrl && typeof window !== 'undefined') {
+        try {
+          const url = new URL(window.location.href);
+          if (almacenActivo?.id) url.searchParams.set('almacenId', almacenActivo.id);
+          const pisoNum = floorObj?.pisoNumero || (!isNaN(Number(pisoId)) ? Number(pisoId) : 1);
+          url.searchParams.set('piso', String(pisoNum));
+          url.searchParams.set('ingreso', e.number);
+          if (e.movimientoId) url.searchParams.set('movimientoId', e.movimientoId);
+          if (e.expedienteId || e.expedienteDocumentalId) {
+            url.searchParams.set('expedienteId', (e.expedienteId || e.expedienteDocumentalId)!);
+          }
+          window.history.replaceState({}, '', url.pathname + (url.search ? url.search : ''));
+        } catch (err) {
+          console.warn('Error sincronizando URL al enfocar GPS:', err);
+        }
+      }
+
+      setTimeout(() => {
+        if (scrollMapRef.current && (e.cuadrantesDetalle?.length || e.cells.length > 0)) {
+          const coords =
+            e.cuadrantesDetalle && e.cuadrantesDetalle.length > 0
+              ? e.cuadrantesDetalle
+              : e.cells.map((cell) => ({ fila: Math.floor(cell / COLS), columna: cell % COLS }));
+          let minR = Infinity, maxR = -Infinity, minC = Infinity, maxC = -Infinity;
+          for (const cd of coords) {
+            if (cd.fila < minR) minR = cd.fila;
+            if (cd.fila > maxR) maxR = cd.fila;
+            if (cd.columna < minC) minC = cd.columna;
+            if (cd.columna > maxC) maxC = cd.columna;
+          }
+
+          const centerR = (minR + maxR) / 2;
+          const centerC = (minC + maxC) / 2;
+          const sz = Math.max(13, Math.round(23 * zoomOp));
+          scrollMapRef.current.scrollTo({
+            left: Math.max(0, centerC * sz + PAD_OP - scrollMapRef.current.clientWidth / 2),
+            top: Math.max(0, centerR * sz + PAD_OP - scrollMapRef.current.clientHeight / 2),
+            behavior: 'smooth',
+          });
+        }
+      }, 180);
+    },
+    [almacenActivo, COLS, zoomOp],
+  );
+
   const cambiarAlmacenActivo = useCallback((nuevoId: string, limpiarParams: boolean = false) => {
     if (!nuevoId) return;
     setAlmacenActivoId(nuevoId);
     almacenActivoIdRef.current = nuevoId;
+    cerrarEnfoqueGps(limpiarParams);
 
     if (typeof window !== 'undefined') {
       try {
@@ -695,13 +858,15 @@ function ContenidoInventarioDeposito() {
           url.searchParams.delete('movimientoId');
           url.searchParams.delete('piso');
           url.searchParams.delete('expedienteId');
+          url.searchParams.delete('cliente');
+          url.searchParams.delete('avisoHistorico');
           window.history.replaceState({}, '', url.pathname + (url.search ? url.search : ''));
         }
       } catch (err) {
         console.warn('Error guardando almacén activo en almacenamiento local:', err);
       }
     }
-  }, []);
+  }, [cerrarEnfoqueGps]);
 
   const cargarAlmacenes = useCallback(async (preferenciaId?: string) => {
     try {
@@ -816,6 +981,12 @@ function ContenidoInventarioDeposito() {
               const col = Number(c.columna || 0);
               return fila * colsParaAlm + col;
             });
+            const numPiso =
+              r.pisoNumero !== undefined
+                ? Number(r.pisoNumero)
+                : !isNaN(Number(r.level))
+                  ? Number(r.level)
+                  : 1;
             return {
               id: r.movimientoId || r.id,
               movimientoId: r.movimientoId || r.id,
@@ -826,7 +997,10 @@ function ContenidoInventarioDeposito() {
               qty: Number(r.cantidad || 0),
               saldoDisponible: r.saldoDisponible !== undefined ? Number(r.saldoDisponible) : Number(r.cantidad || 0),
               unit: r.unidad || 'UND',
-              level: String(r.pisoNumero || 1),
+              level: String(numPiso),
+              pisoNumero: numPiso,
+              nivelEdificioId: r.nivelEdificioId ? String(r.nivelEdificioId) : undefined,
+              almacenId: almId,
               cells: cellIndices,
               cuadrantesDetalle: rawCuadrantes,
               ref: r.motivo || '',
@@ -928,52 +1102,27 @@ function ContenidoInventarioDeposito() {
       });
 
       if (target) {
-        const floorObj = almacenActivo?.floors.find(
-          (f) => String(f.pisoNumero) === String(target.level) || String(f.id) === String(target.level)
-        );
-        const pisoId = floorObj?.id || target.level || urlPiso || '1';
-        setNivelActivo(pisoId);
-
-        setIngresoEnfocadoId(target.id);
-        setTabActiva('visualizacion');
-        setPistaOp(
-          `📍 Ubicación GPS: Ingreso ${target.number} · ${target.cuadrantesDetalle?.length || target.cells.length} cuadrante(s) destacados. Identificado desde Archivo Documental.`,
-        );
-
-        setTimeout(() => {
-          if (scrollMapRef.current && (target.cuadrantesDetalle?.length || target.cells.length > 0)) {
-            const coords =
-              target.cuadrantesDetalle && target.cuadrantesDetalle.length > 0
-                ? target.cuadrantesDetalle
-                : target.cells.map((c) => ({ fila: Math.floor(c / COLS), columna: c % COLS }));
-            let minR = Infinity, maxR = -Infinity, minC = Infinity, maxC = -Infinity;
-            for (const cd of coords) {
-              if (cd.fila < minR) minR = cd.fila;
-              if (cd.fila > maxR) maxR = cd.fila;
-              if (cd.columna < minC) minC = cd.columna;
-              if (cd.columna > maxC) maxC = cd.columna;
-            }
-            const centerR = (minR + maxR) / 2;
-            const centerC = (minC + maxC) / 2;
-            const sz = Math.max(13, Math.round(23 * zoomOp));
-            scrollMapRef.current.scrollTo({
-              left: Math.max(0, centerC * sz + PAD_OP - scrollMapRef.current.clientWidth / 2),
-              top: Math.max(0, centerR * sz + PAD_OP - scrollMapRef.current.clientHeight / 2),
-              behavior: 'smooth',
-            });
-          }
-        }, 180);
-
+        enfocarIngresoGps(target, false);
         urlParamsAplicadosRef.current = true;
       } else if (!urlIngreso && !urlMovId && !urlExpId) {
-        if (urlPiso) setNivelActivo(urlPiso);
+        if (urlPiso) {
+          const fl = almacenActivo?.floors.find(
+            (f) => String(f.pisoNumero) === String(urlPiso) || String(f.id) === String(urlPiso),
+          );
+          setNivelActivo(fl?.id || urlPiso);
+        }
         urlParamsAplicadosRef.current = true;
       }
     } else if (urlAlmId && !urlIngreso && !urlMovId && !urlExpId) {
-      if (urlPiso) setNivelActivo(urlPiso);
+      if (urlPiso) {
+        const fl = almacenActivo?.floors.find(
+          (f) => String(f.pisoNumero) === String(urlPiso) || String(f.id) === String(urlPiso),
+        );
+        setNivelActivo(fl?.id || urlPiso);
+      }
       urlParamsAplicadosRef.current = true;
     }
-  }, [searchParams, ingresos, cambiarAlmacenActivo, COLS, zoomOp, showToast]);
+  }, [searchParams, ingresos, cambiarAlmacenActivo, enfocarIngresoGps, almacenActivo, showToast]);
 
   useEffect(() => {
     cargarAlmacenes();
@@ -984,14 +1133,20 @@ function ContenidoInventarioDeposito() {
       ultimoAlmCargadoRef.current = almacenActivoId;
       cargarDatosAlmacenActivo(almacenActivoId);
       const urlPiso = searchParams?.get('piso');
+      const alm = almacenes.find((w) => w.id === almacenActivoId);
       if (!urlPiso) {
-        const alm = almacenes.find((w) => w.id === almacenActivoId);
         const primerPisoId = alm?.floors?.[0]?.id || '1';
         setNivelActivo(primerPisoId);
+      } else {
+        const fl = alm?.floors?.find(
+          (f) => String(f.pisoNumero) === String(urlPiso) || String(f.id) === String(urlPiso),
+        );
+        setNivelActivo(fl?.id || urlPiso);
       }
       setCeldasSeleccionadasOp(new Set());
       setCeldasSeleccionadasCad(new Set());
       setGrupoActivoId(null);
+      setIngresoEnfocadoId(null);
     }
   }, [almacenActivoId, almacenes, cargarDatosAlmacenActivo, searchParams]);
 
@@ -1282,7 +1437,7 @@ function ContenidoInventarioDeposito() {
       if (ocupante) {
         setIngresoEnfocadoId(ocupante.id);
       } else {
-        setIngresoEnfocadoId(null);
+        cerrarEnfoqueGps(true);
       }
     }
     marcarCeldaOperativa(id, accionPintadoOpRef.current);
@@ -1302,7 +1457,7 @@ function ContenidoInventarioDeposito() {
     setCeldasSeleccionadasOp(new Set());
     setZonaSeleccionadaId(null);
     setPistaOp('');
-    setIngresoEnfocadoId(null);
+    cerrarEnfoqueGps(true);
   };
 
   // ============================================================================
@@ -1852,6 +2007,12 @@ function ContenidoInventarioDeposito() {
     try {
       const res = await ClienteApi.post<any>('/inventario/ingresos-deposito', payload);
 
+      const floorObj = almacenActivo.floors.find(
+        (f) => String(f.id) === String(nivelActivo) || String(f.pisoNumero) === String(nivelActivo),
+      );
+      const pisoNum = floorObj ? Number(floorObj.pisoNumero) : (!isNaN(Number(nivelActivo)) ? Number(nivelActivo) : 1);
+      const nivelEdificioId = floorObj?.id || res.nivelEdificioId;
+
       const nuevoIngreso: IngresoDepositoV05 = {
         id: res.movimientoId || res.id,
         movimientoId: res.movimientoId || res.id,
@@ -1862,7 +2023,10 @@ function ContenidoInventarioDeposito() {
         qty: cantidadNum,
         saldoDisponible: cantidadNum,
         unit: formUnidad,
-        level: nivelActivo,
+        level: String(pisoNum),
+        pisoNumero: pisoNum,
+        nivelEdificioId: nivelEdificioId ? String(nivelEdificioId) : undefined,
+        almacenId: almacenActivo.id,
         zoneId: zonaSeleccionadaId || undefined,
         cells: [...celdasSeleccionadasOp],
         cuadrantesDetalle: celdasPayload,
@@ -1905,42 +2069,7 @@ function ContenidoInventarioDeposito() {
 
   // Acción "Ubicar en plano" desde la Pestaña 2 (W-07)
   const ubicarIngresoEnPlano = (e: IngresoDepositoV05) => {
-    const floorObj = almacenActivo?.floors.find(
-      (f) => String(f.pisoNumero) === String(e.level) || String(f.id) === String(e.level)
-    );
-    const pisoId = floorObj?.id || e.level || '1';
-    setNivelActivo(pisoId);
-    setIngresoEnfocadoId(e.id);
-    setTabActiva('visualizacion');
-    setPistaOp(
-      `📍 Ubicación de ${e.number}: ${e.cells.length} cuadrante(s) destacados. Saldo disponible: ${e.saldoDisponible ?? e.qty} ${e.unit}.`,
-    );
-
-    setTimeout(() => {
-      if (scrollMapRef.current && (e.cuadrantesDetalle?.length || e.cells.length > 0)) {
-        const coords =
-          e.cuadrantesDetalle && e.cuadrantesDetalle.length > 0
-            ? e.cuadrantesDetalle
-            : e.cells.map((cell) => ({ fila: Math.floor(cell / COLS), columna: cell % COLS }));
-        let minR = Infinity, maxR = -Infinity, minC = Infinity, maxC = -Infinity;
-        for (const cd of coords) {
-          if (cd.fila < minR) minR = cd.fila;
-          if (cd.fila > maxR) maxR = cd.fila;
-          if (cd.columna < minC) minC = cd.columna;
-          if (cd.columna > maxC) maxC = cd.columna;
-        }
-
-        const centerR = (minR + maxR) / 2;
-        const centerC = (minC + maxC) / 2;
-        const sz = Math.max(13, Math.round(23 * zoomOp));
-
-        scrollMapRef.current.scrollTo({
-          left: Math.max(0, centerC * sz + PAD_OP - scrollMapRef.current.clientWidth / 2),
-          top: Math.max(0, centerR * sz + PAD_OP - scrollMapRef.current.clientHeight / 2),
-          behavior: 'smooth',
-        });
-      }
-    }, 120);
+    enfocarIngresoGps(e, true);
   };
 
   // ============================================================================
@@ -3028,7 +3157,7 @@ function ContenidoInventarioDeposito() {
                         type="button"
                         className="btn"
                         style={{ fontSize: '11px', padding: '4px 8px' }}
-                        onClick={() => setIngresoEnfocadoId(null)}
+                        onClick={() => cerrarEnfoqueGps(true)}
                       >
                         ✕ Nuevo registro
                       </button>

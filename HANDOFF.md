@@ -205,7 +205,14 @@
           4. Base de datos: Respaldo de seguridad previo (`respaldos_bd/respaldo_pre_limpieza_estiba_20261024.sql`, 111.89 MB), regularización de `ALM-LOA-B` (`ZON-ESTIBA-B1`) protegiendo el Ingreso 15 real, depuración autorizada de 16 almacenes de prueba y aprovisionamiento del almacén de pruebas controladas `ALM-ESTIBA-TEST` (`c855de9d-928b-4a15-9fbf-e3dc54a11992`).
         - **Validación Automatizada Playwright (18/18 Pruebas Exitosas en 22.26s):**
           - Suite `tests_playwright_estiba_reglas.py` cubriendo P01 a P18 (pruebas negativas RN-01 a RN-08, verificación CAD P09, registro P10, localización M03 P11, localización GPS M06 P12, reubicación P13, salidas P14/P15, recarga F5 P16, multi-almacén P17 y concurrencia 409 P18).
-          - Evidencias: `evidencias_playwright/reporte_playwright_estiba.html`, capturas `p09_...png`, `p11_...png`, `p12_...png`, `p16_...png` y traza `trace_suite_estiba.zip`.
+    23. **HAL-041 Persistencia Visual de Ocupación Permanente vs. Enfoque Temporal GPS (P01-P10 Playwright):**
+        - **Causa Raíz:** Discrepancia estructural en el filtrado de pisos en `page.tsx`: `mapaOcupacionNivel` comparaba `e.level` (número `'1'`) contra `nivelActivo` (UUID de piso del almacén `b763...`), evaluando `false` y manteniendo el mapa de ocupación vacío. El usuario solo observaba mercancía cuando el overlay transitorio de GPS estaba activo. Al presionar `✕ Nuevo registro`, se ejecutaba únicamente `setIngresoEnfocadoId(null)` sin limpiar los parámetros de consulta de la URL (`ingreso`, `movimientoId`, `piso`, `expedienteId`), por lo que al recargar la página (F5) el sistema reabría automáticamente el GPS que el usuario había cerrado.
+        - **Solución Definitiva:**
+          1. Helper unificado `pisoCoincideConNivelActivo`: resuelve la pertenencia a nivel tanto por UUID de piso (`nivelEdificioId`) como por número de piso (`pisoNumero`), armonizando `mapaOcupacionNivel`, `gruposNivelActual`, `datosBalizaGps` y `geo.ghost`.
+          2. Desacoplamiento estricto de capas: la capa física del canvas 2D renderiza siempre el inventario real en naranja `#efb151`, independientemente de si hay un ingreso enfocado o no.
+          3. Sanitización de estado y URL: función `cerrarEnfoqueGps(limpiarParams = true)` que apaga el resalte temporal y utiliza `window.history.replaceState` para erradicar los query params de GPS de la URL de forma limpia y transparente sin recargar la página. Conectada al botón «✕ Nuevo registro», clics en fondo y cambio de selección.
+          4. Validación obligatoria Playwright: creación y ejecución de la suite `tests_playwright_persistencia_gps.py` con 10 pruebas exhaustivas (P01 a P10) inspeccionando los píxeles reales del canvas 2D con Chromium. 10/10 pruebas aprobadas (31.71s) y 0 regresiones en suite de reglas (18/18 aprobadas).
+        - **Evidencias Generadas:** Reporte HTML autónomo `evidencias_playwright/reporte_playwright_persistencia_gps.html`, 10 capturas de pantalla de alta resolución (`P01_...` a `P10_...`), video de sesión `videos_persistencia/` y archivo de traza `trace_suite_persistencia.zip`.
 
 
 
