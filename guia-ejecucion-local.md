@@ -88,7 +88,29 @@ python test-e2e-m06.py     # M06: Archivo Documental, Custodia Física y Présta
 
 ---
 
-## 6. Parada y Conservación de Datos
+## 6. Gestión de Puertos, Apagado Ordenado y Buenas Prácticas Locales
+
+### 6.1 Liberación Automática de Puertos (`kill-port`)
+Para erradicar errores de puerto bloqueado (`EADDRINUSE: address already in use :::4000` o `:::3000`) provocados por cierres abruptos de consola en Windows, se configuraron ganchos `pre*` en los archivos `package.json`:
+- **API (`gestion-operativa-api`):** `"prestart:dev": "kill-port 4000"`, `"prestart": "kill-port 4000"` y `"prestart:debug": "kill-port 4000"`.
+- **Frontend Web (`gestion-operativa-web`):** `"predev": "kill-port 3000"` y `"prestart": "kill-port 3000"`.
+
+Al ejecutar `pnpm run start:dev` o `pnpm run dev`, pnpm/npm ejecuta automáticamente el script `pre*` correspondiente, matando cualquier proceso zombi o socket colgado en el puerto antes de iniciar el servidor.
+
+### 6.2 Cierre Ordenado en NestJS (`enableShutdownHooks`)
+En `gestion-operativa-api/src/main.ts` se encuentra activo:
+```typescript
+app.enableShutdownHooks();
+```
+Esto asegura que ante señales del sistema operativo (`SIGINT`, `SIGTERM`), NestJS libere los sockets de red, cierre el pool de conexiones de PostgreSQL ordenadamente y ejecute los métodos `onModuleDestroy` / `onApplicationShutdown`.
+
+### 6.3 Buenas Prácticas en el Flujo de Trabajo Local
+1. **Detener siempre con `Ctrl + C`:** Antes de cerrar la pestaña de la terminal, presione `Ctrl + C` y espere a que regrese el prompt. Cerrar la pestaña o ventana del editor a la fuerza en Windows suele dejar procesos huérfanos en segundo plano.
+2. **Múltiples instancias en modo watch:** Si utiliza editores como VS Code, asegúrese de no tener tareas en segundo plano (*Tasks* o terminales ocultas) corriendo concurrentemente con `nest start --watch` o `next dev`.
+
+---
+
+## 7. Parada y Conservación de Datos
 
 Para detener los servicios conservando los volúmenes de base de datos intactos:
 ```powershell

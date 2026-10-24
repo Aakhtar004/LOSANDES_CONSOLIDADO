@@ -38,6 +38,9 @@ async function bootstrap() {
     }),
   );
 
+  // Habilitar ganchos de apagado ordenado del sistema operativo (SIGINT, SIGTERM)
+  app.enableShutdownHooks();
+
   const puerto = process.env.PUERTO_API || 4000;
   await app.listen(puerto);
   logger.log(`API Gestión Operativa iniciada en http://127.0.0.1:${puerto}/api/v1`);
