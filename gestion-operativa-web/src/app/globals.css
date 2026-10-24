@@ -121,5 +121,5 @@ option {
 .animacion-respiracion-mercancia {
   animation: respiracion-mercancia 1.7s ease-in-out infinite;
   z-index: 20 !important;
-  position: relative;
+  position: absolute !important;
 }

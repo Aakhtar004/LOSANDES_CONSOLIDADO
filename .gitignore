@@ -37,3 +37,7 @@ pnpm-debug.log*
 .idea/
 .DS_Store
 Thumbs.db
+
+# Playwright Traces y Videos binarios
+evidencias_playwright/*.zip
+evidencias_playwright/videos/

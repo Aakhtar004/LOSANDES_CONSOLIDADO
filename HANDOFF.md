@@ -184,4 +184,17 @@
           3. Baliza GPS y celdas parpadeantes operando al 100% con `(fila, columna)` 2D.
           4. Parámetro `limpiarParams = false` en `cambiarAlmacenActivo`, preservando los parámetros de URL para que el enlace desde M06 ubique la mercancía, active la baliza y abra la ficha sin pérdida de contexto.
         - **Verificación:** Compilación TypeScript 0 errores en Frontend y Backend (`pnpm exec tsc --noEmit` exit 0).
+    21. **HAL-039 Corrección Definitiva del Flujo CSS de Celdas de Pulso y Validación Exclusiva Playwright:**
+        - **Causa Raíz:** En `globals.css`, la clase `.animacion-respiracion-mercancia` tenía declarada `position: relative;`, lo cual anulaba la clase utilitaria `absolute` de Tailwind. Al ser elementos HTML hermanos contiguos dentro del contenedor absoluto, cada `div` se mantenía en el flujo normal del documento sumando la altura de cada bloque anterior (+23px por celda) en el eje Y. Esto provocaba que cada celda consecutiva hacia la derecha sumara +23px hacia abajo, proyectando una escalera diagonal perfecta de 45° a pesar de que los datos de PostgreSQL y la lógica de negocio eran correctos.
+        - **Solución Definitiva:**
+          1. En `globals.css`: reemplazar `position: relative;` por `position: absolute !important;` en `.animacion-respiracion-mercancia`.
+          2. En `inventario-deposito/page.tsx`: forzar `position: 'absolute'` directamente en el estilo inline de cada cuadrante de pulso.
+        - **Validación Automatizada Playwright (5/5 Exitosas en 59.48s):**
+          - `test_01_localizacion_desde_control_ingresos_m03`: PASSED (Navegación real a Ingreso 15 -> "Ubicar en plano", 12 celdas de pulso, foco centrado).
+          - `test_02_localizacion_desde_archivo_documental_m06`: PASSED (Búsqueda real de expediente -> clic en GPS -> redirección con query params a M03 -> foco idéntico).
+          - `test_03_validacion_geometrica_exacta`: PASSED (Verificación geométrica estricta: exactamente 3 filas Y únicas, 4 columnas X únicas, contigüidad métrica perfecta, bloque rectangular $4 \times 3$).
+          - `test_04_zoom_scroll_navegacion`: PASSED (Pruebas dinámicas con zoom al 70%, 130%, 100%, paneado y recarga F5).
+          - `test_05_integridad_datos_postgre_sql`: PASSED (Consulta directa a PostgreSQL confirmando los 12 cuadrantes F03-F05/C35-C38 intactos sin alteraciones).
+          - Evidencias generadas: reporte HTML (`evidencias_playwright/reporte_playwright.html`), trazas de ejecución (`evidencias_playwright/trace_suite_localizacion.zip`), capturas de pantalla de alta resolución.
+
 

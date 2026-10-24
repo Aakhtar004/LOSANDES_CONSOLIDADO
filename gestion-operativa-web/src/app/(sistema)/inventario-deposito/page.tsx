@@ -2825,6 +2825,7 @@ function ContenidoInventarioDeposito() {
                         key={`pulse-coord-${coord.fila}-${coord.columna}-${idx}`}
                         className="absolute animacion-respiracion-mercancia rounded-[2px] pointer-events-none border-2 border-blue-600 bg-blue-500/35 shadow-lg"
                         style={{
+                          position: 'absolute',
                           left: coord.columna * datosBalizaGps.sz + PAD_OP,
                           top: coord.fila * datosBalizaGps.sz + PAD_OP,
                           width: datosBalizaGps.sz,
