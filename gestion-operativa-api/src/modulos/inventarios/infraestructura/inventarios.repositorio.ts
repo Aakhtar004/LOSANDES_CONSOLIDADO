@@ -1186,6 +1186,12 @@ export class InventariosRepositorio {
           ne.piso_numero AS "pisoNumero",
           asi.cantidad,
           asi.partida_mercancia_id AS "partidaId",
+          (
+            SELECT COALESCE(SUM(ai_saldo.cantidad), 0)
+            FROM operacion.asientos_inventario ai_saldo
+            WHERE ai_saldo.organizacion_id = m.organizacion_id
+              AND ai_saldo.partida_mercancia_id = asi.partida_mercancia_id
+          ) AS "saldoDisponible",
           pr.nombre AS "producto",
           um.codigo AS "unidad",
           pt.numero_lote AS "lote",
@@ -1222,6 +1228,9 @@ export class InventariosRepositorio {
       return res.rows.map((row: any) => {
         const partes = (row.motivo || '').split(' - ');
         const numIngreso = row.numIngresoDirecto || (partes[0] ? partes[0].replace('Ingreso N° ', '').trim() : row.movimientoId.slice(0, 8));
+        const saldoReal = row.saldoDisponible !== undefined && row.saldoDisponible !== null
+          ? Number(row.saldoDisponible)
+          : Number(row.cantidad);
         return {
           id: row.movimientoId,
           movimientoId: row.movimientoId,
@@ -1233,7 +1242,7 @@ export class InventariosRepositorio {
           expedienteDocumentalId: row.expedienteDocumentalId || undefined,
           producto: row.producto,
           cantidad: Number(row.cantidad),
-          saldoDisponible: Number(row.cantidad),
+          saldoDisponible: Math.max(0, saldoReal),
           unidad: row.unidad || 'Bultos',
           cliente: row.clienteNombre || 'Cliente Registrado',
           tipoCarga: 'general',
@@ -1417,6 +1426,7 @@ export class InventariosRepositorio {
         almacenDestinoId: dto.almacenDestinoId,
         pisoDestinoNumero: pisoDestinoNum,
         cuadrantesReubicados: dto.cuadrantesDestino,
+        celdasReubicadas: dto.cuadrantesDestino.length,
       };
     });
   }

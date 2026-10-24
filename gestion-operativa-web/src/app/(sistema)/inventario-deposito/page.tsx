@@ -5,7 +5,7 @@ import { useSearchParams, useRouter } from 'next/navigation';
 import { ClienteApi } from '@/compartido/cliente-api';
 import { InsigniaEstadoOperacion, EstadoOperacion } from '@/compartido/componentes/insignia-estado';
 import { VisorPdfModal, ArchivoPdfInfo } from '@/compartido/componentes/visor-pdf-modal';
-import { Loader2 } from 'lucide-react';
+import { Loader2, MapPin, Check, RefreshCw } from 'lucide-react';
 
 // ============================================================================
 // MODELOS DE DATOS V05 — GEOMETRÍA, PISOS, CUADRANTES E INVENTARIO REAL
@@ -73,6 +73,7 @@ export interface IngresoDepositoV05 {
   level: string; // Nivel / Piso ('1', '2', etc.)
   zoneId?: string; // ID de zona de estiba
   cells: number[]; // Índices de cuadrantes
+  cuadrantesDetalle?: { fila: number; columna: number; codigo: string }[];
   ref?: string; // Referencia expediente M06
   date: string; // Fecha formateada
   user: string; // Usuario responsable
@@ -388,6 +389,7 @@ function ContenidoInventarioDeposito() {
 
   // 2. Multi-Almacén y Pisos (Selector Global)
   const [almacenes, setAlmacenes] = useState<AlmacenV05[]>([]);
+  const almacenesRef = useRef<AlmacenV05[]>([]);
   const [almacenActivoId, setAlmacenActivoId] = useState<string>('');
   const almacenActivoIdRef = useRef<string>('');
   const ultimoAlmCargadoRef = useRef<string>('');
@@ -486,6 +488,7 @@ function ContenidoInventarioDeposito() {
   const [motivoSalida, setMotivoSalida] = useState('');
 
   const [modalTrasladoAbierto, setModalTrasladoAbierto] = useState(false);
+  const [modoReubicacion, setModoReubicacion] = useState(false);
   const [ingresoParaTraslado, setIngresoParaTraslado] = useState<IngresoDepositoV05 | null>(null);
   const [nivelDestinoTraslado, setNivelDestinoTraslado] = useState('1');
   const [motivoTraslado, setMotivoTraslado] = useState('');
@@ -555,18 +558,16 @@ function ContenidoInventarioDeposito() {
     ingresos
       .filter((e) => String(e.level) === String(nivelActivo))
       .forEach((e) => {
-        e.cells.forEach((c) => map.set(c, e));
+        if (e.cuadrantesDetalle && e.cuadrantesDetalle.length > 0) {
+          e.cuadrantesDetalle.forEach((cd) => {
+            map.set(cd.fila * COLS + cd.columna, e);
+          });
+        } else {
+          e.cells.forEach((c) => map.set(c, e));
+        }
       });
     return map;
-  }, [ingresos, nivelActivo]);
-
-  const showToast = useCallback((msg: string, kind: 'success' | 'error' | '' = '') => {
-    const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
-    setToasts((prev) => [...prev, { id, msg, kind }]);
-    setTimeout(() => {
-      setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 3800);
-  }, []);
+  }, [ingresos, nivelActivo, COLS]);
 
   const labels = useCallback(
     (i: number) => {
@@ -576,6 +577,79 @@ function ContenidoInventarioDeposito() {
     },
     [COLS],
   );
+
+  const datosBalizaGps = useMemo(() => {
+    if (!ingresoEnfocadoId) return null;
+    const ingresoEnfocado =
+      ingresos.find((i) => i.id === ingresoEnfocadoId || i.movimientoId === ingresoEnfocadoId) || null;
+    if (!ingresoEnfocado) return null;
+
+    // Verificar si el ingreso pertenece al piso activo
+    const pisoActualNum =
+      almacenActivo?.floors.find((f) => String(f.id) === String(nivelActivo))?.pisoNumero ??
+      (!isNaN(Number(nivelActivo)) ? Number(nivelActivo) : 1);
+    const ingresoPisoNum = !isNaN(Number(ingresoEnfocado.level)) ? Number(ingresoEnfocado.level) : 1;
+
+    const pisoCoincide =
+      String(nivelActivo) === String(ingresoEnfocado.level) ||
+      pisoActualNum === ingresoPisoNum ||
+      Boolean(
+        almacenActivo?.floors.some(
+          (f) =>
+            (String(f.id) === String(nivelActivo) || String(f.pisoNumero) === String(nivelActivo)) &&
+            (String(f.id) === String(ingresoEnfocado.level) || String(f.pisoNumero) === String(ingresoEnfocado.level)),
+        ),
+      );
+
+    if (!pisoCoincide) {
+      return null;
+    }
+
+    const celdasCoords: { fila: number; columna: number; codigo: string }[] =
+      ingresoEnfocado.cuadrantesDetalle && ingresoEnfocado.cuadrantesDetalle.length > 0
+        ? ingresoEnfocado.cuadrantesDetalle.map((cd: any) => ({
+            fila: Number(cd.fila),
+            columna: Number(cd.columna),
+            codigo: cd.codigo || `F${String(Number(cd.fila) + 1).padStart(2, '0')}-C${String(Number(cd.columna) + 1).padStart(2, '0')}`,
+          }))
+        : (ingresoEnfocado.cells || []).map((cell) => ({
+            fila: Math.floor(cell / COLS),
+            columna: cell % COLS,
+            codigo: labels(cell),
+          }));
+
+    if (celdasCoords.length === 0) return null;
+
+    const sz = Math.max(13, Math.round(23 * zoomOp));
+    let minC = Infinity, maxC = -Infinity, minR = Infinity, maxR = -Infinity;
+    for (const coord of celdasCoords) {
+      if (coord.columna < minC) minC = coord.columna;
+      if (coord.columna > maxC) maxC = coord.columna;
+      if (coord.fila < minR) minR = coord.fila;
+      if (coord.fila > maxR) maxR = coord.fila;
+    }
+
+    const beaconX = ((minC + maxC + 1) / 2) * sz + PAD_OP;
+    const beaconY = minR * sz + PAD_OP;
+
+    return {
+      sz,
+      coords: celdasCoords,
+      cells: ingresoEnfocado.cells,
+      beaconX,
+      beaconY,
+      ingreso: ingresoEnfocado,
+    };
+  }, [ingresoEnfocadoId, ingresos, nivelActivo, almacenActivo, zoomOp, COLS, labels]);
+
+
+  const showToast = useCallback((msg: string, kind: 'success' | 'error' | '' = '') => {
+    const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+    setToasts((prev) => [...prev, { id, msg, kind }]);
+    setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 3800);
+  }, []);
 
   // ============================================================================
   // CARGA DE DATOS DE POSTGRESQL Y API
@@ -603,7 +677,7 @@ function ContenidoInventarioDeposito() {
     });
   }, []);
 
-  const cambiarAlmacenActivo = useCallback((nuevoId: string) => {
+  const cambiarAlmacenActivo = useCallback((nuevoId: string, limpiarParams: boolean = false) => {
     if (!nuevoId) return;
     setAlmacenActivoId(nuevoId);
     almacenActivoIdRef.current = nuevoId;
@@ -613,18 +687,14 @@ function ContenidoInventarioDeposito() {
         sessionStorage.setItem('m03_ultimo_almacen_id', nuevoId);
         localStorage.setItem('m03_ultimo_almacen_id', nuevoId);
 
-        // Limpiar parámetros de consulta de localización/GPS para evitar que sigan forzando el almacén
-        const url = new URL(window.location.href);
-        if (
-          url.searchParams.has('almacenId') ||
-          url.searchParams.has('ingreso') ||
-          url.searchParams.has('movimientoId') ||
-          url.searchParams.has('piso')
-        ) {
+        // Limpiar parámetros de consulta de localización/GPS SOLO si se solicita explícitamente (ej. cambio manual en dropdown)
+        if (limpiarParams) {
+          const url = new URL(window.location.href);
           url.searchParams.delete('almacenId');
           url.searchParams.delete('ingreso');
           url.searchParams.delete('movimientoId');
           url.searchParams.delete('piso');
+          url.searchParams.delete('expedienteId');
           window.history.replaceState({}, '', url.pathname + (url.search ? url.search : ''));
         }
       } catch (err) {
@@ -661,6 +731,7 @@ function ContenidoInventarioDeposito() {
           initial: false,
         }));
         setAlmacenes(formateados);
+        almacenesRef.current = formateados;
 
         // W-03: Recordar último almacén visitado durante la sesión con consistencia y fallback seguro
         const urlAlmId = (!urlParamsAplicadosRef.current && typeof window !== 'undefined')
@@ -697,6 +768,7 @@ function ContenidoInventarioDeposito() {
       } else {
         // TEC-08: Estado vacío honesto: cero datos ficticios, sin almacén simulado
         setAlmacenes([]);
+        almacenesRef.current = [];
         setAlmacenActivoId('');
         almacenActivoIdRef.current = '';
       }
@@ -725,11 +797,24 @@ function ContenidoInventarioDeposito() {
 
         // 2. Ingresos de mercancía reales
         if (Array.isArray(ingRes)) {
+          const targetAlm = almacenesRef.current.find((a) => a.id === almId) || almacenes.find((a) => a.id === almId);
+          let colsParaAlm = targetAlm ? Math.round(targetAlm.width / METERS) : 0;
+          if (!colsParaAlm) {
+            try {
+              const almRes = await ClienteApi.get<any>(`/almacenes/${almId}`);
+              if (almRes && (almRes.anchoMetros || almRes.ancho_metros)) {
+                colsParaAlm = Math.round(Number(almRes.anchoMetros || almRes.ancho_metros) / METERS);
+              }
+            } catch {}
+          }
+          if (!colsParaAlm) colsParaAlm = COLS;
+
           const ingFormateados: IngresoDepositoV05[] = ingRes.map((r: any) => {
-            const cellIndices = (r.cuadrantes || []).map((c: any) => {
+            const rawCuadrantes = Array.isArray(r.cuadrantes) ? r.cuadrantes : [];
+            const cellIndices = rawCuadrantes.map((c: any) => {
               const fila = Number(c.fila || 0);
               const col = Number(c.columna || 0);
-              return fila * COLS + col;
+              return fila * colsParaAlm + col;
             });
             return {
               id: r.movimientoId || r.id,
@@ -743,6 +828,7 @@ function ContenidoInventarioDeposito() {
               unit: r.unidad || 'UND',
               level: String(r.pisoNumero || 1),
               cells: cellIndices,
+              cuadrantesDetalle: rawCuadrantes,
               ref: r.motivo || '',
               expedienteDocumentalId: r.expedienteDocumentalId || r.expediente_documental_id || undefined,
               expedienteId: r.expedienteDocumentalId || r.expediente_documental_id || undefined,
@@ -813,29 +899,81 @@ function ContenidoInventarioDeposito() {
     const urlPiso = searchParams.get('piso');
     const urlIngreso = searchParams.get('ingreso');
     const urlMovId = searchParams.get('movimientoId');
+    const urlExpId = searchParams.get('expedienteId');
+    const avisoHistorico = searchParams.get('avisoHistorico');
 
-    if (!urlAlmId && !urlPiso && !urlIngreso && !urlMovId) return;
+    if (avisoHistorico) {
+      showToast(avisoHistorico, '');
+    }
+
+    if (!urlAlmId && !urlPiso && !urlIngreso && !urlMovId && !urlExpId) return;
 
     if (urlAlmId && urlAlmId !== almacenActivoIdRef.current) {
-      cambiarAlmacenActivo(urlAlmId);
+      cambiarAlmacenActivo(urlAlmId, false);
+      return;
     }
-    if (urlPiso) {
-      setNivelActivo(urlPiso);
-    }
-    if ((urlIngreso || urlMovId) && ingresos.length > 0) {
-      const target = ingresos.find(
-        (i) => (urlMovId && i.movimientoId === urlMovId) || (urlIngreso && i.number === urlIngreso),
-      );
+
+    if (ingresos.length > 0) {
+      const cleanUrl = urlIngreso ? urlIngreso.trim().toLowerCase() : '';
+      const target = ingresos.find((i) => {
+        if (urlMovId && (i.movimientoId === urlMovId || i.id === urlMovId)) return true;
+        if (urlExpId && (i.expedienteId === urlExpId || i.expedienteDocumentalId === urlExpId)) return true;
+        if (cleanUrl) {
+          const num = i.number.trim().toLowerCase();
+          if (num === cleanUrl || num.includes(cleanUrl) || cleanUrl.includes(num)) return true;
+          if (i.ref && i.ref.toLowerCase().includes(cleanUrl)) return true;
+          if (i.manifest && i.manifest.toLowerCase().includes(cleanUrl)) return true;
+        }
+        return false;
+      });
+
       if (target) {
+        const floorObj = almacenActivo?.floors.find(
+          (f) => String(f.pisoNumero) === String(target.level) || String(f.id) === String(target.level)
+        );
+        const pisoId = floorObj?.id || target.level || urlPiso || '1';
+        setNivelActivo(pisoId);
+
         setIngresoEnfocadoId(target.id);
-        if (target.level) setNivelActivo(target.level);
         setTabActiva('visualizacion');
+        setPistaOp(
+          `📍 Ubicación GPS: Ingreso ${target.number} · ${target.cuadrantesDetalle?.length || target.cells.length} cuadrante(s) destacados. Identificado desde Archivo Documental.`,
+        );
+
+        setTimeout(() => {
+          if (scrollMapRef.current && (target.cuadrantesDetalle?.length || target.cells.length > 0)) {
+            const coords =
+              target.cuadrantesDetalle && target.cuadrantesDetalle.length > 0
+                ? target.cuadrantesDetalle
+                : target.cells.map((c) => ({ fila: Math.floor(c / COLS), columna: c % COLS }));
+            let minR = Infinity, maxR = -Infinity, minC = Infinity, maxC = -Infinity;
+            for (const cd of coords) {
+              if (cd.fila < minR) minR = cd.fila;
+              if (cd.fila > maxR) maxR = cd.fila;
+              if (cd.columna < minC) minC = cd.columna;
+              if (cd.columna > maxC) maxC = cd.columna;
+            }
+            const centerR = (minR + maxR) / 2;
+            const centerC = (minC + maxC) / 2;
+            const sz = Math.max(13, Math.round(23 * zoomOp));
+            scrollMapRef.current.scrollTo({
+              left: Math.max(0, centerC * sz + PAD_OP - scrollMapRef.current.clientWidth / 2),
+              top: Math.max(0, centerR * sz + PAD_OP - scrollMapRef.current.clientHeight / 2),
+              behavior: 'smooth',
+            });
+          }
+        }, 180);
+
+        urlParamsAplicadosRef.current = true;
+      } else if (!urlIngreso && !urlMovId && !urlExpId) {
+        if (urlPiso) setNivelActivo(urlPiso);
         urlParamsAplicadosRef.current = true;
       }
-    } else if (urlAlmId && !urlIngreso && !urlMovId) {
+    } else if (urlAlmId && !urlIngreso && !urlMovId && !urlExpId) {
+      if (urlPiso) setNivelActivo(urlPiso);
       urlParamsAplicadosRef.current = true;
     }
-  }, [searchParams, ingresos, cambiarAlmacenActivo]);
+  }, [searchParams, ingresos, cambiarAlmacenActivo, COLS, zoomOp, showToast]);
 
   useEffect(() => {
     cargarAlmacenes();
@@ -845,45 +983,17 @@ function ContenidoInventarioDeposito() {
     if (almacenActivoId && almacenActivoId !== ultimoAlmCargadoRef.current) {
       ultimoAlmCargadoRef.current = almacenActivoId;
       cargarDatosAlmacenActivo(almacenActivoId);
-      const alm = almacenes.find((w) => w.id === almacenActivoId);
-      const primerPisoId = alm?.floors?.[0]?.id || '1';
-      setNivelActivo(primerPisoId);
+      const urlPiso = searchParams?.get('piso');
+      if (!urlPiso) {
+        const alm = almacenes.find((w) => w.id === almacenActivoId);
+        const primerPisoId = alm?.floors?.[0]?.id || '1';
+        setNivelActivo(primerPisoId);
+      }
       setCeldasSeleccionadasOp(new Set());
       setCeldasSeleccionadasCad(new Set());
       setGrupoActivoId(null);
     }
-  }, [almacenActivoId, almacenes, cargarDatosAlmacenActivo]);
-
-  // Manejo de query param ?ingreso=... para localización automática desde Archivo Documental
-  useEffect(() => {
-    if (urlParamsAplicadosRef.current) return;
-    const docQuery = searchParams.get('ingreso');
-    if (docQuery && ingresos.length > 0) {
-      const e = ingresos.find(
-        (i) =>
-          i.number.toLowerCase() === docQuery.toLowerCase() ||
-          (i.ref && i.ref.toLowerCase().includes(docQuery.toLowerCase())),
-      );
-      if (e) {
-        if (e.cells && e.cells.length > 0) {
-          setNivelActivo(e.level);
-          setTabActiva('visualizacion');
-          setIngresoEnfocadoId(e.id);
-          setPistaOp(
-            `📍 Ubicación de ${e.number}: ${e.cells.length} cuadrante(s) resaltados. Identificado desde Archivo Documental.`,
-          );
-          setTimeout(() => {
-            scrollMapRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          }, 120);
-        } else {
-          showToast(`⚠️ El documento «${e.number}» no cuenta con cuadrantes asignados o su zona fue retirada del plano.`, 'error');
-        }
-        urlParamsAplicadosRef.current = true;
-      } else {
-        showToast(`⚠️ No se encontró la ubicación física del documento «${docQuery}» en este almacén.`, 'error');
-      }
-    }
-  }, [searchParams, ingresos, showToast]);
+  }, [almacenActivoId, almacenes, cargarDatosAlmacenActivo, searchParams]);
 
   // ============================================================================
   // RENDERIZADO DEL LIENZO OPERATIVO (PESTAÑA 1: #v4MapCanvas)
@@ -1089,6 +1199,35 @@ function ContenidoInventarioDeposito() {
       const area = mapeoGruposPorCelda[cell];
       const ocupante = mapaOcupacionNivel.get(cell);
 
+      if (modoReubicacion) {
+        if (ocupante) {
+          setPistaOp(
+            `El cuadrante ${labels(cell)} está ocupado por ${ocupante.number}. Selecciona cuadrantes libres para reubicar.`,
+          );
+          return;
+        }
+        if (!area || area.type !== 'estiba') {
+          setPistaOp(
+            `El cuadrante ${labels(cell)} no pertenece a una zona de estiba disponible.`,
+          );
+          return;
+        }
+        if (zonaSeleccionadaId && area.id !== zonaSeleccionadaId && celdasSeleccionadasOp.size > 0) {
+          setPistaOp('Una selección debe corresponder a una sola zona de estiba.');
+          return;
+        }
+        setZonaSeleccionadaId(area.id);
+        setCeldasSeleccionadasOp((prev) => {
+          const next = new Set(prev);
+          if (accion === 'remove') next.delete(cell);
+          else next.add(cell);
+          if (next.size === 0) setZonaSeleccionadaId(null);
+          return next;
+        });
+        setPistaOp('');
+        return;
+      }
+
       if (ocupante) {
         // W-04: Clic sobre cuadrante ocupado: selecciona el ingreso y abre la ficha contextual
         setIngresoEnfocadoId(ocupante.id);
@@ -1125,7 +1264,7 @@ function ContenidoInventarioDeposito() {
       });
       setPistaOp('');
     },
-    [almacenActivo, nivelActivo, COLS, mapeoGruposPorCelda, mapaOcupacionNivel, zonaSeleccionadaId, celdasSeleccionadasOp.size, labels],
+    [almacenActivo, nivelActivo, COLS, mapeoGruposPorCelda, mapaOcupacionNivel, zonaSeleccionadaId, celdasSeleccionadasOp.size, labels, modoReubicacion],
   );
 
   const manejarPointerDownOp = (e: React.PointerEvent<HTMLCanvasElement>) => {
@@ -1138,11 +1277,13 @@ function ContenidoInventarioDeposito() {
       canvasMapRef.current.setPointerCapture(e.pointerId);
     } catch {}
 
-    const ocupante = mapaOcupacionNivel.get(id);
-    if (ocupante) {
-      setIngresoEnfocadoId(ocupante.id);
-    } else {
-      setIngresoEnfocadoId(null);
+    if (!modoReubicacion) {
+      const ocupante = mapaOcupacionNivel.get(id);
+      if (ocupante) {
+        setIngresoEnfocadoId(ocupante.id);
+      } else {
+        setIngresoEnfocadoId(null);
+      }
     }
     marcarCeldaOperativa(id, accionPintadoOpRef.current);
   };
@@ -1724,6 +1865,7 @@ function ContenidoInventarioDeposito() {
         level: nivelActivo,
         zoneId: zonaSeleccionadaId || undefined,
         cells: [...celdasSeleccionadasOp],
+        cuadrantesDetalle: celdasPayload,
         ref: formDoc.trim(),
         expedienteDocumentalId: expedienteSeleccionado?.id,
         expedienteId: expedienteSeleccionado?.id,
@@ -1763,7 +1905,11 @@ function ContenidoInventarioDeposito() {
 
   // Acción "Ubicar en plano" desde la Pestaña 2 (W-07)
   const ubicarIngresoEnPlano = (e: IngresoDepositoV05) => {
-    setNivelActivo(e.level);
+    const floorObj = almacenActivo?.floors.find(
+      (f) => String(f.pisoNumero) === String(e.level) || String(f.id) === String(e.level)
+    );
+    const pisoId = floorObj?.id || e.level || '1';
+    setNivelActivo(pisoId);
     setIngresoEnfocadoId(e.id);
     setTabActiva('visualizacion');
     setPistaOp(
@@ -1771,15 +1917,17 @@ function ContenidoInventarioDeposito() {
     );
 
     setTimeout(() => {
-      if (scrollMapRef.current && e.cells.length > 0) {
+      if (scrollMapRef.current && (e.cuadrantesDetalle?.length || e.cells.length > 0)) {
+        const coords =
+          e.cuadrantesDetalle && e.cuadrantesDetalle.length > 0
+            ? e.cuadrantesDetalle
+            : e.cells.map((cell) => ({ fila: Math.floor(cell / COLS), columna: cell % COLS }));
         let minR = Infinity, maxR = -Infinity, minC = Infinity, maxC = -Infinity;
-        for (const cell of e.cells) {
-          const r = Math.floor(cell / COLS);
-          const c = cell % COLS;
-          if (r < minR) minR = r;
-          if (r > maxR) maxR = r;
-          if (c < minC) minC = c;
-          if (c > maxC) maxC = c;
+        for (const cd of coords) {
+          if (cd.fila < minR) minR = cd.fila;
+          if (cd.fila > maxR) maxR = cd.fila;
+          if (cd.columna < minC) minC = cd.columna;
+          if (cd.columna > maxC) maxC = cd.columna;
         }
 
         const centerR = (minR + maxR) / 2;
@@ -2211,8 +2359,34 @@ function ContenidoInventarioDeposito() {
     }
   };
 
-  const manejarReubicarTraslado = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const iniciarReubicacion = (inf: IngresoDepositoV05) => {
+    setIngresoParaTraslado(inf);
+    const floorObj = almacenActivo?.floors.find(
+      (f) => String(f.pisoNumero) === String(inf.level) || String(f.id) === String(inf.level)
+    );
+    const pisoId = floorObj?.id || inf.level || '1';
+    setNivelActivo(pisoId);
+    setNivelDestinoTraslado(pisoId);
+    setModoReubicacion(true);
+    setModalTrasladoAbierto(false);
+    setCeldasSeleccionadasOp(new Set());
+    setZonaSeleccionadaId(null);
+    setTabActiva('visualizacion');
+    setPistaOp(
+      `Modo Reubicación activo: Selecciona en el mapa los cuadrantes libres de destino para el Ingreso ${inf.number}.`,
+    );
+  };
+
+  const cancelarReubicacion = () => {
+    setModoReubicacion(false);
+    setIngresoParaTraslado(null);
+    setMotivoTraslado('');
+    limpiarSeleccionOp();
+    setPistaOp('');
+  };
+
+  const manejarReubicarTraslado = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
     if (!ingresoParaTraslado) return;
     try {
       const esUuid = (val: any) =>
@@ -2278,6 +2452,7 @@ function ContenidoInventarioDeposito() {
         'success',
       );
       setModalTrasladoAbierto(false);
+      setModoReubicacion(false);
       setIngresoParaTraslado(null);
       setMotivoTraslado('');
       limpiarSeleccionOp();
@@ -2340,7 +2515,7 @@ function ContenidoInventarioDeposito() {
               id="warehousePicker"
               aria-label="Elegir almacén activo"
               value={almacenActivoId}
-              onChange={(e) => cambiarAlmacenActivo(e.target.value)}
+              onChange={(e) => cambiarAlmacenActivo(e.target.value, true)}
             >
               {almacenes.map((a) => (
                 <option key={a.id} value={a.id}>
@@ -2548,16 +2723,155 @@ function ContenidoInventarioDeposito() {
               <span>Solo el piso activo puede seleccionarse</span>
             </div>
 
+            {/* BANNER INTERACTIVO DE MODO REUBICACIÓN */}
+            {modoReubicacion && ingresoParaTraslado && (
+              <div className="mb-3 p-3 rounded-lg bg-gradient-to-r from-blue-900 to-indigo-900 text-white shadow-lg border border-blue-400/40 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="p-2 rounded-full bg-blue-500/30 text-blue-200 border border-blue-400">
+                    <RefreshCw className="w-5 h-5 animate-spin duration-3000" />
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-black tracking-wider uppercase text-blue-300 bg-blue-950/80 px-2 py-0.5 rounded border border-blue-500/50">
+                        Modo Reubicación Activo
+                      </span>
+                      <span className="font-bold text-sm">
+                        Ingreso {ingresoParaTraslado.number} · {ingresoParaTraslado.product}
+                      </span>
+                    </div>
+                    <p className="text-xs text-blue-200 mt-0.5">
+                      Ubicación de origen: Piso {ingresoParaTraslado.level} ({ingresoParaTraslado.cells.length} celdas). Haz clic en cuadrantes de estiba libres para asignar nueva ubicación.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 ml-auto">
+                  <div className="flex items-center gap-1.5 bg-blue-950/70 px-2.5 py-1.5 rounded-md border border-blue-700/60 text-xs">
+                    <span className="text-blue-300 font-semibold">Piso Destino:</span>
+                    <select
+                      className="bg-slate-900 text-white border border-blue-500 rounded px-2 py-0.5 text-xs font-bold outline-none cursor-pointer"
+                      value={nivelDestinoTraslado}
+                      onChange={(e) => {
+                        const nuevoNivel = e.target.value;
+                        setNivelDestinoTraslado(nuevoNivel);
+                        setNivelActivo(nuevoNivel);
+                        setCeldasSeleccionadasOp(new Set());
+                        setZonaSeleccionadaId(null);
+                      }}
+                    >
+                      {(almacenActivo?.floors || []).map((f, idx) => (
+                        <option key={`reub-top-fl-${f.id}-${idx}`} value={f.id}>
+                          Piso {f.pisoNumero || idx + 1} ({f.name})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="px-3 py-1.5 rounded-md bg-blue-950/70 border border-blue-700/60 text-xs font-bold">
+                    {celdasSeleccionadasOp.size > 0 ? (
+                      <span className="text-emerald-300 font-black">
+                        ✓ {celdasSeleccionadasOp.size} celdas marcadas
+                      </span>
+                    ) : (
+                      <span className="text-amber-300 font-medium">0 celdas marcadas</span>
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    className="px-3 py-1.5 rounded-md bg-white/10 hover:bg-white/20 text-white text-xs font-bold transition-all border border-white/20"
+                    onClick={cancelarReubicacion}
+                  >
+                    ✕ Cancelar
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={celdasSeleccionadasOp.size === 0}
+                    className="px-3.5 py-1.5 rounded-md bg-blue-500 hover:bg-blue-400 disabled:opacity-40 disabled:hover:bg-blue-500 text-white text-xs font-black transition-all shadow-md flex items-center gap-1.5"
+                    onClick={() => manejarReubicarTraslado()}
+                  >
+                    <Check className="w-3.5 h-3.5" />
+                    Confirmar Reubicación
+                  </button>
+                </div>
+              </div>
+            )}
+
             <div className="v4-scroll" id="v4MapScroll" ref={scrollMapRef}>
-              <canvas
-                id="v4MapCanvas"
-                ref={canvasMapRef}
-                tabIndex={0}
-                onPointerDown={manejarPointerDownOp}
-                onPointerMove={manejarPointerMoveOp}
-                onPointerUp={manejarPointerUpOp}
-                onPointerCancel={manejarPointerUpOp}
-              />
+              <div
+                className="relative inline-block flex-shrink-0 m-auto"
+                style={{
+                  width: COLS * Math.max(13, Math.round(23 * zoomOp)) + PAD_OP * 2,
+                  height: ROWS * Math.max(13, Math.round(23 * zoomOp)) + PAD_OP * 2,
+                }}
+              >
+                <canvas
+                  id="v4MapCanvas"
+                  ref={canvasMapRef}
+                  tabIndex={0}
+                  onPointerDown={manejarPointerDownOp}
+                  onPointerMove={manejarPointerMoveOp}
+                  onPointerUp={manejarPointerUpOp}
+                  onPointerCancel={manejarPointerUpOp}
+                />
+
+                {/* OVERLAY DE BALIZA GPS Y ANIMACIÓN PARPADEANTE / PULSO */}
+                {datosBalizaGps && (
+                  <div className="absolute inset-0 pointer-events-none z-20">
+                    {/* Celdas parpadeantes con efecto de respiración */}
+                    {datosBalizaGps.coords.map((coord, idx) => (
+                      <div
+                        key={`pulse-coord-${coord.fila}-${coord.columna}-${idx}`}
+                        className="absolute animacion-respiracion-mercancia rounded-[2px] pointer-events-none border-2 border-blue-600 bg-blue-500/35 shadow-lg"
+                        style={{
+                          left: coord.columna * datosBalizaGps.sz + PAD_OP,
+                          top: coord.fila * datosBalizaGps.sz + PAD_OP,
+                          width: datosBalizaGps.sz,
+                          height: datosBalizaGps.sz,
+                        }}
+                      />
+                    ))}
+
+                    {/* PIN / BALIZA GPS FLOTANTE CON ONDAS DE SONAR */}
+                    <div
+                      className="absolute pointer-events-auto z-30 -translate-x-1/2 -translate-y-[calc(100%+6px)] flex flex-col items-center select-none cursor-pointer"
+                      style={{
+                        left: datosBalizaGps.beaconX,
+                        top: datosBalizaGps.beaconY,
+                      }}
+                      title={`Ubicación GPS: Ingreso ${datosBalizaGps.ingreso.number} · ${datosBalizaGps.ingreso.product}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setPistaOp(
+                          `📍 Localización fijada: Ingreso ${datosBalizaGps.ingreso.number} (${datosBalizaGps.ingreso.product}) · ${datosBalizaGps.coords.length} celdas`,
+                        );
+                      }}
+                    >
+                      {/* Badge con N° de Ingreso y Producto */}
+                      <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-900/95 dark:bg-slate-800/95 text-white text-[11px] font-bold shadow-xl border border-blue-400 backdrop-blur-sm whitespace-nowrap mb-1 animate-bounce duration-1000">
+                        <span className="flex h-2 w-2 relative">
+                          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"></span>
+                          <span className="relative inline-flex rounded-full h-2 w-2 bg-blue-500"></span>
+                        </span>
+                        <span>📍 Ingreso {datosBalizaGps.ingreso.number}</span>
+                        <span className="text-[10px] text-blue-300 font-medium">({datosBalizaGps.coords.length} celdas)</span>
+                      </div>
+
+                      {/* Icono de GPS / Baliza con ondas concéntricas */}
+                      <div className="relative flex items-center justify-center">
+                        <div className="absolute w-8 h-8 rounded-full bg-blue-500/40 animate-ping"></div>
+                        <div className="absolute w-12 h-12 rounded-full bg-blue-500/20 animate-pulse"></div>
+                        <div className="relative z-10 p-1.5 rounded-full bg-blue-600 text-white shadow-lg ring-2 ring-white">
+                          <MapPin className="w-4 h-4 fill-white stroke-blue-700" />
+                        </div>
+                        {/* Triángulo inferior del pin */}
+                        <div className="w-0 h-0 border-l-[5px] border-l-transparent border-r-[5px] border-r-transparent border-t-[7px] border-t-blue-600 -mt-[1px]"></div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
 
             <div className="v4-legend">
@@ -2590,7 +2904,112 @@ function ContenidoInventarioDeposito() {
 
           {/* PANEL LATERAL DE REGISTRO / FICHA CONTEXTUAL (W-04 & W-08) */}
           <aside className="v4-intake-panel card">
-            {ingresoEnfocadoId && ingresos.find((i) => i.id === ingresoEnfocadoId || i.movimientoId === ingresoEnfocadoId) ? (
+            {modoReubicacion && ingresoParaTraslado ? (
+              <div className="v4-context-card" style={{ padding: '6px 2px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start', borderBottom: '1px solid #e2e8f0', paddingBottom: '10px' }}>
+                  <div>
+                    <span style={{ fontSize: '10px', fontWeight: 800, textTransform: 'uppercase', color: '#2563eb', letterSpacing: '0.05em' }}>
+                      🔄 Reubicación en Curso
+                    </span>
+                    <h2 style={{ margin: '3px 0 0', fontSize: '18px', fontWeight: 800, color: '#0f172a' }}>
+                      Ingreso {ingresoParaTraslado.number}
+                    </h2>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn"
+                    style={{ fontSize: '11px', padding: '4px 8px' }}
+                    onClick={cancelarReubicacion}
+                  >
+                    ✕ Cancelar
+                  </button>
+                </div>
+
+                <div style={{ background: '#f8fafc', padding: '12px', borderRadius: '8px', fontSize: '12px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  <div>
+                    <span style={{ color: '#64748b', fontSize: '10px', textTransform: 'uppercase' }}>Mercancía:</span>
+                    <div style={{ fontWeight: 700, color: '#1e293b' }}>{ingresoParaTraslado.product} ({ingresoParaTraslado.client})</div>
+                  </div>
+                  <div>
+                    <span style={{ color: '#64748b', fontSize: '10px', textTransform: 'uppercase' }}>Ubicación de origen:</span>
+                    <div style={{ fontWeight: 700, color: '#1e293b' }}>
+                      Piso {ingresoParaTraslado.level} · {ingresoParaTraslado.cells.length} cuadrante(s)
+                    </div>
+                  </div>
+                </div>
+
+                <div className="field">
+                  <label style={{ fontSize: '11px', fontWeight: 700, color: '#475569' }}>Piso Destino *</label>
+                  <select
+                    value={nivelDestinoTraslado}
+                    onChange={(e) => {
+                      const nuevoNivel = e.target.value;
+                      setNivelDestinoTraslado(nuevoNivel);
+                      setNivelActivo(nuevoNivel);
+                      setCeldasSeleccionadasOp(new Set());
+                      setZonaSeleccionadaId(null);
+                    }}
+                  >
+                    {(almacenActivo?.floors || []).map((f, idx) => (
+                      <option key={`reub-side-fl-${f.id}-${idx}`} value={f.id}>
+                        Piso {f.pisoNumero || idx + 1} · {f.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div style={{ background: '#f1f5f9', padding: '10px', borderRadius: '8px', fontSize: '12px' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span style={{ color: '#475569', fontWeight: 600 }}>Cuadrantes Destino:</span>
+                    <span style={{ fontWeight: 800, color: celdasSeleccionadasOp.size > 0 ? '#15803d' : '#b91c1c' }}>
+                      {celdasSeleccionadasOp.size > 0 ? `${celdasSeleccionadasOp.size} cuadrantes` : '⚠️ Ninguno (Marca en el plano)'}
+                    </span>
+                  </div>
+                  {celdasSeleccionadasOp.size > 0 && (
+                    <div className="v4-cell-tags" style={{ maxHeight: '80px', overflowY: 'auto', marginTop: '6px' }}>
+                      {[...celdasSeleccionadasOp].map((c) => (
+                        <em key={c} style={{ background: '#dbeafe', borderColor: '#93c5fd', color: '#1d4ed8', fontWeight: 600 }}>
+                          {labels(c)}
+                        </em>
+                      ))}
+                    </div>
+                  )}
+                  {celdasSeleccionadasOp.size > 0 && celdasSeleccionadasOp.size !== ingresoParaTraslado.cells.length && (
+                    <p style={{ margin: '6px 0 0', fontSize: '11px', color: '#2563eb' }}>
+                      ℹ️ Redistribución libre: De {ingresoParaTraslado.cells.length} a {celdasSeleccionadasOp.size} celdas.
+                    </p>
+                  )}
+                </div>
+
+                <div className="field">
+                  <label style={{ fontSize: '11px', fontWeight: 700, color: '#475569' }}>Motivo de la reubicación</label>
+                  <textarea
+                    placeholder="Ej.: Optimización de estiba por rotación de carga"
+                    value={motivoTraslado}
+                    onChange={(e) => setMotivoTraslado(e.target.value)}
+                    rows={2}
+                  />
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginTop: '4px' }}>
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={cancelarReubicacion}
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="button"
+                    className="btn primary"
+                    disabled={celdasSeleccionadasOp.size === 0}
+                    onClick={() => manejarReubicarTraslado()}
+                  >
+                    Confirmar
+                  </button>
+                </div>
+              </div>
+            ) : ingresoEnfocadoId && ingresos.find((i) => i.id === ingresoEnfocadoId || i.movimientoId === ingresoEnfocadoId) ? (
               (() => {
                 const inf = ingresos.find((i) => i.id === ingresoEnfocadoId || i.movimientoId === ingresoEnfocadoId)!;
                 return (
@@ -2629,13 +3048,19 @@ function ContenidoInventarioDeposito() {
                       </div>
                       <div>
                         <span style={{ color: '#64748b', fontSize: '10px', textTransform: 'uppercase' }}>Saldo Disponible:</span>
-                        <div style={{ fontWeight: 800, color: '#15803d' }}>
-                          {inf.saldoDisponible ?? inf.qty} {inf.unit}
+                        <div
+                          style={{
+                            fontWeight: 800,
+                            color: (inf.saldoDisponible !== undefined ? inf.saldoDisponible : inf.qty) > 0 ? '#15803d' : '#dc2626',
+                          }}
+                        >
+                          {inf.saldoDisponible !== undefined ? inf.saldoDisponible : inf.qty} {inf.unit}
+                          {(inf.saldoDisponible !== undefined ? inf.saldoDisponible : inf.qty) <= 0 && ' (Agotado)'}
                         </div>
                       </div>
                       <div>
                         <span style={{ color: '#64748b', fontSize: '10px', textTransform: 'uppercase' }}>Nivel / Piso:</span>
-                        <div style={{ fontWeight: 700 }}>Piso {inf.level} ({inf.cells.length} celdas)</div>
+                        <div style={{ fontWeight: 700 }}>Piso {inf.level} ({inf.cuadrantesDetalle?.length || inf.cells.length} celdas)</div>
                       </div>
                       <div>
                         <span style={{ color: '#64748b', fontSize: '10px', textTransform: 'uppercase' }}>Fecha de Registro:</span>
@@ -2648,11 +3073,20 @@ function ContenidoInventarioDeposito() {
                         Cuadrantes físicos ocupados:
                       </span>
                       <div className="v4-cell-tags" style={{ maxHeight: '90px', overflowY: 'auto' }}>
-                        {inf.cells.map((c) => (
-                          <em key={c} style={{ background: '#eff6ff', borderColor: '#bfdbfe', color: '#1e40af', fontWeight: 600 }}>
-                            {labels(c)}
-                          </em>
-                        ))}
+                        {inf.cuadrantesDetalle && inf.cuadrantesDetalle.length > 0
+                          ? inf.cuadrantesDetalle.map((cd: any, idx: number) => (
+                              <em
+                                key={`cd-${cd.fila}-${cd.columna}-${idx}`}
+                                style={{ background: '#eff6ff', borderColor: '#bfdbfe', color: '#1e40af', fontWeight: 600 }}
+                              >
+                                {cd.codigo || `F${String(Number(cd.fila) + 1).padStart(2, '0')}-C${String(Number(cd.columna) + 1).padStart(2, '0')}`}
+                              </em>
+                            ))
+                          : inf.cells.map((c) => (
+                              <em key={c} style={{ background: '#eff6ff', borderColor: '#bfdbfe', color: '#1e40af', fontWeight: 600 }}>
+                                {labels(c)}
+                              </em>
+                            ))}
                       </div>
                     </div>
 
@@ -2661,7 +3095,18 @@ function ContenidoInventarioDeposito() {
                         <button
                           type="button"
                           className="btn primary"
+                          disabled={(inf.saldoDisponible !== undefined ? inf.saldoDisponible : inf.qty) <= 0}
+                          style={{
+                            opacity: (inf.saldoDisponible !== undefined ? inf.saldoDisponible : inf.qty) <= 0 ? 0.5 : 1,
+                            cursor: (inf.saldoDisponible !== undefined ? inf.saldoDisponible : inf.qty) <= 0 ? 'not-allowed' : 'pointer',
+                          }}
+                          title={
+                            (inf.saldoDisponible !== undefined ? inf.saldoDisponible : inf.qty) <= 0
+                              ? 'Sin saldo disponible para retirar'
+                              : 'Registrar salida'
+                          }
                           onClick={() => {
+                            if ((inf.saldoDisponible !== undefined ? inf.saldoDisponible : inf.qty) <= 0) return;
                             setIngresoParaSalida(inf);
                             setCantidadSalida(1);
                             setModalSalidaAbierto(true);
@@ -2672,11 +3117,7 @@ function ContenidoInventarioDeposito() {
                         <button
                           type="button"
                           className="btn"
-                          onClick={() => {
-                            setIngresoParaTraslado(inf);
-                            setNivelDestinoTraslado(inf.level);
-                            setModalTrasladoAbierto(true);
-                          }}
+                          onClick={() => iniciarReubicacion(inf)}
                         >
                           🔄 Reubicar en piso/zona
                         </button>
@@ -3114,8 +3555,14 @@ function ContenidoInventarioDeposito() {
                       </td>
                       <td>
                         <div className="v4-mini-tags">
-                          {e.cells.map(labels).slice(0, 8).join(', ')}
-                          {e.cells.length > 8 && ` (+${e.cells.length - 8})`}
+                          {e.cuadrantesDetalle && e.cuadrantesDetalle.length > 0
+                            ? e.cuadrantesDetalle
+                                .map((cd: any) => cd.codigo || `F${String(Number(cd.fila) + 1).padStart(2, '0')}-C${String(Number(cd.columna) + 1).padStart(2, '0')}`)
+                                .slice(0, 8)
+                                .join(', ')
+                            : e.cells.map(labels).slice(0, 8).join(', ')}
+                          {(e.cuadrantesDetalle?.length || e.cells.length) > 8 &&
+                            ` (+${(e.cuadrantesDetalle?.length || e.cells.length) - 8})`}
                         </div>
                         <div className="v4-td-muted">
                           {gruposNivelActual.find((g) => g.id === e.zoneId)?.name ||
@@ -3149,11 +3596,7 @@ function ContenidoInventarioDeposito() {
                           </button>
                           <button
                             type="button"
-                            onClick={() => {
-                              setIngresoParaTraslado(e);
-                              setNivelDestinoTraslado(e.level);
-                              setModalTrasladoAbierto(true);
-                            }}
+                            onClick={() => iniciarReubicacion(e)}
                             title="Reubicar cuadrante o nivel"
                           >
                             Reubicar
@@ -4278,12 +4721,20 @@ function ContenidoInventarioDeposito() {
               <div className="modal-body">
                 <div className="field">
                   <label>
-                    Cantidad a despachar (Disponible: {ingresoParaSalida.qty} {ingresoParaSalida.unit}) *
+                    Cantidad a despachar (Disponible:{' '}
+                    {ingresoParaSalida.saldoDisponible !== undefined
+                      ? ingresoParaSalida.saldoDisponible
+                      : ingresoParaSalida.qty}{' '}
+                    {ingresoParaSalida.unit}) *
                   </label>
                   <input
                     type="number"
                     min="1"
-                    max={ingresoParaSalida.qty}
+                    max={
+                      ingresoParaSalida.saldoDisponible !== undefined
+                        ? ingresoParaSalida.saldoDisponible
+                        : ingresoParaSalida.qty
+                    }
                     required
                     value={cantidadSalida}
                     onChange={(e) => setCantidadSalida(Number(e.target.value) || 1)}
@@ -4315,131 +4766,7 @@ function ContenidoInventarioDeposito() {
         </div>
       )}
 
-      {/* MODAL CONTEXTUAL: TRASLADO / REUBICACIÓN (P0-04) */}
-      {modalTrasladoAbierto && ingresoParaTraslado && (
-        <div className="modal-backdrop show" style={{ zIndex: 120 }}>
-          <div className="modal" style={{ maxWidth: '440px' }}>
-            <div className="modal-header">
-              <div>
-                <h2>Reubicar Mercancía</h2>
-                <p>
-                  Mover mercancía de {ingresoParaTraslado.number} a otro piso o zona
-                </p>
-              </div>
-              <button
-                type="button"
-                className="btn icon-btn"
-                onClick={() => setModalTrasladoAbierto(false)}
-              >
-                ✕
-              </button>
-            </div>
-            <form onSubmit={manejarReubicarTraslado}>
-              <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-                <div className="field">
-                  <label>Piso destino *</label>
-                  <select
-                    value={nivelDestinoTraslado}
-                    onChange={(e) => {
-                      const nuevoNivel = e.target.value;
-                      setNivelDestinoTraslado(nuevoNivel);
-                      setNivelActivo(nuevoNivel);
-                    }}
-                  >
-                    {(almacenActivo?.floors || []).map((f, idx) => (
-                      <option key={`traslado-fl-${f.id}-${idx}`} value={f.id}>
-                        Piso {f.pisoNumero || idx + 1} · {f.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
 
-                {/* Resumen de Cuadrantes Origen y Destino */}
-                <div
-                  style={{
-                    background: '#f8fafc',
-                    border: '1px solid #e2e8f0',
-                    borderRadius: '8px',
-                    padding: '10px 12px',
-                    fontSize: '12px',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '6px',
-                  }}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span style={{ color: '#64748b', fontWeight: 600 }}>Ubicación actual:</span>
-                    <span style={{ color: '#1e293b', fontWeight: 700 }}>
-                      Piso {ingresoParaTraslado.level || '1'} · {ingresoParaTraslado.cells.length} cuadrante(s)
-                    </span>
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span style={{ color: '#64748b', fontWeight: 600 }}>Destino seleccionado:</span>
-                    <span
-                      style={{
-                        fontWeight: 700,
-                        color: celdasSeleccionadasOp.size > 0 ? '#166534' : '#b91c1c',
-                      }}
-                    >
-                      {celdasSeleccionadasOp.size > 0
-                        ? `${celdasSeleccionadasOp.size} cuadrante(s)`
-                        : '⚠️ Ninguno (Marca en el mapa)'}
-                    </span>
-                  </div>
-
-                  {celdasSeleccionadasOp.size > 0 &&
-                    celdasSeleccionadasOp.size !== ingresoParaTraslado.cells.length && (
-                      <div
-                        style={{
-                          marginTop: '4px',
-                          padding: '6px 8px',
-                          background: '#eff6ff',
-                          borderRadius: '6px',
-                          color: '#1d4ed8',
-                          fontSize: '11px',
-                          lineHeight: '1.4',
-                        }}
-                      >
-                        ℹ️ <strong>Redistribución libre:</strong> La mercancía pasará de{' '}
-                        {ingresoParaTraslado.cells.length} a {celdasSeleccionadasOp.size} cuadrante(s).
-                      </div>
-                    )}
-                </div>
-
-                <div className="field">
-                  <label>Motivo de la reubicación</label>
-                  <textarea
-                    placeholder="Ej.: Optimización de estiba por rotación de carga"
-                    value={motivoTraslado}
-                    onChange={(e) => setMotivoTraslado(e.target.value)}
-                  />
-                </div>
-              </div>
-              <div className="modal-footer">
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => setModalTrasladoAbierto(false)}
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  className="btn primary"
-                  disabled={celdasSeleccionadasOp.size === 0}
-                  title={
-                    celdasSeleccionadasOp.size === 0
-                      ? 'Primero selecciona los cuadrantes de destino en el mapa'
-                      : 'Confirmar reubicación'
-                  }
-                >
-                  Confirmar Traslado
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
 
       {/* VISOR DE PDF EMBEBIDO (M06) */}
       {pdfVisorActivo && (

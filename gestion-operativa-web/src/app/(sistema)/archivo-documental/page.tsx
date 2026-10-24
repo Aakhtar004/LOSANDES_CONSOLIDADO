@@ -548,17 +548,7 @@ export default function PaginaControlDocumental() {
 
   // Redirección directa al mapa del depósito con datos vinculados completos
   const redirigirADeposito = (exp: ExpedienteDocumental) => {
-    if (!estaUbicadoEnDeposito(exp)) {
-      setError(
-        `El expediente «${exp.numeroDocumento}» no cuenta con zona ni cuadrantes asignados activos en el depósito (o su mercancía ya fue retirada/liberada).`,
-      );
-      setTimeout(() => setError(null), 5000);
-      return;
-    }
-    const params = new URLSearchParams({
-      ingreso: exp.numeroDocumento,
-      cliente: exp.clienteNombre || '',
-    });
+    const params = new URLSearchParams();
     const almacenDestino = exp.almacenIdUbicado || exp.almacenId;
     if (almacenDestino) {
       params.append('almacenId', almacenDestino);
@@ -566,12 +556,28 @@ export default function PaginaControlDocumental() {
     if (exp.pisoNumeroUbicado !== undefined && exp.pisoNumeroUbicado !== null) {
       params.append('piso', exp.pisoNumeroUbicado.toString());
     }
-    if (exp.movimientoOperativoId) {
-      params.append('movimientoId', exp.movimientoOperativoId);
+
+    if (estaUbicadoEnDeposito(exp)) {
+      params.append('ingreso', exp.numeroDocumento);
+      if (exp.clienteNombre) params.append('cliente', exp.clienteNombre);
+      if (exp.movimientoOperativoId) params.append('movimientoId', exp.movimientoOperativoId);
+      if (exp.id) params.append('expedienteId', exp.id);
+    } else {
+      // Si la mercancía ya fue liberada o no tiene cuadrantes activos
+      params.append(
+        'avisoHistorico',
+        `Expediente «${exp.numeroDocumento}»: Mercancía despachada o sin cuadrantes activos.`,
+      );
     }
-    if (exp.id) {
-      params.append('expedienteId', exp.id);
+
+    if (!almacenDestino && !estaUbicadoEnDeposito(exp)) {
+      setError(
+        `El expediente «${exp.numeroDocumento}» no tiene almacén asignado ni mercancía activa en el depósito.`,
+      );
+      setTimeout(() => setError(null), 5000);
+      return;
     }
+
     router.push(`/inventario-deposito?${params.toString()}`);
   };
 

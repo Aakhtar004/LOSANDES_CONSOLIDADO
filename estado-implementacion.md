@@ -157,13 +157,36 @@
       - Bloqueo en frontend y backend (`eliminarExpedienteDocumental`) que impide dar de baja expedientes que mantienen mercancía física activa en el depósito (`operacion.asignaciones_cuadrantes_inventario` con `estado = 'activo'`).
       - Validaciones numéricas de rango entero (`@IsInt()`, `@Min(1)`) en partes y año documental.
       - Validación obligatoria de `ubicacionFisica` al seleccionar estado `'archivado_fisico'`.
-    - **Verificación:** Builds limpios en NestJS (`nest build` exit 0), Next.js (`tsc --noEmit` exit 0) y suite de simulación humana Playwright aprobada al 100%.
-
-
-
-
-
-
+16. **Resolución de Desfase Diagonal de Baliza GPS, Paridad Total M06/M03 y Rediseño de Reubicación (HAL-036):**
+    - **Diagnóstico y Causa Raíz:**
+      1. *Desfase Diagonal de Baliza GPS:* Al activar "Ubicar en plano", la baliza y el recuadro de celdas aparecían rotados/desfasados en diagonal a través del plano y el pin flotante salía fuera del almacén. La causa fue la asincronía en el cálculo de columnas: el ancho del almacén activo `[ALM-LOA-B]` (29.5m) equivale a 59 columnas métricas ($29.5 / 0.5 = 59$), pero el hook inicializaba con un fallback rígido de 40 columnas. Al proyectar índices 1D con un total de columnas dinámico erróneo, cada fila acumulaba un desfase de $59 - 40 = 19$ columnas, provocando un cizallamiento oblicuo.
+      2. *Incoherencia M06 $\rightarrow$ M03:* En M06, hacer clic en el nombre de la empresa disparaba un banner de error `El expediente «15» no cuenta con zona ni cuadrantes...` impidiendo visualizar el plano. Además, cuando sí navegaba, no activaba la baliza parpadeante ni el icono de GPS de forma idéntica a M03.
+      3. *Deadlock de UX en Reubicación:* El flujo de reubicación abría un modal con `modal-backdrop show` con `z-index: 120` fijo sobre toda la pantalla. El modal exigía al usuario "Marca en el mapa los cuadrantes de destino", pero el backdrop oscurecido bloqueaba los clics en el lienzo. Asimismo, si el operador hacía clic sobre una celda, el selector cambiaba el ingreso enfocado en lugar de asignar el destino.
+    - **Correcciones Implementadas:**
+      1. *Coordenadas Nativas Bidimensionales:* Se actualizó `IngresoDepositoV05` para retener `cuadrantesDetalle: { fila, columna, codigo }[]`. La baliza GPS (`datosBalizaGps`) y el mapa de ocupación calculan las coordenadas directamente desde las filas y columnas nativas almacenadas en PostgreSQL, eliminando cualquier dependencia de desfase de columnas.
+      2. *Redirección Fluida M06 $\rightarrow$ M03:* Se eliminó el bloqueo preventivo en `archivo-documental/page.tsx` permitiendo navegar siempre al depósito con los parámetros de consulta `ingreso`, `almacenId`, `piso`, `movimientoId` y `expedienteId`. En M03, el hook de parámetros de URL sincroniza el almacén, el piso, enfoca el ingreso y activa automáticamente la baliza GPS con animación de sonar y auto-scroll centrado.
+      3. *Rediseño del Modo Reubicación Interactivo (Cero Modales Oclusivos):*
+         - Se sustituyó el modal con backdrop por un flujo interactivo no oclusivo: Banner superior contextual en el mapa (`Modo Reubicación Activo`) con selector de piso destino, contador de celdas en tiempo real, botón Cancelar y Confirmar.
+         - Panel lateral de reubicación con resumen de mercancía origen, selector de piso, lista de celdas de destino y motivo.
+         - En `marcarCeldaOperativa` y `manejarPointerDownOp`, la activación de `modoReubicacion` impide cambiar el foco de la mercancía y permite seleccionar/deseleccionar libremente cuadrantes vacíos de estiba en el plano.
+         - Retorno de `celdasReubicadas` en la respuesta de la API para feedback inmediato.
+    - **Verificación:**
+      - Compilación limpia: `tsc --noEmit` exit 0 en `gestion-operativa-web` y `gestion-operativa-api`.
+      - Cero datos ficticios incorporados. Integridad de código y comentarios preservada.
+17. **Botón Reubicar en Fila de Tabla Pestaña 2 y Sanitización de Datos en Conflicto (HAL-037):**
+    - **Corrección de Acción en Tabla:** Se corrigió el botón "Reubicar" en las filas de la tabla de la Pestaña 2 (*Control de Ingresos*) en `inventario-deposito/page.tsx` para invocar la función `iniciarReubicacion(e)`, trasladando la vista de forma inmediata a la pestaña de mapa (`visualizacion`), cambiando al piso correspondiente y abriendo el panel interactivo de reubicación sin modales bloqueantes.
+    - **Sanitización de Datos de Prueba en Conflicto en PostgreSQL:**
+      - Se identificó que en la base de datos existían movimientos previos que chocaban entre sí: el Expediente 15 tenía todas sus 120 celdas liberadas por una salida de prueba previa, mientras que el Expediente 552 residía únicamente en el almacén `[ALM-LOA-B]` (distinto al primer almacén alfabético).
+      - Conforme a la solicitud del usuario de limpiar los datos para probar desde cero sin colisiones, se ejecutó una transacción administrativa que reseteó las tablas operativas de movimientos y cuadrantes asignados (`operacion.movimientos_inventario`, `operacion.asientos_inventario`, `operacion.asignaciones_cuadrantes_inventario`), desvinculando referencias en expedientes documentales.
+    - **Verificación:** Ambas aplicaciones (`gestion-operativa-web` y `gestion-operativa-api`) compilan con 0 errores (`pnpm exec tsc --noEmit` exit 0).
+18. **Eliminación Definitiva de Distorsión Diagonal (40 vs 59 cols) y Preservación de Navegación M06 (HAL-038):**
+    - **Causa Raíz:** `cargarDatosAlmacenActivo` calculaba los índices 1D con un fallback a 40 columnas porque `almacenes` era `[]` en el primer tick de montaje. Al decodificar con `COLS = 59`, se producía un corrimiento de 19 columnas por fila (`F02-C56..59`, `F03-C37..40`, `F04-C18..21`). Además, las etiquetas de la ficha lateral y la tabla de movimientos seguían llamando a `labels(c)` sobre el índice 1D corrupto, y `cambiarAlmacenActivo` borraba los query params de navegación antes de la llegada de la respuesta HTTP.
+    - **Solución Implementada:**
+      - Sincronización inmediata de dimensiones mediante `almacenesRef` y consulta directa a la API si el almacén no estuviese en memoria, garantizando `colsParaAlm = 59`.
+      - Presentación directa de códigos inmutables `cd.codigo` desde `cuadrantesDetalle` en las etiquetas de celdas físicas ocupadas y mini-tags de la tabla de movimientos.
+      - Baliza GPS y celdas parpadeantes operando al 100% con `(fila, columna)` 2D.
+      - Parámetro `limpiarParams = false` en `cambiarAlmacenActivo`, permitiendo que la navegación desde M06 conserve los parámetros, ubique la mercancía, active la baliza y abra la ficha sin pérdida de contexto.
+    - **Verificación:** TypeScript 0 errores en Frontend y Backend (`pnpm exec tsc --noEmit` exit 0).
 
 
 

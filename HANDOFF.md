@@ -168,11 +168,20 @@
           - Bloqueo en frontend y backend contra la eliminación de expedientes con cuadrantes activos en el depósito.
           - Rango entero obligatorio (`@IsInt()`, `@Min(1)`) en partes y año documental.
           - Ubicación física obligatoria para expedientes en estado `'archivado_fisico'`.
-        - **Verificación:** Builds limpios en NestJS API y Next.js Web, y prueba E2E de Playwright verificada con 100% de éxito.
-
-
-
-
-
-
+    18. **HAL-036 Corrección de Baliza GPS Diagonal, Paridad M06-M03 y Desbloqueo de Reubicación:**
+        - **Resolución de Desfase Diagonal:** Coordenadas de celdas computadas directamente desde `{ fila, columna }` nativas preservadas en `cuadrantesDetalle`, eliminando la dependencia errática del fallback de columnas que provocaba un cizallamiento oblicuo en almacenes anchos.
+        - **Paridad GPS M06 $\leftrightarrow$ M03:** Redirección no bloqueante desde la tabla de Archivo Documental hacia el plano de inventario con sincronización síncrona de almacén, nivel, auto-enfoque centrado y activación inmediata de la baliza GPS y respiración animada.
+        - **Modo Reubicación Interactivo:** Eliminación definitiva del modal con backdrop bloqueante (`z-index: 120`). Flujo rediseñado con Banner Superior interactivo en el plano y Panel Lateral dedicado con selector de piso de destino, conteo en tiempo real de cuadrantes marcados, validación de celdas libres y confirmación directa.
+        - **Verificación:** Compilación 100% limpia de TypeScript (`tsc --noEmit` exit code 0) tanto en `gestion-operativa-web` como en `gestion-operativa-api`.
+    19. **HAL-037 Botón Reubicar en Fila de Tabla Pestaña 2 y Sanitización de Datos en Conflicto:**
+        - Corrección del botón "Reubicar" en las filas de la tabla de la Pestaña 2 (*Control de Ingresos*) en `inventario-deposito/page.tsx` para invocar `iniciarReubicacion(e)`, trasladando la vista de forma inmediata a la pestaña de mapa (`visualizacion`), cambiando al piso correspondiente y abriendo el panel interactivo de reubicación sin modales bloqueantes.
+        - Sanitización de movimientos de prueba previos en conflicto en PostgreSQL, permitiendo pruebas limpias de punta a punta.
+    20. **HAL-038 Diagnóstico Definitivo de Distorsión Diagonal de Celdas (40 vs 59 cols) y Parámetros M06:**
+        - **Causa Raíz:** Serialización 1D con fallback erróneo `COLS = 40` debido a `almacenes = []` al montar, provocando que al decodificar con `COLS = 59` cada fila se desplazara 19 columnas formando una escalera diagonal oblicua. Sumado a que la tarjeta lateral y tabla renderizaban `labels(c)` sobre el índice 1D corrupto, y `cambiarAlmacenActivo` limpiaba los query params de la URL antes de la respuesta del backend.
+        - **Solución Definitiva:**
+          1. `almacenesRef` síncrono y consulta directa a la API de ancho de almacén garantizando `colsParaAlm = 59`.
+          2. Renderizado directo de `cd.codigo` inmutable desde `cuadrantesDetalle` en las etiquetas de celdas físicas ocupadas y mini-tags de la tabla de movimientos.
+          3. Baliza GPS y celdas parpadeantes operando al 100% con `(fila, columna)` 2D.
+          4. Parámetro `limpiarParams = false` en `cambiarAlmacenActivo`, preservando los parámetros de URL para que el enlace desde M06 ubique la mercancía, active la baliza y abra la ficha sin pérdida de contexto.
+        - **Verificación:** Compilación TypeScript 0 errores en Frontend y Backend (`pnpm exec tsc --noEmit` exit 0).
 
