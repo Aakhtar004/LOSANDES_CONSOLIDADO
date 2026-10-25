@@ -415,6 +415,8 @@ function ContenidoInventarioDeposito() {
   // 3. Estado CAD (Pestaña 3)
   const [modoHerramienta, setModoHerramienta] = useState<'rect' | 'brush' | 'pan'>('rect');
   const [zoomCad, setZoomCad] = useState<number>(1);
+  const [modoAutoZoomCad, setModoAutoZoomCad] = useState<boolean>(true);
+  const modoAutoZoomCadRef = useRef<boolean>(true);
   const [gruposPorPiso, setGruposPorPiso] = useState<Record<string, GrupoCadV05[]>>({
     '1': [],
     '2': [],
@@ -435,6 +437,8 @@ function ContenidoInventarioDeposito() {
 
   // 4. Estado Operativo (Pestaña 1 - Registro sobre Plano)
   const [zoomOp, setZoomOp] = useState<number>(1);
+  const [modoAutoZoomOp, setModoAutoZoomOp] = useState<boolean>(true);
+  const modoAutoZoomOpRef = useRef<boolean>(true);
   const [celdasSeleccionadasOp, setCeldasSeleccionadasOp] = useState<Set<number>>(new Set());
   const [zonaSeleccionadaId, setZonaSeleccionadaId] = useState<string | null>(null);
   const [ingresoEnfocadoId, setIngresoEnfocadoId] = useState<string | null>(null);
@@ -550,6 +554,19 @@ function ContenidoInventarioDeposito() {
   const COLS = useMemo(() => (almacenActivo ? Math.round(almacenActivo.width / METERS) : 40), [almacenActivo]);
   const ROWS = useMemo(() => (almacenActivo ? Math.round(almacenActivo.length / METERS) : 26), [almacenActivo]);
   const TOTAL = COLS * ROWS;
+
+  const CELDA_BASE_OP = 23;
+  const CELDA_BASE_CAD = 24;
+
+  const getCellSizeOp = useCallback(
+    () => Math.max(2, Math.round(CELDA_BASE_OP * zoomOp)),
+    [zoomOp],
+  );
+
+  const getCellSizeCad = useCallback(
+    () => Math.max(2, Math.round(CELDA_BASE_CAD * zoomCad)),
+    [zoomCad],
+  );
 
   // Helper unificado de coincidencia inequívoca de piso (soporta UUID de PostgreSQL y número de piso)
   const pisoCoincideConNivelActivo = useCallback(
@@ -696,7 +713,7 @@ function ContenidoInventarioDeposito() {
 
     if (celdasCoords.length === 0) return null;
 
-    const sz = Math.max(13, Math.round(23 * zoomOp));
+    const sz = getCellSizeOp();
     let minC = Infinity, maxC = -Infinity, minR = Infinity, maxR = -Infinity;
     for (const coord of celdasCoords) {
       if (coord.columna < minC) minC = coord.columna;
@@ -827,7 +844,7 @@ function ContenidoInventarioDeposito() {
 
           const centerR = (minR + maxR) / 2;
           const centerC = (minC + maxC) / 2;
-          const sz = Math.max(13, Math.round(23 * zoomOp));
+          const sz = getCellSizeOp();
           scrollMapRef.current.scrollTo({
             left: Math.max(0, centerC * sz + PAD_OP - scrollMapRef.current.clientWidth / 2),
             top: Math.max(0, centerR * sz + PAD_OP - scrollMapRef.current.clientHeight / 2),
@@ -836,7 +853,7 @@ function ContenidoInventarioDeposito() {
         }
       }, 180);
     },
-    [almacenActivo, COLS, zoomOp],
+    [almacenActivo, COLS, getCellSizeOp],
   );
 
   const cambiarAlmacenActivo = useCallback((nuevoId: string, limpiarParams: boolean = false) => {
@@ -1151,6 +1168,164 @@ function ContenidoInventarioDeposito() {
   }, [almacenActivoId, almacenes, cargarDatosAlmacenActivo, searchParams]);
 
   // ============================================================================
+  // AJUSTE AUTOMÁTICO DE VISTA (FIT TO VIEW) BIDIMENSIONAL
+  // ============================================================================
+
+  // Sincronización continua de referencias para callbacks y ResizeObserver
+  useEffect(() => {
+    modoAutoZoomOpRef.current = modoAutoZoomOp;
+  }, [modoAutoZoomOp]);
+
+  useEffect(() => {
+    modoAutoZoomCadRef.current = modoAutoZoomCad;
+  }, [modoAutoZoomCad]);
+
+  const calcularAjusteVistaOperativa = useCallback(
+    (forzarModoAuto: boolean = false) => {
+      const el = scrollMapRef.current;
+      if (!el || !almacenActivo || COLS <= 0 || ROWS <= 0) return;
+
+      if (!modoAutoZoomOpRef.current && !forzarModoAuto) return;
+
+      const wContenedor = el.clientWidth;
+      const hContenedor = el.clientHeight;
+      if (wContenedor <= 0 || hContenedor <= 0) return;
+
+      // Padding interior de .v4-scroll (24px a cada lado = 48px en total)
+      const paddingX = 48;
+      const paddingY = 48;
+      const espacioDisponibleW = Math.max(80, wContenedor - paddingX);
+      const espacioDisponibleH = Math.max(80, hContenedor - paddingY);
+
+      // Margen interno PAD_OP (16px a cada lado = 32px en total)
+      const margenCanvas = PAD_OP * 2; // 32px
+      const espacioCuadriculaW = Math.max(40, espacioDisponibleW - margenCanvas);
+      const espacioCuadriculaH = Math.max(40, espacioDisponibleH - margenCanvas);
+
+      // Máximo tamaño entero de celda para que todo el almacén quepa en X e Y
+      const maxCeldaX = espacioCuadriculaW / COLS;
+      const maxCeldaY = espacioCuadriculaH / ROWS;
+      const celdaOptima = Math.min(maxCeldaX, maxCeldaY);
+
+      // Si el espacio permite celdas >= 23px (almacén pequeño), se mantiene a escala natural 1.0 (23px);
+      // si el almacén es grande, se escala hacia abajo sin pisos artificiales para garantizar vista completa.
+      const celdaFinal = Math.min(CELDA_BASE_OP, Math.max(2, Math.floor(celdaOptima)));
+      const nuevoZoom = Number((celdaFinal / CELDA_BASE_OP).toFixed(4));
+
+      if (forzarModoAuto) {
+        setModoAutoZoomOp(true);
+        modoAutoZoomOpRef.current = true;
+      }
+
+      setZoomOp((actual) => {
+        if (Math.abs(actual - nuevoZoom) < 0.005) return actual;
+        return nuevoZoom;
+      });
+    },
+    [almacenActivo, COLS, ROWS],
+  );
+
+  const calcularAjusteVistaCad = useCallback(
+    (forzarModoAuto: boolean = false) => {
+      const el = scrollViewportRef.current;
+      if (!el || !almacenActivo || COLS <= 0 || ROWS <= 0) return;
+
+      if (!modoAutoZoomCadRef.current && !forzarModoAuto) return;
+
+      const wContenedor = el.clientWidth;
+      const hContenedor = el.clientHeight;
+      if (wContenedor <= 0 || hContenedor <= 0) return;
+
+      // .stage tiene padding: 34px (68px total) más las reglas métricas rulerX (24px) y rulerY lateral (34px)
+      const deduccionW = 74; // padding 68px + rulerY lateral
+      const deduccionH = 96; // padding 68px + altura rulerX superior (24px) + margen de seguridad
+
+      const espacioCuadriculaW = Math.max(40, wContenedor - deduccionW);
+      const espacioCuadriculaH = Math.max(40, hContenedor - deduccionH);
+
+      const maxCeldaX = espacioCuadriculaW / COLS;
+      const maxCeldaY = espacioCuadriculaH / ROWS;
+      const celdaOptima = Math.min(maxCeldaX, maxCeldaY);
+
+      const celdaFinal = Math.min(CELDA_BASE_CAD, Math.max(2, Math.floor(celdaOptima)));
+      const nuevoZoom = Number((celdaFinal / CELDA_BASE_CAD).toFixed(4));
+
+      if (forzarModoAuto) {
+        setModoAutoZoomCad(true);
+        modoAutoZoomCadRef.current = true;
+      }
+
+      setZoomCad((actual) => {
+        if (Math.abs(actual - nuevoZoom) < 0.005) return actual;
+        return nuevoZoom;
+      });
+    },
+    [almacenActivo, COLS, ROWS],
+  );
+
+  // ResizeObserver para ajuste reactivo ante cambios de tamaño de ventana o barra lateral
+  useEffect(() => {
+    const scrollMapEl = scrollMapRef.current;
+    const scrollCadEl = scrollViewportRef.current;
+
+    let timer: NodeJS.Timeout;
+    const observer = new ResizeObserver(() => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        if (tabActiva === 'visualizacion') {
+          calcularAjusteVistaOperativa(false);
+        } else if (tabActiva === 'cad') {
+          calcularAjusteVistaCad(false);
+        }
+      }, 50);
+    });
+
+    if (scrollMapEl) observer.observe(scrollMapEl);
+    if (scrollCadEl) observer.observe(scrollCadEl);
+
+    return () => {
+      clearTimeout(timer);
+      observer.disconnect();
+    };
+  }, [tabActiva, calcularAjusteVistaOperativa, calcularAjusteVistaCad]);
+
+  // Al cambiar almacén, nivel, terminar de cargar o actualizar dimensiones de cuadrícula
+  useEffect(() => {
+    if (cargando) return;
+    setModoAutoZoomOp(true);
+    modoAutoZoomOpRef.current = true;
+    setModoAutoZoomCad(true);
+    modoAutoZoomCadRef.current = true;
+
+    const timer1 = setTimeout(() => {
+      calcularAjusteVistaOperativa(true);
+      calcularAjusteVistaCad(true);
+    }, 60);
+
+    const timer2 = setTimeout(() => {
+      calcularAjusteVistaOperativa(false);
+      calcularAjusteVistaCad(false);
+    }, 250);
+
+    return () => {
+      clearTimeout(timer1);
+      clearTimeout(timer2);
+    };
+  }, [cargando, almacenActivoId, nivelActivo, COLS, ROWS, calcularAjusteVistaOperativa, calcularAjusteVistaCad]);
+
+  // Al alternar pestañas, asegurar recálculo inmediato cuando el contenedor se hace visible
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (tabActiva === 'visualizacion') {
+        calcularAjusteVistaOperativa(true);
+      } else if (tabActiva === 'cad') {
+        calcularAjusteVistaCad(true);
+      }
+    }, 60);
+    return () => clearTimeout(timer);
+  }, [tabActiva, calcularAjusteVistaOperativa, calcularAjusteVistaCad]);
+
+  // ============================================================================
   // RENDERIZADO DEL LIENZO OPERATIVO (PESTAÑA 1: #v4MapCanvas)
   // ============================================================================
 
@@ -1158,7 +1333,7 @@ function ContenidoInventarioDeposito() {
     const canvas = canvasMapRef.current;
     if (!canvas || !almacenActivo) return;
 
-    const size = Math.max(13, Math.round(23 * zoomOp));
+    const size = getCellSizeOp();
     canvas.width = COLS * size + PAD_OP * 2;
     canvas.height = ROWS * size + PAD_OP * 2;
 
@@ -1463,8 +1638,6 @@ function ContenidoInventarioDeposito() {
   // ============================================================================
   // RENDERIZADO DEL LIENZO CAD (PESTAÑA 3: #floorCanvas)
   // ============================================================================
-
-  const getCellSizeCad = useCallback(() => Math.round(24 * zoomCad), [zoomCad]);
 
   const renderLienzoCad = useCallback(() => {
     const canvas = canvasFloorRef.current;
@@ -2783,7 +2956,11 @@ function ContenidoInventarioDeposito() {
               aria-label="Alejar plano"
               className="btn"
               id="v4ZoomMinus"
-              onClick={() => setZoomOp((z) => Math.max(0.55, z - 0.15))}
+              onClick={() => {
+                setModoAutoZoomOp(false);
+                modoAutoZoomOpRef.current = false;
+                setZoomOp((z) => Math.max(0.15, Number((z - 0.15).toFixed(2))));
+              }}
             >
               −
             </button>
@@ -2792,7 +2969,11 @@ function ContenidoInventarioDeposito() {
               aria-label="Acercar plano"
               className="btn"
               id="v4ZoomPlus"
-              onClick={() => setZoomOp((z) => Math.min(1.9, z + 0.15))}
+              onClick={() => {
+                setModoAutoZoomOp(false);
+                modoAutoZoomOpRef.current = false;
+                setZoomOp((z) => Math.min(2.5, Number((z + 0.15).toFixed(2))));
+              }}
             >
               +
             </button>
@@ -2800,10 +2981,7 @@ function ContenidoInventarioDeposito() {
               className="btn"
               id="v4ZoomFit"
               onClick={() => {
-                if (scrollMapRef.current) {
-                  const w = scrollMapRef.current.clientWidth - 28;
-                  setZoomOp(Math.min(1.3, Math.max(0.55, (w - PAD_OP * 2) / (COLS * 23))));
-                }
+                calcularAjusteVistaOperativa(true);
               }}
             >
               Ajustar
@@ -2931,8 +3109,8 @@ function ContenidoInventarioDeposito() {
               <div
                 className="relative inline-block flex-shrink-0 m-auto"
                 style={{
-                  width: COLS * Math.max(13, Math.round(23 * zoomOp)) + PAD_OP * 2,
-                  height: ROWS * Math.max(13, Math.round(23 * zoomOp)) + PAD_OP * 2,
+                  width: COLS * getCellSizeOp() + PAD_OP * 2,
+                  height: ROWS * getCellSizeOp() + PAD_OP * 2,
                 }}
               >
                 <canvas
@@ -4006,7 +4184,11 @@ function ContenidoInventarioDeposito() {
                   aria-label="Reducir zoom"
                   className="btn icon-btn"
                   id="zoomMinus"
-                  onClick={() => setZoomCad((z) => Math.max(0.55, z - 0.15))}
+                  onClick={() => {
+                    setModoAutoZoomCad(false);
+                    modoAutoZoomCadRef.current = false;
+                    setZoomCad((z) => Math.max(0.15, Number((z - 0.15).toFixed(2))));
+                  }}
                 >
                   −
                 </button>
@@ -4017,7 +4199,11 @@ function ContenidoInventarioDeposito() {
                   aria-label="Ampliar zoom"
                   className="btn icon-btn"
                   id="zoomPlus"
-                  onClick={() => setZoomCad((z) => Math.min(1.75, z + 0.15))}
+                  onClick={() => {
+                    setModoAutoZoomCad(false);
+                    modoAutoZoomCadRef.current = false;
+                    setZoomCad((z) => Math.min(2.5, Number((z + 0.15).toFixed(2))));
+                  }}
                 >
                   +
                 </button>
@@ -4025,10 +4211,7 @@ function ContenidoInventarioDeposito() {
                   className="btn"
                   id="zoomFit"
                   onClick={() => {
-                    if (scrollViewportRef.current) {
-                      const max = (scrollViewportRef.current.clientWidth - 82) / (COLS * 24);
-                      setZoomCad(Math.max(0.55, Math.min(1.25, Math.floor(max * 20) / 20)));
-                    }
+                    calcularAjusteVistaCad(true);
                   }}
                 >
                   Ajustar
@@ -5342,8 +5525,8 @@ function ContenidoInventarioDeposito() {
           background-color: #fbfdff;
           background-image: radial-gradient(#cbd9ee 1px, transparent 1px);
           background-size: 22px 22px;
-          max-height: 680px;
-          min-height: 420px;
+          min-height: 440px;
+          height: min(65vh, 660px);
           touch-action: pan-x pan-y;
           padding: 24px;
           display: flex;

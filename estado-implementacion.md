@@ -237,8 +237,12 @@
         - **P09:** Cambio de piso y almacén (aislamiento total, mercancía no se pierde ni sangra - PASSED).
         - **P10:** Verificación visual y de datos (12 asignaciones activas en PostgreSQL correlacionadas al 100% con canvas - PASSED).
       - **Evidencias Oficiales:** Reporte HTML `evidencias_playwright/reporte_playwright_persistencia_gps.html`, 10 capturas de pantalla (`P01_...` a `P10_...`), video en `videos_persistencia/` y traza `trace_suite_persistencia.zip`.
-
-
-
-
+  12. **Autoajuste Bidimensional de Vista en Plano y Diseñador CAD para Almacenes de Gran Escala (HAL-042):**
+      - **Objetivo:** Garantizar que los almacenes de gran escala (ej. 40x26 o 59x70 cuadrantes) se visualicen completos sin cortes horizontales ni verticales, calculando dinámicamente la escala óptima en función de ambas dimensiones del contenedor.
+      - **Implementación Técnica:**
+        1. Algoritmo bidimensional: `celdaOptima = Math.min(espacioDisponibleW / COLS, espacioDisponibleH / ROWS)`, eliminando los cortes verticales en ambos lienzos (`#v4MapCanvas` y `#floorCanvas`).
+        2. Reactividad con `ResizeObserver`: adaptación en tiempo real al cambiar el tamaño de ventana o alternar pestañas.
+        3. Botones «Ajustar» (`#v4ZoomFit` y `#zoomFit`): recalculan y fuerzan la vista completa al 100% de cobertura disponible.
+        4. Modo manual respetado: si el operador altera el zoom manualmente con `+` o `-`, el autoajuste se desactiva hasta presionar «Ajustar» o cambiar de depósito.
+      - **Verificación:** Suite Playwright `tests_playwright_persistencia_gps.py` (10/10 PASSED) y compilación TypeScript limpia (`tsc --noEmit` código 0).
 

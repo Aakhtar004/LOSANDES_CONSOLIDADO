@@ -213,6 +213,11 @@
           3. Sanitización de estado y URL: función `cerrarEnfoqueGps(limpiarParams = true)` que apaga el resalte temporal y utiliza `window.history.replaceState` para erradicar los query params de GPS de la URL de forma limpia y transparente sin recargar la página. Conectada al botón «✕ Nuevo registro», clics en fondo y cambio de selección.
           4. Validación obligatoria Playwright: creación y ejecución de la suite `tests_playwright_persistencia_gps.py` con 10 pruebas exhaustivas (P01 a P10) inspeccionando los píxeles reales del canvas 2D con Chromium. 10/10 pruebas aprobadas (31.71s) y 0 regresiones en suite de reglas (18/18 aprobadas).
         - **Evidencias Generadas:** Reporte HTML autónomo `evidencias_playwright/reporte_playwright_persistencia_gps.html`, 10 capturas de pantalla de alta resolución (`P01_...` a `P10_...`), video de sesión `videos_persistencia/` y archivo de traza `trace_suite_persistencia.zip`.
-
-
-
+    24. **HAL-042 Autoajuste Bidimensional de Vista en Plano y Diseñador CAD para Almacenes de Gran Escala:**
+        - **Causa Raíz:** En almacenes de gran escala (40x26 o 59x70 cuadrantes), el mapa desbordaba verticalmente y quedaba cortado porque el cálculo de zoom previo solo evaluaba el ancho horizontal ignorando la altura del viewport. Además, existían límites inferiores artificiales de zoom (0.55) que impedían alejar la vista lo suficiente.
+        - **Solución Definitiva:**
+          1. Algoritmo bidimensional exacto: `celdaOptima = Math.min(espacioDisponibleW / COLS, espacioDisponibleH / ROWS)`, eliminando los cortes verticales en ambos lienzos (`#v4MapCanvas` y `#floorCanvas`).
+          2. Reactividad mediante `ResizeObserver`: adaptación en tiempo real al cambiar el tamaño de ventana o alternar pestañas.
+          3. Botones «Ajustar» (`#v4ZoomFit` y `#zoomFit`): recalculan y fuerzan la vista completa al 100% de cobertura disponible.
+          4. Modo manual respetado: si el operador altera el zoom manualmente con `+` o `-`, el autoajuste se desactiva hasta presionar «Ajustar» o cambiar de depósito.
+        - **Verificación:** Suite Playwright `tests_playwright_persistencia_gps.py` (10/10 PASSED) y compilación TypeScript limpia (`tsc --noEmit` código 0).
