@@ -414,7 +414,7 @@ function ContenidoInventarioDeposito() {
 
   // 3. Estado CAD (Pestaña 3)
   const [modoHerramienta, setModoHerramienta] = useState<'rect' | 'brush' | 'pan'>('rect');
-  const [zoomCad, setZoomCad] = useState<number>(1);
+  const [zoomCad, setZoomCad] = useState<number>(0.65);
   const [modoAutoZoomCad, setModoAutoZoomCad] = useState<boolean>(true);
   const modoAutoZoomCadRef = useRef<boolean>(true);
   const [gruposPorPiso, setGruposPorPiso] = useState<Record<string, GrupoCadV05[]>>({
@@ -436,7 +436,7 @@ function ContenidoInventarioDeposito() {
   );
 
   // 4. Estado Operativo (Pestaña 1 - Registro sobre Plano)
-  const [zoomOp, setZoomOp] = useState<number>(1);
+  const [zoomOp, setZoomOp] = useState<number>(0.65);
   const [modoAutoZoomOp, setModoAutoZoomOp] = useState<boolean>(true);
   const modoAutoZoomOpRef = useRef<boolean>(true);
   const [celdasSeleccionadasOp, setCeldasSeleccionadasOp] = useState<Set<number>>(new Set());
