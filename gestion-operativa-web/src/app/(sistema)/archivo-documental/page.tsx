@@ -198,7 +198,7 @@ export default function PaginaControlDocumental() {
   const [formTotalPartes, setFormTotalPartes] = useState(1);
   const [formEstado, setFormEstado] = useState<EstadoDocumentacion>('archivado_fisico');
   const [formMotivoPendiente, setFormMotivoPendiente] = useState('');
-  const [formUbicacionFisica, setFormUbicacionFisica] = useState('Archivador A-01 / Estante 1');
+  const [formUbicacionFisica, setFormUbicacionFisica] = useState('');
   const [formObservaciones, setFormObservaciones] = useState('');
 
   // Adjunto PDF en formulario
@@ -215,13 +215,10 @@ export default function PaginaControlDocumental() {
 
   const cargarCatalogos = useCallback(async () => {
     try {
-      // 1. Almacenes reales
+      // 1. Almacenes reales (COR-11: no auto-asignar almacén en M06, se asigna en M03)
       const resAlm = await ClienteApi.get<AlmacenRef[]>('/almacenes');
       if (resAlm && Array.isArray(resAlm)) {
         setAlmacenes(resAlm);
-        if (resAlm.length > 0 && !formAlmacenId) {
-          setFormAlmacenId(resAlm[0].id);
-        }
       }
     } catch {
       // Si falla, no rompemos el formulario
@@ -405,7 +402,7 @@ export default function PaginaControlDocumental() {
         totalPartes: Number(formTotalPartes),
         estado: formEstado,
         motivoPendiente: formEstado === 'pendiente' ? formMotivoPendiente.trim() : undefined,
-        ubicacionFisica: formEstado === 'archivado_fisico' ? formUbicacionFisica.trim() : undefined,
+        ubicacionFisica: formEstado === 'archivado_fisico' ? (formUbicacionFisica.trim() || 'Archivador General / Custodia Física') : undefined,
         observaciones: formObservaciones.trim() || undefined,
         nombreArchivoAdjunto: archivoPdf ? archivoPdf.nombre : undefined,
         archivoBase64: archivoPdf ? archivoPdf.base64 : undefined,
@@ -527,7 +524,7 @@ export default function PaginaControlDocumental() {
     setFormTotalPartes(1);
     setFormEstado('archivado_fisico');
     setFormMotivoPendiente('');
-    setFormUbicacionFisica('Archivador A-01 / Estante 1');
+    setFormUbicacionFisica('');
     setFormObservaciones('');
     setArchivoPdf(null);
   };
@@ -546,36 +543,28 @@ export default function PaginaControlDocumental() {
     window.open(`/api/v1/archivo/expedientes-documentales/exportar?${params.toString()}`, '_blank');
   };
 
-  // Redirección directa al mapa del depósito con datos vinculados completos
+  // Redirección directa al mapa del depósito con datos vinculados completos (COR-12)
   const redirigirADeposito = (exp: ExpedienteDocumental) => {
     const params = new URLSearchParams();
     const almacenDestino = exp.almacenIdUbicado || exp.almacenId;
-    if (almacenDestino) {
-      params.append('almacenId', almacenDestino);
-    }
-    if (exp.pisoNumeroUbicado !== undefined && exp.pisoNumeroUbicado !== null) {
-      params.append('piso', exp.pisoNumeroUbicado.toString());
-    }
 
     if (estaUbicadoEnDeposito(exp)) {
+      if (almacenDestino) params.append('almacenId', almacenDestino);
+      if (exp.pisoNumeroUbicado !== undefined && exp.pisoNumeroUbicado !== null) {
+        params.append('piso', exp.pisoNumeroUbicado.toString());
+      }
       params.append('ingreso', exp.numeroDocumento);
       if (exp.clienteNombre) params.append('cliente', exp.clienteNombre);
       if (exp.movimientoOperativoId) params.append('movimientoId', exp.movimientoOperativoId);
       if (exp.id) params.append('expedienteId', exp.id);
     } else {
-      // Si la mercancía ya fue liberada o no tiene cuadrantes activos
-      params.append(
-        'avisoHistorico',
-        `Expediente «${exp.numeroDocumento}»: Mercancía despachada o sin cuadrantes activos.`,
-      );
-    }
-
-    if (!almacenDestino && !estaUbicadoEnDeposito(exp)) {
-      setError(
-        `El expediente «${exp.numeroDocumento}» no tiene almacén asignado ni mercancía activa en el depósito.`,
-      );
-      setTimeout(() => setError(null), 5000);
-      return;
+      // COR-12: Si no tiene ubicación física, abrir M03 en modo asignar para elegir almacén, piso y cuadrantes
+      params.append('modo', 'asignar');
+      if (almacenDestino) params.append('almacenId', almacenDestino);
+      if (exp.id) params.append('expedienteId', exp.id);
+      params.append('ingreso', exp.numeroDocumento);
+      if (exp.clienteNombre) params.append('cliente', exp.clienteNombre);
+      if (exp.procedencia) params.append('producto', exp.procedencia);
     }
 
     router.push(`/inventario-deposito?${params.toString()}`);
@@ -879,7 +868,6 @@ export default function PaginaControlDocumental() {
                 <th className="py-3 px-4">Cliente / Empresa</th>
                 <th className="py-3 px-4 hidden md:table-cell">Procedencia / Lugar</th>
                 <th className="py-3 px-4">Fecha</th>
-                <th className="py-3 px-4">Parte</th>
                 <th className="py-3 px-4">Estado Documentación</th>
                 <th className="py-3 px-4 hidden lg:table-cell">Ubicación / Motivo</th>
                 <th className="py-3 px-4 text-center">PDF</th>
@@ -974,15 +962,12 @@ export default function PaginaControlDocumental() {
 
                     {/* Fecha */}
                     <td className="py-3 px-4 text-xs text-muted-foreground whitespace-nowrap">
-                      {exp.fechaDocumento ? exp.fechaDocumento.slice(0, 10) : '-'}
-                    </td>
-
-                    {/* Parte: 01/03 */}
-                    <td className="py-3 px-4 whitespace-nowrap">
-                      <span className="px-2 py-0.5 rounded font-mono text-xs font-semibold bg-muted text-foreground border border-border">
-                        {exp.parteFormateada ||
-                          `${String(exp.numeroParte).padStart(2, '0')}/${String(exp.totalPartes).padStart(2, '0')}`}
-                      </span>
+                      <span>{exp.fechaDocumento ? exp.fechaDocumento.slice(0, 10) : '-'}</span>
+                      {exp.totalPartes > 1 && (
+                        <span className="ml-1.5 px-1.5 py-0.5 rounded font-mono text-[10px] font-semibold bg-muted text-foreground border border-border inline-block">
+                          {exp.parteFormateada || `${String(exp.numeroParte).padStart(2, '0')}/${String(exp.totalPartes).padStart(2, '0')}`}
+                        </span>
+                      )}
                     </td>
 
                     {/* Estado */}
@@ -1061,9 +1046,10 @@ export default function PaginaControlDocumental() {
                     {/* Acciones */}
                     <td className="py-3 px-4 text-right whitespace-nowrap">
                       <div className="flex items-center justify-end gap-1.5">
-                        {/* Redirección al mapa de depósito con detección de zona/afiliación */}
+                        {/* Redirección al mapa de depósito con detección de zona/afiliación (COR-12) */}
                         {estaUbicadoEnDeposito(exp) ? (
                           <button
+                            type="button"
                             onClick={() => redirigirADeposito(exp)}
                             className="p-1.5 rounded-lg border border-blue-500/30 bg-blue-500/10 hover:bg-blue-500/20 text-blue-600 transition-colors shadow-xs"
                             title={`Ver ubicación en el plano de depósito (${exp.cantidadCuadrantesAsignados || 1} cuadrante(s) asignado(s))`}
@@ -1072,11 +1058,12 @@ export default function PaginaControlDocumental() {
                           </button>
                         ) : (
                           <button
+                            type="button"
                             onClick={() => redirigirADeposito(exp)}
-                            className="p-1.5 rounded-lg border border-border/40 bg-muted/20 text-muted-foreground/30 hover:border-amber-500/30 hover:bg-amber-500/10 hover:text-amber-600 transition-colors cursor-pointer"
-                            title="Sin zona o cuadrantes asignados en el depósito (o zona eliminada). Clic para ver aviso."
+                            className="p-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-400 transition-colors cursor-pointer"
+                            title="Sin ubicación física en depósito. Haga clic para asignar cuadrantes en M03."
                           >
-                            <MapPin className="w-4 h-4 text-slate-400 opacity-40" />
+                            <MapPin className="w-4 h-4 text-amber-600 dark:text-amber-400" />
                           </button>
                         )}
 
@@ -1107,8 +1094,8 @@ export default function PaginaControlDocumental() {
                               cantidadCuadrantesAsignados: exp.cantidadCuadrantesAsignados,
                             })
                           }
-                          className="p-1.5 rounded-lg border border-border hover:bg-rose-500/10 text-muted-foreground hover:text-rose-600 transition-colors"
-                          title="Eliminar lógicamente con motivo"
+                          className="p-1.5 rounded-lg border border-border hover:bg-amber-500/10 text-muted-foreground hover:text-amber-600 transition-colors"
+                          title="Archivar expediente / Dar de baja"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -1279,23 +1266,35 @@ export default function PaginaControlDocumental() {
                   )}
                 </div>
 
-                {/* Almacén relacionado */}
+                {/* Almacén relacionado (COR-11: inicia vacío y bloqueado en alta; se asigna en M03) */}
                 <div>
-                  <label className="text-xs font-bold text-slate-700 dark:text-slate-200 block mb-1">
-                    Almacén Relacionado
-                  </label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                      Almacén Relacionado
+                    </label>
+                    {!modalEditar && (
+                      <span className="text-[10px] text-slate-500 font-medium">Asignación física en M03</span>
+                    )}
+                  </div>
                   <select
                     value={formAlmacenId}
                     onChange={(e) => setFormAlmacenId(e.target.value)}
-                    className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-medium shadow-2xs"
+                    disabled={!modalEditar}
+                    className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-medium shadow-2xs disabled:bg-slate-100 dark:disabled:bg-slate-900 disabled:text-slate-500 disabled:cursor-not-allowed"
+                    title={!modalEditar ? "El almacén se asigna físicamente desde Depósito e Inventario (M03) al registrar la mercancía." : undefined}
                   >
-                    <option value="">-- Ninguno / General --</option>
+                    <option value="">-- Sin asignar (se define en Depósito M03) --</option>
                     {almacenes.map((a) => (
                       <option key={a.id} value={a.id}>
                         {a.codigo} - {a.nombre}
                       </option>
                     ))}
                   </select>
+                  {!modalEditar && (
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 italic">
+                      ℹ️ El almacén y cuadrantes se asignan en M03 (Depósito) al ubicar la mercancía.
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -1343,44 +1342,9 @@ export default function PaginaControlDocumental() {
                 </div>
               </div>
 
-              {/* Partes: "01/03" */}
-              <div className="grid grid-cols-2 gap-3 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700">
-                <div>
-                  <label htmlFor="formParte" className="text-xs font-bold text-slate-700 dark:text-slate-200 block mb-1">
-                    N° Parte Registrada *
-                  </label>
-                  <input
-                    id="formParte"
-                    type="number"
-                    min={1}
-                    value={formParte}
-                    onChange={(e) => setFormParte(Number(e.target.value))}
-                    className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-mono font-bold shadow-2xs"
-                    required
-                  />
-                </div>
-
-                <div>
-                  <label htmlFor="formTotalPartes" className="text-xs font-bold text-slate-700 dark:text-slate-200 block mb-1">
-                    Total de Partes *
-                  </label>
-                  <input
-                    id="formTotalPartes"
-                    type="number"
-                    min={1}
-                    value={formTotalPartes}
-                    onChange={(e) => setFormTotalPartes(Number(e.target.value))}
-                    className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-mono font-bold shadow-2xs"
-                    required
-                  />
-                </div>
-                <div className="col-span-2 text-xs text-slate-600 dark:text-slate-400 flex items-center justify-between pt-1">
-                  <span className="font-medium">Visualización en expediente:</span>
-                  <span className="font-mono font-bold text-blue-700 dark:text-blue-300 bg-white dark:bg-slate-900 px-2.5 py-1 rounded-md border border-slate-300 dark:border-slate-700 shadow-2xs">
-                    {String(formParte).padStart(2, '0')}/{String(formTotalPartes).padStart(2, '0')}
-                  </span>
-                </div>
-              </div>
+              {/* Partes: Oculto por defecto según COR-09, envía 1/1 automáticamente */}
+              <input type="hidden" id="formParte" value={formParte} />
+              <input type="hidden" id="formTotalPartes" value={formTotalPartes} />
 
               {/* Estado de Documentación */}
               <div className="space-y-3 pt-1">
@@ -1924,36 +1888,36 @@ export default function PaginaControlDocumental() {
       {montado && modalEliminar && createPortal(
         <div className="fixed inset-0 z-[100] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-2xl w-full max-w-md shadow-2xl p-6 space-y-4 animate-in zoom-in-95">
-            <div className="flex items-center gap-3 text-rose-600">
-              <div className="p-2.5 bg-rose-500/10 rounded-xl">
+            <div className="flex items-center gap-3 text-amber-600 dark:text-amber-400">
+              <div className="p-2.5 bg-amber-500/10 rounded-xl">
                 <ShieldAlert className="w-6 h-6" />
               </div>
               <div>
                 <h3 className="font-bold text-slate-900 dark:text-white text-base">
-                  Eliminar Expediente {modalEliminar.numero}
+                  Archivar Expediente / Dar de Baja: {modalEliminar.numero}
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">
-                  Se conservará en auditoría con eliminación lógica
+                  Se conservará en trazabilidad histórica con estado de baja documental
                 </p>
               </div>
             </div>
 
             <p className="text-xs text-slate-600 dark:text-slate-300 font-medium">
-              Esta acción no borra físicamente el registro de la base de datos, pero lo ocultará del catálogo operativo. Ingrese el motivo de la baja:
+              Esta acción archiva el expediente en el archivo pasivo y lo retira de la operación activa sin destruir evidencias previas. Ingrese el motivo de la baja:
             </p>
 
             {(modalEliminar.cantidadCuadrantesAsignados ?? 0) > 0 ? (
               <div className="p-3 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 text-amber-800 dark:text-amber-200 text-xs">
-                ⚠️ <strong>Bloqueo de seguridad:</strong> Este expediente tiene mercancía física activa estibada en el depósito ({modalEliminar.cantidadCuadrantesAsignados} cuadrantes). Debe registrar la salida de la mercancía en M03 antes de poder eliminarlo.
+                ⚠️ <strong>Bloqueo de seguridad:</strong> Este expediente tiene mercancía física activa estibada en el depósito ({modalEliminar.cantidadCuadrantesAsignados} cuadrantes). Debe registrar la salida de la mercancía en M03 antes de poder archivarlo.
               </div>
             ) : null}
 
             <textarea
               rows={3}
-              placeholder="Motivo obligatorio de la eliminación..."
+              placeholder="Motivo obligatorio del archivo / baja documental..."
               value={motivoEliminacion}
               onChange={(e) => setMotivoEliminacion(e.target.value)}
-              className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-medium shadow-2xs placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:ring-2 focus:ring-rose-600 focus:border-rose-600"
+              className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-medium shadow-2xs placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:ring-2 focus:ring-amber-600 focus:border-amber-600"
               required
               disabled={(modalEliminar.cantidadCuadrantesAsignados ?? 0) > 0}
             />
@@ -1971,9 +1935,9 @@ export default function PaginaControlDocumental() {
               <button
                 onClick={handleConfirmarEliminar}
                 disabled={(modalEliminar.cantidadCuadrantesAsignados ?? 0) > 0}
-                className="px-4 py-2 text-xs font-bold rounded-lg bg-rose-600 hover:bg-rose-700 disabled:opacity-50 disabled:cursor-not-allowed text-white shadow-md shadow-rose-600/20 transition-colors"
+                className="px-4 py-2 text-xs font-bold rounded-lg bg-amber-600 hover:bg-amber-700 disabled:opacity-50 disabled:cursor-not-allowed text-white shadow-md shadow-amber-600/20 transition-colors"
               >
-                Confirmar Eliminación
+                Confirmar Archivo / Baja
               </button>
             </div>
           </div>

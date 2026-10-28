@@ -213,11 +213,24 @@
           3. Sanitización de estado y URL: función `cerrarEnfoqueGps(limpiarParams = true)` que apaga el resalte temporal y utiliza `window.history.replaceState` para erradicar los query params de GPS de la URL de forma limpia y transparente sin recargar la página. Conectada al botón «✕ Nuevo registro», clics en fondo y cambio de selección.
           4. Validación obligatoria Playwright: creación y ejecución de la suite `tests_playwright_persistencia_gps.py` con 10 pruebas exhaustivas (P01 a P10) inspeccionando los píxeles reales del canvas 2D con Chromium. 10/10 pruebas aprobadas (31.71s) y 0 regresiones en suite de reglas (18/18 aprobadas).
         - **Evidencias Generadas:** Reporte HTML autónomo `evidencias_playwright/reporte_playwright_persistencia_gps.html`, 10 capturas de pantalla de alta resolución (`P01_...` a `P10_...`), video de sesión `videos_persistencia/` y archivo de traza `trace_suite_persistencia.zip`.
-    24. **HAL-042 Autoajuste Bidimensional de Vista en Plano y Diseñador CAD para Almacenes de Gran Escala:**
-        - **Causa Raíz:** En almacenes de gran escala (40x26 o 59x70 cuadrantes), el mapa desbordaba verticalmente y quedaba cortado porque el cálculo de zoom previo solo evaluaba el ancho horizontal ignorando la altura del viewport. Además, existían límites inferiores artificiales de zoom (0.55) que impedían alejar la vista lo suficiente.
-        - **Solución Definitiva:**
-          1. Algoritmo bidimensional exacto: `celdaOptima = Math.min(espacioDisponibleW / COLS, espacioDisponibleH / ROWS)`, eliminando los cortes verticales en ambos lienzos (`#v4MapCanvas` y `#floorCanvas`).
-          2. Reactividad mediante `ResizeObserver`: adaptación en tiempo real al cambiar el tamaño de ventana o alternar pestañas.
-          3. Botones «Ajustar» (`#v4ZoomFit` y `#zoomFit`): recalculan y fuerzan la vista completa al 100% de cobertura disponible.
-          4. Modo manual respetado: si el operador altera el zoom manualmente con `+` o `-`, el autoajuste se desactiva hasta presionar «Ajustar» o cambiar de depósito.
-        - **Verificación:** Suite Playwright `tests_playwright_persistencia_gps.py` (10/10 PASSED) y compilación TypeScript limpia (`tsc --noEmit` código 0).
+    25. **HAL-043 Implementación Integral del Plan Maestro de Correcciones M03–M06 (COR-01 a COR-13):**
+        - **Causa Raíz Diagnosticada:**
+          1. Despacho (COR-02 / T-02): Desincronización entre el contador de celdas liberadas en backend (`cuadrantesLiberados++` sin validar `rowCount`) y la falta de un selector UI entre Salida Parcial y Salida Total (Liberar Todo).
+          2. Desacople Documental (COR-08 / T-01): Mutación destructiva automática a `traspaso` en `operacion.expedientes_documentales` al llegar el saldo físico a 0, alterando la custodia documental legítima.
+          3. Vínculo M06-M03 (COR-11 / COR-12): Forzado de almacén en creación M06 antes de la asignación física en M03, e inexistencia de acción directa desde expedientes sin ubicación hacia el lienzo con preselección.
+          4. Diseñador CAD (COR-01 / COR-04 / RN-08): Imposibilidad de liberar o editar celdas individuales de un grupo sin borrar toda la zona, falta de protección atómica contra deszonificación de cuadrantes con mercancía activa, y toasts optimistas.
+          5. Reubicación (COR-03 / T-06): Fallback silencioso a Piso 1 cuando el piso solicitado no existía.
+          6. Navegación (COR-05 / COR-07 / COR-13): Falta de modo explícito Mano/Pan en la barra del plano operativo, sobrecarga horizontal de la tabla M06, y confusión de borrado vs archivo histórico.
+        - **Soluciones Implementadas:**
+          1. Backend: En `inventarios.repositorio.ts`, conteo estricto de `resultadoLib.rowCount`, supresión de la mutación de estado a `traspaso` con registro en la línea de tiempo de auditoría, y respuesta 404 explícita ante pisos inexistentes en reubicación.
+          2. Frontend M03: Modal de salida con selector interactivo («Salida Parcial» con selección de celdas activas vs «Salida Total» con saldo y celdas bloqueados), y barra de herramientas con modos diferenciados `↖ Selección` y `✋ Mano / Pan`.
+          3. Frontend M06: Campo de almacén deshabilitado en creación (`null`) con nota explicativa; botón interactivo «Sin ubicación en depósito» con navegación `?modo=asignar&expedienteId=UUID` que precarga la tarjeta operativa de M03; tabla compactada a 7 columnas; acción renombrada a «Archivar expediente / Dar de baja».
+          4. Diseñador CAD: Acciones «Editar propiedades» (`#editBtn`), «Editar cuadrantes de la zona» (`#editGeometryBtn`) y «Liberar cuadrantes» (`#deleteBtn`) con soporte de liberación selectiva y validación RN-08 (rechazo 400 atómico si hay mercancía activa).
+        - **Suites de Pruebas Exclusivas Playwright (9/9 Exitosas en Chromium Real):**
+          - `tests_playwright_salidas_documental.py`: 3/3 PASSED (11.43s)
+          - `tests_playwright_m06_m03_flujo.py`: 2/2 PASSED (13.69s)
+          - `tests_playwright_cad_reubicacion_cor.py`: 4/4 PASSED (13.18s)
+        - **Compilación de Producción:**
+          - `gestion-operativa-web`: `pnpm run build` (Next.js 15.1.0) completado exitosamente (código 0).
+          - `gestion-operativa-api`: `pnpm run build` (NestJS) completado exitosamente (código 0).
+

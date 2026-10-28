@@ -423,6 +423,7 @@ function ContenidoInventarioDeposito() {
   });
   const [celdasSeleccionadasCad, setCeldasSeleccionadasCad] = useState<Set<number>>(new Set());
   const [grupoActivoId, setGrupoActivoId] = useState<string | null>(null);
+  const [grupoEditandoGeometriaId, setGrupoEditandoGeometriaId] = useState<string | null>(null);
   const [capasOcultas, setCapasOcultas] = useState<Set<string>>(new Set());
   const [etiquetaCoordenada, setEtiquetaCoordenada] = useState<string>(
     'Cuadrante: — · Herramienta: Rectángulo',
@@ -439,6 +440,7 @@ function ContenidoInventarioDeposito() {
   const [zoomOp, setZoomOp] = useState<number>(0.65);
   const [modoAutoZoomOp, setModoAutoZoomOp] = useState<boolean>(true);
   const modoAutoZoomOpRef = useRef<boolean>(true);
+  const [modoHerramientaOp, setModoHerramientaOp] = useState<'select' | 'pan'>('select');
   const [celdasSeleccionadasOp, setCeldasSeleccionadasOp] = useState<Set<number>>(new Set());
   const [zonaSeleccionadaId, setZonaSeleccionadaId] = useState<string | null>(null);
   const [ingresoEnfocadoId, setIngresoEnfocadoId] = useState<string | null>(null);
@@ -502,6 +504,8 @@ function ContenidoInventarioDeposito() {
   const [ingresoParaSalida, setIngresoParaSalida] = useState<IngresoDepositoV05 | null>(null);
   const [cantidadSalida, setCantidadSalida] = useState<number>(1);
   const [motivoSalida, setMotivoSalida] = useState('');
+  const [esSalidaTotal, setEsSalidaTotal] = useState(false);
+  const [celdasSeleccionadasSalida, setCeldasSeleccionadasSalida] = useState<{ fila: number; columna: number; codigo: string }[]>([]);
 
   const [modalTrasladoAbierto, setModalTrasladoAbierto] = useState(false);
   const [modoReubicacion, setModoReubicacion] = useState(false);
@@ -510,7 +514,7 @@ function ContenidoInventarioDeposito() {
   const [motivoTraslado, setMotivoTraslado] = useState('');
 
   // Notificaciones Toast flotantes
-  const [toasts, setToasts] = useState<{ id: string; msg: string; kind?: 'success' | 'error' | '' }[]>([]);
+  const [toasts, setToasts] = useState<{ id: string; msg: string; kind?: 'success' | 'error' | 'info' | '' }[]>([]);
 
   // Estado Operativo Global
   const [estadoGuardado, setEstadoGuardado] = useState<EstadoOperacion>('inactivo');
@@ -541,6 +545,12 @@ function ContenidoInventarioDeposito() {
   } | null>(null);
 
   const arrastreOpRef = useRef<boolean>(false);
+  const arrastreOpPanRef = useRef<{
+    startX: number;
+    startY: number;
+    scrollLeft: number;
+    scrollTop: number;
+  } | null>(null);
   const accionPintadoOpRef = useRef<'add' | 'remove'>('add');
 
   // ============================================================================
@@ -736,7 +746,7 @@ function ContenidoInventarioDeposito() {
   }, [ingresoEnfocadoId, ingresos, nivelActivo, almacenActivo, zoomOp, COLS, labels, pisoCoincideConNivelActivo]);
 
 
-  const showToast = useCallback((msg: string, kind: 'success' | 'error' | '' = '') => {
+  const showToast = useCallback((msg: string, kind: 'success' | 'error' | 'info' | '' = '') => {
     const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
     setToasts((prev) => [...prev, { id, msg, kind }]);
     setTimeout(() => {
@@ -1091,10 +1101,45 @@ function ContenidoInventarioDeposito() {
     const urlIngreso = searchParams.get('ingreso');
     const urlMovId = searchParams.get('movimientoId');
     const urlExpId = searchParams.get('expedienteId');
+    const urlModo = searchParams.get('modo');
     const avisoHistorico = searchParams.get('avisoHistorico');
 
     if (avisoHistorico) {
       showToast(avisoHistorico, '');
+    }
+
+    // COR-12: Modo Asignación desde M06 (expedientes sin ubicación física)
+    if (urlModo === 'asignar') {
+      const urlIngreso = searchParams.get('ingreso');
+      const urlCliente = searchParams.get('cliente');
+      const urlProducto = searchParams.get('producto');
+
+      if (urlIngreso) setFormIngreso(urlIngreso);
+      if (urlCliente) setFormCliente(urlCliente);
+      if (urlProducto) setFormProducto(urlProducto);
+      if (urlExpId) {
+        setFormDoc(urlExpId);
+        setExpedienteSeleccionado({
+          id: urlExpId,
+          numeroDocumento: urlIngreso || 'EXP-DOC',
+          clienteNombre: urlCliente || '',
+          tipoMovimiento: 'ingreso',
+          procedencia: urlProducto || '',
+          lugar: 'Almacén Principal',
+          estado: 'disponible',
+          adjuntos: [],
+        });
+      }
+      setTabActiva('visualizacion');
+      showToast(
+        `Modo Asignación: Ubicando expediente ${urlIngreso || ''}. Seleccione cuadrantes de estiba en el plano.`,
+        'success',
+      );
+      if (urlAlmId && urlAlmId !== almacenActivoIdRef.current) {
+        cambiarAlmacenActivo(urlAlmId, false);
+      }
+      urlParamsAplicadosRef.current = true;
+      return;
     }
 
     if (!urlAlmId && !urlPiso && !urlIngreso && !urlMovId && !urlExpId) return;
@@ -1599,6 +1644,23 @@ function ContenidoInventarioDeposito() {
 
   const manejarPointerDownOp = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (e.button !== 0 || !canvasMapRef.current) return;
+
+    if (modoHerramientaOp === 'pan') {
+      const scrollEl = scrollMapRef.current;
+      if (scrollEl) {
+        arrastreOpPanRef.current = {
+          startX: e.clientX,
+          startY: e.clientY,
+          scrollLeft: scrollEl.scrollLeft,
+          scrollTop: scrollEl.scrollTop,
+        };
+        try {
+          canvasMapRef.current.setPointerCapture(e.pointerId);
+        } catch {}
+      }
+      return;
+    }
+
     const id = obtenerIndiceDesdePuntero(canvasMapRef.current, e);
     if (id === null) return;
     arrastreOpRef.current = true;
@@ -1619,6 +1681,15 @@ function ContenidoInventarioDeposito() {
   };
 
   const manejarPointerMoveOp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (modoHerramientaOp === 'pan') {
+      if (!arrastreOpPanRef.current || !scrollMapRef.current) return;
+      const dx = e.clientX - arrastreOpPanRef.current.startX;
+      const dy = e.clientY - arrastreOpPanRef.current.startY;
+      scrollMapRef.current.scrollLeft = arrastreOpPanRef.current.scrollLeft - dx;
+      scrollMapRef.current.scrollTop = arrastreOpPanRef.current.scrollTop - dy;
+      return;
+    }
+
     if (!arrastreOpRef.current || !canvasMapRef.current) return;
     const id = obtenerIndiceDesdePuntero(canvasMapRef.current, e);
     marcarCeldaOperativa(id, accionPintadoOpRef.current);
@@ -1626,6 +1697,7 @@ function ContenidoInventarioDeposito() {
 
   const manejarPointerUpOp = () => {
     arrastreOpRef.current = false;
+    arrastreOpPanRef.current = null;
   };
 
   const limpiarSeleccionOp = () => {
@@ -2549,7 +2621,6 @@ function ContenidoInventarioDeposito() {
       setGruposPorPiso(nuevosGrupos);
       setGrupoActivoId(nuevo.id);
       setCeldasSeleccionadasCad(new Set());
-      showToast(`Grupo «${name}» definido sobre ${nuevo.cells.length} celdas.`, 'success');
     } else if (modoModalGrupo === 'edit' && grupoActivoId) {
       nuevosGrupos = {
         ...gruposPorPiso,
@@ -2558,12 +2629,11 @@ function ContenidoInventarioDeposito() {
         ),
       };
       setGruposPorPiso(nuevosGrupos);
-      showToast(`Propiedades de «${name}» actualizadas.`, 'success');
     }
 
     setModalGrupoAbierto(false);
 
-    // Auto-persistencia transaccional de zonas en base de datos
+    // Auto-persistencia transaccional de zonas en base de datos sin toasts optimistas
     if (almacenActivoId) {
       setEstadoGuardado('guardando');
       ClienteApi.put(`/almacenes/${almacenActivoId}/cuadrantes`, {
@@ -2571,6 +2641,11 @@ function ContenidoInventarioDeposito() {
       })
         .then(() => {
           setEstadoGuardado('guardado');
+          if (modoModalGrupo === 'create') {
+            showToast(`Grupo «${name}» definido y guardado en servidor.`, 'success');
+          } else {
+            showToast(`Propiedades de «${name}» actualizadas exitosamente.`, 'success');
+          }
         })
         .catch((err) => {
           console.error('Error auto-guardando zonas CAD:', err);
@@ -2581,18 +2656,130 @@ function ContenidoInventarioDeposito() {
     }
   };
 
+  // COR-04: Edición de geometría de zona en CAD
+  const iniciarEdicionGeometriaGrupoCad = () => {
+    const g = gruposNivelActual.find((x) => x.id === grupoActivoId);
+    if (!g) return;
+    setGrupoEditandoGeometriaId(g.id);
+    setCeldasSeleccionadasCad(new Set(g.cells));
+    showToast(`Modo edición de cuadrantes activo para «${g.name}». Agrega o retira cuadrantes y pulsa «Guardar cuadrantes».`, 'info');
+  };
+
+  const guardarGeometriaGrupoCad = () => {
+    const g = gruposNivelActual.find((x) => x.id === grupoEditandoGeometriaId);
+    if (!g) return;
+
+    if (celdasSeleccionadasCad.size === 0) {
+      showToast('La zona debe contener al menos un cuadrante. Para eliminarla por completo, usa «Liberar cuadrantes».', 'error');
+      return;
+    }
+
+    // Verificar si se están retirando celdas que contienen mercancía activa (RN-08)
+    const celdasRetiradas = g.cells.filter((c) => !celdasSeleccionadasCad.has(c));
+    const retiradasConStock = celdasRetiradas.filter((c) => mapaOcupacionNivel.has(c));
+    if (retiradasConStock.length > 0) {
+      showToast(`No se pueden retirar cuadrantes con mercancía activa registrada (RN-08). Celdas bloqueadas: ${retiradasConStock.length}`, 'error');
+      return;
+    }
+
+    guardarHistorialCad();
+    const nuevasCeldas = [...celdasSeleccionadasCad].sort((a, b) => a - b);
+    const nuevosGrupos = {
+      ...gruposPorPiso,
+      [nivelActivo]: (gruposPorPiso[nivelActivo] || []).map((item) =>
+        item.id === g.id ? { ...item, cells: nuevasCeldas } : item,
+      ),
+    };
+    setGruposPorPiso(nuevosGrupos);
+    setGrupoEditandoGeometriaId(null);
+    setCeldasSeleccionadasCad(new Set());
+
+    if (almacenActivoId) {
+      setEstadoGuardado('guardando');
+      ClienteApi.put(`/almacenes/${almacenActivoId}/cuadrantes`, {
+        datosMalla: { groups: nuevosGrupos },
+      })
+        .then(() => {
+          setEstadoGuardado('guardado');
+          showToast(`Cuadrantes de «${g.name}» actualizados exitosamente (${nuevasCeldas.length} celdas).`, 'success');
+        })
+        .catch((err) => {
+          console.error('Error auto-guardando geometría de zona CAD:', err);
+          setEstadoGuardado('error');
+          setMensajeErrorGuardado(err.message || 'Error guardando');
+          showToast(`Error guardando en el servidor: ${err.message || 'Fallo transaccional'}`, 'error');
+        });
+    }
+  };
+
+  const cancelarEdicionGeometriaGrupoCad = () => {
+    setGrupoEditandoGeometriaId(null);
+    setCeldasSeleccionadasCad(new Set());
+    showToast('Edición de cuadrantes cancelada.', 'info');
+  };
+
+  // COR-01: Liberación selectiva o total de cuadrantes con validación RN-08 y sin toasts optimistas
   const liberarCuadrantesGrupoActivo = () => {
     const g = gruposNivelActual.find((x) => x.id === grupoActivoId);
     if (!g) return;
 
-    // Verificar si tiene stock
-    const tieneStock = g.cells.some((c) => mapaOcupacionNivel.has(c));
-    if (tieneStock) {
-      showToast('Esta zona contiene mercancía registrada. No se puede liberar.', 'error');
+    // Verificar si el usuario tiene seleccionadas celdas específicas pertenecientes a esta zona
+    const celdasSeleccionadasDelGrupo = [...celdasSeleccionadasCad].filter((c) => g.cells.includes(c));
+
+    if (celdasSeleccionadasDelGrupo.length > 0 && celdasSeleccionadasDelGrupo.length < g.cells.length) {
+      // Liberación PARCIAL de celdas de la zona
+      const conStock = celdasSeleccionadasDelGrupo.filter((c) => mapaOcupacionNivel.has(c));
+      if (conStock.length > 0) {
+        showToast('Los cuadrantes seleccionados contienen mercancía registrada. No se pueden liberar. (RN-08)', 'error');
+        return;
+      }
+
+      if (
+        !confirm(
+          `¿Liberar los ${celdasSeleccionadasDelGrupo.length} cuadrantes seleccionados de la zona «${g.name}»? Permanecerán ${g.cells.length - celdasSeleccionadasDelGrupo.length} cuadrantes en la zona.`,
+        )
+      ) {
+        return;
+      }
+
+      guardarHistorialCad();
+      const celdasRestantes = g.cells.filter((c) => !celdasSeleccionadasCad.has(c));
+      const nuevosGrupos = {
+        ...gruposPorPiso,
+        [nivelActivo]: (gruposPorPiso[nivelActivo] || []).map((item) =>
+          item.id === g.id ? { ...item, cells: celdasRestantes } : item,
+        ),
+      };
+      setGruposPorPiso(nuevosGrupos);
+      setCeldasSeleccionadasCad(new Set());
+
+      if (almacenActivoId) {
+        setEstadoGuardado('guardando');
+        ClienteApi.put(`/almacenes/${almacenActivoId}/cuadrantes`, {
+          datosMalla: { groups: nuevosGrupos },
+        })
+          .then(() => {
+            setEstadoGuardado('guardado');
+            showToast(`${celdasSeleccionadasDelGrupo.length} cuadrantes liberados exitosamente de «${g.name}».`, 'success');
+          })
+          .catch((err) => {
+            console.error('Error auto-guardando liberación de cuadrantes:', err);
+            setEstadoGuardado('error');
+            setMensajeErrorGuardado(err.message || 'Error');
+            showToast(`Error guardando en el servidor: ${err.message || 'Fallo transaccional'}`, 'error');
+          });
+      }
       return;
     }
 
-    if (!confirm(`¿Liberar los ${g.cells.length} cuadrantes del grupo «${g.name}»?`)) return;
+    // Liberación TOTAL de la zona
+    const tieneStock = g.cells.some((c) => mapaOcupacionNivel.has(c));
+    if (tieneStock) {
+      showToast('Esta zona contiene mercancía registrada. No se puede liberar. (RN-08)', 'error');
+      return;
+    }
+
+    if (!confirm(`¿Liberar todos los ${g.cells.length} cuadrantes y eliminar la zona «${g.name}»?`)) return;
 
     guardarHistorialCad();
     const nuevosGrupos = {
@@ -2601,9 +2788,9 @@ function ContenidoInventarioDeposito() {
     };
     setGruposPorPiso(nuevosGrupos);
     setGrupoActivoId(null);
-    showToast('Cuadrantes liberados exitosamente.', 'success');
+    setCeldasSeleccionadasCad(new Set());
 
-    // Auto-persistencia de eliminación de zona en base de datos
+    // Auto-persistencia de eliminación de zona en base de datos (confirmación HTTP real)
     if (almacenActivoId) {
       setEstadoGuardado('guardando');
       ClienteApi.put(`/almacenes/${almacenActivoId}/cuadrantes`, {
@@ -2611,6 +2798,7 @@ function ContenidoInventarioDeposito() {
       })
         .then(() => {
           setEstadoGuardado('guardado');
+          showToast('Zona y cuadrantes liberados exitosamente.', 'success');
         })
         .catch((err) => {
           console.error('Error auto-guardando eliminación de zona:', err);
@@ -2625,6 +2813,20 @@ function ContenidoInventarioDeposito() {
   // OPERACIONES CONTEXTUALES: SALIDA Y TRASLADO (P0-03 y P0-04)
   // ============================================================================
 
+  const abrirModalSalida = (inf: IngresoDepositoV05) => {
+    const saldo = inf.saldoDisponible !== undefined ? inf.saldoDisponible : inf.qty;
+    if (saldo <= 0) {
+      showToast('Esta mercancía ya no cuenta con saldo disponible.', 'error');
+      return;
+    }
+    setIngresoParaSalida(inf);
+    setEsSalidaTotal(false);
+    setCantidadSalida(1);
+    setCeldasSeleccionadasSalida([]);
+    setMotivoSalida('');
+    setModalSalidaAbierto(true);
+  };
+
   const manejarRegistrarSalida = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!ingresoParaSalida) return;
@@ -2633,7 +2835,8 @@ function ContenidoInventarioDeposito() {
         ingresoParaSalida.saldoDisponible !== undefined
           ? ingresoParaSalida.saldoDisponible
           : ingresoParaSalida.qty;
-      if (cantidadSalida <= 0 || cantidadSalida > saldoMax) {
+      const cant = esSalidaTotal ? saldoMax : cantidadSalida;
+      if (cant <= 0 || cant > saldoMax) {
         showToast(
           `La cantidad debe ser mayor a 0 y no superar el saldo disponible (${saldoMax} ${ingresoParaSalida.unit}).`,
           'error',
@@ -2641,20 +2844,28 @@ function ContenidoInventarioDeposito() {
         return;
       }
 
+      const cuadrantesALiberar = esSalidaTotal
+        ? (ingresoParaSalida.cuadrantesDetalle || [])
+        : celdasSeleccionadasSalida;
+
       const res = await ClienteApi.post<any>('/inventario/salidas-deposito', {
         movimientoOrigenId: ingresoParaSalida.movimientoId,
-        cantidadSalida,
+        cantidadSalida: cant,
+        liberarTodo: esSalidaTotal,
+        cuadrantesLiberar: cuadrantesALiberar.length > 0 ? cuadrantesALiberar : undefined,
         motivo: motivoSalida.trim() || undefined,
         claveIdempotencia: generarUuidV4(),
       });
 
       showToast(
-        `✓ Salida de ${cantidadSalida} ${ingresoParaSalida.unit} registrada. Remanente: ${res.saldoRestante}. Celdas liberadas: ${res.celdasLiberadas}.`,
+        `✓ Salida de ${cant} ${ingresoParaSalida.unit} registrada. Remanente: ${res.saldoRestante}. Cuadrantes liberados: ${res.cuadrantesLiberados}.`,
         'success',
       );
       setModalSalidaAbierto(false);
       setIngresoParaSalida(null);
       setMotivoSalida('');
+      setCeldasSeleccionadasSalida([]);
+      setEsSalidaTotal(false);
       if (almacenActivoId) await cargarDatosAlmacenActivo(almacenActivoId);
     } catch (err: any) {
       showToast(err.message || 'Error registrando salida', 'error');
@@ -2952,6 +3163,40 @@ function ContenidoInventarioDeposito() {
               ))}
             </select>
 
+            {/* HERRAMIENTA: SELECCIÓN VS MANO/PAN (COR-05) */}
+            <div className="flex items-center bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg border border-slate-300 dark:border-slate-700">
+              <button
+                type="button"
+                id="v4ToolSelect"
+                aria-label="Modo Selección de cuadrantes"
+                title="Modo Selección de cuadrantes (Clic o arrastre para marcar estiba)"
+                className={`px-2.5 py-1 text-xs font-semibold rounded transition-colors flex items-center gap-1 ${
+                  modoHerramientaOp === 'select'
+                    ? 'bg-blue-600 text-white shadow-sm'
+                    : 'text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                }`}
+                onClick={() => setModoHerramientaOp('select')}
+              >
+                <span>↖</span>
+                <span>Selección</span>
+              </button>
+              <button
+                type="button"
+                id="v4ToolPan"
+                aria-label="Modo Mano / Panorámica"
+                title="Modo Mano / Panorámica (Arrastra el plano en cualquier dirección)"
+                className={`px-2.5 py-1 text-xs font-semibold rounded transition-colors flex items-center gap-1 ${
+                  modoHerramientaOp === 'pan'
+                    ? 'bg-blue-600 text-white shadow-sm'
+                    : 'text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                }`}
+                onClick={() => setModoHerramientaOp('pan')}
+              >
+                <span>✋</span>
+                <span>Mano / Pan</span>
+              </button>
+            </div>
+
             <button
               aria-label="Alejar plano"
               className="btn"
@@ -2977,6 +3222,50 @@ function ContenidoInventarioDeposito() {
             >
               +
             </button>
+
+            {/* PRESETS DE ZOOM CLAVE (COR-05) */}
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                aria-label="Zoom al 65%"
+                className={`btn text-xs px-2 py-1 ${Math.round(zoomOp * 100) === 65 ? 'bg-blue-600 text-white font-bold' : ''}`}
+                id="v4ZoomPreset65"
+                onClick={() => {
+                  setModoAutoZoomOp(false);
+                  modoAutoZoomOpRef.current = false;
+                  setZoomOp(0.65);
+                }}
+              >
+                65%
+              </button>
+              <button
+                type="button"
+                aria-label="Zoom al 100%"
+                className={`btn text-xs px-2 py-1 ${Math.round(zoomOp * 100) === 100 ? 'bg-blue-600 text-white font-bold' : ''}`}
+                id="v4ZoomPreset100"
+                onClick={() => {
+                  setModoAutoZoomOp(false);
+                  modoAutoZoomOpRef.current = false;
+                  setZoomOp(1.0);
+                }}
+              >
+                100%
+              </button>
+              <button
+                type="button"
+                aria-label="Zoom al 150%"
+                className={`btn text-xs px-2 py-1 ${Math.round(zoomOp * 100) === 150 ? 'bg-blue-600 text-white font-bold' : ''}`}
+                id="v4ZoomPreset150"
+                onClick={() => {
+                  setModoAutoZoomOp(false);
+                  modoAutoZoomOpRef.current = false;
+                  setZoomOp(1.5);
+                }}
+              >
+                150%
+              </button>
+            </div>
+
             <button
               className="btn"
               id="v4ZoomFit"
@@ -3117,6 +3406,9 @@ function ContenidoInventarioDeposito() {
                   id="v4MapCanvas"
                   ref={canvasMapRef}
                   tabIndex={0}
+                  style={{
+                    cursor: modoHerramientaOp === 'pan' ? 'grab' : 'crosshair',
+                  }}
                   onPointerDown={manejarPointerDownOp}
                   onPointerMove={manejarPointerMoveOp}
                   onPointerUp={manejarPointerUpOp}
@@ -3413,12 +3705,7 @@ function ContenidoInventarioDeposito() {
                               ? 'Sin saldo disponible para retirar'
                               : 'Registrar salida'
                           }
-                          onClick={() => {
-                            if ((inf.saldoDisponible !== undefined ? inf.saldoDisponible : inf.qty) <= 0) return;
-                            setIngresoParaSalida(inf);
-                            setCantidadSalida(1);
-                            setModalSalidaAbierto(true);
-                          }}
+                          onClick={() => abrirModalSalida(inf)}
                         >
                           📤 Salida de mercancía
                         </button>
@@ -3893,11 +4180,7 @@ function ContenidoInventarioDeposito() {
                           </button>
                           <button
                             type="button"
-                            onClick={() => {
-                              setIngresoParaSalida(e);
-                              setCantidadSalida(1);
-                              setModalSalidaAbierto(true);
-                            }}
+                            onClick={() => abrirModalSalida(e)}
                             title="Registrar salida o despacho"
                           >
                             Salida
@@ -4454,23 +4737,63 @@ function ContenidoInventarioDeposito() {
                       <p className="subtle" id="groupInspectorNotes">
                         {g.notes || 'Sin observaciones'}
                       </p>
-                      <button
-                        className="btn primary btn-wide"
-                        id="editBtn"
-                        type="button"
-                        onClick={abrirModalEditarGrupoCad}
-                      >
-                        ✎ Editar propiedades
-                      </button>
-                      <button
-                        className="btn btn-wide"
-                        id="deleteBtn"
-                        style={{ marginTop: '8px', color: '#b24756' }}
-                        type="button"
-                        onClick={liberarCuadrantesGrupoActivo}
-                      >
-                        🗑 Liberar cuadrantes
-                      </button>
+                      {grupoEditandoGeometriaId === g.id ? (
+                        <div style={{ marginTop: '12px' }}>
+                          <div style={{ padding: '10px', marginBottom: '8px', borderRadius: '8px', background: 'rgba(234, 179, 8, 0.1)', border: '1px solid rgba(234, 179, 8, 0.3)', color: '#d97706', fontSize: '11px', fontWeight: 500 }}>
+                            ✏️ Editando cuadrantes sobre el plano ({celdasSeleccionadasCad.size} celdas seleccionadas).
+                          </div>
+                          <button
+                            className="btn primary btn-wide"
+                            id="saveGeometryBtn"
+                            type="button"
+                            onClick={guardarGeometriaGrupoCad}
+                          >
+                            💾 Guardar cuadrantes ({celdasSeleccionadasCad.size})
+                          </button>
+                          <button
+                            className="btn btn-wide"
+                            id="cancelGeometryBtn"
+                            style={{ marginTop: '8px' }}
+                            type="button"
+                            onClick={cancelarEdicionGeometriaGrupoCad}
+                          >
+                            ✖ Cancelar edición
+                          </button>
+                        </div>
+                      ) : (
+                        <>
+                          <button
+                            className="btn primary btn-wide"
+                            id="editBtn"
+                            type="button"
+                            onClick={abrirModalEditarGrupoCad}
+                          >
+                            ✎ Editar propiedades
+                          </button>
+                          <button
+                            className="btn btn-wide"
+                            id="editGeometryBtn"
+                            style={{ marginTop: '8px', color: '#0284c7', borderColor: '#38bdf8' }}
+                            type="button"
+                            onClick={iniciarEdicionGeometriaGrupoCad}
+                          >
+                            📐 Editar cuadrantes de la zona
+                          </button>
+                          <button
+                            className="btn btn-wide"
+                            id="deleteBtn"
+                            style={{ marginTop: '8px', color: '#b24756' }}
+                            type="button"
+                            onClick={liberarCuadrantesGrupoActivo}
+                          >
+                            {celdasSeleccionadasCad.size > 0 &&
+                            [...celdasSeleccionadasCad].some((c) => g.cells.includes(c)) &&
+                            [...celdasSeleccionadasCad].filter((c) => g.cells.includes(c)).length < g.cells.length
+                              ? `🗑 Liberar ${[...celdasSeleccionadasCad].filter((c) => g.cells.includes(c)).length} cuadrantes seleccionados`
+                              : '🗑 Liberar cuadrantes'}
+                          </button>
+                        </>
+                      )}
                     </>
                   );
                 })()}
@@ -5011,73 +5334,221 @@ function ContenidoInventarioDeposito() {
         </div>
       </div>
 
-      {/* MODAL CONTEXTUAL: SALIDA DE MERCANCÍA (P0-03) */}
-      {modalSalidaAbierto && ingresoParaSalida && (
-        <div className="modal-backdrop show" style={{ zIndex: 120 }}>
-          <div className="modal" style={{ maxWidth: '440px' }}>
-            <div className="modal-header">
-              <div>
-                <h2>Registrar Salida de Mercancía</h2>
-                <p>
-                  Despacho parcial o total sobre {ingresoParaSalida.number} ({ingresoParaSalida.product})
-                </p>
-              </div>
-              <button
-                type="button"
-                className="btn icon-btn"
-                onClick={() => setModalSalidaAbierto(false)}
-              >
-                ✕
-              </button>
-            </div>
-            <form onSubmit={manejarRegistrarSalida}>
-              <div className="modal-body">
-                <div className="field">
-                  <label>
-                    Cantidad a despachar (Disponible:{' '}
-                    {ingresoParaSalida.saldoDisponible !== undefined
-                      ? ingresoParaSalida.saldoDisponible
-                      : ingresoParaSalida.qty}{' '}
-                    {ingresoParaSalida.unit}) *
-                  </label>
-                  <input
-                    type="number"
-                    min="1"
-                    max={
-                      ingresoParaSalida.saldoDisponible !== undefined
-                        ? ingresoParaSalida.saldoDisponible
-                        : ingresoParaSalida.qty
-                    }
-                    required
-                    value={cantidadSalida}
-                    onChange={(e) => setCantidadSalida(Number(e.target.value) || 1)}
-                  />
+      {/* MODAL CONTEXTUAL: SALIDA DE MERCANCÍA (P0-03, COR-02, T-02) */}
+      {modalSalidaAbierto && ingresoParaSalida && (() => {
+        const saldoMax =
+          ingresoParaSalida.saldoDisponible !== undefined
+            ? ingresoParaSalida.saldoDisponible
+            : ingresoParaSalida.qty;
+        const celdasDisponibles = ingresoParaSalida.cuadrantesDetalle || [];
+
+        return (
+          <div className="modal-backdrop show" style={{ zIndex: 120 }}>
+            <div className="modal" style={{ maxWidth: '540px' }}>
+              <div className="modal-header">
+                <div>
+                  <h2 id="modalSalidaTitulo">Registrar Salida de Mercancía</h2>
+                  <p>
+                    Despacho sobre {ingresoParaSalida.number} — {ingresoParaSalida.product} (Cliente: {ingresoParaSalida.client})
+                  </p>
                 </div>
-                <div className="field">
-                  <label>Motivo / N° Guía de Remisión</label>
-                  <textarea
-                    placeholder="Ej.: Despacho a cliente según DUA / Factura 001-2026"
-                    value={motivoSalida}
-                    onChange={(e) => setMotivoSalida(e.target.value)}
-                  />
-                </div>
-              </div>
-              <div className="modal-footer">
                 <button
                   type="button"
-                  className="btn"
+                  className="btn icon-btn"
                   onClick={() => setModalSalidaAbierto(false)}
                 >
-                  Cancelar
-                </button>
-                <button type="submit" className="btn primary">
-                  Confirmar Salida
+                  ✕
                 </button>
               </div>
-            </form>
+              <form onSubmit={manejarRegistrarSalida}>
+                <div className="modal-body">
+                  {/* Selector Salida Parcial vs Liberar Todo */}
+                  <div style={{ display: 'flex', gap: '8px', marginBottom: '14px' }}>
+                    <button
+                      type="button"
+                      id="btnModoSalidaParcial"
+                      className={`btn ${!esSalidaTotal ? 'primary' : ''}`}
+                      style={{ flex: 1, padding: '9px 12px', fontWeight: 600, fontSize: '13px' }}
+                      onClick={() => {
+                        setEsSalidaTotal(false);
+                        if (cantidadSalida >= saldoMax) setCantidadSalida(Math.max(1, Math.min(saldoMax - 1, 1)));
+                      }}
+                    >
+                      📦 Salida Parcial
+                    </button>
+                    <button
+                      type="button"
+                      id="btnModoSalidaTotal"
+                      className={`btn ${esSalidaTotal ? 'primary' : ''}`}
+                      style={{ flex: 1, padding: '9px 12px', fontWeight: 600, fontSize: '13px' }}
+                      onClick={() => {
+                        setEsSalidaTotal(true);
+                        setCantidadSalida(saldoMax);
+                        setCeldasSeleccionadasSalida([...celdasDisponibles]);
+                      }}
+                    >
+                      🚀 Liberar Todo (Salida Total)
+                    </button>
+                  </div>
+
+                  {esSalidaTotal ? (
+                    <div style={{
+                      backgroundColor: 'rgba(239, 177, 81, 0.12)',
+                      border: '1px solid rgba(239, 177, 81, 0.4)',
+                      borderRadius: '8px',
+                      padding: '10px 12px',
+                      marginBottom: '14px',
+                      fontSize: '13px',
+                      color: '#b45309'
+                    }}>
+                      <strong>Salida Total:</strong> Se despachará el saldo completo de <strong>{saldoMax} {ingresoParaSalida.unit}</strong> y se liberarán automáticamente todas las celdas activas ({celdasDisponibles.length} cuadrantes). La cantidad queda bloqueada.
+                    </div>
+                  ) : (
+                    <div style={{
+                      backgroundColor: 'rgba(59, 130, 246, 0.08)',
+                      border: '1px solid rgba(59, 130, 246, 0.25)',
+                      borderRadius: '8px',
+                      padding: '10px 12px',
+                      marginBottom: '14px',
+                      fontSize: '13px',
+                      color: '#1e40af'
+                    }}>
+                      <strong>Salida Parcial:</strong> Ingrese la cantidad a despachar y seleccione qué cuadrantes específicos desea liberar. Las celdas no seleccionadas permanecerán ocupadas con el saldo restante.
+                    </div>
+                  )}
+
+                  <div className="field">
+                    <label>
+                      Cantidad a despachar (Disponible: {saldoMax} {ingresoParaSalida.unit}) *
+                    </label>
+                    <input
+                      id="inputCantidadSalida"
+                      type="number"
+                      step="any"
+                      min="0.0001"
+                      max={saldoMax}
+                      required
+                      disabled={esSalidaTotal}
+                      value={cantidadSalida}
+                      onChange={(e) => setCantidadSalida(Number(e.target.value) || 0)}
+                      style={{
+                        backgroundColor: esSalidaTotal ? 'var(--bg-muted, #f1f5f9)' : undefined,
+                        cursor: esSalidaTotal ? 'not-allowed' : undefined,
+                        fontWeight: esSalidaTotal ? 700 : 400
+                      }}
+                    />
+                  </div>
+
+                  {/* Selector interactivo de celdas a liberar */}
+                  <div className="field" style={{ marginTop: '12px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                      <label style={{ margin: 0, fontSize: '13px' }}>
+                        Cuadrantes a liberar ({esSalidaTotal ? celdasDisponibles.length : celdasSeleccionadasSalida.length} de {celdasDisponibles.length} seleccionados):
+                      </label>
+                      {!esSalidaTotal && celdasDisponibles.length > 0 && (
+                        <div style={{ display: 'flex', gap: '6px' }}>
+                          <button
+                            type="button"
+                            className="btn"
+                            style={{ fontSize: '11px', padding: '2px 8px' }}
+                            onClick={() => setCeldasSeleccionadasSalida([...celdasDisponibles])}
+                          >
+                            Marcar todos
+                          </button>
+                          <button
+                            type="button"
+                            className="btn"
+                            style={{ fontSize: '11px', padding: '2px 8px' }}
+                            onClick={() => setCeldasSeleccionadasSalida([])}
+                          >
+                            Desmarcar
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    <div style={{
+                      display: 'flex',
+                      flexWrap: 'wrap',
+                      gap: '6px',
+                      maxHeight: '120px',
+                      overflowY: 'auto',
+                      padding: '8px',
+                      backgroundColor: 'var(--bg-card, #f8fafc)',
+                      border: '1px solid var(--border-color, #cbd5e1)',
+                      borderRadius: '6px'
+                    }}>
+                      {celdasDisponibles.length === 0 ? (
+                        <span style={{ fontSize: '12px', color: '#64748b' }}>No hay cuadrantes activos asociados a este movimiento.</span>
+                      ) : (
+                        celdasDisponibles.map((c) => {
+                          const estaMarcada = esSalidaTotal || celdasSeleccionadasSalida.some(
+                            (sel) => sel.fila === c.fila && sel.columna === c.columna
+                          );
+                          return (
+                            <button
+                              key={`${c.fila}-${c.columna}`}
+                              type="button"
+                              disabled={esSalidaTotal}
+                              id={`chipCeldaSalida-${c.codigo || `F${c.fila+1}-C${c.columna+1}`}`}
+                              onClick={() => {
+                                if (esSalidaTotal) return;
+                                if (estaMarcada) {
+                                  setCeldasSeleccionadasSalida(prev => prev.filter(s => !(s.fila === c.fila && s.columna === c.columna)));
+                                } else {
+                                  setCeldasSeleccionadasSalida(prev => [...prev, c]);
+                                }
+                              }}
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '4px',
+                                padding: '4px 10px',
+                                borderRadius: '4px',
+                                fontSize: '12px',
+                                fontWeight: estaMarcada ? 700 : 500,
+                                border: estaMarcada ? '1px solid #2563eb' : '1px solid #cbd5e1',
+                                backgroundColor: estaMarcada ? '#dbeafe' : '#ffffff',
+                                color: estaMarcada ? '#1e40af' : '#475569',
+                                cursor: esSalidaTotal ? 'default' : 'pointer'
+                              }}
+                            >
+                              <span>{estaMarcada ? '✓' : '○'}</span>
+                              <span>{c.codigo || `F${c.fila+1}-C${c.columna+1}`}</span>
+                            </button>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="field" style={{ marginTop: '12px' }}>
+                    <label>Motivo / N° Guía de Remisión</label>
+                    <textarea
+                      id="inputMotivoSalida"
+                      placeholder="Ej.: Despacho a cliente según DUA / Factura 001-2026"
+                      value={motivoSalida}
+                      onChange={(e) => setMotivoSalida(e.target.value)}
+                    />
+                  </div>
+                </div>
+                <div className="modal-footer">
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => setModalSalidaAbierto(false)}
+                  >
+                    Cancelar
+                  </button>
+                  <button type="submit" id="btnConfirmarSalida" className="btn primary">
+                    {esSalidaTotal ? 'Confirmar Salida Total' : 'Confirmar Salida Parcial'}
+                  </button>
+                </div>
+              </form>
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
 
 
@@ -5531,7 +6002,7 @@ function ContenidoInventarioDeposito() {
           padding: 24px;
           display: flex;
           align-items: flex-start;
-          justify-content: center;
+          justify-content: flex-start;
           position: relative;
         }
         .dark .v4-scroll {
@@ -5541,7 +6012,6 @@ function ContenidoInventarioDeposito() {
         }
         #v4MapCanvas {
           display: block;
-          cursor: crosshair;
           touch-action: none;
           image-rendering: auto;
           margin: 0 auto;

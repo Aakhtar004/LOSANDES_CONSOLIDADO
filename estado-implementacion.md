@@ -237,12 +237,33 @@
         - **P09:** Cambio de piso y almacén (aislamiento total, mercancía no se pierde ni sangra - PASSED).
         - **P10:** Verificación visual y de datos (12 asignaciones activas en PostgreSQL correlacionadas al 100% con canvas - PASSED).
       - **Evidencias Oficiales:** Reporte HTML `evidencias_playwright/reporte_playwright_persistencia_gps.html`, 10 capturas de pantalla (`P01_...` a `P10_...`), video en `videos_persistencia/` y traza `trace_suite_persistencia.zip`.
-  12. **Autoajuste Bidimensional de Vista en Plano y Diseñador CAD para Almacenes de Gran Escala (HAL-042):**
-      - **Objetivo:** Garantizar que los almacenes de gran escala (ej. 40x26 o 59x70 cuadrantes) se visualicen completos sin cortes horizontales ni verticales, calculando dinámicamente la escala óptima en función de ambas dimensiones del contenedor.
-      - **Implementación Técnica:**
-        1. Algoritmo bidimensional: `celdaOptima = Math.min(espacioDisponibleW / COLS, espacioDisponibleH / ROWS)`, eliminando los cortes verticales en ambos lienzos (`#v4MapCanvas` y `#floorCanvas`).
-        2. Reactividad con `ResizeObserver`: adaptación en tiempo real al cambiar el tamaño de ventana o alternar pestañas.
-        3. Botones «Ajustar» (`#v4ZoomFit` y `#zoomFit`): recalculan y fuerzan la vista completa al 100% de cobertura disponible.
-        4. Modo manual respetado: si el operador altera el zoom manualmente con `+` o `-`, el autoajuste se desactiva hasta presionar «Ajustar» o cambiar de depósito.
-      - **Verificación:** Suite Playwright `tests_playwright_persistencia_gps.py` (10/10 PASSED) y compilación TypeScript limpia (`tsc --noEmit` código 0).
+  13. **Ejecución del Plan Maestro de Correcciones M03–M06 (28 de octubre de 2026):**
+      - **Objetivo:** Resolver integralmente las observaciones del documento `CORRECCIONES.docx` y la matriz directriz `MAESTRO_CORRECCIONES_M03_M06_ANALISIS_GITHUB_2026-10-26.md`, priorizando integridad de transacciones, salidas parciales/totales, desacople documental, asignación de almacén y edición en Diseñador CAD.
+      - **Implementaciones Clave Realizadas:**
+        1. **Fase 0 (Diagnóstico & Respaldo):** Generado respaldo físico transaccional `respaldo_pre_migracion_20261028_105256.sql` (864 KB) en PostgreSQL 17 antes de cualquier modificación.
+        2. **Fase 1 & 2 (COR-02, COR-08, T-01, T-02):**
+           - En `inventarios.repositorio.ts`: corrección de `cuadrantesLiberados` para contar estrictamente `resultadoLib.rowCount` de celdas liberadas.
+           - Eliminación de la mutación automática de `operacion.expedientes_documentales.estado = 'traspaso'` al llegar el saldo físico a 0. Se registra el evento de salida en la línea de tiempo de auditoría sin alterar el estado de custodia documental del expediente original.
+           - En `inventario-deposito/page.tsx`: Modal de despacho con selección entre «Salida Parcial» y «Salida Total (Liberar todo)». En Salida Total la cantidad se bloquea al saldo completo remanente y se marcan todas las celdas activas para liberación.
+        3. **Fase 3 (COR-11, COR-12):**
+           - En `archivo-documental/page.tsx`: En el formulario de creación de expediente, el campo de almacén inicia vacío (`null`) y deshabilitado con aviso explicativo («El almacén y cuadrantes se asignan en M03 al ubicar la mercancía»).
+           - Acción directa «Sin ubicación en depósito» en la tabla M06 que redirige a M03 con `?modo=asignar&expedienteId=UUID&ingreso=...` precargando los datos en la tarjeta de asignación de celdas.
+        4. **Fase 4 (COR-01, COR-04, T-03, T-04, T-10):**
+           - En Diseñador CAD: acciones diferenciadas «Editar propiedades» (`#editBtn`), «Editar cuadrantes de la zona» (`#editGeometryBtn`) y «Liberar cuadrantes» (`#deleteBtn`).
+           - Soporte de liberación selectiva de cuadrantes individuales sin borrar la zona completa.
+           - Protección estricta RN-08 tanto en frontend como en transacción backend: bloqueo con `BadRequestException` ante cualquier intento de deszonificar cuadrantes con mercancía activa.
+        5. **Fase 5 (COR-03, T-06):**
+           - En reubicación: eliminación del fallback silencioso a Piso 1. Si el piso destino no existe, el servidor responde con HTTP 404 (`NotFoundException`) y mensaje explícito.
+        6. **Fase 6 (COR-05, COR-07, COR-13):**
+           - Herramienta explícita «Mano / Pan» vs «Selección» en la barra de herramientas del plano para navegación direccional sin generar selecciones accidentales.
+           - Tabla M06 compactada a 7 columnas proporcionales sin scroll horizontal excesivo.
+           - Acción «Eliminar» en M06 renombrada a «Archivar expediente / Dar de baja» preservando soft-delete y trazabilidad.
+      - **Suites de Pruebas Automatizadas Playwright Exclusivas (9/9 PASSED):**
+        - `tests_playwright_salidas_documental.py`: 3/3 PASSED (COR-02, COR-08, T-01, T-02).
+        - `tests_playwright_m06_m03_flujo.py`: 2/2 PASSED (COR-11, COR-12).
+        - `tests_playwright_cad_reubicacion_cor.py`: 4/4 PASSED (COR-01, COR-03, COR-04, COR-05, RN-08).
+      - **Compilaciones de Producción:**
+        - `gestion-operativa-web`: `pnpm run build` exit code 0 (20/20 rutas estáticas Next.js 15.1.0).
+        - `gestion-operativa-api`: `pnpm run build` exit code 0 (NestJS compilado limpiamente).
+
 

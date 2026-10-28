@@ -495,6 +495,10 @@ export class RegistrarSalidaDepositoDto {
   cantidadSalida!: number;
 
   @IsOptional()
+  @IsBoolean()
+  liberarTodo?: boolean;
+
+  @IsOptional()
   @IsString()
   numeroSalida?: string;
 
@@ -508,6 +512,8 @@ export class RegistrarSalidaDepositoDto {
 
   @IsOptional()
   @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => CuadranteAsignadoDto)
   cuadrantesLiberar?: CuadranteAsignadoDto[];
 
   @IsOptional()
