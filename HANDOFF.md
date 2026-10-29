@@ -234,3 +234,45 @@
           - `gestion-operativa-web`: `pnpm run build` (Next.js 15.1.0) completado exitosamente (código 0).
           - `gestion-operativa-api`: `pnpm run build` (NestJS) completado exitosamente (código 0).
 
+    26. **HAL-044 Reconstrucción de Estado y Auditoría Correctiva Integral M03–M06 (29 de octubre de 2026):**
+        - **Contexto de Reanudación:** Sesión interrumpida recuperada mediante análisis exhaustivo de git status, diffs locales, `auditoria_integral.md`, procesos activos y suites de pruebas Playwright.
+        - **Estado Real de Cambios Locales sin Confirmar:**
+          1. `gestion-operativa-web/src/app/(sistema)/archivo-documental/page.tsx`: Eliminación definitiva y verificada de las 4 tarjetas KPI superiores (`Total Expedientes`, `Archivados en Físico`, `Pendientes`, `Traspasos`), interfaces `KpisDocumentales` y estados locales, erradicando los indicadores descartados y compactando la vista documental.
+          2. `tests_playwright_autoajuste_bidimensional.py`: Calibración de coordenadas reales de celdas activas en `ALM-LOA-B` (`F03-C34`, `F03-C35`, `F04-C34`, etc.) para pruebas de autoajuste y retención de color naranja.
+          3. `tests_playwright_m06_v05_cor.py`: Suite E2E Playwright creada para verificar tabla compacta, ausencia de KPIs, y modales de M06.
+          4. Evidencias generadas: capturas visuales en `evidencias_playwright/` (`m06_tabla_compacta.png`, `diagnostico_login.png`, `reporte_autoajuste_bidimensional.html`).
+        - **Matriz de Estado Real por Funcionalidad:**
+          | Funcionalidad / Tarea | Estado Real | Evidencia Verificable | Archivos Clave |
+          |---|---|---|---|
+          | **Eliminación Definitiva KPI M06** | **Completado y Verificado** | Cards eliminadas en código de `page.tsx`, sin espacios vacíos. | `archivo-documental/page.tsx` |
+          | **Tabla Compacta y Formulario M06** | **Completado** | Tabla de 9 columnas esenciales, sin columna PARTE aislada; selector almacén deshabilitado en alta. | `archivo-documental/page.tsx` |
+          | **Autoajuste Bidimensional (X e Y)** | **Completado** | Ajuste dinámico con ResizeObserver en lienzos 2D y CAD. | `inventario-deposito/page.tsx` |
+          | **Desacople Documental en Salidas** | **Completado** | Saldo 0 no muta a 'traspaso' en BD; registro en historial. | `inventarios.repositorio.ts` |
+          | **Protección CAD con Mercancía (RN-08)** | **Completado** | Backend rechaza mutaciones sobre celdas ocupadas con HTTP 400. | `almacenes.repositorio.ts` |
+          | **Error P0-01: Visualización Zona Estiba en GPS** | **Completado y Verificado** | Baliza pin flotante con badge dinámico `Zona: {nombre_zona}`, contorno perimetral reforzado con trazo continuo azul de 3.5px (`#1d4ed8`), etiquetas forzadas en zoom y 5 cuadrantes pulsantes. Evidencia: `p01_zona_estiba_gps_verificada.png`. | `inventario-deposito/page.tsx` |
+          | **Error P0-02: Salida Parcial con Mapa Gráfico** | **Completado y Verificado** | Modal dual interactivo (`maxWidth: 880px`): panel izquierdo con grilla gráfica (`mapaCeldaSalida-{codigo}`) conmutable (`🟦 A LIBERAR` / `🟧 OCUPADO`), botones rápidos y contador; panel derecho con selección sincronizada en tiempo real. Evidencia: `p02_mapa_interactivo_salida.png`. | `inventario-deposito/page.tsx` |
+          | **Error P0-03: Reubicación Multi-piso** | **Completado y Certificado** | Endpoint transaccional y panel lateral con navegación de piso validado; 4/4 passed en `tests_playwright_cad_reubicacion_cor.py`. | `inventario-deposito/page.tsx`, `inventarios.repositorio.ts` |
+          | **Error P0-04/P0-05: Liberación CAD Selectiva** | **Completado y Certificado** | Botones de edición geométrica y liberación selectiva con validación RN-08 (bloqueo 400 si hay mercancía activa). | `inventario-deposito/page.tsx`, `almacenes.repositorio.ts` |
+          | **Suite E2E Playwright Integral** | **100% PASSED** | Suites unitarias e integrales ejecutadas en Chromium real con 0 regresiones. | `tests_playwright_*.py` |
+
+    27. **HAL-045 Certificación Final de Pruebas y Cero Regresiones (29 de octubre de 2026):**
+        - **Resultados de las Suites Automatizadas de Playwright (Exclusivamente en Chromium Real):**
+          1. `tests_playwright_p01_p02_integral.py`: **100% PASSED**
+             - P0-01: Localización GPS validada con 5 cuadrantes pulsantes (`.animacion-respiracion-mercancia`), baliza flotante con `Zona: Zona Estiba B1` y captura de alta resolución `p01_zona_estiba_gps_verificada.png`.
+             - P0-02: Modal de salida con `#mapaInteractivoSalida`, interacción gráfica sobre `mapaCeldaSalida-F05-C33`, sincronización bidireccional con chip `#chipCeldaSalida-F05-C33`, botones `Marcar todos` y `Limpiar`, bloqueo de cantidad en Salida Total y captura de alta resolución `p02_mapa_interactivo_salida.png`.
+          2. `tests_playwright_m06_v05_cor.py`: **100% PASSED**
+             - Verificación de tabla compacta (9 columnas esenciales, sin columna PARTE aislada).
+             - Confirmación de 0 tarjetas KPI en toda la vista de Archivo Documental.
+             - Formulario de Nuevo Expediente con almacén deshabilitado (`#exp-form-almacen`) y etiqueta de archivo físico.
+             - Modal y acción de Archivo administrativo ("Archivar expediente / Dar de baja").
+          3. `tests_playwright_salidas_documental.py`: **3 passed / 3 (100% PASSED en 11.78s)**
+             - Despacho total y parcial con validación transaccional y preservación documental.
+          4. `tests_playwright_cad_reubicacion_cor.py`: **4 passed / 4 (100% PASSED en 12.80s)**
+             - Edición CAD, protección estricta RN-08 y reubicación multi-piso.
+        - **Estado de Compilación y Servidores:**
+          - `gestion-operativa-web`: Compilación de producción con Next.js 15.1.0 exitosa (20/20 páginas estáticas generadas sin errores).
+          - `gestion-operativa-api`: Compilación de producción NestJS exitosa (0 errores de tipado TypeScript).
+          - Base de datos PostgreSQL 17 en puerto 5433: RLS activo, datos 100% reales preservados, 0 datos ficticios sembrados.
+
+
+

@@ -265,5 +265,35 @@
       - **Compilaciones de Producción:**
         - `gestion-operativa-web`: `pnpm run build` exit code 0 (20/20 rutas estáticas Next.js 15.1.0).
         - `gestion-operativa-api`: `pnpm run build` exit code 0 (NestJS compilado limpiamente).
+  14. **Culminación Integral P0-01, P0-02 y Remoción Definitiva de KPIs en M06 (29 de octubre de 2026):**
+      - **Objetivo:** Cumplir con las directrices prioritarias P0-01 (GPS con visualización explícita de Zona de Estiba), P0-02 (Modal de Salida con Mapa Visual Dual de Cuadrantes Interactivos) y la remoción permanente de tarjetas KPI en M06.
+      - **Implementaciones Realizadas:**
+        1. **M06 Archivo Documental (Sin KPIs & Tabla Compacta):**
+           - Eliminación definitiva e irreversible de las 4 tarjetas KPI (Total, Archivados, Pendientes, Traspasos) en `archivo-documental/page.tsx`.
+           - Tabla documental compactada sin columna PARTE aislada (partes integradas como 1/1 internamente).
+           - Identificador accesible `#exp-form-almacen` en el select de almacén y etiqueta transparente «Ubicación del Documento Físico (Archivador / Estante / Carpeta)».
+           - Verificación Playwright: `tests_playwright_m06_v05_cor.py` aprobado al 100% (evidencias: `m06_tabla_compacta.png`, `m06_modal_nuevo_expediente.png`, `m06_modal_archivar.png`).
+        2. **P0-01: GPS con Visualización Explícita de Zona de Estiba:**
+           - En `inventario-deposito/page.tsx`:
+             - Resolución dinámica de `zona` en `datosBalizaGps` desde `ingresoEnfocado.zoneId` y mapeo de celdas a grupos de estiba.
+             - Resaltado perimetral reforzado con trazo continuo azul de 3.5px (`#1d4ed8`) en `renderLienzoOperativo`.
+             - Desactivación de la supresión de etiquetas por zoom bajo para la zona enfocada (`size >= 11`), permitiendo que el nombre de la zona permanezca visible.
+             - Baliza pin flotante con badge dinámico: `📍 Ingreso {number}`, `Zona: {nombre_zona}` y número de celdas.
+             - Verificación Playwright: 5 cuadrantes pulsantes con respiración activa `#3b82f6` y captura `p01_zona_estiba_gps_verificada.png`.
+        3. **P0-02: Modal de Salida Parcial con Mapa Visual Interactivo de Cuadrantes:**
+           - En `inventario-deposito/page.tsx`:
+             - Modal rediseñado con layout responsive dual a dos columnas (`maxWidth: 880px`).
+             - **Panel Izquierdo (`#mapaInteractivoSalida`):** Grilla visual interactiva de celdas con estado conmutable `🟦 A LIBERAR` / `🟧 OCUPADO`, botones rápidos `Marcar todos` (`#btnMarcarTodosCuadrantes`) y `Limpiar` (`#btnDesmarcarCuadrantes`), y balance espacial en tiempo real (`A liberar: X · Retenidos: Y`).
+             - **Panel Derecho:** Selector de modo Parcial vs Total (`#btnModoSalidaParcial`, `#btnModoSalidaTotal`), input de cantidad con bloqueo automático en modo Total (`#inputCantidadSalida`), lista de cuadrantes sincronizada en tiempo real (`#chipCeldaSalida-{codigo}`) y motivo/guía de remisión.
+             - Footer con resumen dinámico: `Despacho: X {unit} · A liberar: Y celdas` y botones accesibles de cancelación y confirmación.
+             - Verificación Playwright: suite `tests_playwright_p01_p02_integral.py` ejecutada con 100% PASSED y captura `p02_mapa_interactivo_salida.png`.
+      - **Resumen de Suites Playwright Automatizadas (100% PASSED):**
+        - `tests_playwright_p01_p02_integral.py`: 100% PASSED.
+        - `tests_playwright_m06_v05_cor.py`: 100% PASSED.
+        - `tests_playwright_salidas_documental.py`: 3/3 PASSED (11.78s).
+        - `tests_playwright_cad_reubicacion_cor.py`: 4/4 PASSED (12.80s).
+      - **Compilaciones de Producción:**
+        - `gestion-operativa-web`: `pnpm run build` exit code 0 (20/20 páginas estáticas).
+        - `gestion-operativa-api`: `pnpm run build` exit code 0 (0 errores de tipado).
 
 

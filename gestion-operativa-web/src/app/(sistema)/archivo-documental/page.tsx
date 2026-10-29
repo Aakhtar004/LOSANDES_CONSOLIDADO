@@ -111,12 +111,6 @@ function estaUbicadoEnDeposito(exp: ExpedienteDocumental | null | undefined): bo
   return tieneAlmacen && tieneCuadrantes;
 }
 
-export interface KpisDocumentales {
-  total: number;
-  archivados: number;
-  pendientes: number;
-  traspasos: number;
-}
 
 export interface AlmacenRef {
   id: string;
@@ -149,13 +143,6 @@ export default function PaginaControlDocumental() {
   const [almacenes, setAlmacenes] = useState<AlmacenRef[]>([]);
   const [clientes, setClientes] = useState<ClienteRef[]>([]);
 
-  // KPIs
-  const [kpis, setKpis] = useState<KpisDocumentales>({
-    total: 0,
-    archivados: 0,
-    pendientes: 0,
-    traspasos: 0,
-  });
 
   // Filtros
   const [busqueda, setBusqueda] = useState('');
@@ -255,13 +242,11 @@ export default function PaginaControlDocumental() {
         total: number;
         pagina: number;
         limite: number;
-        kpis: KpisDocumentales;
       }>(`/archivo/expedientes-documentales?${params.toString()}`);
 
       if (res) {
         setExpedientes(res.items || []);
         setTotalItems(res.total || 0);
-        setKpis(res.kpis || { total: 0, archivados: 0, pendientes: 0, traspasos: 0 });
       }
     } catch (err: any) {
       setError(err?.message || 'Error al consultar expedientes documentales');
@@ -642,82 +627,6 @@ export default function PaginaControlDocumental() {
         </div>
       )}
 
-      {/* ==================================================================== */}
-      {/* 4 TARJETAS DE INDICADORES (KPIS) CALCULADOS SOBRE LOS FILTROS */}
-      {/* ==================================================================== */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Total */}
-        <div className="p-4 rounded-xl border border-border bg-card shadow-sm">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-              Total Expedientes
-            </span>
-            <FileText className="w-4 h-4 text-blue-600" />
-          </div>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-2xl font-bold text-foreground">{kpis.total}</span>
-            <span className="text-xs text-muted-foreground">filtrados</span>
-          </div>
-          <p className="text-[11px] text-muted-foreground mt-1">Ingresos y salidas documentados</p>
-        </div>
-
-        {/* Archivados en Físico */}
-        <div className="p-4 rounded-xl border border-border bg-card shadow-sm">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-              Archivados en Físico
-            </span>
-            <FileCheck2 className="w-4 h-4 text-emerald-600" />
-          </div>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-2xl font-bold text-emerald-600 dark:text-emerald-400">
-              {kpis.archivados}
-            </span>
-            <span className="text-xs text-muted-foreground">
-              {kpis.total > 0 ? Math.round((kpis.archivados / kpis.total) * 100) : 0}%
-            </span>
-          </div>
-          <p className="text-[11px] text-muted-foreground mt-1">Con estante y archivador confirmado</p>
-        </div>
-
-        {/* Pendientes */}
-        <div className="p-4 rounded-xl border border-border bg-card shadow-sm">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-              Pendientes
-            </span>
-            <Clock className="w-4 h-4 text-amber-600" />
-          </div>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-2xl font-bold text-amber-600 dark:text-amber-400">
-              {kpis.pendientes}
-            </span>
-            {kpis.pendientes > 0 && (
-              <span className="px-1.5 py-0.5 text-[10px] font-semibold bg-amber-500/10 text-amber-600 rounded">
-                Requiere motivo
-              </span>
-            )}
-          </div>
-          <p className="text-[11px] text-muted-foreground mt-1">Por regularizar o documentación en tránsito</p>
-        </div>
-
-        {/* Traspasos */}
-        <div className="p-4 rounded-xl border border-border bg-card shadow-sm">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-              Traspasos
-            </span>
-            <ArrowRightLeft className="w-4 h-4 text-purple-600" />
-          </div>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-2xl font-bold text-purple-600 dark:text-purple-400">
-              {kpis.traspasos}
-            </span>
-            <span className="text-xs text-muted-foreground">sin físico</span>
-          </div>
-          <p className="text-[11px] text-muted-foreground mt-1">Movimientos que no requieren archivo físico</p>
-        </div>
-      </div>
 
       {/* ==================================================================== */}
       {/* BARRA DE BÚSQUEDA Y FILTROS COMBINABLES */}
@@ -1277,6 +1186,7 @@ export default function PaginaControlDocumental() {
                     )}
                   </div>
                   <select
+                    id="exp-form-almacen"
                     value={formAlmacenId}
                     onChange={(e) => setFormAlmacenId(e.target.value)}
                     disabled={!modalEditar}

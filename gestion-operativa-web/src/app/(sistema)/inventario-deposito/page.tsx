@@ -735,6 +735,21 @@ function ContenidoInventarioDeposito() {
     const beaconX = ((minC + maxC + 1) / 2) * sz + PAD_OP;
     const beaconY = minR * sz + PAD_OP;
 
+    let zonaEnfocada: any = null;
+    if (ingresoEnfocado.zoneId) {
+      zonaEnfocada = gruposNivelActual.find((g) => g.id === ingresoEnfocado.zoneId) || null;
+    }
+    if (!zonaEnfocada && celdasCoords.length > 0) {
+      for (const coord of celdasCoords) {
+        const idx = coord.fila * COLS + coord.columna;
+        const g = mapeoGruposPorCelda[idx];
+        if (g) {
+          zonaEnfocada = g;
+          break;
+        }
+      }
+    }
+
     return {
       sz,
       coords: celdasCoords,
@@ -742,8 +757,9 @@ function ContenidoInventarioDeposito() {
       beaconX,
       beaconY,
       ingreso: ingresoEnfocado,
+      zona: zonaEnfocada,
     };
-  }, [ingresoEnfocadoId, ingresos, nivelActivo, almacenActivo, zoomOp, COLS, labels, pisoCoincideConNivelActivo]);
+  }, [ingresoEnfocadoId, ingresos, nivelActivo, almacenActivo, zoomOp, COLS, labels, pisoCoincideConNivelActivo, gruposNivelActual, mapeoGruposPorCelda]);
 
 
   const showToast = useCallback((msg: string, kind: 'success' | 'error' | 'info' | '' = '') => {
@@ -1452,10 +1468,11 @@ function ContenidoInventarioDeposito() {
       const c = i % COLS;
       const x = c * size;
       const y = r * size;
-      const color = TYPES[group.type]?.color || '#607085';
+      const esZonaEnfocada = Boolean(datosBalizaGps?.zona && datosBalizaGps.zona.id === group.id);
+      const color = esZonaEnfocada ? '#1d4ed8' : (TYPES[group.type]?.color || '#607085');
 
       ctx.strokeStyle = color;
-      ctx.lineWidth = 2;
+      ctx.lineWidth = esZonaEnfocada ? 3.5 : 2;
       ctx.beginPath();
       if (!r || mapeoGruposPorCelda[i - COLS]?.id !== group.id) {
         ctx.moveTo(x, y + 1);
@@ -1476,25 +1493,33 @@ function ContenidoInventarioDeposito() {
       ctx.stroke();
     }
 
-    // 5. Etiquetas de zonas con fondo de color y texto
+    // 5. Etiquetas de zonas con fondo de color y texto (con soporte para vistas alejadas y zona enfocada)
     for (const zone of gruposNivelActual) {
-      if (!zone.cells.length || size < 18) continue;
+      if (!zone.cells.length) continue;
+      const esZonaEnfocada = Boolean(datosBalizaGps?.zona && datosBalizaGps.zona.id === zone.id);
+      if (size < 11 && !esZonaEnfocada) continue;
+
       const minCell = Math.min(...zone.cells);
       const r = Math.floor(minCell / COLS);
       const c = minCell % COLS;
-      let text = zone.name;
-      ctx.font = 'bold 11px system-ui';
-      while (ctx.measureText(text).width > Math.min(162, (COLS - c) * size) - 22 && text.length > 6) {
+      let text = esZonaEnfocada ? `📍 ZONA: ${zone.name}` : zone.name;
+      ctx.font = esZonaEnfocada ? 'bold 12px system-ui' : 'bold 11px system-ui';
+      while (ctx.measureText(text).width > Math.min(220, (COLS - c) * size) - 22 && text.length > 6) {
         text = text.slice(0, -2) + '…';
       }
-      const wd = Math.min(170, ctx.measureText(text).width + 17);
-      ctx.fillStyle = TYPES[zone.type]?.color || '#607085';
+      const wd = Math.min(240, ctx.measureText(text).width + (esZonaEnfocada ? 24 : 17));
+      ctx.fillStyle = esZonaEnfocada ? '#1e40af' : (TYPES[zone.type]?.color || '#607085');
       ctx.beginPath();
-      ctx.roundRect(c * size + 4, r * size + 3, wd, 19, 5);
+      ctx.roundRect(c * size + 4, r * size + 3, wd, esZonaEnfocada ? 22 : 19, 5);
       ctx.fill();
+      if (esZonaEnfocada) {
+        ctx.strokeStyle = '#93c5fd';
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+      }
       ctx.fillStyle = '#fff';
       ctx.textAlign = 'left';
-      ctx.fillText(text, c * size + 12, r * size + 16);
+      ctx.fillText(text, c * size + 10, r * size + (esZonaEnfocada ? 16 : 15));
     }
 
     ctx.restore();
@@ -1516,6 +1541,7 @@ function ContenidoInventarioDeposito() {
     mapaOcupacionNivel,
     celdasSeleccionadasOp,
     ingresoEnfocadoId,
+    datosBalizaGps,
     ghostActivo,
     ghostAlpha,
     ingresos,
@@ -3448,13 +3474,18 @@ function ContenidoInventarioDeposito() {
                         );
                       }}
                     >
-                      {/* Badge con N° de Ingreso y Producto */}
-                      <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-900/95 dark:bg-slate-800/95 text-white text-[11px] font-bold shadow-xl border border-blue-400 backdrop-blur-sm whitespace-nowrap mb-1 animate-bounce duration-1000">
+                      {/* Badge con N° de Ingreso, Zona y Producto */}
+                      <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-900/95 dark:bg-slate-800/95 text-white text-[11px] font-bold shadow-2xl border-2 border-blue-400 backdrop-blur-sm whitespace-nowrap mb-1 animate-bounce duration-1000">
                         <span className="flex h-2 w-2 relative">
                           <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"></span>
                           <span className="relative inline-flex rounded-full h-2 w-2 bg-blue-500"></span>
                         </span>
                         <span>📍 Ingreso {datosBalizaGps.ingreso.number}</span>
+                        {datosBalizaGps.zona && (
+                          <span className="px-2 py-0.5 rounded bg-blue-600 text-[10px] text-white font-bold border border-blue-400/60 shadow-xs">
+                            Zona: {datosBalizaGps.zona.name}
+                          </span>
+                        )}
                         <span className="text-[10px] text-blue-300 font-medium">({datosBalizaGps.coords.length} celdas)</span>
                       </div>
 
@@ -5344,7 +5375,7 @@ function ContenidoInventarioDeposito() {
 
         return (
           <div className="modal-backdrop show" style={{ zIndex: 120 }}>
-            <div className="modal" style={{ maxWidth: '540px' }}>
+            <div className="modal" style={{ maxWidth: '880px', width: '95vw', maxHeight: '92vh', overflowY: 'auto' }}>
               <div className="modal-header">
                 <div>
                   <h2 id="modalSalidaTitulo">Registrar Salida de Mercancía</h2>
@@ -5361,7 +5392,7 @@ function ContenidoInventarioDeposito() {
                 </button>
               </div>
               <form onSubmit={manejarRegistrarSalida}>
-                <div className="modal-body">
+                <div className="modal-body" style={{ padding: '16px' }}>
                   {/* Selector Salida Parcial vs Liberar Todo */}
                   <div style={{ display: 'flex', gap: '8px', marginBottom: '14px' }}>
                     <button
@@ -5417,132 +5448,276 @@ function ContenidoInventarioDeposito() {
                     </div>
                   )}
 
-                  <div className="field">
-                    <label>
-                      Cantidad a despachar (Disponible: {saldoMax} {ingresoParaSalida.unit}) *
-                    </label>
-                    <input
-                      id="inputCantidadSalida"
-                      type="number"
-                      step="any"
-                      min="0.0001"
-                      max={saldoMax}
-                      required
-                      disabled={esSalidaTotal}
-                      value={cantidadSalida}
-                      onChange={(e) => setCantidadSalida(Number(e.target.value) || 0)}
-                      style={{
-                        backgroundColor: esSalidaTotal ? 'var(--bg-muted, #f1f5f9)' : undefined,
-                        cursor: esSalidaTotal ? 'not-allowed' : undefined,
-                        fontWeight: esSalidaTotal ? 700 : 400
-                      }}
-                    />
-                  </div>
-
-                  {/* Selector interactivo de celdas a liberar */}
-                  <div className="field" style={{ marginTop: '12px' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-                      <label style={{ margin: 0, fontSize: '13px' }}>
-                        Cuadrantes a liberar ({esSalidaTotal ? celdasDisponibles.length : celdasSeleccionadasSalida.length} de {celdasDisponibles.length} seleccionados):
-                      </label>
-                      {!esSalidaTotal && celdasDisponibles.length > 0 && (
-                        <div style={{ display: 'flex', gap: '6px' }}>
-                          <button
-                            type="button"
-                            className="btn"
-                            style={{ fontSize: '11px', padding: '2px 8px' }}
-                            onClick={() => setCeldasSeleccionadasSalida([...celdasDisponibles])}
-                          >
-                            Marcar todos
-                          </button>
-                          <button
-                            type="button"
-                            className="btn"
-                            style={{ fontSize: '11px', padding: '2px 8px' }}
-                            onClick={() => setCeldasSeleccionadasSalida([])}
-                          >
-                            Desmarcar
-                          </button>
-                        </div>
-                      )}
-                    </div>
-
+                  {/* Layout a dos columnas: Izquierda Mapa Interactivo, Derecha Parámetros */}
+                  <div style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
+                    gap: '16px',
+                    alignItems: 'start'
+                  }}>
+                    {/* PANEL IZQUIERDO: MAPA INTERACTIVO DE CUADRANTES OCUPADOS */}
                     <div style={{
                       display: 'flex',
-                      flexWrap: 'wrap',
-                      gap: '6px',
-                      maxHeight: '120px',
-                      overflowY: 'auto',
-                      padding: '8px',
+                      flexDirection: 'column',
+                      gap: '10px',
                       backgroundColor: 'var(--bg-card, #f8fafc)',
                       border: '1px solid var(--border-color, #cbd5e1)',
-                      borderRadius: '6px'
+                      borderRadius: '10px',
+                      padding: '14px',
                     }}>
-                      {celdasDisponibles.length === 0 ? (
-                        <span style={{ fontSize: '12px', color: '#64748b' }}>No hay cuadrantes activos asociados a este movimiento.</span>
-                      ) : (
-                        celdasDisponibles.map((c) => {
-                          const estaMarcada = esSalidaTotal || celdasSeleccionadasSalida.some(
-                            (sel) => sel.fila === c.fila && sel.columna === c.columna
-                          );
-                          return (
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <div>
+                          <span style={{ fontWeight: 700, fontSize: '13px', color: 'var(--text-foreground, #0f172a)', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                            <span>🗺️ Mapa Visual de Cuadrantes</span>
+                          </span>
+                          <span style={{ fontSize: '11px', color: '#64748b' }}>
+                            {ingresoParaSalida.pisoNumero ? `Piso ${ingresoParaSalida.pisoNumero}` : 'Piso 1'} · {celdasDisponibles.length} cuadrantes en estiba
+                          </span>
+                        </div>
+                        {!esSalidaTotal && celdasDisponibles.length > 0 && (
+                          <div style={{ display: 'flex', gap: '6px' }}>
                             <button
-                              key={`${c.fila}-${c.columna}`}
                               type="button"
-                              disabled={esSalidaTotal}
-                              id={`chipCeldaSalida-${c.codigo || `F${c.fila+1}-C${c.columna+1}`}`}
-                              onClick={() => {
-                                if (esSalidaTotal) return;
-                                if (estaMarcada) {
-                                  setCeldasSeleccionadasSalida(prev => prev.filter(s => !(s.fila === c.fila && s.columna === c.columna)));
-                                } else {
-                                  setCeldasSeleccionadasSalida(prev => [...prev, c]);
-                                }
-                              }}
-                              style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: '4px',
-                                padding: '4px 10px',
-                                borderRadius: '4px',
-                                fontSize: '12px',
-                                fontWeight: estaMarcada ? 700 : 500,
-                                border: estaMarcada ? '1px solid #2563eb' : '1px solid #cbd5e1',
-                                backgroundColor: estaMarcada ? '#dbeafe' : '#ffffff',
-                                color: estaMarcada ? '#1e40af' : '#475569',
-                                cursor: esSalidaTotal ? 'default' : 'pointer'
-                              }}
+                              className="btn"
+                              id="btnMarcarTodosCuadrantes"
+                              style={{ fontSize: '11px', padding: '3px 8px' }}
+                              onClick={() => setCeldasSeleccionadasSalida([...celdasDisponibles])}
                             >
-                              <span>{estaMarcada ? '✓' : '○'}</span>
-                              <span>{c.codigo || `F${c.fila+1}-C${c.columna+1}`}</span>
+                              Marcar todos
                             </button>
-                          );
-                        })
-                      )}
+                            <button
+                              type="button"
+                              className="btn"
+                              id="btnDesmarcarCuadrantes"
+                              style={{ fontSize: '11px', padding: '3px 8px' }}
+                              onClick={() => setCeldasSeleccionadasSalida([])}
+                            >
+                              Limpiar
+                            </button>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Grilla visual interactiva de celdas */}
+                      <div
+                        id="mapaInteractivoSalida"
+                        style={{
+                          display: 'grid',
+                          gridTemplateColumns: `repeat(${Math.max(1, Math.min(6, celdasDisponibles.length))}, minmax(48px, 1fr))`,
+                          gap: '8px',
+                          maxHeight: '230px',
+                          overflowY: 'auto',
+                          padding: '10px',
+                          backgroundColor: 'rgba(255,255,255,0.85)',
+                          borderRadius: '8px',
+                          border: '1px solid #cbd5e1'
+                        }}
+                      >
+                        {celdasDisponibles.length === 0 ? (
+                          <span style={{ fontSize: '12px', color: '#64748b', gridColumn: '1 / -1', textAlign: 'center', padding: '12px' }}>
+                            No hay cuadrantes activos asociados a este movimiento.
+                          </span>
+                        ) : (
+                          celdasDisponibles.map((c) => {
+                            const estaMarcada = esSalidaTotal || celdasSeleccionadasSalida.some(
+                              (sel) => sel.fila === c.fila && sel.columna === c.columna
+                            );
+                            const codigo = c.codigo || `F${c.fila + 1}-C${c.columna + 1}`;
+                            return (
+                              <button
+                                key={`map-cell-${c.fila}-${c.columna}`}
+                                type="button"
+                                disabled={esSalidaTotal}
+                                id={`mapaCeldaSalida-${codigo}`}
+                                onClick={() => {
+                                  if (esSalidaTotal) return;
+                                  if (estaMarcada) {
+                                    setCeldasSeleccionadasSalida(prev => prev.filter(s => !(s.fila === c.fila && s.columna === c.columna)));
+                                  } else {
+                                    setCeldasSeleccionadasSalida(prev => [...prev, c]);
+                                  }
+                                }}
+                                title={estaMarcada ? `Cuadrante ${codigo}: Marcado para LIBERAR` : `Cuadrante ${codigo}: Permanece OCUPADO con saldo`}
+                                style={{
+                                  display: 'flex',
+                                  flexDirection: 'column',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  padding: '8px 4px',
+                                  borderRadius: '6px',
+                                  minHeight: '52px',
+                                  cursor: esSalidaTotal ? 'default' : 'pointer',
+                                  transition: 'all 0.15s ease',
+                                  border: estaMarcada
+                                    ? '2px solid #2563eb'
+                                    : '2px solid #d97706',
+                                  backgroundColor: estaMarcada
+                                    ? 'rgba(37, 99, 235, 0.14)'
+                                    : 'rgba(245, 158, 11, 0.16)',
+                                  boxShadow: estaMarcada ? '0 0 0 1px #2563eb' : 'none'
+                                }}
+                              >
+                                <span style={{ fontSize: '14px', lineHeight: 1 }}>
+                                  {estaMarcada ? '🟦' : '🟧'}
+                                </span>
+                                <span style={{
+                                  fontSize: '11px',
+                                  fontWeight: 700,
+                                  color: estaMarcada ? '#1d4ed8' : '#b45309',
+                                  marginTop: '3px'
+                                }}>
+                                  {codigo}
+                                </span>
+                                <span style={{
+                                  fontSize: '9px',
+                                  color: estaMarcada ? '#2563eb' : '#d97706',
+                                  fontWeight: 700
+                                }}>
+                                  {estaMarcada ? 'A LIBERAR' : 'OCUPADO'}
+                                </span>
+                              </button>
+                            );
+                          })
+                        )}
+                      </div>
+
+                      {/* Leyenda y balance espacial */}
+                      <div style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        fontSize: '11px',
+                        padding: '6px 10px',
+                        backgroundColor: '#fff',
+                        borderRadius: '6px',
+                        border: '1px solid #e2e8f0'
+                      }}>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: '#1d4ed8', fontWeight: 600 }}>
+                          <span>🟦</span> A liberar: <strong>{esSalidaTotal ? celdasDisponibles.length : celdasSeleccionadasSalida.length}</strong>
+                        </span>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: '#b45309', fontWeight: 600 }}>
+                          <span>🟧</span> Retenidos: <strong>{celdasDisponibles.length - (esSalidaTotal ? celdasDisponibles.length : celdasSeleccionadasSalida.length)}</strong>
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* PANEL DERECHO: PARÁMETROS, LISTA DE CHIPS Y MOTIVO */}
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                      <div className="field">
+                        <label>
+                          Cantidad a despachar (Disponible: {saldoMax} {ingresoParaSalida.unit}) *
+                        </label>
+                        <input
+                          id="inputCantidadSalida"
+                          type="number"
+                          step="any"
+                          min="0.0001"
+                          max={saldoMax}
+                          required
+                          disabled={esSalidaTotal}
+                          value={cantidadSalida}
+                          onChange={(e) => setCantidadSalida(Number(e.target.value) || 0)}
+                          style={{
+                            backgroundColor: esSalidaTotal ? 'var(--bg-muted, #f1f5f9)' : undefined,
+                            cursor: esSalidaTotal ? 'not-allowed' : undefined,
+                            fontWeight: esSalidaTotal ? 700 : 400
+                          }}
+                        />
+                        <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '4px', fontSize: '11px', color: '#64748b' }}>
+                          <span>Saldo remanente estimado:</span>
+                          <strong style={{ color: '#0f172a' }}>
+                            {Math.max(0, saldoMax - (esSalidaTotal ? saldoMax : cantidadSalida))} {ingresoParaSalida.unit}
+                          </strong>
+                        </div>
+                      </div>
+
+                      {/* Lista de chips sincronizada de cuadrantes */}
+                      <div className="field">
+                        <label style={{ fontSize: '12px', fontWeight: 600, marginBottom: '4px', display: 'block' }}>
+                          Lista de Cuadrantes Sincronizada:
+                        </label>
+                        <div style={{
+                          display: 'flex',
+                          flexWrap: 'wrap',
+                          gap: '6px',
+                          maxHeight: '110px',
+                          overflowY: 'auto',
+                          padding: '8px',
+                          backgroundColor: 'var(--bg-card, #f8fafc)',
+                          border: '1px solid var(--border-color, #cbd5e1)',
+                          borderRadius: '6px'
+                        }}>
+                          {celdasDisponibles.map((c) => {
+                            const estaMarcada = esSalidaTotal || celdasSeleccionadasSalida.some(
+                              (sel) => sel.fila === c.fila && sel.columna === c.columna
+                            );
+                            const codigo = c.codigo || `F${c.fila + 1}-C${c.columna + 1}`;
+                            return (
+                              <button
+                                key={`chip-${c.fila}-${c.columna}`}
+                                type="button"
+                                disabled={esSalidaTotal}
+                                id={`chipCeldaSalida-${codigo}`}
+                                onClick={() => {
+                                  if (esSalidaTotal) return;
+                                  if (estaMarcada) {
+                                    setCeldasSeleccionadasSalida(prev => prev.filter(s => !(s.fila === c.fila && s.columna === c.columna)));
+                                  } else {
+                                    setCeldasSeleccionadasSalida(prev => [...prev, c]);
+                                  }
+                                }}
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '4px',
+                                  padding: '4px 8px',
+                                  borderRadius: '4px',
+                                  fontSize: '11px',
+                                  fontWeight: estaMarcada ? 700 : 500,
+                                  border: estaMarcada ? '1px solid #2563eb' : '1px solid #cbd5e1',
+                                  backgroundColor: estaMarcada ? '#dbeafe' : '#ffffff',
+                                  color: estaMarcada ? '#1e40af' : '#475569',
+                                  cursor: esSalidaTotal ? 'default' : 'pointer'
+                                }}
+                              >
+                                <span>{estaMarcada ? '✓' : '○'}</span>
+                                <span>{codigo}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      <div className="field">
+                        <label>Motivo / N° Guía de Remisión</label>
+                        <textarea
+                          id="inputMotivoSalida"
+                          rows={2}
+                          placeholder="Ej.: Despacho a cliente según DUA / Factura 001-2026"
+                          value={motivoSalida}
+                          onChange={(e) => setMotivoSalida(e.target.value)}
+                        />
+                      </div>
                     </div>
                   </div>
-
-                  <div className="field" style={{ marginTop: '12px' }}>
-                    <label>Motivo / N° Guía de Remisión</label>
-                    <textarea
-                      id="inputMotivoSalida"
-                      placeholder="Ej.: Despacho a cliente según DUA / Factura 001-2026"
-                      value={motivoSalida}
-                      onChange={(e) => setMotivoSalida(e.target.value)}
-                    />
-                  </div>
                 </div>
-                <div className="modal-footer">
-                  <button
-                    type="button"
-                    className="btn"
-                    onClick={() => setModalSalidaAbierto(false)}
-                  >
-                    Cancelar
-                  </button>
-                  <button type="submit" id="btnConfirmarSalida" className="btn primary">
-                    {esSalidaTotal ? 'Confirmar Salida Total' : 'Confirmar Salida Parcial'}
-                  </button>
+
+                <div className="modal-footer" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <div style={{ fontSize: '12px', color: '#64748b' }}>
+                    Despacho: <strong>{esSalidaTotal ? saldoMax : cantidadSalida} {ingresoParaSalida.unit}</strong> · A liberar: <strong>{esSalidaTotal ? celdasDisponibles.length : celdasSeleccionadasSalida.length} celdas</strong>
+                  </div>
+                  <div style={{ display: 'flex', gap: '8px' }}>
+                    <button
+                      type="button"
+                      className="btn"
+                      onClick={() => setModalSalidaAbierto(false)}
+                    >
+                      Cancelar
+                    </button>
+                    <button type="submit" id="btnConfirmarSalida" className="btn primary">
+                      {esSalidaTotal ? 'Confirmar Salida Total' : 'Confirmar Salida Parcial'}
+                    </button>
+                  </div>
                 </div>
               </form>
             </div>

@@ -46,4 +46,6 @@ evidencias_playwright/videos_*/
 
 # Respaldos de base de datos
 respaldos_bd/
+Base_Datos_Gestion_Operativa_v06/backups/
+*.dump
 *.sql

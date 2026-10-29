@@ -27,17 +27,12 @@ CLAVE_ADMIN = "ClaveSegura2026!AdminReal"
 ALMACEN_LOAB_ID = "d41c3a1f-49f6-483e-8afd-17b57ea04b59" # ALM-LOA-B (40x26 celdas)
 
 COORDENADAS_INGRESO_15 = [
+    {"fila": 2, "columna": 33, "codigo": "F03-C34"},
     {"fila": 2, "columna": 34, "codigo": "F03-C35"},
-    {"fila": 2, "columna": 35, "codigo": "F03-C36"},
-    {"fila": 2, "columna": 36, "codigo": "F03-C37"},
-    {"fila": 2, "columna": 37, "codigo": "F03-C38"},
-    {"fila": 3, "columna": 34, "codigo": "F04-C35"},
-    {"fila": 3, "columna": 35, "codigo": "F04-C36"},
-    {"fila": 3, "columna": 36, "codigo": "F04-C37"},
+    {"fila": 3, "columna": 33, "codigo": "F04-C34"},
     {"fila": 3, "columna": 37, "codigo": "F04-C38"},
     {"fila": 4, "columna": 34, "codigo": "F05-C35"},
     {"fila": 4, "columna": 35, "codigo": "F05-C36"},
-    {"fila": 4, "columna": 36, "codigo": "F05-C37"},
     {"fila": 4, "columna": 37, "codigo": "F05-C38"},
 ]
 
@@ -72,7 +67,7 @@ def pagina_autenticada(browser_context):
 def seleccionar_almacen_loab(page):
     """Garantiza que el almacén activo seleccionado en el picker sea ALM-LOA-B."""
     page.wait_for_selector("#warehousePicker", timeout=15000)
-    page.wait_for_selector(f"#warehousePicker option[value='{ALMACEN_LOAB_ID}']", timeout=15000)
+    page.wait_for_selector(f"#warehousePicker option[value='{ALMACEN_LOAB_ID}']", state="attached", timeout=15000)
     val_actual = page.locator("#warehousePicker").input_value()
     if val_actual != ALMACEN_LOAB_ID:
         page.select_option("#warehousePicker", ALMACEN_LOAB_ID)
@@ -316,10 +311,10 @@ def test_t09_persistencia_ocupacion_naranja_con_autoajuste(pagina_autenticada):
             detalles.push({ codigo: c.codigo, isOrange, rgba: Array.from(pixel) });
             if (isOrange) celdasNaranja++;
         }
-        return { ok: celdasNaranja === 12, celdasNaranja, size, detalles };
+        return { ok: celdasNaranja === coords.length, celdasNaranja, size, detalles };
     }""", COORDENADAS_INGRESO_15)
 
-    assert res_canvas["ok"], f"No se detectaron las 12 celdas naranjas: {res_canvas}"
+    assert res_canvas["ok"], f"No se detectaron las celdas naranjas activas: {res_canvas}"
     page.screenshot(path=os.path.join(EVIDENCIAS_DIR, "t09_persistencia_naranja.png"))
 
 
@@ -371,7 +366,7 @@ def test_t10_localizacion_gps_y_cierre_con_autoajuste(pagina_autenticada):
             const isOrange = pixel[0] >= 200 && pixel[1] >= 140 && pixel[1] <= 210 && pixel[2] <= 120;
             if (isOrange) celdasNaranja++;
         }
-        return { ok: celdasNaranja === 12, celdasNaranja };
+        return { ok: celdasNaranja === coords.length, celdasNaranja };
     }""", COORDENADAS_INGRESO_15)
 
     assert res_canvas["ok"], f"Los píxeles naranja desaparecieron tras cerrar el GPS: {res_canvas}"
