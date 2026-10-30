@@ -31,6 +31,8 @@ import {
   CheckCircle2,
   AlertTriangle,
   Info,
+  Pin,
+  PinOff,
 } from 'lucide-react';
 
 interface NotificacionResumen {
@@ -51,6 +53,50 @@ export default function LayoutSistema({ children }: { children: React.ReactNode 
   const { temaEfectivo, setTema } = useTema();
 
   const [sidebarAbierto, setSidebarAbierto] = useState(true);
+  const [sidebarFijado, setSidebarFijado] = useState(true);
+  const [sidebarHover, setSidebarHover] = useState(false);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const guardadoFijado = localStorage.getItem('sgo_sidebar_fijado');
+      const guardadoAbierto = localStorage.getItem('sgo_sidebar_abierto');
+      if (guardadoFijado !== null) {
+        setSidebarFijado(guardadoFijado === 'true');
+      }
+      if (guardadoAbierto !== null) {
+        setSidebarAbierto(guardadoAbierto === 'true');
+      }
+    }
+  }, []);
+
+  const alternarSidebar = () => {
+    setSidebarAbierto((prev) => {
+      const nuevo = !prev;
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('sgo_sidebar_abierto', String(nuevo));
+      }
+      return nuevo;
+    });
+  };
+
+  const toggleFijarSidebar = () => {
+    setSidebarFijado((prev) => {
+      const nuevo = !prev;
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('sgo_sidebar_fijado', String(nuevo));
+      }
+      if (nuevo) {
+        setSidebarAbierto(true);
+        if (typeof window !== 'undefined') {
+          localStorage.setItem('sgo_sidebar_abierto', 'true');
+        }
+      }
+      return nuevo;
+    });
+  };
+
+  const sidebarEfectivoAbierto = sidebarAbierto || (sidebarHover && !sidebarFijado);
+
   const [panelNotificacionesAbierto, setPanelNotificacionesAbierto] = useState(false);
   const [contadorNoLeidas, setContadorNoLeidas] = useState(0);
   const [ultimasNotificaciones, setUltimasNotificaciones] = useState<NotificacionResumen[]>([]);
@@ -172,29 +218,54 @@ export default function LayoutSistema({ children }: { children: React.ReactNode 
 
       {/* Sidebar */}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex flex-col border-r border-slate-200 bg-white transition-all duration-300 dark:border-slate-800 dark:bg-slate-900 shadow-xl md:shadow-none ${
-          sidebarAbierto ? 'w-64 translate-x-0' : '-translate-x-full md:translate-x-0 md:w-20'
+        onMouseEnter={() => {
+          if (!sidebarFijado) setSidebarHover(true);
+        }}
+        onMouseLeave={() => {
+          if (!sidebarFijado) setSidebarHover(false);
+        }}
+        className={`fixed inset-y-0 left-0 z-40 flex flex-col border-r border-slate-200 bg-white transition-all duration-300 dark:border-slate-800 dark:bg-slate-900 ${
+          sidebarEfectivoAbierto && !sidebarFijado ? 'shadow-2xl' : 'shadow-xl md:shadow-none'
+        } ${
+          sidebarEfectivoAbierto ? 'w-64 translate-x-0' : '-translate-x-full md:translate-x-0 md:w-20'
         }`}
       >
-        {/* Logo / Cabecera Sidebar */}
-        <div className="flex h-16 items-center justify-between border-b border-slate-200 px-4 dark:border-slate-800">
-          <Link href="/inicio" className="flex items-center gap-3 overflow-hidden">
+        {/* Logo / Cabecera Sidebar Inteligente */}
+        <div className="flex h-16 items-center justify-between border-b border-slate-200 px-3.5 dark:border-slate-800">
+          <Link href="/inicio" className="flex items-center gap-2.5 overflow-hidden">
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-600 font-bold text-white shadow-md shadow-blue-500/20">
               LA
             </div>
-            {sidebarAbierto && (
+            {sidebarEfectivoAbierto && (
               <span className="truncate text-sm font-bold tracking-tight text-slate-900 dark:text-white">
                 Los Andes
               </span>
             )}
           </Link>
-          <button
-            onClick={() => setSidebarAbierto(!sidebarAbierto)}
-            className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
-            title="Alternar barra lateral"
-          >
-            <Menu className="h-5 w-5" />
-          </button>
+          <div className="flex items-center gap-1">
+            {sidebarEfectivoAbierto && (
+              <button
+                id="btnFijarSidebar"
+                onClick={toggleFijarSidebar}
+                className={`rounded-lg p-1.5 transition ${
+                  sidebarFijado
+                    ? 'text-blue-600 bg-blue-50 hover:bg-blue-100 dark:bg-blue-950/50 dark:text-blue-400'
+                    : 'text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-300'
+                }`}
+                title={sidebarFijado ? 'Barra fijada (clic para desfijar)' : 'Fijar barra lateral permanente (⚐)'}
+              >
+                {sidebarFijado ? <Pin className="h-4 w-4 fill-current rotate-45" /> : <PinOff className="h-4 w-4" />}
+              </button>
+            )}
+            <button
+              id="btnAlternarSidebar"
+              onClick={alternarSidebar}
+              className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
+              title={sidebarEfectivoAbierto ? 'Contraer barra lateral (☰)' : 'Expandir barra lateral (☰)'}
+            >
+              <Menu className="h-5 w-5" />
+            </button>
+          </div>
         </div>
 
         {/* Enlaces de Navegación */}
@@ -208,11 +279,11 @@ export default function LayoutSistema({ children }: { children: React.ReactNode 
             }`}
           >
             <LayoutDashboard className="h-5 w-5 shrink-0" />
-            {sidebarAbierto && <span>Inicio</span>}
+            {sidebarEfectivoAbierto && <span>Inicio</span>}
           </Link>
 
           <div className="pt-3">
-            {sidebarAbierto && (
+            {sidebarEfectivoAbierto && (
               <p className="px-3 pb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
                 Módulos de Gestión
               </p>
@@ -230,10 +301,10 @@ export default function LayoutSistema({ children }: { children: React.ReactNode 
                       ? 'bg-blue-600 text-white shadow-md shadow-blue-600/20'
                       : 'text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
                   }`}
-                  title={!sidebarAbierto ? `${mod.codigo} ${mod.nombre}` : undefined}
+                  title={!sidebarEfectivoAbierto ? `${mod.codigo} ${mod.nombre}` : undefined}
                 >
                   <Icono className="h-5 w-5 shrink-0" />
-                  {sidebarAbierto && (
+                  {sidebarEfectivoAbierto && (
                     <div className="flex flex-1 items-center justify-between overflow-hidden">
                       <span className="truncate">{mod.nombre}</span>
                       <span
@@ -255,7 +326,7 @@ export default function LayoutSistema({ children }: { children: React.ReactNode 
           </div>
 
           <div className="pt-3">
-            {sidebarAbierto && (
+            {sidebarEfectivoAbierto && (
               <p className="px-3 pb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
                 Transversales
               </p>
@@ -276,7 +347,7 @@ export default function LayoutSistema({ children }: { children: React.ReactNode 
                   </span>
                 )}
               </div>
-              {sidebarAbierto && <span>Centro de Avisos</span>}
+              {sidebarEfectivoAbierto && <span>Centro de Avisos</span>}
             </Link>
 
             <Link
@@ -288,7 +359,7 @@ export default function LayoutSistema({ children }: { children: React.ReactNode 
               }`}
             >
               <History className="h-5 w-5 shrink-0" />
-              {sidebarAbierto && <span>Auditoría Integral</span>}
+              {sidebarEfectivoAbierto && <span>Auditoría Integral</span>}
             </Link>
           </div>
         </div>
@@ -302,7 +373,7 @@ export default function LayoutSistema({ children }: { children: React.ReactNode 
             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-200 font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
               {(usuario?.nombreCompleto || 'US').substring(0, 2).toUpperCase()}
             </div>
-            {sidebarAbierto && (
+            {sidebarEfectivoAbierto && (
               <div className="truncate">
                 <p className="truncate text-xs font-semibold text-slate-900 dark:text-white">
                   {usuario?.nombreCompleto || 'Usuario'}
@@ -319,7 +390,7 @@ export default function LayoutSistema({ children }: { children: React.ReactNode 
       {/* Contenido Principal */}
       <div
         className={`flex min-h-screen flex-1 flex-col transition-all duration-300 ${
-          sidebarAbierto ? 'md:pl-64 pl-0' : 'md:pl-20 pl-0'
+          sidebarFijado && sidebarAbierto ? 'md:pl-64 pl-0' : 'md:pl-20 pl-0'
         }`}
       >
         {/* Cabecera Superior */}

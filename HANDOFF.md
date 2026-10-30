@@ -325,5 +325,14 @@
           - `operacion.expedientes_documentales`: 1 expediente (`TEST-PW-M06-EXP-001`).
           - `seguridad.usuarios` y `seguridad.roles`: 13 usuarios y 13 roles 100% conservados.
 
+6. **Entrega del Hito: Resolución de 5 Puntos Operativos y Visuales (30/10/2026):**
+   - **Punto 1:** Liberación de cuadrantes y zonas en CAD corregida al 100%. Eliminada la persistencia fantasma causada por descalce de claves UUID/numéricas en `gruposPorPiso`.
+   - **Punto 2:** Despacho y salida de mercancía contextualmente integrado en el mapa general del almacén y con modo flotante en el lienzo principal `#v4MapCanvas`.
+   - **Punto 3:** Botón «Ajustar» y vista al 100% calibrados para mostrar el galpón completo sin scrollbars (`calc(100vh - 230px)` y márgenes métricos descontados).
+   - **Punto 4:** Demostración de zona de estiba al ubicar mercancía desde M06 con tinte blueprint, borde de 4px, badge persistente, encuadre con auto-zoom inteligente y persistencia ante recarga F5.
+   - **Punto 5:** Barra lateral inteligente con cabecera `LA` + «Los Andes» + botón `☰` + botón de fijar `⚐` (`Pin`/`PinOff`), soporte hover de expansión flotante cuando no está fijada y persistencia en `localStorage`.
+   - **Evidencias y Verificación:** `tests_playwright_verificacion_final.py` (Exit Code 0), compilaciones limpias de NestJS y Next.js 15, capturas guardadas en `evidencias_playwright/solucion_5_puntos/`.
+
+
 
 

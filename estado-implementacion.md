@@ -296,4 +296,26 @@
         - `gestion-operativa-web`: `pnpm run build` exit code 0 (20/20 páginas estáticas).
         - `gestion-operativa-api`: `pnpm run build` exit code 0 (0 errores de tipado).
 
+14. **Resolución Integral de 5 Puntos Operativos y Visuales Solicitados (30/10/2026):**
+    - **Punto 1 - Liberación Efectiva en Modo CAD sin Zonas Fantasma:**
+      - Causa raíz: discrepancia de claves de piso (`uuid` vs índice numérico `'1'`) en `gruposPorPiso`. Al eliminar/liberar cuadrantes, se actualizaba la clave UUID pero persistía `'1'`, provocando que `gruposNivelActual` cayera en el fallback y la zona siguiera visible.
+      - Solución: Helper `sincronizarGruposPorPiso` en `page.tsx` para sincronizar ambas claves de forma unificada; reestructuración de `gruposNivelActual` para no caer en fallbacks obsoletos si la lista está deliberadamente vacía; y en `almacenes.repositorio.ts` sincronización con `operacion.zonas` para desactivar zonas huérfanas en PostgreSQL.
+    - **Punto 2 - Salida de Mercancía en Mapa del Almacén y Lienzo Principal:**
+      - Añadido selector conmutador en modal de salida: `[ 🗺️ Contexto del Almacén ]`, `[ 📦 Sólo Lote ]` y `[ 👁️ Plano Completo ]`.
+      - En `Contexto del Almacén`: minimapa interactivo que muestra las paredes del depósito, mercancía adyacente de otros clientes en ámbar (`OCUPADO`) y las celdas del lote conmutables (`A LIBERAR` en azul vs `RETENIDO` en naranja).
+      - En `Plano Completo`: el modal se transforma en una tarjeta flotante no oclusiva sobre el lienzo principal `#v4MapCanvas`, permitiendo al operador hacer clic directo en los cuadrantes del mapa general viendo toda la mercadería circundante.
+    - **Punto 3 - Ajuste de Vista Completa sin Scrollbars (Auto-Ajuste):**
+      - Viewport ampliado de `min(65vh, 660px)` a `calc(100vh - 230px); min-height: 520px; max-height: 840px;` en `.v4-scroll` y `.viewport-scroll`.
+      - Calibración de `calcularAjusteVistaOperativa` y `calcularAjusteVistaCad` incorporando buffers de seguridad de 24px para reglas y márgenes, eliminando scrollbars y permitiendo ver el 100% del almacén al hacer clic en «Ajustar».
+    - **Punto 4 - Demostración de Zona de Estiba con Auto-Zoom y Persistencia F5:**
+      - Renderizado en canvas 2D con relleno translúcido blueprint (`rgba(37, 99, 235, 0.12)`), borde azul continuo de 4px (`#1d4ed8`) y badge de texto persistente en cabecera de zona: `📍 ZONA: [nombre] ([N] celdas · estiba)`.
+      - Enfoque suave con cálculo de bounding box combinado (mercancía + zona) y auto-zoom inteligente entre 1.15x y 1.65x.
+      - Corrección del efecto de arranque en F5: se evita anular `ingresoEnfocadoId` cuando la URL contiene parámetros de localización (`ingreso`, `movimientoId`).
+    - **Punto 5 - Barra Lateral Inteligente:**
+      - En `layout.tsx`: Cabecera con logo `LA`, título «Los Andes», botón hamburguesa `☰` (`#btnAlternarSidebar`) para expandir/contraer y botón de fijación con chincheta/banderín `⚐` (`#btnFijarSidebar`, `Pin` / `PinOff`).
+      - Persistencia en `localStorage` (`sgo_sidebar_fijado` y `sgo_sidebar_abierto`).
+      - Modo flotante con expansión por `onMouseEnter`/`onMouseLeave` cuando no está fijada, y sincronización del padding del layout principal (`md:pl-64` fijada vs `md:pl-20` contraída/flotante).
+    - **Validación Playwright:** Suite `tests_playwright_verificacion_final.py` ejecutada con éxito (Exit Code 0), con capturas de evidencia en `evidencias_playwright/solucion_5_puntos/`.
+
+
 

@@ -506,6 +506,8 @@ function ContenidoInventarioDeposito() {
   const [motivoSalida, setMotivoSalida] = useState('');
   const [esSalidaTotal, setEsSalidaTotal] = useState(false);
   const [celdasSeleccionadasSalida, setCeldasSeleccionadasSalida] = useState<{ fila: number; columna: number; codigo: string }[]>([]);
+  const [modoSalidaLienzoPrincipal, setModoSalidaLienzoPrincipal] = useState<boolean>(false);
+  const [vistaModalSalida, setVistaModalSalida] = useState<'mapa_almacen' | 'lote_cuadrantes'>('mapa_almacen');
 
   const [modalTrasladoAbierto, setModalTrasladoAbierto] = useState(false);
   const [modoReubicacion, setModoReubicacion] = useState(false);
@@ -636,23 +638,48 @@ function ContenidoInventarioDeposito() {
     [],
   );
 
+  // COR-01: Sincronizador de claves de piso (UUID y número de piso) para garantizar consistencia total
+  const sincronizarGruposPorPiso = useCallback(
+    (
+      gruposActuales: Record<string, GrupoCadV05[]>,
+      pisoIdOrNum: string | number,
+      nuevosGruposDelPiso: GrupoCadV05[],
+    ): Record<string, GrupoCadV05[]> => {
+      const claves = new Set<string>([String(pisoIdOrNum)]);
+      if (almacenActivo?.floors) {
+        const f = almacenActivo.floors.find(
+          (fl) => String(fl.id) === String(pisoIdOrNum) || String(fl.pisoNumero) === String(pisoIdOrNum),
+        );
+        if (f) {
+          claves.add(String(f.id));
+          claves.add(String(f.pisoNumero));
+        }
+      }
+      const copia = { ...gruposActuales };
+      for (const k of claves) {
+        copia[k] = nuevosGruposDelPiso;
+      }
+      return copia;
+    },
+    [almacenActivo],
+  );
+
   const gruposNivelActual = useMemo(() => {
     if (!almacenActivo) return [];
-    if (gruposPorPiso[nivelActivo] && gruposPorPiso[nivelActivo].length > 0) {
-      return gruposPorPiso[nivelActivo];
-    }
-    const floorObj = almacenActivo.floors.find((f) => String(f.id) === String(nivelActivo));
+    const floorObj = almacenActivo.floors.find(
+      (f) => String(f.id) === String(nivelActivo) || String(f.pisoNumero) === String(nivelActivo),
+    );
+    const claves = [String(nivelActivo)];
     if (floorObj) {
-      const numKey = String(floorObj.pisoNumero);
-      if (gruposPorPiso[numKey] && gruposPorPiso[numKey].length > 0) {
-        return gruposPorPiso[numKey];
+      claves.push(String(floorObj.id));
+      claves.push(String(floorObj.pisoNumero));
+    }
+    for (const k of claves) {
+      if (gruposPorPiso[k] !== undefined) {
+        return gruposPorPiso[k];
       }
     }
-    const floorByNum = almacenActivo.floors.find((f) => String(f.pisoNumero) === String(nivelActivo));
-    if (floorByNum && floorByNum.id && gruposPorPiso[floorByNum.id] && gruposPorPiso[floorByNum.id].length > 0) {
-      return gruposPorPiso[floorByNum.id];
-    }
-    return gruposPorPiso[nivelActivo] || [];
+    return [];
   }, [almacenActivo, gruposPorPiso, nivelActivo]);
 
   const mapeoGruposPorCelda = useMemo(() => {
@@ -820,7 +847,7 @@ function ContenidoInventarioDeposito() {
     }
   }, []);
 
-  // Enfoque visual GPS de mercancía con scroll asistido y sincronización de URL
+  // Enfoque visual GPS de mercancía con encuadre de zona estiba, auto-zoom asistido y sincronización de URL
   const enfocarIngresoGps = useCallback(
     (e: IngresoDepositoV05, sincronizarUrl: boolean = true) => {
       const floorObj = almacenActivo?.floors.find(
@@ -854,32 +881,72 @@ function ContenidoInventarioDeposito() {
         }
       }
 
-      setTimeout(() => {
-        if (scrollMapRef.current && (e.cuadrantesDetalle?.length || e.cells.length > 0)) {
-          const coords =
-            e.cuadrantesDetalle && e.cuadrantesDetalle.length > 0
-              ? e.cuadrantesDetalle
-              : e.cells.map((cell) => ({ fila: Math.floor(cell / COLS), columna: cell % COLS }));
-          let minR = Infinity, maxR = -Infinity, minC = Infinity, maxC = -Infinity;
-          for (const cd of coords) {
-            if (cd.fila < minR) minR = cd.fila;
-            if (cd.fila > maxR) maxR = cd.fila;
-            if (cd.columna < minC) minC = cd.columna;
-            if (cd.columna > maxC) maxC = cd.columna;
-          }
+      // COR-13: Auto-zoom inteligente para destacar la mercancía y la zona de estiba que ocupa
+      const coords =
+        e.cuadrantesDetalle && e.cuadrantesDetalle.length > 0
+          ? e.cuadrantesDetalle.map((cd) => ({ fila: Number(cd.fila), columna: Number(cd.columna) }))
+          : e.cells.map((cell) => ({ fila: Math.floor(cell / COLS), columna: cell % COLS }));
 
-          const centerR = (minR + maxR) / 2;
-          const centerC = (minC + maxC) / 2;
-          const sz = getCellSizeOp();
-          scrollMapRef.current.scrollTo({
-            left: Math.max(0, centerC * sz + PAD_OP - scrollMapRef.current.clientWidth / 2),
-            top: Math.max(0, centerR * sz + PAD_OP - scrollMapRef.current.clientHeight / 2),
-            behavior: 'smooth',
-          });
+      if (coords.length > 0) {
+        // Encontrar zona de estiba contenedora
+        const gruposDelPiso = gruposPorPiso[pisoId] || (floorObj ? gruposPorPiso[String(floorObj.pisoNumero)] : []) || [];
+        const indicesCeldasMercancia = new Set(coords.map((c) => c.fila * COLS + c.columna));
+        const zonaContenedora = gruposDelPiso.find((g) => g.cells.some((cell) => indicesCeldasMercancia.has(cell)));
+
+        let minR = Infinity, maxR = -Infinity, minC = Infinity, maxC = -Infinity;
+        for (const cd of coords) {
+          if (cd.fila < minR) minR = cd.fila;
+          if (cd.fila > maxR) maxR = cd.fila;
+          if (cd.columna < minC) minC = cd.columna;
+          if (cd.columna > maxC) maxC = cd.columna;
         }
-      }, 180);
+
+        // Expandir bounding box con la zona de estiba si existe
+        if (zonaContenedora && zonaContenedora.cells.length > 0) {
+          for (const cell of zonaContenedora.cells) {
+            const r = Math.floor(cell / COLS);
+            const c = cell % COLS;
+            if (r < minR) minR = r;
+            if (r > maxR) maxR = r;
+            if (c < minC) minC = c;
+            if (c > maxC) maxC = c;
+          }
+        }
+
+        const anchoCeldas = Math.max(1, maxC - minC + 1);
+        const altoCeldas = Math.max(1, maxR - minR + 1);
+
+        // Desactivar fit-to-view automático para mantener el zoom de enfoque
+        setModoAutoZoomOp(false);
+        modoAutoZoomOpRef.current = false;
+
+        // Calcular nivel de zoom enfocado óptimo (1.15x a 1.65x)
+        const wView = scrollMapRef.current?.clientWidth || 750;
+        const hView = scrollMapRef.current?.clientHeight || 550;
+        const espacioDeseadoW = wView * 0.48;
+        const espacioDeseadoH = hView * 0.48;
+        const celdaOptima = Math.min(
+          espacioDeseadoW / Math.max(anchoCeldas, 5),
+          espacioDeseadoH / Math.max(altoCeldas, 5)
+        );
+        const zoomEnfoque = Math.max(1.15, Math.min(1.65, Number((celdaOptima / CELDA_BASE_OP).toFixed(2))));
+        setZoomOp(zoomEnfoque);
+
+        setTimeout(() => {
+          if (scrollMapRef.current) {
+            const sz = CELDA_BASE_OP * zoomEnfoque;
+            const centroX = ((minC + maxC + 1) / 2) * sz + PAD_OP;
+            const centroY = ((minR + maxR + 1) / 2) * sz + PAD_OP;
+            scrollMapRef.current.scrollTo({
+              left: Math.max(0, centroX - scrollMapRef.current.clientWidth / 2),
+              top: Math.max(0, centroY - scrollMapRef.current.clientHeight / 2),
+              behavior: 'smooth',
+            });
+          }
+        }, 180);
+      }
     },
-    [almacenActivo, COLS, getCellSizeOp],
+    [almacenActivo, COLS, gruposPorPiso],
   );
 
   const cambiarAlmacenActivo = useCallback((nuevoId: string, limpiarParams: boolean = false) => {
@@ -998,10 +1065,21 @@ function ContenidoInventarioDeposito() {
           ClienteApi.get<any[]>(`/almacenes/${almId}/pisos`).catch(() => []),
         ]);
 
-        // 1. Grupos CAD por piso
+        // 1. Grupos CAD por piso normalizados en todas las claves de piso (UUID y número)
         const loadedGroups = cuadRes?.groups || { '1': [], '2': [] };
-        setGruposPorPiso(loadedGroups);
-        setSnapshotGrupos(JSON.stringify(loadedGroups));
+        const targetAlm = almacenesRef.current.find((a) => a.id === almId) || almacenes.find((a) => a.id === almId);
+        const gruposNormalizados: Record<string, GrupoCadV05[]> = { ...loadedGroups };
+        if (targetAlm?.floors) {
+          for (const fl of targetAlm.floors) {
+            const uuidKey = String(fl.id);
+            const numKey = String(fl.pisoNumero);
+            const lista = loadedGroups[uuidKey] || loadedGroups[numKey] || [];
+            gruposNormalizados[uuidKey] = lista;
+            gruposNormalizados[numKey] = lista;
+          }
+        }
+        setGruposPorPiso(gruposNormalizados);
+        setSnapshotGrupos(JSON.stringify(gruposNormalizados));
 
         // 2. Ingresos de mercancía reales
         if (Array.isArray(ingRes)) {
@@ -1224,7 +1302,9 @@ function ContenidoInventarioDeposito() {
       setCeldasSeleccionadasOp(new Set());
       setCeldasSeleccionadasCad(new Set());
       setGrupoActivoId(null);
-      setIngresoEnfocadoId(null);
+      if (!searchParams?.get('ingreso') && !searchParams?.get('movimientoId')) {
+        setIngresoEnfocadoId(null);
+      }
     }
   }, [almacenActivoId, almacenes, cargarDatosAlmacenActivo, searchParams]);
 
@@ -1252,25 +1332,18 @@ function ContenidoInventarioDeposito() {
       const hContenedor = el.clientHeight;
       if (wContenedor <= 0 || hContenedor <= 0) return;
 
-      // Padding interior de .v4-scroll (24px a cada lado = 48px en total)
-      const paddingX = 48;
-      const paddingY = 48;
-      const espacioDisponibleW = Math.max(80, wContenedor - paddingX);
-      const espacioDisponibleH = Math.max(80, hContenedor - paddingY);
+      // Padding interior de .v4-scroll (48px) + margen interno PAD_OP (32px) + buffer de seguridad anti-scrollbars (24px)
+      const deduccionTotalW = 48 + PAD_OP * 2 + 24;
+      const deduccionTotalH = 48 + PAD_OP * 2 + 24;
+      const espacioCuadriculaW = Math.max(40, wContenedor - deduccionTotalW);
+      const espacioCuadriculaH = Math.max(40, hContenedor - deduccionTotalH);
 
-      // Margen interno PAD_OP (16px a cada lado = 32px en total)
-      const margenCanvas = PAD_OP * 2; // 32px
-      const espacioCuadriculaW = Math.max(40, espacioDisponibleW - margenCanvas);
-      const espacioCuadriculaH = Math.max(40, espacioDisponibleH - margenCanvas);
-
-      // Máximo tamaño entero de celda para que todo el almacén quepa en X e Y
+      // Máximo tamaño de celda para que todo el almacén quepa completo en el viewport visible
       const maxCeldaX = espacioCuadriculaW / COLS;
       const maxCeldaY = espacioCuadriculaH / ROWS;
       const celdaOptima = Math.min(maxCeldaX, maxCeldaY);
 
-      // Si el espacio permite celdas >= 23px (almacén pequeño), se mantiene a escala natural 1.0 (23px);
-      // si el almacén es grande, se escala hacia abajo sin pisos artificiales para garantizar vista completa.
-      const celdaFinal = Math.min(CELDA_BASE_OP, Math.max(2, Math.floor(celdaOptima)));
+      const celdaFinal = Math.max(2, Math.floor(celdaOptima));
       const nuevoZoom = Number((celdaFinal / CELDA_BASE_OP).toFixed(4));
 
       if (forzarModoAuto) {
@@ -1297,9 +1370,9 @@ function ContenidoInventarioDeposito() {
       const hContenedor = el.clientHeight;
       if (wContenedor <= 0 || hContenedor <= 0) return;
 
-      // .stage tiene padding: 34px (68px total) más las reglas métricas rulerX (24px) y rulerY lateral (34px)
-      const deduccionW = 74; // padding 68px + rulerY lateral
-      const deduccionH = 96; // padding 68px + altura rulerX superior (24px) + margen de seguridad
+      // .stage padding (68px) + reglas métricas rulerX/Y (76px) + buffer anti-scrollbars (24px)
+      const deduccionW = 68 + 48 + 24; // 140px
+      const deduccionH = 68 + 28 + 24; // 120px
 
       const espacioCuadriculaW = Math.max(40, wContenedor - deduccionW);
       const espacioCuadriculaH = Math.max(40, hContenedor - deduccionH);
@@ -1308,7 +1381,7 @@ function ContenidoInventarioDeposito() {
       const maxCeldaY = espacioCuadriculaH / ROWS;
       const celdaOptima = Math.min(maxCeldaX, maxCeldaY);
 
-      const celdaFinal = Math.min(CELDA_BASE_CAD, Math.max(2, Math.floor(celdaOptima)));
+      const celdaFinal = Math.max(2, Math.floor(celdaOptima));
       const nuevoZoom = Number((celdaFinal / CELDA_BASE_CAD).toFixed(4));
 
       if (forzarModoAuto) {
@@ -1436,6 +1509,10 @@ function ContenidoInventarioDeposito() {
 
       let color = g ? TYPES[g.type as TipoFuncionCelda]?.light || '#edf1f8' : 'rgba(255, 255, 255, 0.70)';
       if (!permitido) color = 'rgba(255, 255, 255, 0.08)';
+      // Destacar todo el espacio físico de la zona de estiba si está enfocada por GPS
+      if (datosBalizaGps?.zona && g && g.id === datosBalizaGps.zona.id && !ocupante) {
+        color = 'rgba(37, 99, 235, 0.12)';
+      }
       if (ocupante) color = '#efb151'; // Con mercancía
       if (celdasSeleccionadasOp.has(i)) color = '#2467e9'; // Selección nueva de estiba
 
@@ -1452,11 +1529,33 @@ function ContenidoInventarioDeposito() {
         ctx.strokeRect(x + 1, y + 1, size - 2, size - 2);
       }
 
-      // Enfoque por localización
-      if (ingresoEnfocadoId && ocupante && ocupante.id === ingresoEnfocadoId) {
-        ctx.strokeStyle = '#5b21b6';
+      // Enfoque por localización GPS de mercancía
+      if (ingresoEnfocadoId && ocupante && (ocupante.id === ingresoEnfocadoId || ocupante.movimientoId === ingresoEnfocadoId)) {
+        ctx.fillStyle = '#2563eb';
+        ctx.fillRect(x + 0.6, y + 0.6, size - 1.2, size - 1.2);
+        ctx.strokeStyle = '#1e3a8a';
         ctx.lineWidth = 3;
-        ctx.strokeRect(x + 2, y + 2, size - 4, size - 4);
+        ctx.strokeRect(x + 1.5, y + 1.5, size - 3, size - 3);
+      }
+
+      // Visualización interactiva en modo Despacho de Salida
+      if (modoSalidaLienzoPrincipal && ingresoParaSalida && ocupante && (ocupante.id === ingresoParaSalida.id || ocupante.movimientoId === ingresoParaSalida.movimientoId)) {
+        const estaMarcadaSalida = esSalidaTotal || celdasSeleccionadasSalida.some(
+          (sel) => Number(sel.fila) === r && Number(sel.columna) === c
+        );
+        if (estaMarcadaSalida) {
+          ctx.fillStyle = '#2563eb';
+          ctx.fillRect(x + 0.6, y + 0.6, size - 1.2, size - 1.2);
+          ctx.strokeStyle = '#1d4ed8';
+          ctx.lineWidth = 3.5;
+          ctx.strokeRect(x + 1, y + 1, size - 2, size - 2);
+        } else {
+          ctx.fillStyle = '#ea580c';
+          ctx.fillRect(x + 0.6, y + 0.6, size - 1.2, size - 1.2);
+          ctx.strokeStyle = '#c2410c';
+          ctx.lineWidth = 3;
+          ctx.strokeRect(x + 1.5, y + 1.5, size - 3, size - 3);
+        }
       }
     }
 
@@ -1472,7 +1571,7 @@ function ContenidoInventarioDeposito() {
       const color = esZonaEnfocada ? '#1d4ed8' : (TYPES[group.type]?.color || '#607085');
 
       ctx.strokeStyle = color;
-      ctx.lineWidth = esZonaEnfocada ? 3.5 : 2;
+      ctx.lineWidth = esZonaEnfocada ? 4 : 2;
       ctx.beginPath();
       if (!r || mapeoGruposPorCelda[i - COLS]?.id !== group.id) {
         ctx.moveTo(x, y + 1);
@@ -1497,24 +1596,24 @@ function ContenidoInventarioDeposito() {
     for (const zone of gruposNivelActual) {
       if (!zone.cells.length) continue;
       const esZonaEnfocada = Boolean(datosBalizaGps?.zona && datosBalizaGps.zona.id === zone.id);
-      if (size < 11 && !esZonaEnfocada) continue;
+      if (size < 9 && !esZonaEnfocada) continue;
 
       const minCell = Math.min(...zone.cells);
       const r = Math.floor(minCell / COLS);
       const c = minCell % COLS;
-      let text = esZonaEnfocada ? `📍 ZONA: ${zone.name}` : zone.name;
+      let text = esZonaEnfocada ? `📍 ZONA: ${zone.name} (${zone.cells.length} celdas · ${zone.type})` : zone.name;
       ctx.font = esZonaEnfocada ? 'bold 12px system-ui' : 'bold 11px system-ui';
-      while (ctx.measureText(text).width > Math.min(220, (COLS - c) * size) - 22 && text.length > 6) {
+      while (ctx.measureText(text).width > Math.min(260, (COLS - c) * size) - 22 && text.length > 6) {
         text = text.slice(0, -2) + '…';
       }
-      const wd = Math.min(240, ctx.measureText(text).width + (esZonaEnfocada ? 24 : 17));
+      const wd = Math.min(280, ctx.measureText(text).width + (esZonaEnfocada ? 26 : 17));
       ctx.fillStyle = esZonaEnfocada ? '#1e40af' : (TYPES[zone.type]?.color || '#607085');
       ctx.beginPath();
-      ctx.roundRect(c * size + 4, r * size + 3, wd, esZonaEnfocada ? 22 : 19, 5);
+      ctx.roundRect(c * size + 4, r * size + 3, wd, esZonaEnfocada ? 23 : 19, 5);
       ctx.fill();
       if (esZonaEnfocada) {
         ctx.strokeStyle = '#93c5fd';
-        ctx.lineWidth = 1.8;
+        ctx.lineWidth = 2;
         ctx.stroke();
       }
       ctx.fillStyle = '#fff';
@@ -1545,6 +1644,9 @@ function ContenidoInventarioDeposito() {
     ghostActivo,
     ghostAlpha,
     ingresos,
+    modoSalidaLienzoPrincipal,
+    celdasSeleccionadasSalida,
+    esSalidaTotal,
   ]);
 
   useEffect(() => {
@@ -1689,6 +1791,26 @@ function ContenidoInventarioDeposito() {
 
     const id = obtenerIndiceDesdePuntero(canvasMapRef.current, e);
     if (id === null) return;
+
+    // Modo Salida Interactivo en el Lienzo Principal: alternar liberación de cuadrantes de este lote
+    if (modoSalidaLienzoPrincipal && ingresoParaSalida) {
+      const r = Math.floor(id / COLS);
+      const c = id % COLS;
+      const celdasLote = ingresoParaSalida.cuadrantesDetalle || [];
+      const celdaEnLote = celdasLote.find((cd) => Number(cd.fila) === r && Number(cd.columna) === c);
+      if (celdaEnLote) {
+        setCeldasSeleccionadasSalida((prev) => {
+          const yaMarcada = prev.some((s) => Number(s.fila) === r && Number(s.columna) === c);
+          if (yaMarcada) {
+            return prev.filter((s) => !(Number(s.fila) === r && Number(s.columna) === c));
+          } else {
+            return [...prev, celdaEnLote];
+          }
+        });
+        return;
+      }
+    }
+
     arrastreOpRef.current = true;
     accionPintadoOpRef.current = celdasSeleccionadasOp.has(id) ? 'remove' : 'add';
     try {
@@ -2653,24 +2775,24 @@ function ContenidoInventarioDeposito() {
         notes: grupoNotas.trim() || undefined,
       };
 
-      nuevosGrupos = {
-        ...gruposPorPiso,
-        [nivelActivo]: [...(gruposPorPiso[nivelActivo] || []), nuevo],
-      };
+      const nuevosGruposDelNivel = [...gruposNivelActual, nuevo];
+      nuevosGrupos = sincronizarGruposPorPiso(gruposPorPiso, nivelActivo, nuevosGruposDelNivel);
       setGruposPorPiso(nuevosGrupos);
       setGrupoActivoId(nuevo.id);
       setCeldasSeleccionadasCad(new Set());
     } else if (modoModalGrupo === 'edit' && grupoActivoId) {
-      nuevosGrupos = {
-        ...gruposPorPiso,
-        [nivelActivo]: (gruposPorPiso[nivelActivo] || []).map((g) =>
-          g.id === grupoActivoId ? { ...g, name, type: grupoTipo, notes: grupoNotas.trim() } : g,
-        ),
-      };
+      const nuevosGruposDelNivel = gruposNivelActual.map((g) =>
+        g.id === grupoActivoId ? { ...g, name, type: grupoTipo, notes: grupoNotas.trim() } : g,
+      );
+      nuevosGrupos = sincronizarGruposPorPiso(gruposPorPiso, nivelActivo, nuevosGruposDelNivel);
       setGruposPorPiso(nuevosGrupos);
     }
 
     setModalGrupoAbierto(false);
+    setTimeout(() => {
+      renderLienzoCad();
+      renderLienzoOperativo();
+    }, 40);
 
     // Auto-persistencia transaccional de zonas en base de datos sin toasts optimistas
     if (almacenActivoId) {
@@ -2723,15 +2845,17 @@ function ContenidoInventarioDeposito() {
 
     guardarHistorialCad();
     const nuevasCeldas = [...celdasSeleccionadasCad].sort((a, b) => a - b);
-    const nuevosGrupos = {
-      ...gruposPorPiso,
-      [nivelActivo]: (gruposPorPiso[nivelActivo] || []).map((item) =>
-        item.id === g.id ? { ...item, cells: nuevasCeldas } : item,
-      ),
-    };
+    const nuevosGruposDelNivel = gruposNivelActual.map((item) =>
+      item.id === g.id ? { ...item, cells: nuevasCeldas } : item,
+    );
+    const nuevosGrupos = sincronizarGruposPorPiso(gruposPorPiso, nivelActivo, nuevosGruposDelNivel);
     setGruposPorPiso(nuevosGrupos);
     setGrupoEditandoGeometriaId(null);
     setCeldasSeleccionadasCad(new Set());
+    setTimeout(() => {
+      renderLienzoCad();
+      renderLienzoOperativo();
+    }, 40);
 
     if (almacenActivoId) {
       setEstadoGuardado('guardando');
@@ -2757,7 +2881,7 @@ function ContenidoInventarioDeposito() {
     showToast('Edición de cuadrantes cancelada.', 'info');
   };
 
-  // COR-01: Liberación selectiva o total de cuadrantes con validación RN-08 y sin toasts optimistas
+  // COR-01: Liberación selectiva o total de cuadrantes con sincronización estricta de alias y validación RN-08
   const liberarCuadrantesGrupoActivo = () => {
     const g = gruposNivelActual.find((x) => x.id === grupoActivoId);
     if (!g) return;
@@ -2783,14 +2907,16 @@ function ContenidoInventarioDeposito() {
 
       guardarHistorialCad();
       const celdasRestantes = g.cells.filter((c) => !celdasSeleccionadasCad.has(c));
-      const nuevosGrupos = {
-        ...gruposPorPiso,
-        [nivelActivo]: (gruposPorPiso[nivelActivo] || []).map((item) =>
-          item.id === g.id ? { ...item, cells: celdasRestantes } : item,
-        ),
-      };
+      const nuevosGruposDelNivel = gruposNivelActual.map((item) =>
+        item.id === g.id ? { ...item, cells: celdasRestantes } : item,
+      );
+      const nuevosGrupos = sincronizarGruposPorPiso(gruposPorPiso, nivelActivo, nuevosGruposDelNivel);
       setGruposPorPiso(nuevosGrupos);
       setCeldasSeleccionadasCad(new Set());
+      setTimeout(() => {
+        renderLienzoCad();
+        renderLienzoOperativo();
+      }, 40);
 
       if (almacenActivoId) {
         setEstadoGuardado('guardando');
@@ -2821,13 +2947,15 @@ function ContenidoInventarioDeposito() {
     if (!confirm(`¿Liberar todos los ${g.cells.length} cuadrantes y eliminar la zona «${g.name}»?`)) return;
 
     guardarHistorialCad();
-    const nuevosGrupos = {
-      ...gruposPorPiso,
-      [nivelActivo]: (gruposPorPiso[nivelActivo] || []).filter((x) => x.id !== g.id),
-    };
+    const nuevosGruposDelNivel = gruposNivelActual.filter((x) => x.id !== g.id);
+    const nuevosGrupos = sincronizarGruposPorPiso(gruposPorPiso, nivelActivo, nuevosGruposDelNivel);
     setGruposPorPiso(nuevosGrupos);
     setGrupoActivoId(null);
     setCeldasSeleccionadasCad(new Set());
+    setTimeout(() => {
+      renderLienzoCad();
+      renderLienzoOperativo();
+    }, 40);
 
     // Auto-persistencia de eliminación de zona en base de datos (confirmación HTTP real)
     if (almacenActivoId) {
@@ -4438,9 +4566,13 @@ function ContenidoInventarioDeposito() {
                 onClick={() => {
                   if (confirm('¿Restablecer el plano de este almacén en blanco?')) {
                     guardarHistorialCad();
-                    setGruposPorPiso((prev) => ({ ...prev, [nivelActivo]: [] }));
+                    setGruposPorPiso((prev) => sincronizarGruposPorPiso(prev, nivelActivo, []));
                     setCeldasSeleccionadasCad(new Set());
                     setGrupoActivoId(null);
+                    setTimeout(() => {
+                      renderLienzoCad();
+                      renderLienzoOperativo();
+                    }, 40);
                     showToast('Plano restablecido.');
                   }
                 }}
@@ -5397,9 +5529,109 @@ function ContenidoInventarioDeposito() {
             : ingresoParaSalida.qty;
         const celdasDisponibles = ingresoParaSalida.cuadrantesDetalle || [];
 
+        // Si el usuario eligió seleccionar directamente en el mapa principal en pantalla completa:
+        if (modoSalidaLienzoPrincipal) {
+          return (
+            <div
+              id="barraFlotanteDespachoLienzo"
+              style={{
+                position: 'fixed',
+                bottom: '24px',
+                left: '50%',
+                transform: 'translateX(-50%)',
+                zIndex: 150,
+                backgroundColor: 'rgba(255, 255, 255, 0.97)',
+                backdropFilter: 'blur(8px)',
+                border: '2px solid #2563eb',
+                borderRadius: '16px',
+                padding: '14px 20px',
+                boxShadow: '0 20px 45px rgba(0, 0, 0, 0.28)',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '18px',
+                maxWidth: '94vw',
+                width: '850px',
+              }}
+            >
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <span style={{ fontSize: '20px' }}>📦</span>
+                  <div style={{ minWidth: 0 }}>
+                    <strong style={{ fontSize: '13px', color: '#0f172a', display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      Modo Despacho en Mapa Principal: {ingresoParaSalida.number}
+                    </strong>
+                    <span style={{ fontSize: '11px', color: '#64748b', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', display: 'block' }}>
+                      {ingresoParaSalida.product} · Cliente: {ingresoParaSalida.client}
+                    </span>
+                  </div>
+                </div>
+                <div style={{ display: 'flex', gap: '12px', marginTop: '5px', fontSize: '11px' }}>
+                  <span style={{ color: '#1d4ed8', fontWeight: 700 }}>
+                    🟦 A liberar: {esSalidaTotal ? celdasDisponibles.length : celdasSeleccionadasSalida.length} celdas
+                  </span>
+                  <span style={{ color: '#b45309', fontWeight: 700 }}>
+                    🟧 Retenidas: {celdasDisponibles.length - (esSalidaTotal ? celdasDisponibles.length : celdasSeleccionadasSalida.length)} celdas
+                  </span>
+                  <span style={{ color: '#475569' }}>
+                    (Haz clic en los cuadrantes de la mercancía en el plano para alternar)
+                  </span>
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexShrink: 0 }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                  <label style={{ fontSize: '10px', fontWeight: 700, color: '#475569' }}>CANTIDAD *</label>
+                  <input
+                    type="number"
+                    step="any"
+                    min="0.0001"
+                    max={saldoMax}
+                    value={cantidadSalida}
+                    disabled={esSalidaTotal}
+                    onChange={(e) => setCantidadSalida(Number(e.target.value) || 0)}
+                    style={{ width: '85px', padding: '5px 8px', fontSize: '12px', fontWeight: 700, borderRadius: '6px', border: '1px solid #cbd5e1' }}
+                  />
+                </div>
+
+                <button
+                  type="button"
+                  className="btn"
+                  id="btnVolverModalSalida"
+                  onClick={() => setModoSalidaLienzoPrincipal(false)}
+                  style={{ padding: '8px 12px', fontSize: '12px' }}
+                >
+                  📋 Abrir Formulario
+                </button>
+
+                <button
+                  type="button"
+                  id="btnConfirmarSalidaFlotante"
+                  className="btn primary"
+                  onClick={(e) => manejarRegistrarSalida(e as any)}
+                  style={{ padding: '8px 16px', fontSize: '12px', fontWeight: 700, backgroundColor: '#2563eb', color: '#fff' }}
+                >
+                  ✓ Confirmar Salida
+                </button>
+
+                <button
+                  type="button"
+                  className="btn icon-btn"
+                  onClick={() => {
+                    setModoSalidaLienzoPrincipal(false);
+                    setModalSalidaAbierto(false);
+                  }}
+                  style={{ padding: '6px', color: '#64748b' }}
+                >
+                  ✕
+                </button>
+              </div>
+            </div>
+          );
+        }
+
         return (
           <div className="modal-backdrop show" style={{ zIndex: 120 }}>
-            <div className="modal" style={{ maxWidth: '880px', width: '95vw', maxHeight: '92vh', overflowY: 'auto' }}>
+            <div className="modal" style={{ maxWidth: '920px', width: '95vw', maxHeight: '92vh', overflowY: 'auto' }}>
               <div className="modal-header">
                 <div>
                   <h2 id="modalSalidaTitulo">Registrar Salida de Mercancía</h2>
@@ -5475,11 +5707,11 @@ function ContenidoInventarioDeposito() {
                   {/* Layout a dos columnas: Izquierda Mapa Interactivo, Derecha Parámetros */}
                   <div style={{
                     display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))',
                     gap: '16px',
                     alignItems: 'start'
                   }}>
-                    {/* PANEL IZQUIERDO: MAPA INTERACTIVO DE CUADRANTES OCUPADOS */}
+                    {/* PANEL IZQUIERDO: MAPA INTERACTIVO DE CUADRANTES OCUPADOS CON CONTEXTO COMPLETO */}
                     <div style={{
                       display: 'flex',
                       flexDirection: 'column',
@@ -5489,13 +5721,45 @@ function ContenidoInventarioDeposito() {
                       borderRadius: '10px',
                       padding: '14px',
                     }}>
+                      {/* Pestañas de vista del mapa en el modal */}
+                      <div style={{ display: 'flex', gap: '6px' }}>
+                        <button
+                          type="button"
+                          id="btnVistaModalMapaAlmacen"
+                          className={`btn ${vistaModalSalida === 'mapa_almacen' ? 'primary' : ''}`}
+                          style={{ fontSize: '11px', padding: '5px 8px', flex: 1 }}
+                          onClick={() => setVistaModalSalida('mapa_almacen')}
+                        >
+                          🗺️ Contexto del Almacén
+                        </button>
+                        <button
+                          type="button"
+                          id="btnVistaModalLote"
+                          className={`btn ${vistaModalSalida === 'lote_cuadrantes' ? 'primary' : ''}`}
+                          style={{ fontSize: '11px', padding: '5px 8px', flex: 1 }}
+                          onClick={() => setVistaModalSalida('lote_cuadrantes')}
+                        >
+                          📦 Sólo Lote ({celdasDisponibles.length})
+                        </button>
+                        <button
+                          type="button"
+                          id="btnSeleccionarEnLienzoPrincipal"
+                          className="btn"
+                          title="Permite interactuar en pantalla completa directamente sobre el plano general"
+                          style={{ fontSize: '11px', padding: '5px 8px', backgroundColor: '#e0f2fe', color: '#0369a1', borderColor: '#bae6fd' }}
+                          onClick={() => setModoSalidaLienzoPrincipal(true)}
+                        >
+                          👁️ Plano Completo
+                        </button>
+                      </div>
+
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                         <div>
-                          <span style={{ fontWeight: 700, fontSize: '13px', color: 'var(--text-foreground, #0f172a)', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                            <span>🗺️ Mapa Visual de Cuadrantes</span>
+                          <span style={{ fontWeight: 700, fontSize: '12px', color: 'var(--text-foreground, #0f172a)' }}>
+                            {vistaModalSalida === 'mapa_almacen' ? 'Distribución Espacial en el Depósito' : 'Cuadrantes de esta Mercancía'}
                           </span>
-                          <span style={{ fontSize: '11px', color: '#64748b' }}>
-                            {ingresoParaSalida.pisoNumero ? `Piso ${ingresoParaSalida.pisoNumero}` : 'Piso 1'} · {celdasDisponibles.length} cuadrantes en estiba
+                          <span style={{ fontSize: '11px', color: '#64748b', display: 'block' }}>
+                            {ingresoParaSalida.pisoNumero ? `Piso ${ingresoParaSalida.pisoNumero}` : 'Piso 1'} · {celdasDisponibles.length} cuadrantes asignados
                           </span>
                         </div>
                         {!esSalidaTotal && celdasDisponibles.length > 0 && (
@@ -5522,88 +5786,222 @@ function ContenidoInventarioDeposito() {
                         )}
                       </div>
 
-                      {/* Grilla visual interactiva de celdas */}
-                      <div
-                        id="mapaInteractivoSalida"
-                        style={{
-                          display: 'grid',
-                          gridTemplateColumns: `repeat(${Math.max(1, Math.min(6, celdasDisponibles.length))}, minmax(48px, 1fr))`,
-                          gap: '8px',
-                          maxHeight: '230px',
-                          overflowY: 'auto',
-                          padding: '10px',
-                          backgroundColor: 'rgba(255,255,255,0.85)',
-                          borderRadius: '8px',
-                          border: '1px solid #cbd5e1'
-                        }}
-                      >
-                        {celdasDisponibles.length === 0 ? (
-                          <span style={{ fontSize: '12px', color: '#64748b', gridColumn: '1 / -1', textAlign: 'center', padding: '12px' }}>
-                            No hay cuadrantes activos asociados a este movimiento.
-                          </span>
-                        ) : (
-                          celdasDisponibles.map((c) => {
-                            const estaMarcada = esSalidaTotal || celdasSeleccionadasSalida.some(
-                              (sel) => sel.fila === c.fila && sel.columna === c.columna
-                            );
-                            const codigo = c.codigo || `F${c.fila + 1}-C${c.columna + 1}`;
-                            return (
-                              <button
-                                key={`map-cell-${c.fila}-${c.columna}`}
-                                type="button"
-                                disabled={esSalidaTotal}
-                                id={`mapaCeldaSalida-${codigo}`}
-                                onClick={() => {
-                                  if (esSalidaTotal) return;
-                                  if (estaMarcada) {
-                                    setCeldasSeleccionadasSalida(prev => prev.filter(s => !(s.fila === c.fila && s.columna === c.columna)));
-                                  } else {
-                                    setCeldasSeleccionadasSalida(prev => [...prev, c]);
+                      {/* Renderizado de vista según modo de visualización */}
+                      {vistaModalSalida === 'mapa_almacen' ? (() => {
+                        // Minimapa con contexto de mercancías circundantes
+                        const celdasLoteSet = new Set(celdasDisponibles.map(cd => `${cd.fila}-${cd.columna}`));
+                        let minF = Infinity, maxF = -Infinity, minC = Infinity, maxC = -Infinity;
+                        for (const cd of celdasDisponibles) {
+                          if (cd.fila < minF) minF = cd.fila;
+                          if (cd.fila > maxF) maxF = cd.fila;
+                          if (cd.columna < minC) minC = cd.columna;
+                          if (cd.columna > maxC) maxC = cd.columna;
+                        }
+                        const fInicio = Math.max(0, (minF === Infinity ? 0 : minF) - 2);
+                        const fFin = Math.min(ROWS - 1, (maxF === -Infinity ? 5 : maxF) + 2);
+                        const cInicio = Math.max(0, (minC === Infinity ? 0 : minC) - 3);
+                        const cFin = Math.min(COLS - 1, (maxC === -Infinity ? 6 : maxC) + 3);
+                        const totalColsSub = cFin - cInicio + 1;
+
+                        const filasArray: number[] = [];
+                        for (let f = fInicio; f <= fFin; f++) filasArray.push(f);
+                        const colsArray: number[] = [];
+                        for (let c = cInicio; c <= cFin; c++) colsArray.push(c);
+
+                        return (
+                          <div style={{
+                            maxHeight: '260px',
+                            overflow: 'auto',
+                            backgroundColor: '#ffffff',
+                            border: '1px solid #cbd5e1',
+                            borderRadius: '8px',
+                            padding: '8px'
+                          }}>
+                            <div style={{
+                              display: 'grid',
+                              gridTemplateColumns: `repeat(${totalColsSub}, minmax(36px, 1fr))`,
+                              gap: '4px'
+                            }}>
+                              {filasArray.map(f =>
+                                colsArray.map(c => {
+                                  const idx = f * COLS + c;
+                                  const esDeEsteLote = celdasLoteSet.has(`${f}-${c}`);
+                                  const otroOcupante = !esDeEsteLote ? mapaOcupacionNivel.get(idx) : null;
+                                  const codigo = `F${String(f + 1).padStart(2, '0')}-C${String(c + 1).padStart(2, '0')}`;
+                                  const cdObj = celdasDisponibles.find(x => x.fila === f && x.columna === c);
+                                  const estaMarcada = esSalidaTotal || (cdObj && celdasSeleccionadasSalida.some(s => s.fila === f && s.columna === c));
+
+                                  if (esDeEsteLote && cdObj) {
+                                    return (
+                                      <button
+                                        key={`ctx-cell-${f}-${c}`}
+                                        type="button"
+                                        disabled={esSalidaTotal}
+                                        id={`mapaCeldaSalida-${codigo}`}
+                                        onClick={() => {
+                                          if (esSalidaTotal) return;
+                                          if (estaMarcada) {
+                                            setCeldasSeleccionadasSalida(prev => prev.filter(s => !(s.fila === f && s.columna === c)));
+                                          } else {
+                                            setCeldasSeleccionadasSalida(prev => [...prev, cdObj]);
+                                          }
+                                        }}
+                                        title={`Cuadrante ${codigo}: ${estaMarcada ? 'Marcado para LIBERAR' : 'Permanece OCUPADO con saldo'}`}
+                                        style={{
+                                          padding: '5px 2px',
+                                          borderRadius: '6px',
+                                          minHeight: '46px',
+                                          display: 'flex',
+                                          flexDirection: 'column',
+                                          alignItems: 'center',
+                                          justifyContent: 'center',
+                                          cursor: esSalidaTotal ? 'default' : 'pointer',
+                                          border: estaMarcada ? '2px solid #2563eb' : '2px solid #d97706',
+                                          backgroundColor: estaMarcada ? 'rgba(37, 99, 235, 0.16)' : 'rgba(245, 158, 11, 0.18)',
+                                          boxShadow: estaMarcada ? '0 0 0 1px #2563eb' : 'none',
+                                          transition: 'all 0.15s ease'
+                                        }}
+                                      >
+                                        <span style={{ fontSize: '11px', fontWeight: 800, color: estaMarcada ? '#1d4ed8' : '#b45309' }}>
+                                          {codigo}
+                                        </span>
+                                        <span style={{ fontSize: '9px', fontWeight: 800, color: estaMarcada ? '#2563eb' : '#d97706' }}>
+                                          {estaMarcada ? 'LIBERAR' : 'RETENIDO'}
+                                        </span>
+                                      </button>
+                                    );
                                   }
-                                }}
-                                title={estaMarcada ? `Cuadrante ${codigo}: Marcado para LIBERAR` : `Cuadrante ${codigo}: Permanece OCUPADO con saldo`}
-                                style={{
-                                  display: 'flex',
-                                  flexDirection: 'column',
-                                  alignItems: 'center',
-                                  justifyContent: 'center',
-                                  padding: '8px 4px',
-                                  borderRadius: '6px',
-                                  minHeight: '52px',
-                                  cursor: esSalidaTotal ? 'default' : 'pointer',
-                                  transition: 'all 0.15s ease',
-                                  border: estaMarcada
-                                    ? '2px solid #2563eb'
-                                    : '2px solid #d97706',
-                                  backgroundColor: estaMarcada
-                                    ? 'rgba(37, 99, 235, 0.14)'
-                                    : 'rgba(245, 158, 11, 0.16)',
-                                  boxShadow: estaMarcada ? '0 0 0 1px #2563eb' : 'none'
-                                }}
-                              >
-                                <span style={{ fontSize: '14px', lineHeight: 1 }}>
-                                  {estaMarcada ? '🟦' : '🟧'}
-                                </span>
-                                <span style={{
-                                  fontSize: '11px',
-                                  fontWeight: 700,
-                                  color: estaMarcada ? '#1d4ed8' : '#b45309',
-                                  marginTop: '3px'
-                                }}>
-                                  {codigo}
-                                </span>
-                                <span style={{
-                                  fontSize: '9px',
-                                  color: estaMarcada ? '#2563eb' : '#d97706',
-                                  fontWeight: 700
-                                }}>
-                                  {estaMarcada ? 'A LIBERAR' : 'OCUPADO'}
-                                </span>
-                              </button>
-                            );
-                          })
-                        )}
-                      </div>
+
+                                  if (otroOcupante) {
+                                    return (
+                                      <div
+                                        key={`ctx-cell-${f}-${c}`}
+                                        title={`Ocupado: ${otroOcupante.number} (${otroOcupante.client} - ${otroOcupante.product})`}
+                                        style={{
+                                          padding: '5px 2px',
+                                          borderRadius: '5px',
+                                          minHeight: '46px',
+                                          display: 'flex',
+                                          flexDirection: 'column',
+                                          alignItems: 'center',
+                                          justifyContent: 'center',
+                                          backgroundColor: '#ffedd5',
+                                          border: '1px solid #fdba74',
+                                          opacity: 0.9
+                                        }}
+                                      >
+                                        <span style={{ fontSize: '10px', fontWeight: 700, color: '#9a3412' }}>{codigo}</span>
+                                        <span style={{ fontSize: '8px', color: '#c2410c', fontWeight: 600 }}>OCUPADO</span>
+                                      </div>
+                                    );
+                                  }
+
+                                  return (
+                                    <div
+                                      key={`ctx-cell-${f}-${c}`}
+                                      style={{
+                                        padding: '4px 2px',
+                                        borderRadius: '5px',
+                                        minHeight: '46px',
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        justifyContent: 'center',
+                                        backgroundColor: '#ffffff',
+                                        border: '1px dashed #e2e8f0'
+                                      }}
+                                    >
+                                      <span style={{ fontSize: '9px', color: '#cbd5e1' }}>{codigo}</span>
+                                    </div>
+                                  );
+                                })
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })() : (
+                        /* Grilla visual interactiva sólo de cuadrantes del lote */
+                        <div
+                          id="mapaInteractivoSalida"
+                          style={{
+                            display: 'grid',
+                            gridTemplateColumns: `repeat(${Math.max(1, Math.min(6, celdasDisponibles.length))}, minmax(48px, 1fr))`,
+                            gap: '8px',
+                            maxHeight: '230px',
+                            overflowY: 'auto',
+                            padding: '10px',
+                            backgroundColor: 'rgba(255,255,255,0.85)',
+                            borderRadius: '8px',
+                            border: '1px solid #cbd5e1'
+                          }}
+                        >
+                          {celdasDisponibles.length === 0 ? (
+                            <span style={{ fontSize: '12px', color: '#64748b', gridColumn: '1 / -1', textAlign: 'center', padding: '12px' }}>
+                              No hay cuadrantes activos asociados a este movimiento.
+                            </span>
+                          ) : (
+                            celdasDisponibles.map((c) => {
+                              const estaMarcada = esSalidaTotal || celdasSeleccionadasSalida.some(
+                                (sel) => sel.fila === c.fila && sel.columna === c.columna
+                              );
+                              const codigo = c.codigo || `F${c.fila + 1}-C${c.columna + 1}`;
+                              return (
+                                <button
+                                  key={`map-cell-${c.fila}-${c.columna}`}
+                                  type="button"
+                                  disabled={esSalidaTotal}
+                                  id={`mapaCeldaSalida-${codigo}`}
+                                  onClick={() => {
+                                    if (esSalidaTotal) return;
+                                    if (estaMarcada) {
+                                      setCeldasSeleccionadasSalida(prev => prev.filter(s => !(s.fila === c.fila && s.columna === c.columna)));
+                                    } else {
+                                      setCeldasSeleccionadasSalida(prev => [...prev, c]);
+                                    }
+                                  }}
+                                  title={estaMarcada ? `Cuadrante ${codigo}: Marcado para LIBERAR` : `Cuadrante ${codigo}: Permanece OCUPADO con saldo`}
+                                  style={{
+                                    display: 'flex',
+                                    flexDirection: 'column',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    padding: '8px 4px',
+                                    borderRadius: '6px',
+                                    minHeight: '52px',
+                                    cursor: esSalidaTotal ? 'default' : 'pointer',
+                                    transition: 'all 0.15s ease',
+                                    border: estaMarcada
+                                      ? '2px solid #2563eb'
+                                      : '2px solid #d97706',
+                                    backgroundColor: estaMarcada
+                                      ? 'rgba(37, 99, 235, 0.14)'
+                                      : 'rgba(245, 158, 11, 0.16)',
+                                    boxShadow: estaMarcada ? '0 0 0 1px #2563eb' : 'none'
+                                  }}
+                                >
+                                  <span style={{ fontSize: '14px', lineHeight: 1 }}>
+                                    {estaMarcada ? '🟦' : '🟧'}
+                                  </span>
+                                  <span style={{
+                                    fontSize: '11px',
+                                    fontWeight: 700,
+                                    color: estaMarcada ? '#1d4ed8' : '#b45309',
+                                    marginTop: '3px'
+                                  }}>
+                                    {codigo}
+                                  </span>
+                                  <span style={{
+                                    fontSize: '9px',
+                                    color: estaMarcada ? '#2563eb' : '#d97706',
+                                    fontWeight: 700
+                                  }}>
+                                    {estaMarcada ? 'A LIBERAR' : 'OCUPADO'}
+                                  </span>
+                                </button>
+                              );
+                            })
+                          )}
+                        </div>
+                      )}
 
                       {/* Leyenda y balance espacial */}
                       <div style={{
@@ -6195,8 +6593,9 @@ function ContenidoInventarioDeposito() {
           background-color: #fbfdff;
           background-image: radial-gradient(#cbd9ee 1px, transparent 1px);
           background-size: 22px 22px;
-          min-height: 440px;
-          height: min(65vh, 660px);
+          min-height: 520px;
+          height: calc(100vh - 230px);
+          max-height: 840px;
           touch-action: pan-x pan-y;
           padding: 24px;
           display: flex;
@@ -6860,8 +7259,9 @@ function ContenidoInventarioDeposito() {
           background-color: #f8faff;
           background-image: radial-gradient(#d5dfef 1.1px, transparent 1.1px);
           background-size: 23px 23px;
-          min-height: 540px;
-          height: min(65vh, 680px);
+          min-height: 520px;
+          height: calc(100vh - 230px);
+          max-height: 840px;
           overflow: auto;
           position: relative;
           touch-action: pan-x pan-y;

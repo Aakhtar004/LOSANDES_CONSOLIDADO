@@ -432,12 +432,14 @@ export class AlmacenesRepositorio {
 
       // Sincronizar zonas CAD con operacion.zonas
       if (datosMalla?.groups && typeof datosMalla.groups === 'object') {
+        const codigosActivos: string[] = [];
         for (const pisoKey of Object.keys(datosMalla.groups)) {
           const grupos = datosMalla.groups[pisoKey];
           if (Array.isArray(grupos)) {
             for (const g of grupos) {
               if (g && g.name) {
                 const codZona = 'ZON-' + (g.id || 'EST').replace(/[^a-zA-Z0-9]/g, '').slice(0, 15).toUpperCase();
+                codigosActivos.push(codZona);
                 const finalidad = g.type === 'estiba' ? 'almacenamiento' : 'circulacion';
                 await cliente.query(
                   `INSERT INTO operacion.zonas (
@@ -450,6 +452,22 @@ export class AlmacenesRepositorio {
               }
             }
           }
+        }
+        // Desactivar zonas que ya no existen en el plano CAD
+        if (codigosActivos.length > 0) {
+          await cliente.query(
+            `UPDATE operacion.zonas
+             SET esta_activo = false
+             WHERE organizacion_id = $1 AND almacen_id = $2 AND codigo != ALL($3)`,
+            [contexto.organizacionId, almacenId, codigosActivos],
+          );
+        } else {
+          await cliente.query(
+            `UPDATE operacion.zonas
+             SET esta_activo = false
+             WHERE organizacion_id = $1 AND almacen_id = $2`,
+            [contexto.organizacionId, almacenId],
+          );
         }
       }
 
