@@ -1461,17 +1461,18 @@ export class InventariosRepositorio {
       const salidaMovimientoId = salidaIns.rows[0].id;
 
       // 4. Registrar asiento contable negativo de salida en asientos_inventario
+      const cantidadNegativa = -Math.abs(Number(dto.cantidadSalida));
       await cliente.query(
         `INSERT INTO operacion.asientos_inventario (
            organizacion_id, movimiento_id, partida_mercancia_id, ubicacion_id,
            cantidad, usuario_creacion_id
-         ) VALUES ($1, $2, $3, $4, -$5, seguridad.obtener_usuario_actual())`,
+         ) VALUES ($1, $2, $3, $4, $5, seguridad.obtener_usuario_actual())`,
         [
           contexto.organizacionId,
           salidaMovimientoId,
           origen.partida_mercancia_id,
           origen.ubicacion_id,
-          dto.cantidadSalida,
+          cantidadNegativa,
         ],
       );
 

@@ -2583,29 +2583,42 @@ function ContenidoInventarioDeposito() {
   };
 
   if (typeof window !== 'undefined') {
+    const parseCells = (cells: any[]): number[] => {
+      const cols = Math.max(1, Math.round((almacenActivo?.width || 20) / 0.5));
+      return cells.map((c) => {
+        if (typeof c === 'number') return c;
+        if (typeof c === 'object' && c !== null && typeof c.fila === 'number' && typeof c.columna === 'number') {
+          return c.fila * cols + c.columna;
+        }
+        return 0;
+      });
+    };
+
     (window as any).__m03 = {
-      seleccionarCeldasCad: (cells: number[]) => {
-        setCeldasSeleccionadasCad(new Set(cells));
+      seleccionarCeldasCad: (cells: any[]) => {
+        const norm = parseCells(cells);
+        setCeldasSeleccionadasCad(new Set(norm));
         setGrupoActivoId(null);
+        renderLienzoCad();
       },
-      seleccionarCeldasOp: (cells: number[]) => {
-        const s = new Set(cells);
+      seleccionarCeldasOp: (cells: any[]) => {
+        const norm = parseCells(cells);
+        const s = new Set(norm);
         setCeldasSeleccionadasOp(s);
-        for (const cell of cells) {
+        for (const cell of norm) {
           const area = mapeoGruposPorCelda[cell];
           if (area && area.type === 'estiba') {
             setZonaSeleccionadaId(area.id);
             break;
           }
         }
+        renderLienzoOperativo();
       },
       abrirModalCrearGrupoCad: () => {
-        setModoModalGrupo('create');
-        setGrupoNombre('Zona de estiba ' + (gruposNivelActual.length + 1));
-        setGrupoTipo('estiba');
-        setGrupoNotas('');
-        setModalGrupoAbierto(true);
+        abrirModalCrearGrupoCad();
       },
+      getCeldasCad: () => Array.from(celdasSeleccionadasCad),
+      getCeldasOp: () => Array.from(celdasSeleccionadasOp),
     };
   }
 
@@ -2861,8 +2874,8 @@ function ContenidoInventarioDeposito() {
         ingresoParaSalida.saldoDisponible !== undefined
           ? ingresoParaSalida.saldoDisponible
           : ingresoParaSalida.qty;
-      const cant = esSalidaTotal ? saldoMax : cantidadSalida;
-      if (cant <= 0 || cant > saldoMax) {
+      const cant = Number(esSalidaTotal ? saldoMax : cantidadSalida);
+      if (isNaN(cant) || cant <= 0 || cant > saldoMax) {
         showToast(
           `La cantidad debe ser mayor a 0 y no superar el saldo disponible (${saldoMax} ${ingresoParaSalida.unit}).`,
           'error',
@@ -2874,11 +2887,17 @@ function ContenidoInventarioDeposito() {
         ? (ingresoParaSalida.cuadrantesDetalle || [])
         : celdasSeleccionadasSalida;
 
+      const cuadrantesPayload = (cuadrantesALiberar || []).map((c) => ({
+        fila: Number(c.fila),
+        columna: Number(c.columna),
+        codigo: String(c.codigo || `F${Number(c.fila) + 1}-C${Number(c.columna) + 1}`),
+      }));
+
       const res = await ClienteApi.post<any>('/inventario/salidas-deposito', {
         movimientoOrigenId: ingresoParaSalida.movimientoId,
-        cantidadSalida: cant,
+        cantidadSalida: Number(cant),
         liberarTodo: esSalidaTotal,
-        cuadrantesLiberar: cuadrantesALiberar.length > 0 ? cuadrantesALiberar : undefined,
+        cuadrantesLiberar: cuadrantesPayload.length > 0 ? cuadrantesPayload : undefined,
         motivo: motivoSalida.trim() || undefined,
         claveIdempotencia: generarUuidV4(),
       });
@@ -4078,7 +4097,12 @@ function ContenidoInventarioDeposito() {
                     >
                       Limpiar formulario
                     </button>
-                    <button className="btn primary" id="v4SubmitIngreso" type="submit">
+                    <button
+                      className="btn primary"
+                      id="v4SubmitIngreso"
+                      type="submit"
+                      disabled={!zonaEstibaSeleccionada || zonaEstibaSeleccionada.type !== 'estiba' || celdasSeleccionadasOp.size === 0}
+                    >
                       Registrar ingreso
                     </button>
                   </div>

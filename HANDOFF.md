@@ -274,5 +274,56 @@
           - `gestion-operativa-api`: Compilación de producción NestJS exitosa (0 errores de tipado TypeScript).
           - Base de datos PostgreSQL 17 en puerto 5433: RLS activo, datos 100% reales preservados, 0 datos ficticios sembrados.
 
+    28. **HAL-046 Saneamiento Controlado de PostgreSQL, Conservación de Credenciales y Reconstrucción Maestra Playwright (30 de octubre de 2026):**
+        - **Respaldo Externo Verificado Antes de la Limpieza:**
+          - Respaldo completo generado con `pg_dump` fuera del repositorio en `C:\Users\ahmed\respaldos_gestion_operativa\`:
+            - Formato Custom: `backup_pre_limpieza_20261030.dump` (5.54 MB).
+            - Formato SQL Plano: `backup_pre_limpieza_20261030.sql` (125.34 MB).
+            - Copia de seguridad de archivos físicos en `archivos_fisicos_pre_limpieza\`.
+          - **Verificación de Restauración:** Restaurado satisfactoriamente en una base de datos aislada temporal `gestion_operativa_verificacion_backup`, comprobando la presencia exacta de los 13 usuarios, roles y almacenes, y eliminada limpiamente tras confirmar su integridad.
+        - **Auditoría e Inventario de Tablas (72 tablas auditadas):**
+          - **23 Tablas Protegidas (100% Intactas):** Esquema `seguridad` (`usuarios`, `credenciales`, `roles`, `permisos_roles`, `sesiones_activas`, etc.), tabla de migraciones `control_migraciones`, y tablas de configuración estructural (`operacion.organizaciones`, `operacion.categorias_gastos`, `operacion.categorias_movimientos`, `operacion.unidades_medida`).
+          - **49 Tablas Operativas Descartables:** Purga selectiva a 0 registros respetando integridad referencial y secuencias mediante `limpieza_controlada.sql`.
+          - **Conservación Estricta de Cuentas:** 13 usuarios, hashes Argon2id, 13 roles y 92 permisos preservados sin alteración alguna.
+        - **Corrección Crítica en Backend (`registrarSalidaDeposito`):**
+          - Se corrigió el error de PostgreSQL `operator is not unique: - unknown` en `gestion-operativa-api/src/modulos/inventarios/infraestructura/inventarios.repositorio.ts` (línea 1464). La cantidad negativa de salida en `asientos_inventario` ahora se calcula y pasa directamente como número negativo en JavaScript (`const cantidadNegativa = -Math.abs(Number(dto.cantidadSalida))`) con parámetro `$5`, resolviendo la ambigüedad del operador unario SQL.
+        - **Protección Visual de Zonas CAD en Frontend (`v4SubmitIngreso`):**
+          - En `gestion-operativa-web/src/app/(sistema)/inventario-deposito/page.tsx`, se añadió la condición `disabled={!zonaEstibaSeleccionada || zonaEstibaSeleccionada.type !== 'estiba' || celdasSeleccionadasOp.size === 0}` en el botón `#v4SubmitIngreso`, bloqueando visual y funcionalmente el intento de registrar mercancía en pasillos o celdas sin zonificación de estiba.
+        - **Suite Maestra de Reconstrucción E2E (`tests_playwright_reconstruccion_maestra.py`):**
+          - **Total de Pruebas:** 23 de 23 APROBADAS (100%).
+          - **Módulos Validados de Extremo a Extremo:**
+            - `SEC-01`: Login con credenciales protegidas (`administrador@losandes.pe`).
+            - `M06-01`: 0 tarjetas KPI en Archivo Documental (verificado en DOM).
+            - `M06-02`: Selector de almacén deshabilitado en creación de expediente.
+            - `M06-03`: Creación real de `TEST-PW-M06-EXP-001` con archivo PDF adjunto.
+            - `M03-01`: Creación de Almacén 1 (`ALM-PW-CENTRAL` 20x25m).
+            - `M03-03`: Creación de Almacén 2 (`ALM-PW-SECUNDARIO` 15x15m).
+            - `M03-04`: Creación de Almacén 3 (`ALM-PW-VACIO` 10x10m sin zonas).
+            - `M03-05`: Zonificación CAD de `ZONA-ESTIBA-A1` y `PASILLO-CENTRAL`.
+            - `M03-07`: Ingreso de mercancía `TEST-PW-M03-ING-001` (10 BULTOS) en 3 cuadrantes.
+            - `P0-01`: Baliza GPS flotante con visualización explícita de `Zona: ZONA-ESTIBA-A1`.
+            - `M03-08`: Reubicación intra-piso a celdas `F04-C06`, `F04-C07`, `F04-C08`.
+            - `P0-02`: Salida Parcial con mapa dual interactivo (4 bultos, 1 cuadrante liberado).
+            - `M03-09`: Salida Total y desacople documental (6 bultos, liberación final completa).
+            - `RN-08`: Rechazo de asignación de estiba en cuadrantes de pasillo.
+            - `M00-01`: Operatividad de Finanzas y cuentas de tesorería.
+            - `M01-01`: Consulta y estados de gastos de usuarios.
+            - `M02-01`: Asistencia laboral, turnos y jornadas.
+            - `M04-01`: Garita de control de accesos y autorizaciones.
+            - `M05-01`: Expedientes aduaneros SUNAT (sin llamadas externas).
+            - `M07-01`: Clave SOL como pantalla informativa sin CRUD.
+            - `M08-01`: Declaraciones Simplificadas como pantalla informativa sin CRUD.
+            - `TRV-01`: Auditoría integral con trazabilidad de eventos.
+            - `TRV-02`: Perfil de usuario con información protegida intacta.
+        - **Auditoría Final en PostgreSQL 17:**
+          - `operacion.almacenes`: 3 registros de prueba Playwright.
+          - `operacion.niveles_edificio`: 3 registros.
+          - `operacion.zonas`: 2 registros (`ZONA-ESTIBA-A1`, `PASILLO-CENTRAL`).
+          - `operacion.movimientos_inventario`: 3 registros (1 ingreso, 1 salida parcial, 1 salida total).
+          - `operacion.asientos_inventario`: 3 asientos contables (+10.00, -4.00, -6.00). Saldo total: 0.000000.
+          - `operacion.asignaciones_cuadrantes_inventario`: 6 registros con ciclo de vida completo (3 reubicados, 3 liberados).
+          - `operacion.expedientes_documentales`: 1 expediente (`TEST-PW-M06-EXP-001`).
+          - `seguridad.usuarios` y `seguridad.roles`: 13 usuarios y 13 roles 100% conservados.
+
 
 

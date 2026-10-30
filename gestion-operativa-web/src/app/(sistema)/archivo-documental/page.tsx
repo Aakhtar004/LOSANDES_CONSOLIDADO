@@ -1155,6 +1155,7 @@ export default function PaginaControlDocumental() {
                         ))}
                       </select>
                       <input
+                        id="formCliente"
                         type="text"
                         placeholder="Nombre de la empresa / Razón social"
                         value={formClienteNombre}
@@ -1165,6 +1166,7 @@ export default function PaginaControlDocumental() {
                     </div>
                   ) : (
                     <input
+                      id="formCliente"
                       type="text"
                       placeholder="Nombre del cliente o empresa"
                       value={formClienteNombre}
@@ -1215,6 +1217,7 @@ export default function PaginaControlDocumental() {
                     Procedencia *
                   </label>
                   <input
+                    id="formProcedencia"
                     type="text"
                     placeholder="ej. Callao / Aduana / Local"
                     value={formProcedencia}
@@ -1229,6 +1232,7 @@ export default function PaginaControlDocumental() {
                     Lugar del Movimiento *
                   </label>
                   <input
+                    id="formLugar"
                     type="text"
                     placeholder="ej. Almacén Lurín / Rampa 2"
                     value={formLugar}
@@ -1306,6 +1310,7 @@ export default function PaginaControlDocumental() {
                       Ubicación del Documento Físico (Archivador / Estante / Carpeta)
                     </label>
                     <input
+                      id="formUbicacionFisica"
                       type="text"
                       placeholder="ej. Archivador A-04 / Estante 2 / Carpeta 15"
                       value={formUbicacionFisica}
