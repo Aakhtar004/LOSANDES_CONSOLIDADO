@@ -1,4 +1,4 @@
-"""
+﻿"""
 ================================================================================
 SUITE PLAYWRIGHT: CORRECCIÓN DEFINITIVA PERSISTENCIA VISUAL M03-M06 (P01-P10)
 SISTEMA DE GESTIÓN OPERATIVA — LOS ANDES DE AMÉRICA S.A.C.
@@ -22,7 +22,7 @@ os.makedirs(EVIDENCIAS_DIR, exist_ok=True)
 URL_BASE = "http://localhost:3000"
 API_BASE = "http://127.0.0.1:4000/api/v1"
 CORREO_ADMIN = "administrador@losandes.pe"
-CLAVE_ADMIN = "ClaveSegura2026!AdminReal"
+CLAVE_ADMIN = (os.environ.get("SGO_ADMIN_PASSWORD") or (_ for _ in ()).throw(RuntimeError("ERROR: La variable de entorno SGO_ADMIN_PASSWORD es obligatoria para ejecutar este script. Definala antes de continuar.")))
 
 ALMACEN_LOAB_ID = "d41c3a1f-49f6-483e-8afd-17b57ea04b59" # ALM-LOA-B (Almacén donde reside el Ingreso 15)
 EXPEDIENTE_15_ID = "e05ed60e-7fb5-4733-95cf-84c3aadd780b"

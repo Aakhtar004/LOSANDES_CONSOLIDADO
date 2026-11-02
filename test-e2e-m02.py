@@ -1,3 +1,4 @@
+﻿import os
 import urllib.request
 import urllib.error
 import json
@@ -6,7 +7,7 @@ import sys
 
 BASE_URL = "http://127.0.0.1:4000/api/v1"
 ADMIN_EMAIL = "administrador@losandes.pe"
-ADMIN_PASS = "ClaveSegura2026!AdminReal"
+ADMIN_PASS = (os.environ.get("SGO_ADMIN_PASSWORD") or (_ for _ in ()).throw(RuntimeError("ERROR: La variable de entorno SGO_ADMIN_PASSWORD es obligatoria para ejecutar este script. Definala antes de continuar.")))
 
 def peticion(metodo, ruta, datos=None, token=None, org_id=None):
     url = f"{BASE_URL}{ruta}"

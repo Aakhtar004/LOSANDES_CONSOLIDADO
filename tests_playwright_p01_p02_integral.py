@@ -1,4 +1,4 @@
-"""
+﻿"""
 ================================================================================
 SUITE PLAYWRIGHT: P0-01 (ZONA DE ESTIBA EN GPS) & P0-02 (MAPA VISUAL EN SALIDA)
 SISTEMA DE GESTIÓN OPERATIVA — LOS ANDES DE AMÉRICA S.A.C.
@@ -19,7 +19,7 @@ os.makedirs(EVIDENCIAS_DIR, exist_ok=True)
 
 URL_BASE = "http://127.0.0.1:3000"
 CORREO_ADMIN = "administrador@losandes.pe"
-CLAVE_ADMIN = "ClaveSegura2026!AdminReal"
+CLAVE_ADMIN = (os.environ.get("SGO_ADMIN_PASSWORD") or (_ for _ in ()).throw(RuntimeError("ERROR: La variable de entorno SGO_ADMIN_PASSWORD es obligatoria para ejecutar este script. Definala antes de continuar.")))
 ALMACEN_LOAB_ID = "d41c3a1f-49f6-483e-8afd-17b57ea04b59"
 
 

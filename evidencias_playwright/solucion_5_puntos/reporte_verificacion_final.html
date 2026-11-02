@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Reporte de Verificación Final Playwright — HAL-051</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; margin: 24px; background: #f8fafc; color: #0f172a; }
+    h1 { margin-bottom: 4px; }
+    .summary { display: flex; gap: 16px; margin: 16px 0; }
+    .card { background: #fff; border: 1px solid #cbd5e1; border-radius: 8px; padding: 12px 18px; }
+    table { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid #cbd5e1; }
+    th, td { border: 1px solid #e2e8f0; padding: 8px 10px; text-align: left; font-size: 13px; }
+    th { background: #f1f5f9; }
+  </style>
+</head>
+<body>
+  <h1>Reporte de Verificación Funcional Playwright (Resolución HAL-051)</h1>
+  <p>Fecha de ejecución: 2026-11-02 15:06:11 | Rama: <code>feature/m03-multi-almacen-cuadrantes-pisos-v05</code></p>
+  <div class="summary">
+    <div class="card"><strong>Total escenarios:</strong> 31</div>
+    <div class="card" style="color:#16a34a"><strong>Aprobados:</strong> 31</div>
+    <div class="card" style="color:#dc2626"><strong>Fallidos:</strong> 0</div>
+    <div class="card" style="color:#d97706"><strong>Bloqueados:</strong> 0</div>
+  </div>
+  <table>
+    <thead>
+      <tr>
+        <th>Código</th>
+        <th>Categoría</th>
+        <th>Escenario</th>
+        <th>Estado</th>
+        <th>Detalle Verificado</th>
+        <th>Evidencia</th>
+      </tr>
+    </thead>
+    <tbody>
+      
+        <tr>
+          <td><code>AUT-01</code></td>
+          <td>Autenticación</td>
+          <td><strong>Inicio de sesión real con cuenta administradora</strong></td>
+          <td style="color:#16a34a;font-weight:bold;">APROBADO</td>
+          <td>Redirección verificada a http://localhost:3000/inicio</td>
+          <td><a href="01_inicio_sesion.png" target="_blank">01_inicio_sesion.png</a></td>
+        </tr>
+        
+        <tr>
+          <td><code>SB-01</code></td>
+          <td>Barra Lateral</td>
+          <td><strong>Estado inicial expandido y fijado</strong></td>
+          <td style="color:#16a34a;font-weight:bold;">APROBADO</td>
+          <td>Ancho expandido=256px, botón fijar visible</td>
+          <td><a href="02_sidebar_fijada.png" target="_blank">02_sidebar_fijada.png</a></td>
+        </tr>
+        
+        <tr>
+          <td><code>SB-02</code></td>
+          <td>Barra Lateral</td>
+          <td><strong>Contracción mediante botón #btnAlternarSidebar</strong></td>
+          <td style="color:#16a34a;font-weight:bold;">APROBADO</td>
+          <td>Ancho contraído=80px</td>
+          <td><a href="03_sidebar_contraida.png" target="_blank">03_sidebar_contraida.png</a></td>
+        </tr>
+        
+        <tr>
+          <td><code>SB-03</code></td>
+          <td>Barra Lateral</td>
+          <td><strong>Persistencia de preferencia en localStorage tras F5</strong></td>
+          <td style="color:#16a34a;font-weight:bold;">APROBADO</td>
+          <td>Ancho tras F5=80px (conservó estado contraído)</td>
+          <td><a href="03_sidebar_contraida.png" target="_blank">03_sidebar_contraida.png</a></td>
+        </tr>
+        
+        <tr>
+          <td><code>SB-04</code></td>
+          <td>Barra Lateral</td>
+          <td><strong>Desfijar, auto-colapsar al salir el cursor, expandir con hover y volver a fijar</strong></td>
+          <td style="color:#16a34a;font-weight:bold;">APROBADO</td>
+          <td>Fuera=80px -> Hover=256px -> Fijado nuevamente</td>
+          <td><a href="02_sidebar_fijada.png" target="_blank">02_sidebar_fijada.png</a></td>
+        </tr>
+        
+        <tr>
+          <td><code>VIS-01</code></td>
+          <td>Visualización</td>
+          <td><strong>Autoajuste bidimensional (#v4ZoomFit) sin barras de desplazamiento innecesarias</strong></td>
+          <td style="color:#16a34a;font-weight:bold;">APROBADO</td>
+          <td>client=689x668, scroll=689x668</td>
+          <td><a href="05_m03_auto_ajustar.png" target="_blank">05_m03_auto_ajustar.png</a></td>
+        </tr>
+        
+        <tr>
+          <td><code>VIS-02</code></td>
+          <td>Visualización</td>
+          <td><strong>Presets de zoom (150%), desplazamiento en modo Mano/Pan (#v4ToolPan) y retorno a Selección</strong></td>
+          <td style="color:#16a34a;font-weight:bold;">APROBADO</td>
+          <td>Zoom 150% verificado (150 %), arrastre Pan ejecutado y retorno a Ajuste</td>
+          <td><a href="05_m03_auto_ajustar.png" target="_blank">05_m03_auto_ajustar.png</a></td>
+        </tr>
+        
+        <tr>
+          <td><code>VIS-03</code></td>
+          <td>Visualización</td>
+          <td><strong>Autoajuste en Diseñador CAD (#zoomFit) y precisión de coordenadas (#coordinateLabel)</strong></td>
+          <td style="color:#16a34a;font-weight:bold;">APROBADO</td>
+          <td>Coordenada leída='Fila 3 · Columna 4 · Rectángulo', viewport=494x670</td>
+          <td><a href="06_m03_cad_inicial.png" target="_blank">06_m03_cad_inicial.png</a></td>
+        </tr>
+        
+        <tr>
+          <td><code>CAD-01</code></td>
+          <td>CAD</td>
+          <td><strong>Consistencia entre identificador de piso (UUID) y número de piso (Piso 1)</strong></td>
+          <td style="color:#16a34a;font-weight:bold;">APROBADO</td>
+          <td>levelSelect='1678beac-dfed-4645-8963-69b5a0e97661', etiqueta='Piso 1 · Planta baja'</td>
+          <td><a href="06_m03_cad_inicial.png" target="_blank">06_m03_cad_inicial.png</a></td>
+        </tr>
+        
+        <tr>
+          <td><code>CAD-02</code></td>
+          <td>CAD</td>
+          <td><strong>Selección real por arrastre de ratón en #floorCanvas y creación de zona operativa</strong></td>
+          <td style="color:#16a34a;font-weight:bold;">APROBADO</td>
+          <td>Zona 'ZONA-CAD-TEMP-49880' creada con 6 celdas y persistida en servidor</td>
+          <td><a href="07_cad_zona_creada.png" target="_blank">07_cad_zona_creada.png</a></td>
+        </tr>
+        
+        <tr>
+          <td><code>CAD-03</code></td>
+          <td>CAD</td>
+          <td><strong>Liberación de cuadrantes y eliminación de zona (#deleteBtn) con confirmación</strong></td>
+          <td style="color:#16a34a;font-weight:bold;">APROBADO</td>
+          <td>Zona 'ZONA-CAD-TEMP-49880' eliminada de #layersList y sincronizada con API</td>
+          <td><a href="08_cad_zona_liberada.png" target="_blank">08_cad_zona_liberada.png</a></td>
+        </tr>
+        
+        <tr>
+          <td><code>CAD-04</code></td>
+          <td>CAD</td>
+          <td><strong>Ausencia de persistencia fantasma de zonas eliminadas después de actualizar (F5)</strong></td>
+          <td style="color:#16a34a;font-weight:bold;">APROBADO</td>
+          <td>Tras F5, 'ZONA-CAD-TEMP-49880' no reaparece en #layersList ni en PostgreSQL</td>
+          <td><a href="08_cad_zona_liberada.png" target="_blank">08_cad_zona_liberada.png</a></td>
+        </tr>
+        
+        <tr>
+          <td><code>M06-01</code></td>
+          <td>M06</td>
+          <td><strong>Ausencia definitiva de indicadores KPI y creación real de expediente documental</strong></td>
+          <td style="color:#16a34a;font-weight:bold;">APROBADO</td>
+          <td>0 tarjetas KPI en /archivo-documental; expediente PW-49880/26 creado en estado Archivado en Físico</td>
+          <td><a href="09_m06_archivo_documental.png" target="_blank">09_m06_archivo_documental.png</a></td>
+        </tr>
+        
+        <tr>
+          <td><code>M06-02</code></td>
+          <td>M06 / M03</td>
+          <td><strong>Integración M06 -> M03 y registro real de mercancía (10 BULTOS en 4 cuadrantes)</strong></td>
+          <td style="color:#16a34a;font-weight:bold;">APROBADO</td>
+          <td>Ingreso PW-49880/26 registrado sobre 4 cuadrantes de ZONA-ESTIBA-LIBRE-PW con ratón real</td>
+          <td><a href="05_m03_auto_ajustar.png" target="_blank">05_m03_auto_ajustar.png</a></td>
+        </tr>
+        
+        <tr>
+          <td><code>CAD-05</code></td>
+          <td>CAD (Negativa RN-08)</td>
+          <td><strong>Protección de zonas ocupadas (RN-08): bloqueo de liberación con stock activo</strong></td>
+          <td style="color:#16a34a;font-weight:bold;">APROBADO</td>
+          <td>Operación rechazada sin mutar estado: '⚠️ Esta zona contiene mercancía registrada. No se puede liberar. (RN-08)'</td>
+          <td><a href="08_cad_zona_liberada.png" target="_blank">08_cad_zona_liberada.png</a></td>
+        </tr>
+        
+        <tr>
+          <td><code>GPS-01</code></td>
+          <td>GPS</td>
+          <td><strong>Localización GPS desde M03 (Pestaña 2 -> Ubicar en plano)</strong></td>
+          <td style="color:#16a34a;font-weight:bold;">APROBADO</td>
+          <td>Baliza GPS activa con 4 cuadrantes parpadeantes y zona identificada</td>
+          <td><a href="05_m03_auto_ajustar.png" target="_blank">05_m03_auto_ajustar.png</a></td>
+        </tr>
+        
+        <tr>
+          <td><code>GPS-02</code></td>
+          <td>GPS</td>
+          <td><strong>Localización GPS desde M06 con visualización de zona de estiba, contorno y cuadrantes</strong></td>
+          <td style="color:#16a34a;font-weight:bold;">APROBADO</td>
+          <td>Redirección M06->M03 exitosa, 'Zona: ZONA-ESTIBA-LIBRE-PW' visible y 4 celdas resaltadas</td>
+          <td><a href="10_gps_auto_zoom_enfocado.png" target="_blank">10_gps_auto_zoom_enfocado.png</a></td>
+        </tr>
+        
+        <tr>
+          <td><code>GPS-03</code></td>
+          <td>GPS</td>
+          <td><strong>Persistencia de ocupación física (#efb151) y enfoque tras F5 e independencia del GPS temporal</strong></td>
+          <td style="color:#16a34a;font-weight:bold;">APROBADO</td>
+          <td>Persistencia F5 verificada (4 celdas) y ocupación física permanente comprobada</td>
+          <td><a href="11_gps_persistencia_f5.png" target="_blank">11_gps_persistencia_f5.png</a></td>
+        </tr>
+        
+        <tr>
+          <td><code>SAL-01</code></td>
+          <td>Salidas</td>
+          <td><strong>Visualización de 'Contexto del Almacén' en modal de salida</strong></td>
+          <td style="color:#16a34a;font-weight:bold;">APROBADO</td>
+          <td>Grilla espacial del depósito renderizada con cuadrantes del lote e indicadores RETENIDO/LIBERAR</td>
+          <td><a href="12_modal_salida_contexto_almacen.png" target="_blank">12_modal_salida_contexto_almacen.png</a></td>
+        </tr>
+        
+        <tr>
+          <td><code>SAL-02</code></td>
+          <td>Salidas</td>
+          <td><strong>Alternancia a vista 'Sólo Lote' (#btnVistaModalLote)</strong></td>
+          <td style="color:#16a34a;font-weight:bold;">APROBADO</td>
+          <td>Contenedor #mapaInteractivoSalida visible con los 4 cuadrantes del ingreso</td>
+          <td><a href="12_modal_salida_contexto_almacen.png" target="_blank">12_modal_salida_contexto_almacen.png</a></td>
+        </tr>
+        
+        <tr>
+          <td><code>SAL-03</code></td>
+          <td>Salidas</td>
+          <td><strong>Modo 'Plano Completo' (#btnSeleccionarEnLienzoPrincipal) y selección espacial real sobre #v4MapCanvas</strong></td>
+          <td style="color:#16a34a;font-weight:bold;">APROBADO</td>
+          <td>Clic en celda (8,10) del lienzo principal actualizó a 'A liberar: 1 celdas | Retenidas: 3 celdas'</td>
+          <td><a href="13_salida_lienzo_principal.png" target="_blank">13_salida_lienzo_principal.png</a></td>
+        </tr>
+        
+        <tr>
+          <td><code>SAL-04</code></td>
+          <td>Salidas (Negativa)</td>
+          <td><strong>Rechazo de salida con cantidad superior al saldo disponible (25 > 10 BULTOS)</strong></td>
+          <td style="color:#16a34a;font-weight:bold;">APROBADO</td>
+          <td>Operación bloqueada sin mutar saldo: '⚠️ La cantidad debe ser mayor a 0 y no superar el saldo disponible (10 BULTOS).'</td>
+          <td><a href="13_salida_lienzo_principal.png" target="_blank">13_salida_lienzo_principal.png</a></td>
+        </tr>
+        
+        <tr>
+          <td><code>SAL-05</code></td>
+          <td>Salidas</td>
+          <td><strong>Salida Parcial (4 de 10 BULTOS, 1 cuadrante liberado y 3 retenidos) y persistencia tras F5</strong></td>
+          <td style="color:#16a34a;font-weight:bold;">APROBADO</td>
+          <td>Saldo disponible actualizado a 6 BULTOS en 3 cuadrantes ocupados tras F5</td>
+          <td><a href="12_modal_salida_contexto_almacen.png" target="_blank">12_modal_salida_contexto_almacen.png</a></td>
+        </tr>
+        
+        <tr>
+          <td><code>SAL-06</code></td>
+          <td>Salidas / M06</td>
+          <td><strong>Salida Total del remanente (6 BULTOS), liberación total de celdas y desacople documental COR-08</strong></td>
+          <td style="color:#16a34a;font-weight:bold;">APROBADO</td>
+          <td>3 cuadrantes restantes liberados en M03; expediente PW-49880/26 conserva 'Archivado en Físico' en M06</td>
+          <td><a href="09_m06_archivo_documental.png" target="_blank">09_m06_archivo_documental.png</a></td>
+        </tr>
+        
+        <tr>
+          <td><code>P59</code></td>
+          <td>Responsive</td>
+          <td><strong>Verificación responsive 1920x1080 (Desktop FHD) en M03 y Shell</strong></td>
+          <td style="color:#16a34a;font-weight:bold;">APROBADO</td>
+          <td>innerWidth=1920px, scrollWidth=1920px (sin desborde)</td>
+          <td><a href="14_responsive_P59_1920x1080.png" target="_blank">14_responsive_P59_1920x1080.png</a></td>
+        </tr>
+        
+        <tr>
+          <td><code>P60</code></td>
+          <td>Responsive</td>
+          <td><strong>Verificación responsive 1366x768 (Laptop estándar) en M03 y Shell</strong></td>
+          <td style="color:#16a34a;font-weight:bold;">APROBADO</td>
+          <td>innerWidth=1366px, scrollWidth=1366px (sin desborde)</td>
+          <td><a href="14_responsive_P60_1366x768.png" target="_blank">14_responsive_P60_1366x768.png</a></td>
+        </tr>
+        
+        <tr>
+          <td><code>P61</code></td>
+          <td>Responsive</td>
+          <td><strong>Verificación responsive 1280x720 (HD) en M03 y Shell</strong></td>
+          <td style="color:#16a34a;font-weight:bold;">APROBADO</td>
+          <td>innerWidth=1280px, scrollWidth=1280px (sin desborde)</td>
+          <td><a href="14_responsive_P61_1280x720.png" target="_blank">14_responsive_P61_1280x720.png</a></td>
+        </tr>
+        
+        <tr>
+          <td><code>P62</code></td>
+          <td>Responsive</td>
+          <td><strong>Verificación responsive 1024x768 (Tablet landscape) en M03 y Shell</strong></td>
+          <td style="color:#16a34a;font-weight:bold;">APROBADO</td>
+          <td>innerWidth=1024px, scrollWidth=1024px (sin desborde)</td>
+          <td><a href="14_responsive_P62_1024x768.png" target="_blank">14_responsive_P62_1024x768.png</a></td>
+        </tr>
+        
+        <tr>
+          <td><code>P63</code></td>
+          <td>Responsive</td>
+          <td><strong>Verificación responsive 768x1024 (Tablet portrait) en M03 y Shell</strong></td>
+          <td style="color:#16a34a;font-weight:bold;">APROBADO</td>
+          <td>innerWidth=768px, scrollWidth=768px (sin desborde)</td>
+          <td><a href="14_responsive_P63_768x1024.png" target="_blank">14_responsive_P63_768x1024.png</a></td>
+        </tr>
+        
+        <tr>
+          <td><code>P64</code></td>
+          <td>Responsive</td>
+          <td><strong>Verificación responsive 390x844 (Móvil iPhone 14) en M03 y Shell</strong></td>
+          <td style="color:#16a34a;font-weight:bold;">APROBADO</td>
+          <td>innerWidth=390px, scrollWidth=390px (sin desborde), cajón de navegación móvil desplegado y cerrado con clic real</td>
+          <td><a href="14_responsive_P64_390x844.png" target="_blank">14_responsive_P64_390x844.png</a></td>
+        </tr>
+        
+        <tr>
+          <td><code>P65</code></td>
+          <td>Responsive</td>
+          <td><strong>Verificación responsive 360x800 (Móvil Android compacto) en M03 y Shell</strong></td>
+          <td style="color:#16a34a;font-weight:bold;">APROBADO</td>
+          <td>innerWidth=360px, scrollWidth=360px (sin desborde), cajón de navegación móvil desplegado y cerrado con clic real</td>
+          <td><a href="14_responsive_P65_360x800.png" target="_blank">14_responsive_P65_360x800.png</a></td>
+        </tr>
+        
+    </tbody>
+  </table>
+</body>
+</html>

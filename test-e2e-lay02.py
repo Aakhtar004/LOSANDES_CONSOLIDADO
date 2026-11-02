@@ -1,3 +1,4 @@
+﻿import os
 import urllib.request
 import json
 import time
@@ -7,7 +8,7 @@ print('=== TEST E2E: INCREMENTO LAY 02–06 (M03 PLANO ESPACIAL)     ===')
 print('===============================================================')
 
 # 1. Login
-login_data = json.dumps({'correo': 'administrador@losandes.pe', 'contrasena': 'ClaveSegura2026!AdminReal'}).encode()
+login_data = json.dumps({'correo': 'administrador@losandes.pe', 'contrasena': (os.environ.get("SGO_ADMIN_PASSWORD") or (_ for _ in ()).throw(RuntimeError("ERROR: La variable de entorno SGO_ADMIN_PASSWORD es obligatoria para ejecutar este script. Definala antes de continuar.")))}).encode()
 req = urllib.request.Request('http://127.0.0.1:4000/api/v1/autenticacion/iniciar-sesion', data=login_data, headers={'Content-Type': 'application/json'})
 res = urllib.request.urlopen(req)
 login_res = json.loads(res.read().decode())

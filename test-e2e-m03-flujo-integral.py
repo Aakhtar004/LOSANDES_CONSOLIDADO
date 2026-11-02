@@ -1,3 +1,4 @@
+﻿import os
 import urllib.request
 import json
 import time
@@ -34,7 +35,7 @@ def test_flujo_integral_m03_m06():
     print('\n[1] Autenticación de Administrador...')
     status, login_res = peticion('/autenticacion/iniciar-sesion', 'POST', {
         'correo': 'administrador@losandes.pe',
-        'contrasena': 'ClaveSegura2026!AdminReal'
+        'contrasena': (os.environ.get("SGO_ADMIN_PASSWORD") or (_ for _ in ()).throw(RuntimeError("ERROR: La variable de entorno SGO_ADMIN_PASSWORD es obligatoria para ejecutar este script. Definala antes de continuar.")))
     })
     assert status == 200, f'Fallo de login: {login_res}'
     token = login_res['token']

@@ -1,4 +1,4 @@
-import os
+﻿import os
 import sys
 import time
 from playwright.sync_api import sync_playwright
@@ -7,7 +7,7 @@ sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 
 URL_BASE = "http://127.0.0.1:3000"
 CORREO_ADMIN = "administrador@losandes.pe"
-CLAVE_ADMIN = "ClaveSegura2026!AdminReal"
+CLAVE_ADMIN = (os.environ.get("SGO_ADMIN_PASSWORD") or (_ for _ in ()).throw(RuntimeError("ERROR: La variable de entorno SGO_ADMIN_PASSWORD es obligatoria para ejecutar este script. Definala antes de continuar.")))
 EVIDENCIAS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "evidencias_playwright")
 os.makedirs(EVIDENCIAS_DIR, exist_ok=True)
 PDF_TEST_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "test_pw_adjunto.pdf")

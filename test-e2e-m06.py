@@ -1,3 +1,4 @@
+﻿import os
 import requests
 import json
 import sys
@@ -6,7 +7,7 @@ from datetime import datetime, timezone, timedelta
 
 BASE_URL = "http://127.0.0.1:4000/api/v1"
 ADMIN_EMAIL = "administrador@losandes.pe"
-ADMIN_PASSWORD = "ClaveSegura2026!AdminReal"
+ADMIN_PASSWORD = (os.environ.get("SGO_ADMIN_PASSWORD") or (_ for _ in ()).throw(RuntimeError("ERROR: La variable de entorno SGO_ADMIN_PASSWORD es obligatoria para ejecutar este script. Definala antes de continuar.")))
 
 def run_tests():
     print("=== TEST E2E M06: ARCHIVO DOCUMENTAL Y CUSTODIA FÍSICA ===")

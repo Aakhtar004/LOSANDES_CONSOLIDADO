@@ -1,4 +1,4 @@
-"""
+﻿"""
 ================================================================================
 SUITE EXCLUSIVA PLAYWRIGHT: CORRECCIÓN DEFINITIVA DE LOCALIZACIÓN M03 Y M06
 SISTEMA DE GESTIÓN OPERATIVA — LOS ANDES DE AMÉRICA S.A.C.
@@ -25,7 +25,7 @@ os.makedirs(EVIDENCIAS_DIR, exist_ok=True)
 # Credenciales seguras del entorno de desarrollo
 URL_BASE = "http://localhost:3000"
 CORREO_ADMIN = "administrador@losandes.pe"
-CLAVE_ADMIN = "ClaveSegura2026!AdminReal"
+CLAVE_ADMIN = (os.environ.get("SGO_ADMIN_PASSWORD") or (_ for _ in ()).throw(RuntimeError("ERROR: La variable de entorno SGO_ADMIN_PASSWORD es obligatoria para ejecutar este script. Definala antes de continuar.")))
 ALMACEN_ID = "d41c3a1f-49f6-483e-8afd-17b57ea04b59" # ALM-LOA-B
 MOVIMIENTO_ID = "ea4395cf-b0ff-4e5a-9c52-7b7479e3a215" # Ingreso 15
 

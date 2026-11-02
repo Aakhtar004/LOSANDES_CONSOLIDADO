@@ -1,4 +1,4 @@
-"""
+﻿"""
 ================================================================================
 SUITE PLAYWRIGHT: COR-11 & COR-12 (VÍNCULO M06-M03 Y ALMACÉN RELACIONADO)
 SISTEMA DE GESTIÓN OPERATIVA — LOS ANDES DE AMÉRICA S.A.C.
@@ -26,7 +26,7 @@ os.makedirs(EVIDENCIAS_DIR, exist_ok=True)
 URL_BASE = "http://localhost:3000"
 API_BASE = "http://127.0.0.1:4000/api/v1"
 CORREO_ADMIN = "administrador@losandes.pe"
-CLAVE_ADMIN = "ClaveSegura2026!AdminReal"
+CLAVE_ADMIN = (os.environ.get("SGO_ADMIN_PASSWORD") or (_ for _ in ()).throw(RuntimeError("ERROR: La variable de entorno SGO_ADMIN_PASSWORD es obligatoria para ejecutar este script. Definala antes de continuar.")))
 
 @pytest.fixture(scope="session")
 def token_auth():

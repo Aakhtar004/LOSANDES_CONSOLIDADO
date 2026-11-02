@@ -1,3 +1,4 @@
+﻿import os
 import urllib.request
 import urllib.error
 import json
@@ -8,7 +9,7 @@ from argon2 import PasswordHasher, Type
 
 BASE_URL = "http://127.0.0.1:4000/api/v1"
 ADMIN_EMAIL = "administrador@losandes.pe"
-ADMIN_PASS = "ClaveSegura2026!AdminReal"
+ADMIN_PASS = (os.environ.get("SGO_ADMIN_PASSWORD") or (_ for _ in ()).throw(RuntimeError("ERROR: La variable de entorno SGO_ADMIN_PASSWORD es obligatoria para ejecutar este script. Definala antes de continuar.")))
 
 COLABORADOR_EMAIL = f"colaborador.{uuid.uuid4().hex[:6]}@losandes.pe"
 COLABORADOR_PASS = "ClaveColaborador2026!Real"

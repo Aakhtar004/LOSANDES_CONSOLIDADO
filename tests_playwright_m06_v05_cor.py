@@ -1,4 +1,4 @@
-import os
+﻿import os
 import sys
 import time
 import json
@@ -8,7 +8,7 @@ from playwright.sync_api import sync_playwright
 BASE_API = "http://127.0.0.1:4000/api/v1"
 BASE_WEB = "http://127.0.0.1:3000"
 ADMIN_EMAIL = "administrador@losandes.pe"
-ADMIN_PASS = "ClaveSegura2026!AdminReal"
+ADMIN_PASS = (os.environ.get("SGO_ADMIN_PASSWORD") or (_ for _ in ()).throw(RuntimeError("ERROR: La variable de entorno SGO_ADMIN_PASSWORD es obligatoria para ejecutar este script. Definala antes de continuar.")))
 
 def run_tests():
     print("=" * 70)

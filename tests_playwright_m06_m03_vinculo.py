@@ -1,4 +1,4 @@
-"""
+﻿"""
 Suite Playwright Chromium para la Fase 3:
 Vínculo M06 Documental - M03 Depósito e Inventario:
 - COR-11: Almacén relacionado inicia vacío y de sólo lectura en alta de M06.
@@ -18,7 +18,7 @@ EVIDENCIAS_DIR = os.path.abspath("evidencias_playwright")
 os.makedirs(EVIDENCIAS_DIR, exist_ok=True)
 
 CORREO_ADMIN = "administrador@losandes.pe"
-CLAVE_ADMIN = "ClaveSegura2026!AdminReal"
+CLAVE_ADMIN = (os.environ.get("SGO_ADMIN_PASSWORD") or (_ for _ in ()).throw(RuntimeError("ERROR: La variable de entorno SGO_ADMIN_PASSWORD es obligatoria para ejecutar este script. Definala antes de continuar.")))
 
 @pytest.fixture(scope="session")
 def browser_instance():

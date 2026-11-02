@@ -1,4 +1,4 @@
-"""
+﻿"""
 ================================================================================
 PRUEBA E2E PLAYWRIGHT - SIMULACIÓN HUMANA INTEGRAL DE USUARIO
 SISTEMA DE GESTIÓN OPERATIVA - LOS ANDES DE AMÉRICA
@@ -119,7 +119,7 @@ def main():
 
         print("  - Ingresando credenciales del administrador real...")
         page.fill("input[type='email']", "administrador@losandes.pe")
-        page.fill("input[type='password']", "ClaveSegura2026!AdminReal")
+        page.fill("input[type='password']", (os.environ.get("SGO_ADMIN_PASSWORD") or (_ for _ in ()).throw(RuntimeError("ERROR: La variable de entorno SGO_ADMIN_PASSWORD es obligatoria para ejecutar este script. Definala antes de continuar."))))
         page.click("button[type='submit']")
 
         page.wait_for_url("**/inicio", timeout=15000)
