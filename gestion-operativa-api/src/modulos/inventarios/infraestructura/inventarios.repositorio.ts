@@ -762,16 +762,28 @@ export class InventariosRepositorio {
           );
           const nextRev = Number(maxRevRes.rows[0]?.max_rev || 0) + 1;
 
+          const mallaRecienteRes = await cliente.query(
+            `SELECT datos_malla FROM operacion.versiones_planos
+             WHERE organizacion_id = $1 AND almacen_id = $2
+             ORDER BY (datos_malla IS NOT NULL AND datos_malla != '{}'::jsonb) DESC, numero_revision DESC
+             LIMIT 1`,
+            [contexto.organizacionId, dto.almacenId],
+          );
+          const mallaReciente = mallaRecienteRes.rows[0]?.datos_malla || {};
+          await cliente.query(
+            `UPDATE operacion.versiones_planos
+             SET estado = 'archivado'
+             WHERE organizacion_id = $1 AND almacen_id = $2 AND estado = 'borrador'`,
+            [contexto.organizacionId, dto.almacenId],
+          );
           const nuevaRevRes = await cliente.query(
             `INSERT INTO operacion.versiones_planos (
                organizacion_id, almacen_id, numero_revision, estado,
                usuario_creacion_id, datos_malla
              )
-             SELECT organizacion_id, almacen_id, $1::int, 'borrador', $2::uuid, datos_malla
-             FROM operacion.versiones_planos
-             WHERE id = $3::uuid
+             VALUES ($1::uuid, $2::uuid, $3::int, 'borrador', $4::uuid, $5::jsonb)
              RETURNING id`,
-            [nextRev, contexto.usuarioId, versionPlanoId],
+            [contexto.organizacionId, dto.almacenId, nextRev, contexto.usuarioId, JSON.stringify(mallaReciente)],
           );
           const nuevaVersionId = nuevaRevRes.rows[0].id;
 
@@ -1571,7 +1583,7 @@ export class InventariosRepositorio {
     const planoRes = await cliente.query(
       `SELECT id, datos_malla FROM operacion.versiones_planos
        WHERE organizacion_id = $1 AND almacen_id = $2
-       ORDER BY (estado = 'publicado') DESC, (datos_malla IS NOT NULL AND datos_malla != '{}'::jsonb) DESC, numero_revision DESC
+       ORDER BY (datos_malla IS NOT NULL AND datos_malla != '{}'::jsonb) DESC, numero_revision DESC
        LIMIT 1`,
       [contexto.organizacionId, almacenId],
     );

@@ -738,15 +738,15 @@ function ContenidoInventarioDeposito() {
     const celdasCoords: { fila: number; columna: number; codigo: string }[] =
       ingresoEnfocado.cuadrantesDetalle && ingresoEnfocado.cuadrantesDetalle.length > 0
         ? ingresoEnfocado.cuadrantesDetalle.map((cd: any) => ({
-            fila: Number(cd.fila),
-            columna: Number(cd.columna),
-            codigo: cd.codigo || `F${String(Number(cd.fila) + 1).padStart(2, '0')}-C${String(Number(cd.columna) + 1).padStart(2, '0')}`,
-          }))
+          fila: Number(cd.fila),
+          columna: Number(cd.columna),
+          codigo: cd.codigo || `F${String(Number(cd.fila) + 1).padStart(2, '0')}-C${String(Number(cd.columna) + 1).padStart(2, '0')}`,
+        }))
         : (ingresoEnfocado.cells || []).map((cell) => ({
-            fila: Math.floor(cell / COLS),
-            columna: cell % COLS,
-            codigo: labels(cell),
-          }));
+          fila: Math.floor(cell / COLS),
+          columna: cell % COLS,
+          codigo: labels(cell),
+        }));
 
     if (celdasCoords.length === 0) return null;
 
@@ -996,12 +996,12 @@ function ContenidoInventarioDeposito() {
             Array.isArray(r.pisos) && r.pisos.length > 0
               ? normalizarPisos(r.pisos)
               : Array.from({ length: Number(r.cantidadPisos || r.cantidad_pisos || 1) }, (_, i) => ({
-                  id: String(i + 1),
-                  pisoNumero: i + 1,
-                  name: i === 0 ? 'Planta baja' : i === 1 ? 'Segundo piso' : `Piso ${i + 1}`,
-                  inset: i === 0 ? 0 : 0.5,
-                  height: i * 3,
-                })),
+                id: String(i + 1),
+                pisoNumero: i + 1,
+                name: i === 0 ? 'Planta baja' : i === 1 ? 'Segundo piso' : `Piso ${i + 1}`,
+                inset: i === 0 ? 0 : 0.5,
+                height: i * 3,
+              })),
           direccion: r.direccion,
           initial: false,
         }));
@@ -1091,7 +1091,7 @@ function ContenidoInventarioDeposito() {
               if (almRes && (almRes.anchoMetros || almRes.ancho_metros)) {
                 colsParaAlm = Math.round(Number(almRes.anchoMetros || almRes.ancho_metros) / METERS);
               }
-            } catch {}
+            } catch { }
           }
           if (!colsParaAlm) colsParaAlm = COLS;
 
@@ -1129,9 +1129,9 @@ function ContenidoInventarioDeposito() {
               expedienteId: r.expedienteDocumentalId || r.expediente_documental_id || undefined,
               date: r.fechaCreacion
                 ? new Date(r.fechaCreacion).toLocaleString('es-PE', {
-                    dateStyle: 'short',
-                    timeStyle: 'short',
-                  })
+                  dateStyle: 'short',
+                  timeStyle: 'short',
+                })
                 : formatDateLima(),
               user: r.usuarioCreacionNombre || 'Administrador',
               demo: false,
@@ -1784,7 +1784,7 @@ function ContenidoInventarioDeposito() {
         };
         try {
           canvasMapRef.current.setPointerCapture(e.pointerId);
-        } catch {}
+        } catch { }
       }
       return;
     }
@@ -1815,7 +1815,7 @@ function ContenidoInventarioDeposito() {
     accionPintadoOpRef.current = celdasSeleccionadasOp.has(id) ? 'remove' : 'add';
     try {
       canvasMapRef.current.setPointerCapture(e.pointerId);
-    } catch {}
+    } catch { }
 
     if (!modoReubicacion) {
       const ocupante = mapaOcupacionNivel.get(id);
@@ -1903,8 +1903,8 @@ function ContenidoInventarioDeposito() {
       ctx.fillStyle = !permitido
         ? 'rgba(245,248,255,.08)'
         : !g || hide
-        ? 'rgba(250,252,255,.66)'
-        : TYPES[g.type]?.light || '#eaf0fa';
+          ? 'rgba(250,252,255,.66)'
+          : TYPES[g.type]?.light || '#eaf0fa';
       ctx.fillRect(x + 0.4, y + 0.4, sz - 0.8, sz - 0.8);
 
       ctx.strokeStyle = '#dde6f4';
@@ -2096,7 +2096,7 @@ function ContenidoInventarioDeposito() {
 
     try {
       canvasFloorRef.current.setPointerCapture(e.pointerId);
-    } catch {}
+    } catch { }
     const base = new Set(e.shiftKey ? celdasSeleccionadasCad : []);
 
     arrastreCadRef.current = {
@@ -2132,10 +2132,9 @@ function ContenidoInventarioDeposito() {
       const r = Math.floor(hit / COLS);
       const c = hit % COLS;
       setEtiquetaCoordenada(
-        `Fila ${r + 1} · Columna ${c + 1} · ${
-          modoHerramienta === 'rect'
-            ? 'Rectángulo'
-            : modoHerramienta === 'brush'
+        `Fila ${r + 1} · Columna ${c + 1} · ${modoHerramienta === 'rect'
+          ? 'Rectángulo'
+          : modoHerramienta === 'brush'
             ? 'Pincel'
             : 'Mover vista'
         }`,
@@ -2435,8 +2434,7 @@ function ContenidoInventarioDeposito() {
       setEstadoGuardado('guardado');
       setEstadoRegTipo('ok');
       setEstadoRegTexto(
-        `✓ Ingreso ${formIngreso.trim()} guardado exitosamente (${cantidadNum} ${formUnidad}; ${
-          celdasSeleccionadasOp.size
+        `✓ Ingreso ${formIngreso.trim()} guardado exitosamente (${cantidadNum} ${formUnidad}; ${celdasSeleccionadasOp.size
         } cuadrantes en ${almacenActivo.name}).`,
       );
       showToast(`Ingreso ${formIngreso.trim()} registrado en PostgreSQL.`, 'success');
@@ -2498,10 +2496,10 @@ function ContenidoInventarioDeposito() {
       shapeLabel: CODES_FORMA[almForma],
       vertices: almVerticesRaw
         ? almVerticesRaw
-            .split(';')
-            .map((pair) => pair.trim().split(',').map(Number))
-            .filter(([x, y]) => Number.isFinite(x) && Number.isFinite(y))
-            .map(([x, y]) => ({ x, y }))
+          .split(';')
+          .map((pair) => pair.trim().split(',').map(Number))
+          .filter(([x, y]) => Number.isFinite(x) && Number.isFinite(y))
+          .map(([x, y]) => ({ x, y }))
         : [],
       floors: [],
     };
@@ -3096,7 +3094,7 @@ function ContenidoInventarioDeposito() {
 
       const celdasOrigenSet = new Set(ingresoParaTraslado.cells);
       const mismoNivel = String(ingresoParaTraslado.level) === String(nivelDestinoTraslado) ||
-                         String(ingresoParaTraslado.level) === String(pisoDestinoNumero);
+        String(ingresoParaTraslado.level) === String(pisoDestinoNumero);
       const sonExactamenteLasMismas =
         mismoNivel &&
         celdasElegidas.length === ingresoParaTraslado.cells.length &&
@@ -3343,11 +3341,10 @@ function ContenidoInventarioDeposito() {
                 id="v4ToolSelect"
                 aria-label="Modo Selección de cuadrantes"
                 title="Modo Selección de cuadrantes (Clic o arrastre para marcar estiba)"
-                className={`px-2.5 py-1 text-xs font-semibold rounded transition-colors flex items-center gap-1 ${
-                  modoHerramientaOp === 'select'
+                className={`px-2.5 py-1 text-xs font-semibold rounded transition-colors flex items-center gap-1 ${modoHerramientaOp === 'select'
                     ? 'bg-blue-600 text-white shadow-sm'
                     : 'text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
-                }`}
+                  }`}
                 onClick={() => setModoHerramientaOp('select')}
               >
                 <span>↖</span>
@@ -3358,11 +3355,10 @@ function ContenidoInventarioDeposito() {
                 id="v4ToolPan"
                 aria-label="Modo Mano / Panorámica"
                 title="Modo Mano / Panorámica (Arrastra el plano en cualquier dirección)"
-                className={`px-2.5 py-1 text-xs font-semibold rounded transition-colors flex items-center gap-1 ${
-                  modoHerramientaOp === 'pan'
+                className={`px-2.5 py-1 text-xs font-semibold rounded transition-colors flex items-center gap-1 ${modoHerramientaOp === 'pan'
                     ? 'bg-blue-600 text-white shadow-sm'
                     : 'text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
-                }`}
+                  }`}
                 onClick={() => setModoHerramientaOp('pan')}
               >
                 <span>✋</span>
@@ -3608,13 +3604,15 @@ function ContenidoInventarioDeposito() {
 
                     {/* PIN / BALIZA GPS FLOTANTE CON ONDAS DE SONAR */}
                     <div
-                      className="absolute pointer-events-auto z-30 -translate-x-1/2 -translate-y-[calc(100%+6px)] flex flex-col items-center select-none cursor-pointer"
+                      className={`absolute z-30 -translate-x-1/2 -translate-y-[calc(100%+6px)] flex flex-col items-center select-none ${modoSalidaLienzoPrincipal ? 'pointer-events-none opacity-65' : 'pointer-events-auto cursor-pointer'
+                        }`}
                       style={{
                         left: datosBalizaGps.beaconX,
                         top: datosBalizaGps.beaconY,
                       }}
                       title={`Ubicación GPS: Ingreso ${datosBalizaGps.ingreso.number} · ${datosBalizaGps.ingreso.product}`}
                       onClick={(e) => {
+                        if (modoSalidaLienzoPrincipal) return;
                         e.stopPropagation();
                         setPistaOp(
                           `📍 Localización fijada: Ingreso ${datosBalizaGps.ingreso.number} (${datosBalizaGps.ingreso.product}) · ${datosBalizaGps.coords.length} celdas`,
@@ -3637,9 +3635,9 @@ function ContenidoInventarioDeposito() {
                       </div>
 
                       {/* Icono de GPS / Baliza con ondas concéntricas */}
-                      <div className="relative flex items-center justify-center">
-                        <div className="absolute w-8 h-8 rounded-full bg-blue-500/40 animate-ping"></div>
-                        <div className="absolute w-12 h-12 rounded-full bg-blue-500/20 animate-pulse"></div>
+                      <div className="relative flex items-center justify-center pointer-events-none">
+                        <div className="absolute w-8 h-8 rounded-full bg-blue-500/40 animate-ping pointer-events-none"></div>
+                        <div className="absolute w-12 h-12 rounded-full bg-blue-500/20 animate-pulse pointer-events-none"></div>
                         <div className="relative z-10 p-1.5 rounded-full bg-blue-600 text-white shadow-lg ring-2 ring-white">
                           <MapPin className="w-4 h-4 fill-white stroke-blue-700" />
                         </div>
@@ -3673,9 +3671,8 @@ function ContenidoInventarioDeposito() {
             <div className="v4-selected-note" id="v4CanvasHint">
               {pistaOp ||
                 (celdasSeleccionadasOp.size
-                  ? `${celdasSeleccionadasOp.size} cuadrante(s) listos para registro. Grupo: ${
-                      zonaEstibaSeleccionada?.name || '—'
-                    }.`
+                  ? `${celdasSeleccionadasOp.size} cuadrante(s) listos para registro. Grupo: ${zonaEstibaSeleccionada?.name || '—'
+                  }.`
                   : 'Haz clic o arrastra sobre cuadrados libres de una misma zona de estiba para seleccionarlos.')}
             </div>
           </div>
@@ -3853,18 +3850,18 @@ function ContenidoInventarioDeposito() {
                       <div className="v4-cell-tags" style={{ maxHeight: '90px', overflowY: 'auto' }}>
                         {inf.cuadrantesDetalle && inf.cuadrantesDetalle.length > 0
                           ? inf.cuadrantesDetalle.map((cd: any, idx: number) => (
-                              <em
-                                key={`cd-${cd.fila}-${cd.columna}-${idx}`}
-                                style={{ background: '#eff6ff', borderColor: '#bfdbfe', color: '#1e40af', fontWeight: 600 }}
-                              >
-                                {cd.codigo || `F${String(Number(cd.fila) + 1).padStart(2, '0')}-C${String(Number(cd.columna) + 1).padStart(2, '0')}`}
-                              </em>
-                            ))
+                            <em
+                              key={`cd-${cd.fila}-${cd.columna}-${idx}`}
+                              style={{ background: '#eff6ff', borderColor: '#bfdbfe', color: '#1e40af', fontWeight: 600 }}
+                            >
+                              {cd.codigo || `F${String(Number(cd.fila) + 1).padStart(2, '0')}-C${String(Number(cd.columna) + 1).padStart(2, '0')}`}
+                            </em>
+                          ))
                           : inf.cells.map((c) => (
-                              <em key={c} style={{ background: '#eff6ff', borderColor: '#bfdbfe', color: '#1e40af', fontWeight: 600 }}>
-                                {labels(c)}
-                              </em>
-                            ))}
+                            <em key={c} style={{ background: '#eff6ff', borderColor: '#bfdbfe', color: '#1e40af', fontWeight: 600 }}>
+                              {labels(c)}
+                            </em>
+                          ))}
                       </div>
                     </div>
 
@@ -3928,14 +3925,14 @@ function ContenidoInventarioDeposito() {
                       estadoRegTipo === 'error'
                         ? '#fff0ef'
                         : estadoRegTipo === 'ok'
-                        ? '#e8f8ef'
-                        : '#f3f7ff',
+                          ? '#e8f8ef'
+                          : '#f3f7ff',
                     color:
                       estadoRegTipo === 'error'
                         ? '#ac3a4e'
                         : estadoRegTipo === 'ok'
-                        ? '#126d52'
-                        : '#446381',
+                          ? '#126d52'
+                          : '#446381',
                   }}
                 >
                   {estadoRegTexto}
@@ -4335,9 +4332,9 @@ function ContenidoInventarioDeposito() {
                         <div className="v4-mini-tags">
                           {e.cuadrantesDetalle && e.cuadrantesDetalle.length > 0
                             ? e.cuadrantesDetalle
-                                .map((cd: any) => cd.codigo || `F${String(Number(cd.fila) + 1).padStart(2, '0')}-C${String(Number(cd.columna) + 1).padStart(2, '0')}`)
-                                .slice(0, 8)
-                                .join(', ')
+                              .map((cd: any) => cd.codigo || `F${String(Number(cd.fila) + 1).padStart(2, '0')}-C${String(Number(cd.columna) + 1).padStart(2, '0')}`)
+                              .slice(0, 8)
+                              .join(', ')
                             : e.cells.map(labels).slice(0, 8).join(', ')}
                           {(e.cuadrantesDetalle?.length || e.cells.length) > 8 &&
                             ` (+${(e.cuadrantesDetalle?.length || e.cells.length) - 8})`}
@@ -4511,14 +4508,14 @@ function ContenidoInventarioDeposito() {
                       {t.icon === 'grid'
                         ? '▦'
                         : t.icon === 'square'
-                        ? '▢'
-                        : t.icon === 'lock'
-                        ? '🔒'
-                        : t.icon === 'door'
-                        ? '🚪'
-                        : t.icon === 'warehouse'
-                        ? '🏢'
-                        : '✋'}
+                          ? '▢'
+                          : t.icon === 'lock'
+                            ? '🔒'
+                            : t.icon === 'door'
+                              ? '🚪'
+                              : t.icon === 'warehouse'
+                                ? '🏢'
+                                : '✋'}
                     </span>
                     <span>{t.title}</span>
                   </button>
@@ -4592,8 +4589,8 @@ function ContenidoInventarioDeposito() {
                 {estadoGuardado === 'guardando'
                   ? 'Guardando...'
                   : planoModificado
-                  ? '● Guardar plano'
-                  : '✓ Plano al día'}
+                    ? '● Guardar plano'
+                    : '✓ Plano al día'}
               </button>
             </div>
           </section>
@@ -4801,18 +4798,16 @@ function ContenidoInventarioDeposito() {
                   id="progressAssigned"
                   style={{
                     background: '#3274ef',
-                    width: `${
-                      totalCeldasValidas ? (celdasAsignadas / totalCeldasValidas) * 100 : 0
-                    }%`,
+                    width: `${totalCeldasValidas ? (celdasAsignadas / totalCeldasValidas) * 100 : 0
+                      }%`,
                   }}
                 ></span>
                 <span
                   id="progressFree"
                   style={{
                     background: '#dfe8f5',
-                    width: `${
-                      totalCeldasValidas ? (celdasLibres / totalCeldasValidas) * 100 : 0
-                    }%`,
+                    width: `${totalCeldasValidas ? (celdasLibres / totalCeldasValidas) * 100 : 0
+                      }%`,
                   }}
                 ></span>
               </div>
@@ -4829,8 +4824,8 @@ function ContenidoInventarioDeposito() {
                 {grupoActivoId
                   ? 'Grupo definido'
                   : celdasSeleccionadasCad.size > 0
-                  ? 'Nueva selección'
-                  : 'Sin selección'}
+                    ? 'Nueva selección'
+                    : 'Sin selección'}
               </span>
             </div>
 
@@ -4974,8 +4969,8 @@ function ContenidoInventarioDeposito() {
                             onClick={liberarCuadrantesGrupoActivo}
                           >
                             {celdasSeleccionadasCad.size > 0 &&
-                            [...celdasSeleccionadasCad].some((c) => g.cells.includes(c)) &&
-                            [...celdasSeleccionadasCad].filter((c) => g.cells.includes(c)).length < g.cells.length
+                              [...celdasSeleccionadasCad].some((c) => g.cells.includes(c)) &&
+                              [...celdasSeleccionadasCad].filter((c) => g.cells.includes(c)).length < g.cells.length
                               ? `🗑 Liberar ${[...celdasSeleccionadasCad].filter((c) => g.cells.includes(c)).length} cuadrantes seleccionados`
                               : '🗑 Liberar cuadrantes'}
                           </button>
@@ -5182,12 +5177,12 @@ function ContenidoInventarioDeposito() {
                       {forma === 'rectangular'
                         ? '▭ Rectangular'
                         : forma === 'forma_l'
-                        ? '⌞ Forma en L'
-                        : forma === 'forma_t'
-                        ? '⊤ Forma en T'
-                        : forma === 'trapecio'
-                        ? '⬡ Trapecio'
-                        : '✎ Personalizado'}
+                          ? '⌞ Forma en L'
+                          : forma === 'forma_t'
+                            ? '⊤ Forma en T'
+                            : forma === 'trapecio'
+                              ? '⬡ Trapecio'
+                              : '✎ Personalizado'}
                     </span>
                   </label>
                 ))}
@@ -5466,11 +5461,10 @@ function ContenidoInventarioDeposito() {
                   <input
                     id="groupCellCount"
                     readOnly
-                    value={`${
-                      modoModalGrupo === 'create'
+                    value={`${modoModalGrupo === 'create'
                         ? celdasSeleccionadasCad.size
                         : gruposNivelActual.find((x) => x.id === grupoActivoId)?.cells.length || 0
-                    } cuadrantes`}
+                      } cuadrantes`}
                   />
                 </div>
 
@@ -5483,7 +5477,7 @@ function ContenidoInventarioDeposito() {
                       (modoModalGrupo === 'create'
                         ? celdasSeleccionadasCad.size
                         : gruposNivelActual.find((x) => x.id === grupoActivoId)?.cells.length || 0) *
-                        SURFACE,
+                      SURFACE,
                     )}
                   />
                 </div>

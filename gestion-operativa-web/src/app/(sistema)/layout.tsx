@@ -58,25 +58,40 @@ export default function LayoutSistema({ children }: { children: React.ReactNode 
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
-      const guardadoFijado = localStorage.getItem('sgo_sidebar_fijado');
-      const guardadoAbierto = localStorage.getItem('sgo_sidebar_abierto');
-      if (guardadoFijado !== null) {
-        setSidebarFijado(guardadoFijado === 'true');
+      if (window.innerWidth < 768) {
+        setSidebarAbierto(false);
+      } else {
+        const guardadoFijado = localStorage.getItem('sgo_sidebar_fijado');
+        const guardadoAbierto = localStorage.getItem('sgo_sidebar_abierto');
+        if (guardadoFijado !== null) {
+          setSidebarFijado(guardadoFijado === 'true');
+        }
+        if (guardadoAbierto !== null) {
+          setSidebarAbierto(guardadoAbierto === 'true');
+        }
       }
-      if (guardadoAbierto !== null) {
-        setSidebarAbierto(guardadoAbierto === 'true');
-      }
+
+      const manejarResize = () => {
+        if (window.innerWidth < 768) {
+          setSidebarAbierto(false);
+          setSidebarHover(false);
+        }
+      };
+      window.addEventListener('resize', manejarResize);
+      return () => window.removeEventListener('resize', manejarResize);
     }
   }, []);
 
   const alternarSidebar = () => {
-    setSidebarAbierto((prev) => {
-      const nuevo = !prev;
-      if (typeof window !== 'undefined') {
-        localStorage.setItem('sgo_sidebar_abierto', String(nuevo));
-      }
-      return nuevo;
-    });
+    const actualmenteAbierto = sidebarAbierto || (sidebarHover && !sidebarFijado);
+    const nuevo = !actualmenteAbierto;
+    setSidebarAbierto(nuevo);
+    if (!nuevo) {
+      setSidebarHover(false);
+    }
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('sgo_sidebar_abierto', String(nuevo));
+    }
   };
 
   const toggleFijarSidebar = () => {
@@ -89,6 +104,12 @@ export default function LayoutSistema({ children }: { children: React.ReactNode 
         setSidebarAbierto(true);
         if (typeof window !== 'undefined') {
           localStorage.setItem('sgo_sidebar_abierto', 'true');
+        }
+      } else {
+        setSidebarAbierto(false);
+        setSidebarHover(true);
+        if (typeof window !== 'undefined') {
+          localStorage.setItem('sgo_sidebar_abierto', 'false');
         }
       }
       return nuevo;
@@ -389,7 +410,7 @@ export default function LayoutSistema({ children }: { children: React.ReactNode 
 
       {/* Contenido Principal */}
       <div
-        className={`flex min-h-screen flex-1 flex-col transition-all duration-300 ${
+        className={`flex min-h-screen min-w-0 max-w-full flex-1 flex-col overflow-x-hidden transition-all duration-300 ${
           sidebarFijado && sidebarAbierto ? 'md:pl-64 pl-0' : 'md:pl-20 pl-0'
         }`}
       >
