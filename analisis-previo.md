@@ -1,8 +1,8 @@
 # Análisis Previo de Implementación
 
-**Proyecto:** Sistema de Gestión Operativa — Los Andes de América  
-**Fecha:** 6 de octubre de 2026  
-**Documento base:** `Documento_Maestro_Gestion_Operativa.md` v0.7 (CAM 007) y `Base_Datos_Gestion_Operativa_v06`  
+**Proyecto:** Sistema de Gestión Operativa — Los Andes de América
+**Fecha:** 6 de octubre de 2026
+**Documento base:** `Documento_Maestro_Gestion_Operativa.md` v0.7 (CAM 007) y `Base_Datos_Gestion_Operativa_v06`
 
 ---
 
@@ -34,7 +34,7 @@
 ## 2. Contradicciones entre Documentación y Código; Dependencias y Riesgos Reales
 
 ### 2.1 Brechas Detectadas en Base de Datos v0.6 vs Requisitos CAM 007
-1. **Cobertura de Auditoría:** 
+1. **Cobertura de Auditoría:**
    - El esquema v0.6 contiene 62 tablas, pero solo 52 tienen trigger genérico `registrar_cambio_auditoria`.
    - Las 10 tablas sin trigger genérico incluyen tablas críticas de seguridad y configuración: `organizaciones`, `usuarios`, `credenciales_locales`, `sesiones_usuarios`, `identidades_externas`, `membresias`, `roles`, `permisos_roles`, `roles_membresias` y `eventos_auditoria` (esta última excluida de auto-auditoría para evitar recursión).
    - El trigger genérico v0.6 solo guardaba `campos_modificados: text[]` y no almacenaba los `valores_anteriores` ni `valores_posteriores` (JSONB), lo cual imposibilita reconstruir las diferencias.
@@ -102,3 +102,15 @@ De acuerdo con la especificación `Prompt_Layout_Interactivo.md` v1.0:
 - **Separación de dimensiones de estado:** Disponibilidad (`habilitada`, `bloqueada` con motivo, `inhabilitada`) y Ocupación (`libre`, `parcial`, `llena`).
 - **Operación en mapa:** Modos "Navegar" vs "Seleccionar/Pincel", operaciones atómicas de ubicación multicelda (cantidad total una sola vez), retiro, traslado atómico correlacionado y bloqueo/liberación.
 - **Interacción y accesibilidad:** Soporte para Pointer Events (móvil y desktop), botones táctiles de 44×44 px, buscador rápido y vista alternativa en lista.
+
+---
+
+## 7. Actualización Incremental — Reconciliación de Pruebas Playwright, Datos Controlados y Gobierno Documental (2 de noviembre de 2026)
+
+1. **Reconciliación de Cero Datos Ficticios vs. Fixtures Autorizados de Playwright:**
+   - El sistema mantiene prohibición estricta de datos ficticios o semillas demostrativas en el código de aplicación y entornos productivos.
+   - Para la verificación E2E en entorno controlado de desarrollo, se autorizó expresamente la creación de registros identificados con prefijos `TEST-PW-*` y `ALM-PW-*` generados a través de los flujos reales de la aplicación mediante Playwright (`tests_playwright_reconstruccion_maestra.py`), sin alterar cuentas, roles ni permisos reales.
+2. **Herramienta Exclusiva de Validación Funcional:**
+   - Playwright sobre Chromium real es la única herramienta válida para certificar funcionalidades, flujos E2E y regresiones visuales/geométricas. Los scripts `test-e2e-*.py` basados en llamadas HTTP directas se conservan únicamente como diagnósticos auxiliares de contratos API.
+3. **Política Permanente de Documentación Incremental:**
+   - Incorporada en `AGENTS.md` y `.agents/rules/continuidad-documentacion.md`, exigiendo que todo cambio técnico, funcional, visual o de base de datos actualice su trazabilidad antes de declararse completado.

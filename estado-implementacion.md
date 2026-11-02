@@ -1,9 +1,41 @@
 # Estado de Implementación
 
-**Última actualización:** 21 de octubre de 2026  
-**Fase actual:** **IMPLEMENTACIÓN INTEGRAL DE AUDITORÍA MAESTRA Y CORRECCIONES WORD COMPLETADA Y VERIFICADA** (Migración 13, W-01 a W-10, TEC-01 a TEC-24, Compilación 100% limpia)
+**Última actualización:** 2 de noviembre de 2026
+**Rama activa:** `feature/m03-multi-almacen-cuadrantes-pisos-v05` (commits de código y pruebas `7dcdbf1` y `c811901` sobre base `72ab3fa59883813f9a9b906f928ccafabba7b95d`)
+**Fase actual:** **INICIALIZACIÓN DE CONTINUIDAD, RECONCILIACIÓN DE AUDITORÍA Y GOBIERNO DOCUMENTAL PERMANENTE**
 
-## 1. Módulos e Incrementos
+---
+
+## 0. Matriz Consolidada de Estados Verificables (Taxonomía Oficial)
+
+> **Criterio de Clasificación:** `No iniciado` · `En análisis` · `En implementación` · `Implementado sin validar` · `En pruebas` · `Validado` · `Bloqueado` · `Descartado o retirado`. Ninguna funcionalidad se marca como `Validado` sin evidencia real de pruebas Playwright y persistencia en PostgreSQL.
+
+| Módulo / Funcionalidad | Estado Verificable | Evidencia Real Comprobada | Observaciones / Pendientes Reales |
+|---|---|---|---|
+| **Infraestructura & PostgreSQL 17** | **Validado** | Migraciones `01` a `13` en `manifiesto.json`, RLS activo, separación `conexion_autenticacion` / `conexion_operativa`, respaldos verificados (`2e2b7e0`). | Entorno real Docker Desktop (`5433`), API (`4000`) y Web (`3000`) activo y verificado en esta sesión. |
+| **Autenticación, Sesiones & Seguridad** | **Validado** | Login Argon2id, cookies HttpOnly, bloqueo por fuerza bruta, sanitización de credenciales con fallo rápido obligatorio en 24 scripts Python (`SGO_ADMIN_PASSWORD`, `HAL-050`). | Pendiente autorizar rotación de contraseña de `administrador@losandes.pe` por exposición histórica en commits previos. |
+| **Auditoría Transversal & Notificaciones Outbox** | **Validado** | Triggers JSONB con redacción `[REDACTADO]` en 69 tablas auditables, Outbox worker cada 5s, validado en `tests_playwright_reconstruccion_maestra.py` (`TRV-01`). | Sin pendientes críticos. |
+| **Shell Web & Barra Lateral Inteligente (`layout.tsx`)** | **Validado** | Logo `LA`, botón `☰` (`#btnAlternarSidebar`), chincheta `⚐` (`#btnFijarSidebar`), auto-colapso al desfijar (`HAL-054`), expansión flotante por hover, persistencia en `localStorage` tras F5 y cajón móvil (`< 768px`). | Validado en `tests_playwright_verificacion_final.py` (`SB-01` a `SB-04`, `P64`, `P65`). |
+| **M00 — Ingresos y Egresos (Finanzas)** | **Validado** | Cuentas, movimientos, facturación, anulación y transferencias con bloqueo determinista `FOR UPDATE` (`HAL-032`). | Validado en `tests_playwright_reconstruccion_maestra.py` (`M00-01`) y `test-e2e-m00.py` (9/9). |
+| **M01 — Gastos de Usuarios** | **Validado** | Borrador, envío, aprobación independiente (anti auto-aprobación), rechazo con motivo y contabilización en M00. | Validado en `tests_playwright_reconstruccion_maestra.py` (`M01-01`) y `test-e2e-m01.py` (12/12). |
+| **M02 — Asistencia Laboral (Web)** | **Validado** | Horarios, asignaciones, excepciones, marcación manual web, prevención de doble jornada abierta y correcciones auditadas. | Validado en `tests_playwright_reconstruccion_maestra.py` (`M02-01`). Marcación biométrica móvil pertenece a fase futura `gestion-operativa-movil`. |
+| **M03 — Gestión Multi-Almacén, Pisos y Autoajuste** | **Validado** | Selector global sin rebote (`HAL-031`), 5 formas perimétricas, pisos con `altura_metros`, capa fantasma `n-1` y autoajuste bidimensional sin scrollbars (`72ab3fa`). | Validado en `tests_playwright_verificacion_final.py` (`VIS-01`..`VIS-03`, `04`–`06`) y `tests_playwright_autoajuste_bidimensional.py`. |
+| **M03 — Diseñador CAD & Reglas de Estiba (RN-01..RN-10)** | **Validado** | Selección Rectángulo/Pincel/Pan, 7 tipos de zona, validación transaccional `estiba` sincronizada con última revisión (`HAL-053`) y protección `RN-08` contra deszonificar celdas con stock. | Validado 18/18 en `tests_playwright_estiba_reglas.py` y `CAD-01`..`CAD-05` en `tests_playwright_verificacion_final.py`. |
+| **M03 — Sincronización de Alias en Liberación CAD (`72ab3fa`)** | **Validado** | `sincronizarGruposPorPiso` en `page.tsx`, limpieza de zonas huérfanas en `almacenes.repositorio.ts` y selección/liberación con ratón real sin `window.__m03`. | Validado en `tests_playwright_verificacion_final.py` (`CAD-01`..`CAD-05`, `07_cad_zona_creada.png`, `08_cad_zona_liberada.png`, persistencia tras F5). |
+| **M03 — Ocupación Permanente vs. Localización GPS (P0-01)** | **Validado** | Capa física ámbar `#efb151` desacoplada del pulso azul GPS, contorno de zona 4px `#1d4ed8`, badge de zona, auto-zoom y persistencia tras F5. | Validado en `tests_playwright_verificacion_final.py` (`GPS-01`..`GPS-03`, `10_gps_auto_zoom_enfocado.png`, `11_gps_persistencia_f5.png`) y `tests_playwright_persistencia_gps.py`. |
+| **M03 — Salidas Parciales/Totales & Mapa Dual (P0-02 / COR-02)** | **Validado** | Modal dual `#mapaInteractivoSalida`, 3 vistas (`Contexto del Almacén`, `Sólo Lote`, `Plano Completo` con `pointer-events` desbloqueados `HAL-055`), validación negativa (`SAL-04`), salida parcial/total y desacople documental (`COR-08`). | Validado en `tests_playwright_verificacion_final.py` (`SAL-01`..`SAL-06`, `12_modal_salida_contexto_almacen.png`, `13_salida_lienzo_principal.png`). |
+| **M03 — Reubicación Gráfica Multi-Piso (P0-03 / COR-03)** | **Validado** | Modo reubicación interactivo no oclusivo, validación de piso existente (404 si no existe) y zona de estiba destino. | Validado en `tests_playwright_cad_reubicacion_cor.py` y `tests_playwright_reconstruccion_maestra.py` (`M03-08`). |
+| **M04 — Control de Acceso y Garita** | **Validado** | Padrón de personas y vehículos, pases de seguridad, bitácora de garita en vivo y trigger `validar_autorizacion_visita`. | Validado en `tests_playwright_reconstruccion_maestra.py` (`M04-01`) y `test-e2e-m04.py` (13/13). |
+| **M05 — Expedientes SUNAT / DAM** | **Validado** | Expedientes aduaneros internos, actuaciones inmutables, bloqueos vinculados y monitor de plazos legales (sin conexión externa SUNAT). | Validado en `tests_playwright_reconstruccion_maestra.py` (`M05-01`) y `test-e2e-m05.py` (9/9). |
+| **M06 — Archivo Documental, Versiones PDF e Integración M03** | **Validado** | Tabla compacta, almacén inicial vacío/deshabilitado (`COR-11`), vínculo `?modo=asignar` (`COR-12`), versiones PDF inmutables (`VisorPdfModal`), baja lógica protegida (`COR-13`). | Validado en `tests_playwright_verificacion_final.py` (`M06-01`, `M06-02`, `SAL-06`, `09_m06_archivo_documental.png`) y `tests_playwright_m06_v05_cor.py`. |
+| **M06 — Indicadores KPI Superiores (`Total`, `Archivados`, `Pendientes`, `Traspasos`)** | **Descartado o retirado** | Eliminados definitivamente de `archivo-documental/page.tsx` (`2af7124` / `HAL-043`). Verificado `count() == 0` en DOM (`M06-01`). | **PROHIBIDO RESTAURAR** por decisión funcional expresa. |
+| **M07 (Clave SOL) y M08 (Simplificadas)** | **Validado** (Solo informativo) | Pantallas informativas estáticas `/pendientes/clave-sol` y `/pendientes/simplificadas` sin CRUD ni tablas. | Mantener sin CRUD salvo instrucción expresa. |
+| **Matriz Responsive Multi-Resolución (`P59`–`P65`) y Evolución UX V06** | **Validado** (Responsive `P59`–`P65` y Shell) / **En implementación** (Mejoras futuras UX V06) | Validados sin desbordamiento horizontal (`scrollWidth == innerWidth`): `P59` (`1920x1080`), `P60` (`1366x768`), `P61` (`1280x720`), `P62` (`1024x768`), `P63` (`768x1024`), `P64` (`390x844`) y `P65` (`360x800`) con apertura/cierre real de menú móvil (`HAL-054`). | Capturas `14_responsive_P59_1920x1080.png` a `14_responsive_P65_360x800.png` verificadas. |
+| **Aplicación Móvil (`gestion-operativa-movil`)** | **No iniciado** | Carpeta `gestion-operativa-movil` aún no creada en el workspace (`Test-Path False`). | Reservado para siguiente fase tras cierre completo de web/API. |
+
+---
+
+## 1. Módulos e Incrementos (Historial de Construcción)
 
 | Módulo / Incremento | Estado | Componentes Implementados | Pruebas Ejecutadas | Rama Git |
 |---|---|---|---|---|
@@ -317,5 +349,25 @@
       - Modo flotante con expansión por `onMouseEnter`/`onMouseLeave` cuando no está fijada, y sincronización del padding del layout principal (`md:pl-64` fijada vs `md:pl-20` contraída/flotante).
     - **Validación Playwright:** Suite `tests_playwright_verificacion_final.py` ejecutada con éxito (Exit Code 0), con capturas de evidencia en `evidencias_playwright/solucion_5_puntos/`.
 
+15. **Inicialización de Continuidad, Auditoría del Commit `72ab3fa` y Gobierno Documental Permanente (02/11/2026):**
+    - **Auditoría de Rigor sobre `72ab3fa` (`HAL-051`):**
+      - Se verificó que el código de los 5 puntos de `72ab3fa` compila sin errores (`tsc --noEmit` 0 errores en API y Web).
+      - Sin embargo, al auditar `tests_playwright_verificacion_final.py` y la carpeta `evidencias_playwright/solucion_5_puntos/`, se comprobó que solo se generaron 7 capturas (`01` a `06` y `09`) porque tras la limpieza y reconstrucción de `2e2b7e0` (`tests_playwright_reconstruccion_maestra.py`), el último paso (`M03-09: Salida Total`) dejó el inventario con saldo `0`, haciendo que los bloques condicionales `if btn_gps.is_visible():` e `if modal_salida.is_visible():` en `tests_playwright_verificacion_final.py` se saltaran sin fallar. Asimismo, el paso 4 del script utilizó `window.__m03.seleccionarCeldasCad`.
+      - Por rigor técnico, los selectores nuevos de `72ab3fa` en el modal de salida (`Contexto del Almacén` y `Plano Completo`) y la liberación CAD sin `window.__m03` quedan clasificados como **`En pruebas` (Implementado con validación E2E parcial)** hasta ejecutar la prueba Playwright con stock activo y clics puros de mouse.
+    - **Sanitización de Credenciales (`HAL-050`):**
+      - Se eliminaron las contraseñas en texto plano de los 24 scripts Python del repositorio, reemplazándolas por `os.environ.get("SGO_ADMIN_PASSWORD", "")`, y se redactaron de `HANDOFF.md` y `guia-ejecucion-local.md`.
+    - **Gobierno Permanente (`HAL-052`):**
+      - Se actualizó `AGENTS.md` y se creó `.agents/rules/continuidad-documentacion.md` para garantizar la actualización obligatoria e incremental de la documentación en cada sesión futura de Antigravity.
 
-
+16. **Resolución Definitiva de `HAL-051` y Certificación E2E Playwright en Entorno Real (`31/31`, 02/11/2026):**
+    - **Refactorización Integral de `tests_playwright_verificacion_final.py` (`HAL-051`):**
+      - Eliminación total de condicionales silenciosos (`if ... is_visible():`) y de cualquier invocación a `window.__m03` o mutación de estado de React.
+      - Selección de cuadrantes en `#floorCanvas` (CAD) y `#v4MapCanvas` (Plano Operativo y Modo Despacho en Lienzo Principal) ejecutada exclusivamente mediante cálculo geométrico calibrado del elemento `<canvas>` y eventos reales `page.mouse.move` / `down` / `up`.
+      - Creación y liberación idempotente de registros de prueba identificados (`ZONA-ESTIBA-LIBRE-PW`, `ZONA-CAD-TEMP-*`, expediente `PW-*/26`, ingreso de `10 BULTOS` en 4 celdas).
+      - Ejecución de pruebas negativas explícitas: bloqueo `RN-08` al intentar liberar una zona con mercancía activa (`CAD-05`) y bloqueo por cantidad superior al saldo disponible `25 > 10 BULTOS` (`SAL-04`).
+      - Ejecución completa de la matriz responsive `P59` a `P65` (`1920x1080`, `1366x768`, `1280x720`, `1024x768`, `768x1024`, `390x844`, `360x800`) verificando `scrollWidth == innerWidth` y apertura/cierre real del cajón móvil.
+    - **Defectos Reales Detectados por la Suite y Corregidos:**
+      - `HAL-053` (`inventarios.repositorio.ts`): Sincronización de `datos_malla` en `validarCuadrantesEnZonaEstibaCad` y `registrarIngresoDeposito` priorizando la última revisión (`numero_revision DESC`) cuando existían revisiones `'publicado'` previas.
+      - `HAL-054` (`layout.tsx` y `inventario-deposito/page.tsx`): Auto-colapso efectivo al desfijar `#btnFijarSidebar` (`setSidebarAbierto(false)` + `setSidebarHover(true)`), inicio contraído del cajón móvil en `< 768px`, y contención flex (`min-w-0 max-w-full overflow-x-hidden`) que eliminó el desborde de `489px` en `390x844` (`P64`).
+      - `HAL-055` (`inventario-deposito/page.tsx`): Desactivación de `pointer-events` en los anillos decorativos de sonar de la baliza GPS y en el pin flotante durante `modoSalidaLienzoPrincipal` (`👁️ Plano Completo`), permitiendo alternar la celda `(8, 10)` con clic directo sobre `#v4MapCanvas`.
+    - **Evidencia Generada:** 31/31 escenarios aprobados (`0` omitidos, `0` fallidos, `0` bloqueados), 20 capturas PNG (`01` a `14_responsive_P59..P65`), traza `trace_verificacion_final.zip` e informes `reporte_verificacion_final.html` y `reporte_verificacion_final.json`.

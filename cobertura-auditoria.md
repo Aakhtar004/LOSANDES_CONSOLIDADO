@@ -1,6 +1,9 @@
 # Matriz de Cobertura de Auditoría
 
-Esta matriz audita todas las tablas y caminos de escritura de la base de datos para asegurar el cumplimiento del estándar CAM 007.
+**Proyecto:** Sistema de Gestión Operativa — Los Andes de América
+**Última actualización:** 2 de noviembre de 2026 (Migraciones 01 a 13 consolidadas)
+
+Esta matriz audita todas las tablas y caminos de escritura de la base de datos para asegurar el cumplimiento del estándar CAM 007 y las ampliaciones de las migraciones 11, 12 y 13.
 
 ## 1. Tablas y Estado de Cobertura de Triggers
 
@@ -71,6 +74,10 @@ Esta matriz audita todas las tablas y caminos de escritura de la base de datos p
 | 63 | operacion | notificaciones | Sí (Trigger genérico) | Sí | Sí | Catálogo de hechos notificados |
 | 64 | operacion | destinatarios_notificaciones | Sí (Trigger genérico) | Sí | Sí | Estados de lectura/archivo |
 | 65 | operacion | preferencias_notificaciones | Sí (Trigger genérico) | Sí | Sí | Reglas de avisos |
+| 66 | operacion | expedientes_documentales | Sí (Migración 11) | Sí | Sí | Control documental de ingresos/salidas M06 |
+| 67 | operacion | adjuntos_expedientes_documentales | Sí (Migración 11) | Sí | Sí | Vínculo inmutable de documentos PDF M06 |
+| 68 | operacion | movimientos_expedientes_documentales | Sí (Migración 11) | Sí | Sí | Línea de tiempo y trazabilidad M06 |
+| 69 | operacion | asignaciones_cuadrantes_inventario | Sí (Migración 12 / 13) | Sí | Sí | Asignación espacial de celdas por piso (`activo`, `reubicado`, `liberado`) |
 
 ## 2. Cobertura de Caminos de Escritura
 - **Escrituras desde la API:** Pasan por el contexto transaccional `set_config('operacion.usuario_id', ...)`, garantizando atribución en `eventos_auditoria`.

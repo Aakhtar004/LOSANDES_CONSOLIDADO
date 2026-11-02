@@ -733,3 +733,18 @@ Fuentes oficiales: Docker PostgreSQL y OWASP Password Storage / Session Manageme
 - Evidencia del proyecto: revisión estática de las nueve migraciones del paquete v0.6 recibido; 62 tablas, 52 con trigger genérico de auditoría. No es una nueva ejecución del SQL ni una garantía de cobertura.
 
 Consulta de referencias: 6 de octubre de 2026. Las secciones CAM 007 definen requisitos del proyecto, no una certificación de implementación.
+
+---
+
+### CAM 008 · Evolución Funcional Consolidada M03–M06, Retiro Definitivo de KPIs en M06 y Gobierno Documental (Octubre – Noviembre 2026)
+
+1. **Retiro Definitivo de Indicadores KPI en M06 (`/archivo-documental`):**
+   - Por decisión funcional expresa e irreversible del proyecto, **el módulo M06 NO debe contener tarjetas ni indicadores KPI superiores** (`Total de Expedientes`, `Archivados en Físico`, `Pendientes`, `Traspasos` ni equivalentes). El espacio superior se destina directamente al encabezado, filtros y tabla documental compacta.
+2. **Interfaz Unificada V05 en M03 (`/inventario-deposito`) y Reglas RN-01 a RN-10:**
+   - M03 opera sobre tres vistas estrictas: `1. Plano & Cuadrantes`, `2. Control de Ingresos` y `3. Diseñador CAD & Medidas`, con selector global de almacén persistente.
+   - Solo se admite registro y reubicación de mercancía en zonas configuradas con función `estiba` válida (RN-01 a RN-10). Las celdas con mercancía activa están protegidas en CAD (RN-08).
+   - La capa de ocupación física permanente (`#efb151`) es independiente del resaltado temporal de localización GPS (`#3b82f6`).
+   - Las salidas parciales y totales cuentan con selección espacial interactiva de cuadrantes y desacople documental (agotar el saldo físico a `0` libera los cuadrantes pero no muta el estado de custodia del expediente en M06 a `traspaso`).
+3. **Reconciliación de Datos Reales vs. Fixtures de Prueba Playwright y Seguridad de Credenciales:**
+   - Se mantiene la prohibición de datos ficticios en operación. En entornos locales de prueba se autorizan únicamente registros identificados (`TEST-PW-*`, `ALM-PW-*`) creados mediante suites de Playwright sobre los flujos reales.
+   - Ningún script ni documento versionado puede almacenar contraseñas en texto plano; toda ejecución de pruebas utiliza variables de entorno (`SGO_ADMIN_PASSWORD`).

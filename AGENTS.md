@@ -1,46 +1,145 @@
 # Guía para Agentes y Continuidad de Desarrollo
 
-**Proyecto:** Sistema de Gestión Operativa — Los Andes de América  
-**Directrices de Desarrollo y Arquitectura para Agentes de IA**
+**Proyecto:** Sistema de Gestión Operativa — Los Andes de América
+**Repositorio:** `https://github.com/Aakhtar004/LOSANDES_CONSOLIDADO`
+**Última actualización:** 2 de noviembre de 2026
+**Directrices Permanentes de Arquitectura, Gobierno, Seguridad, Pruebas y Continuidad para Agentes de IA**
+
+---
 
 ## 1. Reglas Fundamentales de Arquitectura
+
 1. **Monolito Modular con Arquitectura Limpia:**
    - Proyectos en el workspace:
-     - `gestion-operativa-api`: NestJS + TypeScript (Dominio, Aplicación, Infraestructura, Presentación).
-     - `gestion-operativa-web`: Next.js 15 App Router + React 19 + TypeScript + TailwindCSS / CSS variables.
-     - `gestion-operativa-movil`: Expo / React Native (siguiente fase).
-     - `Base_Datos_Gestion_Operativa_v06`: Docker Compose, migraciones SQL versionadas y scripts de administración.
+     - `gestion-operativa-api`: NestJS 10 + TypeScript (Capas de Dominio, Aplicación, Infraestructura y Presentación). Prefijo `/api/v1`, puerto local `4000`.
+     - `gestion-operativa-web`: Next.js 15 App Router + React 19 + TypeScript + TailwindCSS / variables CSS semánticas. Puerto local `3000`.
+     - `Base_Datos_Gestion_Operativa_v06`: PostgreSQL 17 en Docker Compose (puerto local `5433`, BD `gestion_operativa`), migraciones SQL versionadas (`01` a `13` registradas en `manifiesto.json`), Row-Level Security (RLS) y separación de roles (`ejecucion_autenticacion` y `ejecucion_operativa`).
+     - `gestion-operativa-movil`: Expo / React Native (Fase futura aún no iniciada en el repositorio; no declararla implementada).
 2. **Nomenclatura Obligatoria en Español:**
-   - Tablas y columnas: `snake_case` (e.g. `movimientos_inventario`, `cantidad_disponible`).
-   - Clases e interfaces: `PascalCase` (e.g. `MovimientoInventario`, `RepositorioMovimientosInventario`).
-   - Métodos y variables: `camelCase` (e.g. `registrarIngresoMercancia()`, `cantidadDisponible`).
-   - Identificadores sin tildes ni ñ. Interfaz y datos en español correcto UTF-8.
-3. **Cero Datos Ficticios:**
-   - Prohibido sembrar usuarios demo, almacenes falsos o saldos inventados. Los estados vacíos deben reflejar la ausencia de datos reales.
-4. **M07 y M08 Solo Informativos:**
-   - Clave SOL y Simplificadas son pantallas de estado "Pendiente de implementación" sin CRUD ni tablas.
-5. **Auditoría y Notificaciones Integrales:**
-   - Todo cambio en BD debe ser auditado de forma transaccional.
-   - La bandeja de salida de notificaciones usa Outbox pattern.
+   - Tablas y columnas: `snake_case` (ej. `movimientos_inventario`, `cantidad_disponible`).
+   - Clases e interfaces: `PascalCase` (ej. `MovimientoInventario`, `RepositorioMovimientosInventario`).
+   - Métodos y variables: `camelCase` (ej. `registrarIngresoMercancia()`, `cantidadDisponible`).
+   - Identificadores técnicos sin tildes ni `ñ` (usar `anio`, `tamano`, `contrasena`). Interfaz, textos visibles y datos en español correcto UTF-8.
+3. **Política Reconciliada de Datos Reales vs. Fixtures de Prueba Controlados:**
+   - **Entorno operativo / código de aplicación:** Prohibido sembrar usuarios demo, almacenes falsos, saldos inventados o fallbacks silenciosos en memoria. Los estados vacíos deben reflejar la ausencia real de datos.
+   - **Entorno de pruebas automatizadas (Playwright):** Se permite exclusivamente la creación de registros de prueba explícitamente identificados (prefijos `TEST-PW-*`, `ALM-PW-*`) dentro de ejecuciones controladas de Playwright a través de los flujos reales de la aplicación o API, manteniendo trazabilidad completa y sin mezclar datos de prueba con datos operativos reales ni eludir reglas de negocio.
+4. **Alcance de Módulos M05, M07 y M08:**
+   - **M07 (Clave SOL) y M08 (Simplificadas):** Pantallas informativas de estado «Pendiente de implementación» sin CRUD, tablas ni almacenamiento de credenciales.
+   - **M05 (Expedientes SUNAT):** Alcance de control interno; no desarrollar integraciones automáticas externas con servicios de SUNAT sin instrucción expresa.
+5. **Auditoría, Seguridad y Notificaciones Integrales:**
+   - Todo cambio en base de datos es auditado transaccionalmente en `seguridad.eventos_auditoria` con diffs JSONB y redacción automática de secretos (`[REDACTADO]`).
+   - La bandeja de salida de notificaciones utiliza el patrón Outbox transaccional (`operacion.eventos_pendientes_notificacion`).
+   - **Prohibición de Exposición de Secretos:** Jamás escribir contraseñas en texto plano, hashes, cookies ni tokens en archivos de código versionado, scripts de prueba ni documentación (`HANDOFF.md`, `guia-ejecucion-local.md`, etc.). Usar siempre variables de entorno (`SGO_ADMIN_EMAIL`, `SGO_ADMIN_PASSWORD`, etc.).
 
-## 2. Gestión de Git y Ramas
-- Cada módulo o hito debe trabajarse en su rama correspondiente:
-  - `feature/lay01-fundacion-shell`
-  - `feature/lay02-06-deposito-plano`
-  - `feature/lay07-08-deposito-inventario`
-  - `feature/m00-finanzas`
-  - `feature/m01-gastos`
-  - `feature/m02-asistencia`
-  - `feature/m04-acceso`
-  - `feature/m05-expedientes`
-  - `feature/m06-archivo`
-- Realizar commits atómicos y descriptivos en español.
+---
 
-## 3. Archivos de Seguimiento Obligatorios
-- `analisis-previo.md`: Diagnóstico y plan.
-- `registro-hallazgos.md`: Incidentes y decisiones técnicas tomadas.
-- `matriz-trazabilidad.md`: Mapeo de casos de uso de punta a punta.
-- `cobertura-auditoria.md`: Estado de triggers y caminos de escritura auditados.
-- `estado-implementacion.md`: Qué está listo, qué se probó y qué sigue exactamente.
-- `guia-ejecucion-local.md`: Instrucciones de arranque y pruebas locales.
-- `HANDOFF.md`: Estado actual y punto de reanudación inmediato para el próximo agente.
+## 2. Decisiones Funcionales Irreversibles (Prohibido Revertir)
+
+1. **M06 Sin Indicadores KPI:**
+   - **M06 (`/archivo-documental`) NO DEBE CONTENER INDICADORES KPI NI TARJETAS ESTADÍSTICAS SUPERIORES** (`Total de Expedientes`, `Archivados en Físico`, `Pendientes`, `Traspasos` ni equivalentes). Esta funcionalidad fue retirada definitivamente por decisión funcional expresa. Ninguna referencia en prototipos o capturas históricas autoriza su restauración.
+2. **Integridad de Inventario, Estiba y CAD (M03):**
+   - Solo se permite registrar o reubicar mercancía dentro de zonas configuradas con función `estiba` válida (reglas RN-01 a RN-10).
+   - Los cuadrantes con mercancía activa están protegidos en frontend y backend (RN-08): no pueden eliminarse ni convertirse a pasillo o espacio sin función mientras mantengan stock activo.
+   - La cantidad de bultos/unidades es independiente del número de cuadrantes ocupados (prohibido asumir `1 bulto = 1 celda`).
+   - **Liberar cuadrantes CAD** (retirar celdas de una zona operativa) es un proceso distinto de **liberar cuadrantes de inventario** (desocupar celdas por salida o reubicación física).
+   - **Desacople documental en salidas (COR-08):** Agotar el saldo físico a `0` en M03 libera las celdas pero **no** muta destructivamente el estado de custodia del expediente en M06 a `traspaso`.
+3. **Ocupación Permanente vs. Localización GPS Temporal:**
+   - La capa física del lienzo operativo 2D debe mostrar siempre las celdas ocupadas en color ámbar/naranja (`#efb151`) de forma independiente al resaltado azul temporal de localización GPS y conservarse tras cerrar el GPS o recargar con `F5`.
+4. **Herramienta Exclusiva de Pruebas Funcionales: Playwright:**
+   - Todas las pruebas funcionales, E2E, de integración UI/API y de regresión deben ejecutarse **exclusivamente mediante Playwright** en navegador Chromium real con interacciones de usuario reales. Prohibido usar `window.__m03` o `page.evaluate()` para mutar estados internos de React y fingir interacciones, o sustituir pruebas funcionales por scripts aislados con `requests`.
+5. **Protección de PostgreSQL:**
+   - Prohibido ejecutar `docker compose down -v`, `TRUNCATE`, limpiezas masivas o migraciones destructivas sin respaldo previo verificado y autorización expresa del usuario. Conservar siempre cuentas, credenciales, roles, permisos y organizaciones.
+
+---
+
+## 3. Gestión de Git y Ramas
+
+- Rama consolidada de trabajo actual: `feature/m03-multi-almacen-cuadrantes-pisos-v05`.
+- Ramas históricas de módulos: `feature/lay01-fundacion-shell`, `feature/lay02-06-deposito-plano`, `feature/lay07-08-deposito-inventario`, `feature/m00-finanzas`, `feature/m01-gastos`, `feature/m02-asistencia`, `feature/m04-acceso`, `feature/m05-expedientes`, `feature/m06-archivo`.
+- Prohibido ejecutar `git reset --hard`, `git clean -fd`, `git restore .` o cambios de rama que descarten trabajo local sin autorización expresa.
+- Realizar commits atómicos y descriptivos en español. No ejecutar `git push` sin verificar previamente compilación, pruebas pertinentes y actualización documental.
+
+---
+
+## 4. Política Obligatoria de Documentación, Trazabilidad y Continuidad Incremental
+
+> **REGLA PERMANENTE:** Toda modificación funcional, técnica, visual (UX/UI/CSS), estructural, de base de datos, contratos API, reglas de negocio, permisos, pruebas o seguridad debe acompañarse obligatoriamente de la actualización de los archivos de documentación, trazabilidad y continuidad afectados. **La documentación forma parte indivisible del cambio.**
+
+### 4.1 Ciclo Obligatorio de Trabajo en Cada Sesión
+
+Aplicar sin excepción en cada incremento:
+
+**`ANALIZAR → IMPLEMENTAR → PROBAR → ACTUALIZAR TRAZABILIDAD → ACTUALIZAR HANDOFF → VERIFICAR ESTADO → ENTREGAR RESULTADO`**
+
+### 4.2 Antes de Cada Modificación
+1. Leer `AGENTS.md` y revisar el resumen vigente en `HANDOFF.md`.
+2. Comprobar el estado de Git (`git status`, rama activa, últimos commits y diffs locales).
+3. Consultar la documentación funcional y técnica afectada (`estado-implementacion.md`, `matriz-trazabilidad.md`, `registro-hallazgos.md`).
+4. Identificar requisitos relacionados, decisiones irreversibles (Sección 2) y dependencias.
+5. Determinar de antemano qué archivos de documentación deberán actualizarse.
+
+### 4.3 Durante la Implementación
+1. Registrar nuevos incidentes o decisiones técnicas en `registro-hallazgos.md` conforme aparezcan.
+2. Respetar las decisiones funcionales vigentes y no eliminar información histórica de los documentos.
+3. Relacionar cada cambio con su requisito o caso de uso en `matriz-trazabilidad.md`.
+4. Conservar evidencias verificables de compilación y pruebas Playwright.
+5. **Diferenciar estrictamente entre funcionalidad implementada en código y funcionalidad validada mediante pruebas.**
+
+### 4.4 Después de Cada Cambio Coherente y Antes de Cada Commit
+Actualizar los documentos afectados inmediatamente después de cada cambio coherente (no posponerlo hasta el final de sesiones largas). Antes de confirmar cualquier commit o declarar finalizada una tarea, comprobar que:
+- El código compila sin errores (`tsc --noEmit` / `build`).
+- Las pruebas Playwright pertinentes fueron ejecutadas o sus limitaciones/bloqueos reales quedaron expresamente documentados.
+- `registro-hallazgos.md` refleja el estado real y archivos involucrados.
+- `matriz-trazabilidad.md` refleja los cambios de extremo a extremo.
+- `estado-implementacion.md` distingue con precisión lo `Validado` de lo `Implementado sin validar` o `Pendiente`.
+- `HANDOFF.md` contiene la fecha real, commit base, cambios realizados y punto exacto de continuidad.
+- No existen contraseñas, tokens ni secretos en los archivos modificados.
+
+### 4.5 Después del Commit
+- Si la documentación se incluye en el mismo commit atómico, mantener sincronizados el alcance y estado sin crear commits artificiales solo para repetir el hash; en la siguiente actualización de `HANDOFF.md` reflejar siempre el último hash confirmado.
+
+---
+
+## 5. Responsabilidad Exacta de Cada Documento de Gobierno
+
+| Archivo | Responsabilidad Definida y Contenido Obligatorio |
+|---|---|
+| `AGENTS.md` | Reglas permanentes de arquitectura, convenciones, seguridad, restricciones funcionales, pruebas, protección de datos y política de documentación entre sesiones. No usar como bitácora diaria. |
+| `HANDOFF.md` | Continuidad inmediata entre sesiones. Debe mantener en su encabezado un resumen actualizado con: fecha, rama activa, último commit conocido, estado actual, última tarea ejecutada, archivos modificados, cambios sin commit, tabla consolidada por módulo/sistema, errores conocidos, pruebas ejecutadas/pendientes, decisiones pendientes y próxima acción concreta, conservando el historial debajo. |
+| `estado-implementacion.md` | Estado verificable de cada módulo y funcionalidad usando la taxonomía estricta: `No iniciado`, `En análisis`, `En implementación`, `Implementado sin validar`, `En pruebas`, `Validado`, `Bloqueado`, `Descartado o retirado`. Prohibido marcar como `Validado` sin evidencia real. |
+| `registro-hallazgos.md` | Bitácora técnica numerada (`HAL-XXX`) con fecha, módulo, descripción, evidencia, causa raíz, impacto, solución, archivos involucrados, prueba de verificación, estado y commit relacionado. Conservar historial si se reabre. |
+| `matriz-trazabilidad.md` | Relación de extremo a extremo: `Requisito → Caso de uso → Interfaz → API → Regla de negocio → Datos → Permisos → Auditoría → Pruebas → Estado`. Incluye el registro explícito de funcionalidades retiradas (`Descartado / Retirado`). |
+| `analisis-previo.md` | Diagnósticos arquitectónicos, evaluación de impacto, supuestos y decisiones técnicas previas a cambios estructurales. |
+| `cobertura-auditoria.md` | Catálogo de tablas de PostgreSQL, triggers de auditoría, caminos de escritura, redacción de secretos y control transaccional. Actualizar ante cualquier cambio de esquema o permisos. |
+| `guia-ejecucion-local.md` | Requisitos, variables de entorno (sin secretos en texto plano), puertos, contenedores Docker, migraciones, arranque de API/Web y ejecución de suites Playwright. |
+| `Documento_Maestro_Gestion_Operativa.md` | Alcance funcional rector del sistema. Actualizar puntualmente cuando una decisión aprobada cambie el alcance o retire una funcionalidad. |
+| `auditoria_integral.md` | Antecedentes de auditoría correctiva M03–M06 y matriz de pruebas Playwright (P01–P75). Distinguir secciones ya atendidas de validaciones aún pendientes. |
+
+---
+
+## 6. Matriz de Actualización Documental Obligatoria por Tipo de Cambio
+
+| Tipo de cambio | Documentación que debe revisarse y actualizarse obligatoriamente |
+|---|---|
+| **Nueva funcionalidad** | `estado-implementacion.md`, `matriz-trazabilidad.md`, `HANDOFF.md`, especificación funcional aplicable |
+| **Corrección de bug** | `registro-hallazgos.md`, `estado-implementacion.md`, `HANDOFF.md`, scripts/evidencias de pruebas |
+| **Mejora UX/UI o CSS** | `estado-implementacion.md`, `matriz-trazabilidad.md` (interfaz), `HANDOFF.md` |
+| **Cambio de regla de negocio** | `Documento_Maestro_Gestion_Operativa.md`, `matriz-trazabilidad.md`, `estado-implementacion.md`, `HANDOFF.md` |
+| **Cambio de contrato API** | `matriz-trazabilidad.md`, `estado-implementacion.md`, `HANDOFF.md` |
+| **Cambio de PostgreSQL / Migración** | `matriz-trazabilidad.md`, `cobertura-auditoria.md`, `manifiesto.json`, `estado-implementacion.md`, `HANDOFF.md` |
+| **Cambio de permisos / RBAC / RLS** | `matriz-trazabilidad.md`, `cobertura-auditoria.md`, `estado-implementacion.md`, `HANDOFF.md` |
+| **Funcionalidad retirada / descartada** | `AGENTS.md` (si es permanente), `Documento_Maestro_Gestion_Operativa.md`, `matriz-trazabilidad.md`, `estado-implementacion.md`, `registro-hallazgos.md`, `HANDOFF.md` |
+| **Prueba añadida o corregida** | `estado-implementacion.md`, `matriz-trazabilidad.md`, `guia-ejecucion-local.md` (si aplica), `HANDOFF.md` |
+| **Cambio de entorno o puertos** | `guia-ejecucion-local.md`, `.env.example`, `HANDOFF.md` |
+| **Cambio de arquitectura** | `AGENTS.md`, `analisis-previo.md`, `matriz-trazabilidad.md`, `HANDOFF.md` |
+
+---
+
+## 7. Gestión de Funcionalidades Retiradas
+
+Cuando una funcionalidad sea eliminada, desactivada o reemplazada por decisión del usuario:
+1. Identificar y retirar sus componentes visuales, estados y dependencias exclusivas sin dañar servicios compartidos.
+2. Preservar los datos históricos en PostgreSQL cuando corresponda.
+3. Actualizar `Documento_Maestro_Gestion_Operativa.md`, `matriz-trazabilidad.md` y `estado-implementacion.md` marcando explícitamente su estado como `Descartado o retirado`.
+4. Actualizar las suites de Playwright para verificar que la funcionalidad retirada no reaparezca (ej. aserción de `0` tarjetas KPI en M06).
+5. Documentar la decisión en `AGENTS.md` y `registro-hallazgos.md` para impedir su reimplementación accidental en futuras sesiones.

@@ -1,7 +1,8 @@
 # Guía de Ejecución y Validación Local
 
 **Proyecto:** Sistema de Gestión Operativa — Los Andes de América
-**Versión:** 0.7 (CAM 007)
+**Versión:** 0.9 (Consolidado M03–M06 V05, Playwright Exclusivo y Sanitización de Credenciales)
+**Última actualización:** 2 de noviembre de 2026
 
 ## 1. Requisitos del Entorno
 
@@ -41,7 +42,7 @@ python inicializar-administrador.py --docker
 *Configura el administrador oficial de la organización:*
 
 - **Correo:** `administrador@losandes.pe`
-- **Contraseña:** `ClaveSegura2026!AdminReal`
+- **Contraseña:** `[REDACTADO — Ingresada de forma interactiva por consola y parametrizada en pruebas mediante $env:SGO_ADMIN_PASSWORD]`
 - **Organización ID:** `f53ad4b2-7e9c-46e4-a701-b36a4fb57dbb`
 
 ### 2.4 Configuración de Conexiones Técnicas
@@ -79,24 +80,43 @@ La aplicación web estará disponible en `http://localhost:3000`.
 
 ---
 
-## 5. Ejecución de la Suite Completa de Pruebas Automatizadas E2E
+## 5. Ejecución de las Suites de Pruebas (Metodología Oficial Playwright)
 
-Para validar el funcionamiento de punta a punta de todos los módulos del sistema:
+> **Regla Obligatoria:** Todas las pruebas funcionales, E2E, de integración UI/API y de regresión se ejecutan **exclusivamente mediante Playwright** en navegador Chromium real. Antes de ejecutar cualquier script de prueba, defina en su sesión de PowerShell la variable de entorno `SGO_ADMIN_PASSWORD` (nunca escriba contraseñas en el código versionado):
 
 ```powershell
 cd d:\PY_LOSANDES_CONSOLIDADO
-python test-e2e-lay01.py   # LAY 01: Autenticación, Auditoría, Outbox y Perfil (8/8)
-python test-e2e-lay02.py   # LAY 02-06: M03 Depósito - Plano 2D/3D y Geometría (12/12)
-python test-e2e-lay07.py   # LAY 07-08: M03 Depósito - Inventario, Doble Partida y Bloqueos (16/16)
-python test-e2e-m00.py     # M00: Finanzas, Facturación, Transferencias y Cajas Chicas (9/9)
-python test-e2e-m01.py     # M01: Gastos de Personal, Rendición y Aprobación Multinivel (12/12)
-python test-e2e-m02.py     # M02: Asistencia Laboral, Turnos, Marcaciones y Correcciones (10/10)
-python test-e2e-m04.py     # M04: Control de Acceso, Garita, Visitas y Autorizaciones (13/13)
-python test-e2e-m05.py     # M05: Expedientes SUNAT/DAM, Actuaciones y Plazos Legales (9/9)
-python test-e2e-m06.py     # M06: Archivo Documental, Custodia Física y Préstamos (10/10)
+$env:SGO_ADMIN_PASSWORD = "<su_contrasena_administrador_local>"
+
+# Suites Funcionales y E2E Oficiales (Playwright Chromium):
+python tests_playwright_reconstruccion_maestra.py    # Reconstrucción y validación integral M00-M08 (23/23)
+python tests_playwright_estiba_reglas.py             # Reglas de negocio de estiba RN-01 a RN-10 y CAD (18/18)
+python tests_playwright_persistencia_gps.py          # Persistencia de ocupación naranja vs GPS y F5 (10/10)
+python tests_playwright_localizacion.py              # Geometría exacta y localización M03 <-> M06 (5/5)
+python tests_playwright_p01_p02_integral.py          # P0-01 (Zona estiba en GPS) y P0-02 (Mapa dual de salida)
+python tests_playwright_m06_v05_cor.py               # M06 sin KPIs, tabla compacta y archivado protegido
+python tests_playwright_salidas_documental.py        # Salidas parciales/totales y desacople documental COR-08 (3/3)
+python tests_playwright_cad_reubicacion_cor.py       # Edición geométrica CAD, liberación y reubicación multi-piso (4/4)
+python tests_playwright_m06_m03_flujo.py             # Vinculación M06 -> M03 de expedientes sin ubicación (2/2)
+python tests_playwright_autoajuste_bidimensional.py  # Autoajuste X/Y de vista y ResizeObserver
+python tests_playwright_verificacion_final.py        # Verificación de los 5 puntos operativos y barra lateral inteligente
 ```
 
-**Resultado global:** 99 / 99 pruebas automatizadas aprobadas al 100%.
+### 5.1 Scripts Históricos de Diagnóstico HTTP (Solo Consulta Auxiliar)
+
+Los scripts `test-e2e-lay01.py` a `test-e2e-m06.py` utilizan clientes HTTP (`urllib`/`requests`) para diagnóstico rápido de contratos de API, pero **no sustituyen la validación funcional E2E en Playwright**:
+
+```powershell
+python test-e2e-lay01.py   # LAY 01: Contratos Auth, Auditoría y Outbox (8/8)
+python test-e2e-lay02.py   # LAY 02-06: Contratos Plano 2D/3D (12/12)
+python test-e2e-lay07.py   # LAY 07-08: Contratos Inventario y Bloqueos (16/16)
+python test-e2e-m00.py     # M00: Contratos Finanzas y Transferencias (9/9)
+python test-e2e-m01.py     # M01: Contratos Gastos y Aprobación (12/12)
+python test-e2e-m02.py     # M02: Contratos Asistencia (10/10)
+python test-e2e-m04.py     # M04: Contratos Control de Acceso (13/13)
+python test-e2e-m05.py     # M05: Contratos Expedientes SUNAT (9/9)
+python test-e2e-m06.py     # M06: Contratos Archivo Documental (10/10)
+```
 
 ---
 

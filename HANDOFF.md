@@ -1,23 +1,80 @@
-# Resumen de Traspaso (HANDOFF)
+# Resumen de Traspaso y Continuidad Operativa (HANDOFF)
 
-**Proyecto:** Sistema de Gestión Operativa — Los Andes de América  
-**Versión:** 0.8 (Auditoría Maestra & Word 2026-10-21)  
-**Fecha:** 21 de octubre de 2026  
-**Estado General:** **IMPLEMENTACIÓN COMPLETA DE AUDITORÍA MAESTRA Y MATRIZ WORD ENTREGADA (100%)**  
-**Ramas Git Creadas y Versionadas:**
-- `feature/lay01-fundacion-shell`
-- `feature/lay02-06-deposito-plano`
-- `feature/lay07-08-deposito-inventario`
-- `feature/m00-finanzas`
-- `feature/m01-gastos`
-- `feature/m02-asistencia`
-- `feature/m04-acceso`
-- `feature/m05-expedientes`
-- `feature/m06-archivo`
+**Proyecto:** Sistema de Gestión Operativa — Los Andes de América
+**Versión:** 1.0 (Consolidación Documental, Resolución Real de `HAL-051` y Certificación Playwright `31/31`)
+**Fecha de actualización:** 2 de noviembre de 2026
+**Rama activa:** `feature/m03-multi-almacen-cuadrantes-pisos-v05` (Sincronizada con `origin/feature/m03-multi-almacen-cuadrantes-pisos-v05`)
+**Último commit confirmado en Git / GitHub:** `c811901` (`test(playwright): validacion e2e 31/31 sin omisiones ni window.__m03 y fallo rapido de credenciales (HAL-050, HAL-051)`, 02/11/2026) y `7dcdbf1` (`fix(m03-shell): sincronizacion de malla cad en ingresos, pointer-events gps y responsive movil (HAL-053, HAL-054, HAL-055)`, 02/11/2026)
+**Commits base anteriores:** `72ab3fa59883813f9a9b906f928ccafabba7b95d` (`fix(m03-m06-shell): resolucion integral de 5 puntos operativos y visuales`, 30/10/2026) y `2e2b7e0326d62ae81864ef8e38c7fcff1eb6187b` (`feat(auditoria): saneamiento postgresql 17, preservacion de credenciales y reconstruccion maestra playwright 100%`)
+**Estado actual del proyecto:** Monolito modular (`gestion-operativa-api` NestJS 10 en puerto `4000` + `gestion-operativa-web` Next.js 15 en puerto `3000` + `Base_Datos_Gestion_Operativa_v06` PostgreSQL 17 en puerto `5433` con 13 migraciones) compilando con 0 errores TypeScript (`tsc --noEmit`), con `HAL-051` resuelto definitivamente y validado al **100% (`31/31` escenarios aprobados, `0` omitidos, `0` fallidos, `0` bloqueados)** en Chromium real mediante `tests_playwright_verificacion_final.py`.
 
 ---
 
-## 1. Resumen de Entregables por Módulo
+## 0. Resumen Ejecutivo de Continuidad Inmediata (Estado Vigente al 02/11/2026)
+
+### 0.1 Ficha de Control de Sesión (Sección 10)
+- **Última tarea ejecutada:** Consolidación documental, verificación de fallo rápido obligatorio de `SGO_ADMIN_PASSWORD` en los 24 scripts Python (`HAL-050`), arranque del entorno real (PostgreSQL 17 en `5433`, NestJS API en `4000`, Next.js Web en `3000`), resolución de tres defectos reales detectados durante las pruebas (`HAL-053` en `inventarios.repositorio.ts`, `HAL-054` en `layout.tsx` y `page.tsx`, `HAL-055` en `inventario-deposito/page.tsx`) y ejecución completa de `tests_playwright_verificacion_final.py` con **31/31 escenarios aprobados (`0` omitidos)**.
+- **Archivos modificados / creados en esta sesión:**
+  - **Código de Aplicación (Backend & Frontend):**
+    - `gestion-operativa-api/src/modulos/inventarios/infraestructura/inventarios.repositorio.ts` (`HAL-053`: lectura de `datos_malla` desde la revisión más reciente `numero_revision DESC` en `validarCuadrantesEnZonaEstibaCad` y `registrarIngresoDeposito`).
+    - `gestion-operativa-web/src/app/(sistema)/layout.tsx` (`HAL-054`: auto-colapso al desfijar `#btnFijarSidebar`, inicio contraído del cajón móvil en `< 768px` y contención flex `min-w-0 max-w-full overflow-x-hidden`).
+    - `gestion-operativa-web/src/app/(sistema)/inventario-deposito/page.tsx` (`HAL-055` y `HAL-054`: desactivación de `pointer-events` en ondas de sonar de la baliza GPS y en el pin durante `modoSalidaLienzoPrincipal`, y `max-width: 100%; overflow-x: hidden` en `.app-m03-container`).
+  - **Pruebas y Evidencias Playwright:**
+    - `tests_playwright_verificacion_final.py` (`HAL-051`: refactorizado con 0 escenarios omitidos, 0 `window.__m03`, clics/arrastres reales de ratón, pruebas negativas `CAD-05` y `SAL-04`, persistencia `F5` y matriz responsive `P59`–`P65`).
+    - 23 scripts Python adicionales actualizados con fallo rápido obligatorio (`RuntimeError`) si `SGO_ADMIN_PASSWORD` no está definida.
+    - `evidencias_playwright/solucion_5_puntos/` (20 capturas PNG `01` a `14_responsive_P59..P65`, `trace_verificacion_final.zip`, `reporte_verificacion_final.html` y `reporte_verificacion_final.json`).
+  - **Gobierno y Documentación:**
+    - `AGENTS.md`, `.agents/rules/continuidad-documentacion.md`, `HANDOFF.md`, `estado-implementacion.md`, `registro-hallazgos.md`, `matriz-trazabilidad.md`, `cobertura-auditoria.md`, `guia-ejecucion-local.md`, `analisis-previo.md`, `Documento_Maestro_Gestion_Operativa.md`, `INICIALIZACION_CONTINUIDAD_AGENTE.md`.
+- **Cambios locales sin commit:** Listos y verificados con `git diff --check` (0 errores) y `tsc --noEmit` (0 errores en API y Web), esperando aprobación del usuario para realizar los commits atómicos propuestos.
+- **Funcionalidades completadas y validadas:** Fundación LAY 01 (Auth Argon2id, RLS, Auditoría JSONB, Outbox Notificaciones), M00 Finanzas, M01 Gastos, M02 Asistencia Web, M03 Multi-Almacén V05 (5 formas perimétricas, pisos con altura, reglas de estiba RN-01..RN-10, liberación CAD sin fantasmas con ratón real `CAD-01`..`CAD-05`, ocupación permanente `#efb151` vs GPS `#3b82f6` con auto-zoom y persistencia tras F5 `GPS-01`..`GPS-03`, autoajuste bidimensional sin scrollbars `VIS-01`..`VIS-03`, reubicación gráfica multi-piso, salida parcial/total con 3 modos `Contexto del Almacén` / `Sólo Lote` / `Plano Completo` y desacople documental COR-08 `SAL-01`..`SAL-06`), M04 Garita, M05 Expedientes SUNAT internos, M06 Archivo Documental sin KPIs (`M06-01`, `M06-02`), M07/M08 informativos, Barra Lateral Inteligente (`SB-01`..`SB-04`) y Matriz Responsive (`P59`..`P65`).
+- **Funcionalidades parcialmente implementadas / futuras:**
+  1. **App Móvil (`gestion-operativa-movil`):** No iniciada (fase futura).
+- **Errores conocidos / Riesgos abiertos:**
+  - `HAL-050`: Pendiente autorizar la rotación de la contraseña de `administrador@losandes.pe` en el entorno local si corresponde a una credencial real, dado que estuvo escrita en commits históricos previos.
+- **Pruebas ejecutadas en esta sesión:**
+  - `tests_playwright_verificacion_final.py` en Chromium real contra PostgreSQL 17 (`5433`), NestJS (`4000`) y Next.js (`3000`): **31/31 escenarios aprobados (`0` omitidos, `0` fallidos, `0` bloqueados)**.
+  - `pnpm exec tsc --noEmit` en `gestion-operativa-api`: **0 errores**.
+  - `pnpm exec tsc --noEmit` en `gestion-operativa-web`: **0 errores**.
+  - `python -m py_compile` sobre los 24 scripts Python y prueba de fallo rápido sin `SGO_ADMIN_PASSWORD`: **100% verificado**.
+  - `git diff --check`: **0 errores ni advertencias de whitespace**.
+- **Pruebas pendientes:**
+  - Ninguna pendiente sobre el alcance actual M00–M08 y `HAL-051`.
+- **Decisiones de negocio pendientes de autorización del usuario:**
+  1. Autorización para confirmar los commits atómicos propuestos y sincronizar con `origin`.
+  2. Autorización para rotar la contraseña del usuario administrador local (`HAL-050`).
+- **Próxima acción concreta (Punto Exacto de Reanudación):**
+  1. Confirmar los commits atómicos propuestos tras la revisión del usuario y, cuando lo autorice, ejecutar `git push origin feature/m03-multi-almacen-cuadrantes-pisos-v05`.
+
+---
+
+### 0.2 Tabla Consolidada de Estado por Módulo y Sistema (Sección 17)
+
+| Módulo / Sistema | Estado real | Últimos cambios | Pruebas verificadas | Problemas pendientes | Siguiente acción |
+|---|---|---|---|---|---|
+| **Infraestructura** | **Validado** | Docker PostgreSQL 17 (`5433`), API NestJS (`4000`) y Web Next.js (`3000`) activos y verificados. | `tsc --noEmit` 0 errores en API y Web; healthcheck BD OK. | Ninguno. | Mantener servicios para operación o pruebas. |
+| **Autenticación** | **Validado** | Login con Argon2id, sesiones SHA-256 revocables, cookies `HttpOnly` y adopción de rol `ejecucion_autenticacion` (`HAL-030`). | `tests_playwright_verificacion_final.py` (`AUT-01`), `tests_playwright_reconstruccion_maestra.py` (`SEC-01`). | Ninguno funcional. | Mantener cobertura en suites de regresión Playwright. |
+| **Seguridad** | **Validado** | RLS activo en PostgreSQL 17, `RolesGuard` estricto, sanitización de path traversal y fallo rápido obligatorio de `SGO_ADMIN_PASSWORD` en 24 scripts (`HAL-050`). | Verificación de 0 contraseñas en texto plano y fallo rápido `Exit Code 1` sin `SGO_ADMIN_PASSWORD`. | Contraseña histórica figura en commits previos de Git (`HAL-050`). | Solicitar autorización para rotar la contraseña de `administrador@losandes.pe`. |
+| **Notificaciones** | **Validado** | Bandeja de salida transaccional Outbox (`eventos_pendientes_notificacion`), procesador cada 5s, campana con contador y `/notificaciones`. | `test-e2e-lay01.py` y verificación en flujos de M00–M06. | Ninguno. | Conservar emisión Outbox en nuevas operaciones. |
+| **M00 (Finanzas)** | **Validado** | Cuentas, movimientos, facturación, anulación y transferencias con bloqueo ordenado `FOR UPDATE` sin columna ficticia `saldo_actual` (`HAL-032`). | `tests_playwright_reconstruccion_maestra.py` (`M00-01`), `test-e2e-m00.py` (9/9). | Ninguno. | Mantener sin cambios salvo nuevos requerimientos. |
+| **M01 (Gastos)** | **Validado** | Rendiciones en borrador, envío, aprobación independiente (`aprobador !== rendidor`), rechazo con motivo y contabilización en M00. | `tests_playwright_reconstruccion_maestra.py` (`M01-01`), `test-e2e-m01.py` (12/12). | Ninguno. | Mantener sin cambios salvo nuevos requerimientos. |
+| **M02 (Asistencia)** | **Validado (Web)** | Horarios, turnos, excepciones, marcación manual web, prevención de doble jornada abierta y corrección auditada con campos validados. | `tests_playwright_reconstruccion_maestra.py` (`M02-01`), `test-e2e-m02.py` (10/10). | Marcación biométrica móvil depende de `gestion-operativa-movil` (No iniciado). | Conservar marcación web como «Manual». |
+| **M03 (Depósito General)** | **Validado** | Interfaz V05 de 3 pestañas, selector global persistente sin rebote (`HAL-031`), 5 formas perimétricas, multi-piso con `altura_metros`, capa fantasma y autoajuste sin scrollbars (`72ab3fa`). | `tests_playwright_verificacion_final.py` (`VIS-01`..`VIS-03`, `04`–`06`), `tests_playwright_autoajuste_bidimensional.py`. | Ninguno. | Mantener vista unificada V05. |
+| **CAD (Diseñador M03)** | **Validado** | Herramientas Rectángulo/Pincel/Pan, 7 tipos de área, protección RN-08, sincronización de claves UUID/numérica de piso (`sincronizarGruposPorPiso`) y sincronización de última revisión en backend (`HAL-053`). | `tests_playwright_verificacion_final.py` (`CAD-01`..`CAD-05` con ratón real y F5), `tests_playwright_estiba_reglas.py` (18/18). | Ninguno. | Mantener cobertura Playwright con ratón real. |
+| **Inventario (Operación M03)** | **Validado** | Ingresos validados en estiba (RN-01..RN-10), ocupación naranja permanente `#efb151`, GPS con zona destacada (P0-01), reubicación multi-piso y salida con 3 modos (`Contexto del Almacén`, `Sólo Lote`, `Plano Completo` con `pointer-events` corregidos `HAL-055`). | `tests_playwright_verificacion_final.py` (`GPS-01`..`GPS-03`, `SAL-01`..`SAL-06`), `tests_playwright_persistencia_gps.py` (10/10). | Ninguno. | Mantener cobertura E2E en salidas y GPS. |
+| **M04 (Acceso y Garita)** | **Validado** | Padrón de personas y vehículos, pases de seguridad por vigencia, bitácora de entradas/salidas y trigger `validar_autorizacion_visita`. | `tests_playwright_reconstruccion_maestra.py` (`M04-01`), `test-e2e-m04.py` (13/13). | Ninguno. | Mantener en suite de regresión. |
+| **M05 (Expedientes SUNAT)** | **Validado** | Expedientes aduaneros DAM internos, actuaciones inmutables, bloqueos vinculados a inventario y plazos/alertas. | `tests_playwright_reconstruccion_maestra.py` (`M05-01`), `test-e2e-m05.py` (9/9). | Ninguno (integración externa con SUNAT fuera de alcance). | Conservar alcance interno actual. |
+| **M06 (Archivo Documental)** | **Validado** | **0 tarjetas KPI** (retiradas definitivamente en `2af7124`), tabla compacta, almacén deshabilitado en alta (`COR-11`), botón «Sin ubicación en depósito» (`COR-12`), versiones PDF inmutables (`VisorPdfModal`) y desacople documental (`COR-08`). | `tests_playwright_verificacion_final.py` (`M06-01`, `M06-02`, `SAL-06`), `tests_playwright_m06_v05_cor.py`. | Ninguno funcional. **Prohibido restaurar KPIs.** | Conservar ausencia de KPIs y trazabilidad con M03. |
+| **M07 (Clave SOL)** | **Validado (Informativo)** | Pantalla estática `/pendientes/clave-sol` («Pendiente de implementación») sin CRUD ni tablas. | `tests_playwright_reconstruccion_maestra.py` (`M07-01`). | Ninguno (no implementar CRUD sin orden expresa). | Mantener como módulo informativo. |
+| **M08 (Simplificadas)** | **Validado (Informativo)** | Pantalla estática `/pendientes/simplificadas` («Pendiente de implementación») sin CRUD ni tablas. | `tests_playwright_reconstruccion_maestra.py` (`M08-01`). | Ninguno (no implementar CRUD sin orden expresa). | Mantener como módulo informativo. |
+| **Auditoría** | **Validado** | Captura transaccional en 69 tablas con diffs JSONB (`valores_anteriores`/`valores_posteriores`), redacción de secretos y pantalla `/auditoria` con exportación CSV. | `tests_playwright_reconstruccion_maestra.py` (`TRV-01`), `test-e2e-lay01.py`. | Ninguno. | Actualizar `cobertura-auditoria.md` si se crean tablas nuevas. |
+| **UX V06 & Responsive (`P59`–`P65`)** | **Validado** | Barra lateral inteligente con logo `LA`, botón `☰` y pin `⚐` (`#btnFijarSidebar`), auto-colapso al desfijar (`HAL-054`), cajón móvil (`< 768px`) y cero desbordamiento en `P59` (`1920x1080`) a `P65` (`360x800`). | `tests_playwright_verificacion_final.py` (`SB-01`..`SB-04`, `P59`..`P65`). | Ninguno. | Conservar contención responsive en nuevas pantallas. |
+| **PostgreSQL** | **Validado** | PostgreSQL 17 (puerto `5433`), 13 migraciones conciliadas en `manifiesto.json`, respaldo externo verificado (`backup_pre_limpieza_20261030.dump`), 13 usuarios y 92 permisos preservados (`2e2b7e0`). | `tests_playwright_verificacion_final.py` (31/31), `tests_playwright_reconstruccion_maestra.py`. | Ninguno. | Respetar prohibición de `down -v` o limpiezas sin autorización. |
+| **Playwright** | **Validado** | 12 suites Playwright (`tests_playwright_*.py`) parametrizadas con `SGO_ADMIN_PASSWORD` y `tests_playwright_verificacion_final.py` certificado con 31/31 escenarios aprobados (`HAL-051`). | `tests_playwright_verificacion_final.py` (31/31, 0 omitidos), `estiba_reglas` (18/18), `persistencia_gps` (10/10), `reconstruccion_maestra` (23/23). | Ninguno. | Ejecutar `tests_playwright_verificacion_final.py` ante cambios en M03, M06 o Shell. |
+| **Documentación y trazabilidad** | **Validado** | Política permanente en `AGENTS.md` y `.agents/rules/continuidad-documentacion.md`; metadatos, estados, hallazgos y tablas reconciliados al 02/11/2026 (`HAL-051` a `HAL-055`). | Verificación cruzada y `git diff --check` (0 errores). | Ninguno. | Aplicar el ciclo obligatorio en cada modificación futura. |
+
+---
+
+## 1. Resumen de Entregables por Módulo (Historial Acumulado)
 
 | Módulo / Hito | Backend NestJS | Frontend Next.js | Base de Datos & Auditoría | Suite E2E | Estado |
 |---|---|---|---|---|---|
@@ -49,8 +106,8 @@
 - **URL Base API:** `http://127.0.0.1:4000/api/v1`
 - **URL Frontend Web:** `http://localhost:3000`
 - **Puerto PostgreSQL:** `127.0.0.1:5433`
-- **Usuario Administrador Real:** `administrador@losandes.pe`
-- **Contraseña Administrador Real:** `ClaveSegura2026!AdminReal`
+- **Usuario Administrador Real:** `administrador@losandes.pe` (o variable `SGO_ADMIN_EMAIL`)
+- **Contraseña Administrador Real:** `[REDACTADO — Definir mediante variable de entorno SGO_ADMIN_PASSWORD]`
 - **ID de Organización Principal:** `f53ad4b2-7e9c-46e4-a701-b36a4fb57dbb`
 - **M03 Interfaz Unificada (Selector Global, Formas Adaptables CAD & Pruebas Limpias):**
   1. **Selector Global Unificado (Header):** Selector de almacén activo y botón `+ Nuevo Almacén` reubicados a la cabecera principal (`xl:flex-row`), unificando la selección de manera persistente entre los 3 apartados: `1. Plano & Cuadrantes`, `2. Control de Ingresos`, `3. Diseñador CAD & Medidas`. Al cambiar de pestaña se mantiene exactamente el mismo almacén seleccionado.
@@ -332,7 +389,3 @@
    - **Punto 4:** Demostración de zona de estiba al ubicar mercancía desde M06 con tinte blueprint, borde de 4px, badge persistente, encuadre con auto-zoom inteligente y persistencia ante recarga F5.
    - **Punto 5:** Barra lateral inteligente con cabecera `LA` + «Los Andes» + botón `☰` + botón de fijar `⚐` (`Pin`/`PinOff`), soporte hover de expansión flotante cuando no está fijada y persistencia en `localStorage`.
    - **Evidencias y Verificación:** `tests_playwright_verificacion_final.py` (Exit Code 0), compilaciones limpias de NestJS y Next.js 15, capturas guardadas en `evidencias_playwright/solucion_5_puntos/`.
-
-
-
-
