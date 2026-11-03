@@ -1,0 +1,106 @@
+{
+  "suite": "tests_playwright_m06_edicion_desde_ficha.py",
+  "fecha": "2026-11-03T02:27:06.431588",
+  "total": 12,
+  "aprobados": 12,
+  "fallidos": 0,
+  "bloqueados": 0,
+  "resultados": [
+    {
+      "codigo": "EDF-01",
+      "nombre": "Apertura de la ficha desde la tabla M06 y ausencia de KPIs",
+      "estado": "APROBADO",
+      "detalle": "Ficha abierta desde #btnVerFicha-650fc933-3ddb-418f-81b3-19705eca5993 (Expediente TEST-PW-LOA-EXP-C101); 0 tarjetas KPI en M06.",
+      "evidencia": "D:\\PY_LOSANDES_CONSOLIDADO\\evidencias_playwright\\edf01_apertura_ficha_tabla_m06.png",
+      "timestamp": "2026-11-03T02:26:40.750193"
+    },
+    {
+      "codigo": "EDF-02",
+      "nombre": "Visibilidad del botón Editar expediente en pie del modal (usuario autorizado)",
+      "estado": "APROBADO",
+      "detalle": "Botón #btnEditarDesdeFicha ('Editar expediente') visible junto a #btnCerrarModalDetalle en el pie de la ficha.",
+      "evidencia": "D:\\PY_LOSANDES_CONSOLIDADO\\evidencias_playwright\\edf01_apertura_ficha_tabla_m06.png",
+      "timestamp": "2026-11-03T02:26:40.811840"
+    },
+    {
+      "codigo": "EDF-03",
+      "nombre": "Ausencia del botón Editar expediente para usuarios sin permiso",
+      "estado": "APROBADO",
+      "detalle": "Con rol Auditoria (solo M06.consultar): #btnEditarDesdeFicha count=0, #btnEditarTabla count=0 y #badgeSoloLecturaFicha visible.",
+      "evidencia": "D:\\PY_LOSANDES_CONSOLIDADO\\evidencias_playwright\\edf03_usuario_sin_permiso_edicion.png",
+      "timestamp": "2026-11-03T02:26:43.257495"
+    },
+    {
+      "codigo": "EDF-04",
+      "nombre": "Apertura del formulario de edición único con datos precargados y estado intacto",
+      "estado": "APROBADO",
+      "detalle": "Formulario único (#modalFormularioExpediente) precargado: doc='TEST-PW-LOA-EXP-C101', cliente='CONSIGNATARIA PACIFICO LOA', estado='archivado_fisico', ubicacion='ESTANTE-C1-GAVETA-02-022517'.",
+      "evidencia": "D:\\PY_LOSANDES_CONSOLIDADO\\evidencias_playwright\\edf04_formulario_edicion_precargado.png",
+      "timestamp": "2026-11-03T02:26:43.665059"
+    },
+    {
+      "codigo": "EDF-05",
+      "nombre": "Cancelación sin cambios regresa directamente a la ficha original sin mutar datos",
+      "estado": "APROBADO",
+      "detalle": "Regresó a #modalDetalleExpediente sin modal de advertencia y conservando Versión: 3.",
+      "evidencia": "D:\\PY_LOSANDES_CONSOLIDADO\\evidencias_playwright\\edf04_formulario_edicion_precargado.png",
+      "timestamp": "2026-11-03T02:26:43.769649"
+    },
+    {
+      "codigo": "EDF-06",
+      "nombre": "Advertencia sobre cambios sin guardar y retorno seguro a la ficha al descartar",
+      "estado": "APROBADO",
+      "detalle": "Modal #modalConfirmarDescartarCambios verificado con 'Seguir editando' y 'Descartar cambios'; lugar original 'GALPON PRINCIPAL C - SECTOR PB (022517)' y Versión: 3 intactos.",
+      "evidencia": "D:\\PY_LOSANDES_CONSOLIDADO\\evidencias_playwright\\edf06_confirmacion_cambios_sin_guardar.png",
+      "timestamp": "2026-11-03T02:26:44.726149"
+    },
+    {
+      "codigo": "EDF-07",
+      "nombre": "Edición válida de campos autorizados, observaciones y adjunto PDF desde la ficha",
+      "estado": "APROBADO",
+      "detalle": "Actualizados procedencia, lugar, ubicación física, observaciones y adjuntado PDF 'anexo_edicion_ficha_m06_6foca6eu.pdf'.",
+      "evidencia": "D:\\PY_LOSANDES_CONSOLIDADO\\evidencias_playwright\\edf07_edicion_campos_y_pdf_anexo.png",
+      "timestamp": "2026-11-03T02:26:47.063103"
+    },
+    {
+      "codigo": "EDF-08",
+      "nombre": "Retorno inmediato a la ficha actualizada con estado intacto y versionFila incrementada",
+      "estado": "APROBADO",
+      "detalle": "Ficha #modalDetalleExpediente visible tras guardar; estado='Archivado en Físico'; Versión: 3 -> Versión: 4.",
+      "evidencia": "D:\\PY_LOSANDES_CONSOLIDADO\\evidencias_playwright\\edf08_ficha_actualizada_tras_guardar.png",
+      "timestamp": "2026-11-03T02:26:47.077039"
+    },
+    {
+      "codigo": "EDF-09",
+      "nombre": "Conservación del historial documental y versiones previas sin reemplazo destructivo",
+      "estado": "APROBADO",
+      "detalle": "Botón 'Historial (2)' despliega historial íntegro conservando 'Ver v1' y 'Ver v2'.",
+      "evidencia": "D:\\PY_LOSANDES_CONSOLIDADO\\evidencias_playwright\\edf09_historial_versiones_conservado.png",
+      "timestamp": "2026-11-03T02:26:50.070869"
+    },
+    {
+      "codigo": "EDF-10",
+      "nombre": "Flujo integrado M03 -> M06 -> Apertura automática de ficha -> Editar expediente -> Guardar",
+      "estado": "APROBADO",
+      "detalle": "Tras guardar desde el flujo M03->M06 continúa visible la ficha de TEST-PW-LOA-EXP-C101 con ubicación 'ESTANTE-C1-FLUJO-M03-M06-022644' y URL sincronizada.",
+      "evidencia": "D:\\PY_LOSANDES_CONSOLIDADO\\evidencias_playwright\\edf10_flujo_m03_m06_editar_ficha.png",
+      "timestamp": "2026-11-03T02:27:00.136722"
+    },
+    {
+      "codigo": "EDF-11",
+      "nombre": "Persistencia de los cambios y reapertura de la ficha después de F5",
+      "estado": "APROBADO",
+      "detalle": "Tras F5 se mantiene abierta la ficha con ubicacion='ESTANTE-C1-FLUJO-M03-M06-022644', procedencia='ADUANA TACNA - CONTROL DOCUMENTAL M06' y #btnEditarDesdeFicha visible.",
+      "evidencia": "D:\\PY_LOSANDES_CONSOLIDADO\\evidencias_playwright\\edf11_persistencia_f5_ficha_actualizada.png",
+      "timestamp": "2026-11-03T02:27:02.661537"
+    },
+    {
+      "codigo": "EDF-12",
+      "nombre": "Responsive del modal de ficha y botón Editar expediente (Desktop, Tablet y Móvil)",
+      "estado": "APROBADO",
+      "detalle": "Modal #modalDetalleExpediente y botones #btnEditarDesdeFicha / #btnCerrarModalDetalle visibles y sin desborde en 1440x900, 768x1024 y 390x844.",
+      "evidencia": "D:\\PY_LOSANDES_CONSOLIDADO\\evidencias_playwright\\edf12_responsive_movil_390x844.png",
+      "timestamp": "2026-11-03T02:27:04.565409"
+    }
+  ]
+}

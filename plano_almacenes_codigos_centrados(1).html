@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Plano codificado de almacenes con entradas</title>
+<style>
+:root{
+  color-scheme:light;
+  --bg:#f3f6f9;
+  --ink:#173245;
+  --line:#274758;
+  --aisle:#f6e2a4;
+  --storage:#dcece6;
+  --depot:#dce8f8;
+  --office:#ecddf5;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);font:14px/1.45 system-ui,Segoe UI,Arial,sans-serif;color:var(--ink)}
+header{padding:20px max(20px,calc((100% - 1180px)/2));background:#102d42;color:#fff}
+h1{font-size:22px;margin:0 0 4px}
+header p{margin:0;color:#d2deea}
+main{max-width:1180px;margin:24px auto;padding:0 18px}
+.panel{background:#fff;border:1px solid #dce4ec;border-radius:14px;box-shadow:0 8px 24px #19334e0b;padding:18px}
+.view{overflow:auto}
+svg{display:block;width:100%;min-width:760px;height:auto}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px}
+.btn{border:0;background:#194f6c;color:#fff;border-radius:8px;padding:10px 13px;cursor:pointer;font:inherit;font-weight:600}
+.btn.secondary{background:#e6eef4;color:#17384b}
+.small{font-size:12px;color:#617789;margin-top:14px}
+.legend{display:flex;gap:14px;flex-wrap:wrap;margin-top:10px;color:#3b5c71;font-size:13px}
+#plot text{font-family:Arial,sans-serif;fill:#193c4f}
+#plot .dim{fill:#44657b;font-weight:700;font-size:16px}
+#plot .border{stroke:#29495a;stroke-width:2.3}
+#plot .measure{stroke:#7794a9;stroke-width:1.2;fill:none}
+#plot .door{stroke:#fff;stroke-width:6}
+#plot .aisle-label{font-size:15px;font-weight:700;fill:#8b6113}
+#plot .code{
+  font-size:118px;
+  font-weight:900;
+  letter-spacing:2px;
+  fill:#19384a;
+  opacity:.34;
+  filter:url(#softBlur);
+  paint-order:stroke;
+  stroke:#ffffff;
+  stroke-width:1.5;
+  stroke-opacity:.55;
+}
+#plot .code.small{font-size:38px;opacity:.33;stroke-width:1.5}
+#plot .code.lateral{font-size:82px;opacity:.39;stroke-width:1}
+#plot .code.office{font-size:48px;opacity:.18}
+#plot .code.center{font-size:72px;opacity:.13}
+#plot .entrance{stroke:#29495a;stroke-width:3.2;stroke-dasharray:8 8;fill:none}
+#plot .entrance-tag{font-size:12px;font-weight:700;fill:#7b2c22}
+@media print{
+  body{background:#fff}
+  header{background:#fff;color:#000;padding:5px 0 12px}
+  header p{color:#333}
+  main{margin:0;max-width:none;padding:0}
+  .panel{box-shadow:none;border:0;padding:0}
+  .actions{display:none}
+  svg{min-width:0;width:100%;max-height:95vh}
+  @page{size:A4 landscape;margin:12mm}
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>Plano codificado de almacenes</h1>
+  <p>Entradas superiores de 5 m · códigos centrados dentro de cada almacén</p>
+</header>
+<main>
+  <section class="panel view">
+    <svg id="plot" viewBox="0 0 820 930" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Plano de almacenes con entradas superiores corregidas">
+      <defs>
+        <filter id="softBlur" x="-25%" y="-25%" width="150%" height="150%">
+          <feGaussianBlur stdDeviation="1.7" />
+        </filter>
+      </defs>
+
+      <!-- Predio general -->
+      <rect x="110" y="100" width="590" height="710" fill="#fafcfd" stroke="#172f42" stroke-width="3.2" />
+
+      <!-- Zonas superiores -->
+      <rect x="110" y="100" width="295" height="350" fill="#dcece6"/>
+      <rect x="405" y="100" width="295" height="350" fill="#dcece6"/>
+      <rect x="237.5" y="100" width="40" height="350" fill="#f6e2a4" stroke="#be9239" stroke-width="1.4" stroke-dasharray="7 4"/>
+      <rect x="532.5" y="100" width="40" height="350" fill="#f6e2a4" stroke="#be9239" stroke-width="1.4" stroke-dasharray="7 4"/>
+
+      <!-- 2do piso dentro de C -->
+      <rect x="110" y="100" width="127.5" height="145" fill="#dce8f8"/>
+      <rect x="277.5" y="100" width="127.5" height="125" fill="#dce8f8"/>
+
+      <!-- Zona sur -->
+      <rect x="110" y="450" width="100" height="360" fill="#dcece6"/>
+      <rect x="210" y="450" width="390" height="360" fill="#f3f6f7"/>
+      <rect x="600" y="450" width="100" height="240" fill="#dcece6"/>
+      <rect x="600" y="690" width="100" height="120" fill="#ecddf5"/>
+
+      <!-- Contornos manuales para poder dejar dos entradas de 5 m en SC -->
+      <!-- perímetro exterior principal -->
+      <path class="border" fill="none" d="M110 100 H700 V810 H110 Z"/>
+      <!-- divisiones verticales -->
+      <path class="border" fill="none" d="M405 100 V450"/>
+      <path class="border" fill="none" d="M210 450 V810"/>
+      <path class="border" fill="none" d="M600 450 V810"/>
+      <!-- oficina -->
+      <path class="border" fill="none" d="M600 690 H700"/>
+      <!-- depósitos segundo piso -->
+      <path class="border" fill="none" d="M237.5 100 V245 H110"/>
+      <path class="border" fill="none" d="M277.5 100 V225 H405"/>
+      <!-- línea inferior entre zonas superiores y SC, dejando entradas -->
+      <path class="border" fill="none" d="M110 450 H232.5"/>
+      <path class="border" fill="none" d="M282.5 450 H527.5"/>
+      <path class="border" fill="none" d="M577.5 450 H700"/>
+      <!-- borde inferior con puertas visuales -->
+      <path class="border" fill="none" d="M110 810 H376"/>
+      <path class="border" fill="none" d="M407 810 H467"/>
+      <path class="border" fill="none" d="M497 810 H700"/>
+
+      <!-- Códigos superpuestos y bien visibles -->
+      <text class="code" x="257.5" y="290" text-anchor="middle" dominant-baseline="middle">C</text>
+      <text class="code small" x="173.75" y="180" text-anchor="middle">C-2A</text>
+      <text class="code small" x="341.25" y="170" text-anchor="middle">C-2B</text>
+
+      <text class="code" x="552.5" y="340" text-anchor="middle">B</text>
+      <text class="code lateral" x="650" y="570" text-anchor="middle" dominant-baseline="middle" transform="rotate(90 650 570)">A</text>
+      <text class="code lateral" x="160" y="630" text-anchor="middle" dominant-baseline="middle" transform="rotate(90 160 630)">D</text>
+      <text class="code office" x="650" y="758" text-anchor="middle" transform="rotate(-90 650 758)">OF</text>
+      <text class="code center" x="405" y="645" text-anchor="middle">SC</text>
+
+      <!-- Marcas de entradas corregidas (5 m de ancho) -->
+      <path class="entrance" d="M232.5 450 V468 H282.5 V450"/>
+      <path class="entrance" d="M527.5 450 V468 H577.5 V450"/>
+      <text class="entrance-tag" x="257.5" y="444" text-anchor="middle">5 m</text>
+      <text class="entrance-tag" x="552.5" y="444" text-anchor="middle">5 m</text>
+
+      <!-- Pasillos -->
+      <text class="aisle-label" x="257.5" y="265" text-anchor="middle" transform="rotate(-90 257.5 265)">PASILLO 4 m</text>
+      <text class="aisle-label" x="552.5" y="265" text-anchor="middle" transform="rotate(-90 552.5 265)">PASILLO 4 m</text>
+
+      <!-- Vanos inferiores -->
+      <path class="door" d="M376 810 H407 M467 810 H497"/>
+
+      <!-- Cotas superiores -->
+      <path class="measure" d="M110 84 V55 H405 V84 M405 55 H700 V84"/>
+      <path class="measure" d="M110 50 V60 M405 50 V60 M700 50 V60"/>
+      <text class="dim" x="257.5" y="43" text-anchor="middle">29,5 m</text>
+      <text class="dim" x="552.5" y="43" text-anchor="middle">29,5 m</text>
+
+      <!-- Cotas verticales -->
+      <path class="measure" d="M90 100 H75 V450 H90 M75 450 V810 H90"/>
+      <path class="measure" d="M720 100 H745 V450 H720 M745 450 V690 H720 M745 690 V810 H720"/>
+      <text class="dim" x="61" y="275" transform="rotate(-90 61 275)" text-anchor="middle">35 m</text>
+      <text class="dim" x="61" y="630" transform="rotate(-90 61 630)" text-anchor="middle">36 m</text>
+      <text class="dim" x="763" y="275" transform="rotate(90 763 275)" text-anchor="middle">35 m</text>
+      <text class="dim" x="763" y="570" transform="rotate(90 763 570)" text-anchor="middle">24 m</text>
+      <text class="dim" x="763" y="750" transform="rotate(90 763 750)" text-anchor="middle">12 m</text>
+
+      <!-- Cotas inferiores -->
+      <path class="measure" d="M110 825 V847 H210 V825 M210 847 H600 V825 M600 847 H700 V825"/>
+      <text class="dim" x="160" y="866" text-anchor="middle">10 m</text>
+      <text class="dim" x="405" y="866" text-anchor="middle">39 m</text>
+      <text class="dim" x="650" y="866" text-anchor="middle">10 m</text>
+      <text class="dim" x="405" y="905" text-anchor="middle">ANCHO TOTAL: 59 m</text>
+    </svg>
+
+    <div class="legend">
+      <span>Entradas superiores en SC: <strong>2 accesos de 5 m</strong></span>
+      <span>Pasillos superiores: <strong>4 m</strong></span>
+      <span>Subzonas dentro de C: <strong>C-2A y C-2B</strong></span>
+    </div>
+
+    <div class="actions">
+      <button class="btn" onclick="window.print()">Imprimir / guardar PDF</button>
+      <button class="btn secondary" onclick="downloadSvg()">Descargar plano SVG</button>
+    </div>
+    <p class="small">Ajuste aplicado según tu marca roja: se eliminaron los tramos superiores tachados y se dejaron dos entradas de 5 m alineadas hacia la zona central.</p>
+  </section>
+</main>
+<script>
+function downloadSvg(){
+  const s=document.getElementById('plot').cloneNode(true);
+  s.setAttribute('xmlns','http://www.w3.org/2000/svg');
+  const styles=document.querySelector('style').textContent;
+  const style=document.createElementNS('http://www.w3.org/2000/svg','style');
+  style.textContent=styles;
+  s.insertBefore(style,s.firstChild);
+  const xml=new XMLSerializer().serializeToString(s);
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([xml],{type:'image/svg+xml'}));
+  a.download='plano_almacenes_codigos_entradas.svg';
+  a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+}
+</script>
+</body>
+</html>

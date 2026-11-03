@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef, Suspense } from 'react';
 import { createPortal } from 'react-dom';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { ClienteApi } from '@/compartido/cliente-api';
 import { useAutenticacion } from '@/proveedores/proveedor-autenticacion';
 import { VisorPdfModal, ArchivoPdfInfo } from '@/compartido/componentes/visor-pdf-modal';
@@ -124,10 +124,23 @@ export interface ClienteRef {
   numeroDocumento?: string;
 }
 
-export default function PaginaControlDocumental() {
+function ContenidoControlDocumental() {
   const router = useRouter();
-  const { organizacionActiva } = useAutenticacion();
+  const searchParams = useSearchParams();
+  const { usuario, organizacionActiva } = useAutenticacion();
   const [montado, setMontado] = useState(false);
+  const ultimoExpedienteUrlAbiertoRef = useRef<string | null>(null);
+
+  const tienePermisoEdicionM06 = useMemo(() => {
+    const rolesActivos = usuario?.roles || organizacionActiva?.roles || [];
+    if (rolesActivos.includes('Administracion')) return true;
+    const permisosActivos = usuario?.permisos || organizacionActiva?.permisos || [];
+    return permisosActivos.some(
+      (p) =>
+        (p.modulo === 'M06' || p.modulo === 'transversal') &&
+        (p.accion === 'escribir' || p.accion === 'configurar' || p.accion === 'gestionar'),
+    );
+  }, [usuario, organizacionActiva]);
 
   useEffect(() => {
     setMontado(true);
@@ -160,6 +173,8 @@ export default function PaginaControlDocumental() {
   const [modalNuevo, setModalNuevo] = useState(false);
   const [modalEditar, setModalEditar] = useState<ExpedienteDocumental | null>(null);
   const [modalDetalle, setModalDetalle] = useState<ExpedienteDocumental | null>(null);
+  const [volverAFichaTrasEdicion, setVolverAFichaTrasEdicion] = useState<ExpedienteDocumental | null>(null);
+  const [modalConfirmarDescartar, setModalConfirmarDescartar] = useState(false);
   const [pdfVisorActivo, setPdfVisorActivo] = useState<ArchivoPdfInfo | null>(null);
   const [modalEliminar, setModalEliminar] = useState<{ id: string; numero: string; cantidadCuadrantesAsignados?: number } | null>(null);
   const [motivoEliminacion, setMotivoEliminacion] = useState('');
@@ -224,7 +239,9 @@ export default function PaginaControlDocumental() {
 
   const cargarExpedientes = useCallback(async () => {
     setCargando(true);
-    setError(null);
+    if (!searchParams?.get('expedienteId') && !searchParams?.get('sinExpediente')) {
+      setError(null);
+    }
     try {
       const params = new URLSearchParams();
       if (busqueda.trim()) params.append('busqueda', busqueda.trim());
@@ -283,6 +300,90 @@ export default function PaginaControlDocumental() {
       cargarExpedientes();
     }
   }, [cargarExpedientes]);
+
+  // Función unificada para abrir la ficha completa y documentos (ícono del ojo y navegación desde M03)
+  const abrirFichaCompletaExpediente = useCallback(async (expOrId: ExpedienteDocumental | string) => {
+    if (typeof expOrId !== 'string') {
+      setError(null);
+      setModalDetalle(expOrId);
+      // Refrescar en segundo plano desde el endpoint unitario para asegurar versión, adjuntos y almacén al día
+      try {
+        const act = await ClienteApi.get<ExpedienteDocumental>(
+          `/archivo/expedientes-documentales/${encodeURIComponent(expOrId.id)}`,
+        );
+        if (act && act.id) {
+          setModalDetalle(act);
+        }
+      } catch {
+        // Conservar el objeto cargado desde la tabla si la recarga falla
+      }
+      return;
+    }
+    const cleanId = expOrId.trim();
+    if (!cleanId) return;
+    try {
+      setError(null);
+      const act = await ClienteApi.get<ExpedienteDocumental>(`/archivo/expedientes-documentales/${encodeURIComponent(cleanId)}`);
+      if (act && act.id) {
+        setModalDetalle(act);
+      } else {
+        setModalDetalle(null);
+        setError(`No se encontró el expediente documental solicitado (ID: ${cleanId}).`);
+      }
+    } catch (err: any) {
+      setModalDetalle(null);
+      setError(err?.message || `No se encontró el expediente documental solicitado (ID: ${cleanId}).`);
+    }
+  }, []);
+
+  const cerrarFichaCompletaExpediente = useCallback(() => {
+    setModalDetalle(null);
+    setVolverAFichaTrasEdicion(null);
+    if (typeof window !== 'undefined') {
+      try {
+        const url = new URL(window.location.href);
+        let huboCambios = false;
+        ['expedienteId', 'accion', 'movimientoId', 'ingreso'].forEach((param) => {
+          if (url.searchParams.has(param)) {
+            url.searchParams.delete(param);
+            huboCambios = true;
+          }
+        });
+        if (huboCambios) {
+          window.history.replaceState({}, '', url.pathname + (url.search ? url.search : ''));
+        }
+      } catch {
+        // Ignorar errores de history
+      }
+    }
+  }, []);
+
+  // Apertura automática determinista al navegar desde M03 (?expedienteId=...&accion=consultar) o recargar con F5
+  useEffect(() => {
+    if (!searchParams) return;
+    const urlExpId = searchParams.get('expedienteId');
+    const urlSinExp = searchParams.get('sinExpediente');
+    const urlIngreso = searchParams.get('ingreso');
+
+    if (urlSinExp === '1') {
+      setModalDetalle(null);
+      setError(
+        `El ingreso ${urlIngreso || ''} no tiene un expediente documental asociado en Archivo Documental (M06).`,
+      );
+      return;
+    }
+
+    if (!urlExpId) {
+      ultimoExpedienteUrlAbiertoRef.current = null;
+      return;
+    }
+
+    if (ultimoExpedienteUrlAbiertoRef.current === urlExpId) {
+      return;
+    }
+    ultimoExpedienteUrlAbiertoRef.current = urlExpId;
+    abrirFichaCompletaExpediente(urlExpId);
+  }, [searchParams, abrirFichaCompletaExpediente]);
 
   const handleGuardarNuevaVersionDoc = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -409,13 +510,28 @@ export default function PaginaControlDocumental() {
     e.preventDefault();
     if (!modalEditar) return;
 
+    if (!formNumero.trim()) {
+      alert('El número de documento es obligatorio (ej. 0501/26)');
+      return;
+    }
+    if (!formClienteNombre.trim()) {
+      alert('El nombre del cliente o empresa es obligatorio');
+      return;
+    }
     if (formEstado === 'pendiente' && !formMotivoPendiente.trim()) {
       alert('El motivo es obligatorio cuando el estado es pendiente');
       return;
     }
+    if (formParte > formTotalPartes) {
+      alert('El número de parte no puede ser superior al total de partes');
+      return;
+    }
 
+    const idEditado = modalEditar.id;
+    const debiaVolverAFicha = Boolean(volverAFichaTrasEdicion);
+    setSubiendoPdf(true);
     try {
-      await ClienteApi.patch(`/archivo/expedientes-documentales/${modalEditar.id}`, {
+      await ClienteApi.patch(`/archivo/expedientes-documentales/${idEditado}`, {
         tipoMovimiento: formTipo,
         numeroDocumento: formNumero.trim(),
         anio: Number(formAnio),
@@ -436,18 +552,28 @@ export default function PaginaControlDocumental() {
 
       // Si se seleccionó un PDF nuevo para adjuntar en la edición
       if (archivoPdf) {
-        await ClienteApi.post(`/archivo/expedientes-documentales/${modalEditar.id}/adjuntos`, {
+        await ClienteApi.post(`/archivo/expedientes-documentales/${idEditado}/adjuntos`, {
           nombreArchivo: archivoPdf.nombre,
           archivoBase64: archivoPdf.base64,
         });
       }
 
       setMensajeExito(`Expediente ${formNumero} actualizado correctamente`);
+      setModalConfirmarDescartar(false);
       setModalEditar(null);
+      setVolverAFichaTrasEdicion(null);
       resetearFormulario();
-      cargarExpedientes();
+      await cargarExpedientes();
+
+      // Si la edición se inició desde la ficha completa (o mediante flujo M03 -> M06),
+      // devolver inmediatamente al usuario a la ficha completa actualizada del mismo expediente.
+      if (debiaVolverAFicha) {
+        await abrirFichaCompletaExpediente(idEditado);
+      }
     } catch (err: any) {
       alert(`Error al actualizar expediente: ${err?.message || 'Error del servidor'}`);
+    } finally {
+      setSubiendoPdf(false);
     }
   };
 
@@ -476,7 +602,16 @@ export default function PaginaControlDocumental() {
     }
   };
 
-  const abrirEdicion = (exp: ExpedienteDocumental) => {
+  const abrirEdicion = (exp: ExpedienteDocumental, desdeFicha = false) => {
+    if (!tienePermisoEdicionM06) {
+      setError('No cuenta con permisos para editar expedientes en Archivo Documental (M06).');
+      return;
+    }
+    setVolverAFichaTrasEdicion(desdeFicha ? exp : null);
+    if (desdeFicha) {
+      setModalDetalle(null);
+    }
+    setModalConfirmarDescartar(false);
     setModalEditar(exp);
     setFormTipo(exp.tipoMovimiento);
     setFormNumero(exp.numeroDocumento);
@@ -485,7 +620,7 @@ export default function PaginaControlDocumental() {
     setFormClienteNombre(exp.clienteNombre);
     setFormProcedencia(exp.procedencia);
     setFormLugar(exp.lugar);
-    setFormAlmacenId(exp.almacenId || '');
+    setFormAlmacenId(exp.almacenId || exp.almacenIdUbicado || '');
     setFormFechaDoc(exp.fechaDocumento ? exp.fechaDocumento.slice(0, 10) : '');
     setFormParte(exp.numeroParte);
     setFormTotalPartes(exp.totalPartes);
@@ -504,6 +639,7 @@ export default function PaginaControlDocumental() {
     setFormClienteNombre('');
     setFormProcedencia('');
     setFormLugar('Almacén Principal');
+    setFormAlmacenId('');
     setFormFechaDoc(new Date().toISOString().slice(0, 10));
     setFormParte(1);
     setFormTotalPartes(1);
@@ -513,6 +649,87 @@ export default function PaginaControlDocumental() {
     setFormObservaciones('');
     setArchivoPdf(null);
   };
+
+  const hayCambiosSinGuardar = useMemo(() => {
+    if (modalEditar) {
+      const almacenOriginal = modalEditar.almacenId || modalEditar.almacenIdUbicado || '';
+      const fechaOriginal = modalEditar.fechaDocumento ? modalEditar.fechaDocumento.slice(0, 10) : '';
+      const motivoOriginal =
+        modalEditar.estado === 'pendiente' ? (modalEditar.motivoPendiente || '').trim() : '';
+      const ubicacionOriginal =
+        modalEditar.estado === 'archivado_fisico' ? (modalEditar.ubicacionFisica || '').trim() : '';
+      const motivoActual = formEstado === 'pendiente' ? formMotivoPendiente.trim() : '';
+      const ubicacionActual = formEstado === 'archivado_fisico' ? formUbicacionFisica.trim() : '';
+      return (
+        formTipo !== modalEditar.tipoMovimiento ||
+        formNumero.trim() !== (modalEditar.numeroDocumento || '').trim() ||
+        Number(formAnio) !== Number(modalEditar.anio) ||
+        (formClienteId || '') !== (modalEditar.clienteId || '') ||
+        formClienteNombre.trim() !== (modalEditar.clienteNombre || '').trim() ||
+        formProcedencia.trim() !== (modalEditar.procedencia || '').trim() ||
+        formLugar.trim() !== (modalEditar.lugar || '').trim() ||
+        (formAlmacenId || '') !== almacenOriginal ||
+        formFechaDoc !== fechaOriginal ||
+        Number(formParte) !== Number(modalEditar.numeroParte) ||
+        Number(formTotalPartes) !== Number(modalEditar.totalPartes) ||
+        formEstado !== modalEditar.estado ||
+        motivoActual !== motivoOriginal ||
+        ubicacionActual !== ubicacionOriginal ||
+        formObservaciones.trim() !== (modalEditar.observaciones || '').trim() ||
+        archivoPdf !== null
+      );
+    }
+    if (modalNuevo) {
+      return (
+        formNumero.trim() !== '' ||
+        formClienteNombre.trim() !== '' ||
+        formProcedencia.trim() !== '' ||
+        formUbicacionFisica.trim() !== '' ||
+        formObservaciones.trim() !== '' ||
+        archivoPdf !== null
+      );
+    }
+    return false;
+  }, [
+    modalEditar,
+    modalNuevo,
+    formTipo,
+    formNumero,
+    formAnio,
+    formClienteId,
+    formClienteNombre,
+    formProcedencia,
+    formLugar,
+    formAlmacenId,
+    formFechaDoc,
+    formParte,
+    formTotalPartes,
+    formEstado,
+    formMotivoPendiente,
+    formUbicacionFisica,
+    formObservaciones,
+    archivoPdf,
+  ]);
+
+  const ejecutarCierreFormularioSinGuardar = useCallback(() => {
+    const fichaPrevia = volverAFichaTrasEdicion;
+    setModalConfirmarDescartar(false);
+    setModalNuevo(false);
+    setModalEditar(null);
+    setVolverAFichaTrasEdicion(null);
+    resetearFormulario();
+    if (fichaPrevia) {
+      setModalDetalle(fichaPrevia);
+    }
+  }, [volverAFichaTrasEdicion]);
+
+  const intentarCerrarFormularioEdicion = useCallback(() => {
+    if (hayCambiosSinGuardar) {
+      setModalConfirmarDescartar(true);
+      return;
+    }
+    ejecutarCierreFormularioSinGuardar();
+  }, [hayCambiosSinGuardar, ejecutarCierreFormularioSinGuardar]);
 
   // Exportar CSV
   const handleExportarCsv = () => {
@@ -616,7 +833,10 @@ export default function PaginaControlDocumental() {
       )}
 
       {error && (
-        <div className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-700 dark:text-rose-400 text-sm flex items-center justify-between">
+        <div
+          id="alertaErrorM06"
+          className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-700 dark:text-rose-400 text-sm flex items-center justify-between"
+        >
           <div className="flex items-center gap-2.5">
             <AlertCircle className="w-4 h-4 shrink-0" />
             <span>{error}</span>
@@ -978,7 +1198,8 @@ export default function PaginaControlDocumental() {
 
                         {/* Detalle */}
                         <button
-                          onClick={() => setModalDetalle(exp)}
+                          id={`btnVerFicha-${exp.id}`}
+                          onClick={() => abrirFichaCompletaExpediente(exp)}
                           className="p-1.5 rounded-lg border border-border hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
                           title="Consultar ficha completa y documentos"
                         >
@@ -986,28 +1207,33 @@ export default function PaginaControlDocumental() {
                         </button>
 
                         {/* Editar */}
-                        <button
-                          onClick={() => abrirEdicion(exp)}
-                          className="p-1.5 rounded-lg border border-border hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
-                          title="Editar expediente"
-                        >
-                          <Edit className="w-4 h-4" />
-                        </button>
+                        {tienePermisoEdicionM06 && (
+                          <button
+                            id={`btnEditarTabla-${exp.id}`}
+                            onClick={() => abrirEdicion(exp, false)}
+                            className="p-1.5 rounded-lg border border-border hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
+                            title="Editar expediente"
+                          >
+                            <Edit className="w-4 h-4" />
+                          </button>
+                        )}
 
                         {/* Eliminar lógicamente */}
-                        <button
-                          onClick={() =>
-                            setModalEliminar({
-                              id: exp.id,
-                              numero: exp.numeroDocumento,
-                              cantidadCuadrantesAsignados: exp.cantidadCuadrantesAsignados,
-                            })
-                          }
-                          className="p-1.5 rounded-lg border border-border hover:bg-amber-500/10 text-muted-foreground hover:text-amber-600 transition-colors"
-                          title="Archivar expediente / Dar de baja"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
+                        {tienePermisoEdicionM06 && (
+                          <button
+                            onClick={() =>
+                              setModalEliminar({
+                                id: exp.id,
+                                numero: exp.numeroDocumento,
+                                cantidadCuadrantesAsignados: exp.cantidadCuadrantesAsignados,
+                              })
+                            }
+                            className="p-1.5 rounded-lg border border-border hover:bg-amber-500/10 text-muted-foreground hover:text-amber-600 transition-colors"
+                            title="Archivar expediente / Dar de baja"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -1048,7 +1274,11 @@ export default function PaginaControlDocumental() {
       {/* MODAL: NUEVO / EDITAR EXPEDIENTE DOCUMENTAL */}
       {/* ==================================================================== */}
       {montado && (modalNuevo || modalEditar) && createPortal(
-        <div className="fixed inset-0 z-[100] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-hidden">
+        <div
+          id="modalFormularioExpediente"
+          data-testid="modal-formulario-expediente"
+          className="fixed inset-0 z-[100] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-hidden"
+        >
           <div className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-2xl w-full max-w-2xl shadow-2xl flex flex-col max-h-[94vh] sm:max-h-[90vh] overflow-hidden animate-in zoom-in-95">
             {/* Cabecera modal fija */}
             <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-slate-800/60 shrink-0">
@@ -1057,7 +1287,7 @@ export default function PaginaControlDocumental() {
                   <FileText className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-bold text-slate-900 dark:text-white text-lg">
+                  <h3 id="modalFormularioTitulo" className="font-bold text-slate-900 dark:text-white text-lg">
                     {modalNuevo ? 'Registrar Nuevo Expediente' : `Editar Expediente ${formNumero}`}
                   </h3>
                   <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">
@@ -1066,10 +1296,9 @@ export default function PaginaControlDocumental() {
                 </div>
               </div>
               <button
-                onClick={() => {
-                  setModalNuevo(false);
-                  setModalEditar(null);
-                }}
+                id="btnCerrarFormularioExpedienteX"
+                type="button"
+                onClick={intentarCerrarFormularioEdicion}
                 className="p-1.5 text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-800 transition-colors"
                 title="Cerrar modal"
               >
@@ -1087,6 +1316,7 @@ export default function PaginaControlDocumental() {
                     Tipo de Movimiento *
                   </label>
                   <select
+                    id="formTipoMovimiento"
                     value={formTipo}
                     onChange={(e) => setFormTipo(e.target.value as TipoMovimiento)}
                     className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 focus:ring-2 focus:ring-blue-600 focus:border-blue-600 text-slate-900 dark:text-slate-100 font-medium shadow-2xs"
@@ -1247,6 +1477,7 @@ export default function PaginaControlDocumental() {
                     Fecha del Documento *
                   </label>
                   <input
+                    id="formFechaDoc"
                     type="date"
                     value={formFechaDoc}
                     onChange={(e) => setFormFechaDoc(e.target.value)}
@@ -1267,6 +1498,7 @@ export default function PaginaControlDocumental() {
                 </label>
                 <div className="grid grid-cols-3 gap-2">
                   <button
+                    id="formEstadoArchivado"
                     type="button"
                     onClick={() => setFormEstado('archivado_fisico')}
                     className={`py-2.5 px-3 rounded-lg text-xs font-bold border text-center transition-all shadow-2xs ${
@@ -1279,6 +1511,7 @@ export default function PaginaControlDocumental() {
                   </button>
 
                   <button
+                    id="formEstadoPendiente"
                     type="button"
                     onClick={() => setFormEstado('pendiente')}
                     className={`py-2.5 px-3 rounded-lg text-xs font-bold border text-center transition-all shadow-2xs ${
@@ -1291,6 +1524,7 @@ export default function PaginaControlDocumental() {
                   </button>
 
                   <button
+                    id="formEstadoTraspaso"
                     type="button"
                     onClick={() => setFormEstado('traspaso')}
                     className={`py-2.5 px-3 rounded-lg text-xs font-bold border text-center transition-all shadow-2xs ${
@@ -1327,6 +1561,7 @@ export default function PaginaControlDocumental() {
                       Motivo Obligatorio del Pendiente *
                     </label>
                     <textarea
+                      id="formMotivoPendiente"
                       rows={2}
                       placeholder="Explique el motivo por el cual la documentación física está pendiente de regularizar..."
                       value={formMotivoPendiente}
@@ -1353,6 +1588,7 @@ export default function PaginaControlDocumental() {
                     <FileUp className="w-4 h-4 text-blue-600" />
                     <span>Seleccionar PDF</span>
                     <input
+                      id="inputArchivoPdfExpediente"
                       type="file"
                       accept="application/pdf"
                       onChange={handleSeleccionarPdf}
@@ -1365,6 +1601,7 @@ export default function PaginaControlDocumental() {
                       <div className="flex items-center gap-2 truncate">
                         <FileText className="w-4 h-4 text-rose-600 shrink-0" />
                         <input
+                          id="inputNombreArchivoPdf"
                           type="text"
                           value={archivoPdf.nombre}
                           onChange={(e) =>
@@ -1393,6 +1630,7 @@ export default function PaginaControlDocumental() {
                   Observaciones o Información Complementaria
                 </label>
                 <textarea
+                  id="formObservaciones"
                   rows={2}
                   placeholder="Datos adicionales o referencias de despacho..."
                   value={formObservaciones}
@@ -1405,16 +1643,15 @@ export default function PaginaControlDocumental() {
               {/* Botones de acción fijos en pie del modal */}
               <div className="px-6 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 flex items-center justify-end gap-3 shrink-0">
                 <button
+                  id="btnCancelarFormularioExpediente"
                   type="button"
-                  onClick={() => {
-                    setModalNuevo(false);
-                    setModalEditar(null);
-                  }}
+                  onClick={intentarCerrarFormularioEdicion}
                   className="px-4 py-2 text-sm font-semibold rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 shadow-sm transition-colors"
                 >
                   Cancelar
                 </button>
                 <button
+                  id="btnGuardarFormularioExpediente"
                   type="submit"
                   disabled={subiendoPdf}
                   className="inline-flex items-center gap-2 px-5 py-2 text-sm font-bold rounded-lg bg-blue-600 hover:bg-blue-700 text-white shadow-md shadow-blue-600/20 disabled:opacity-50 transition-colors"
@@ -1436,10 +1673,65 @@ export default function PaginaControlDocumental() {
       )}
 
       {/* ==================================================================== */}
+      {/* MODAL: CONFIRMACIÓN ANTES DE DESCARTAR CAMBIOS SIN GUARDAR           */}
+      {/* ==================================================================== */}
+      {montado && modalConfirmarDescartar && createPortal(
+        <div
+          id="modalConfirmarDescartarCambios"
+          data-testid="modal-confirmar-descartar-cambios"
+          className="fixed inset-0 z-[120] bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-2xl w-full max-w-md shadow-2xl p-6 space-y-4 animate-in zoom-in-95">
+            <div className="flex items-center gap-3 text-amber-600 dark:text-amber-400">
+              <div className="p-2.5 bg-amber-500/10 rounded-xl">
+                <AlertCircle className="w-6 h-6" />
+              </div>
+              <div>
+                <h3 className="font-bold text-slate-900 dark:text-white text-base">
+                  ¿Descartar los cambios sin guardar?
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">
+                  Existen modificaciones pendientes en el formulario del expediente
+                </p>
+              </div>
+            </div>
+
+            <p className="text-xs text-slate-600 dark:text-slate-300 font-medium">
+              Si sale ahora, los cambios no guardados se descartarán y el expediente conservará sus datos originales.
+            </p>
+
+            <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2">
+              <button
+                id="btnSeguirEditando"
+                type="button"
+                onClick={() => setModalConfirmarDescartar(false)}
+                className="px-4 py-2 text-xs font-semibold rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 shadow-sm transition-colors cursor-pointer"
+              >
+                Seguir editando
+              </button>
+              <button
+                id="btnConfirmarDescartar"
+                type="button"
+                onClick={ejecutarCierreFormularioSinGuardar}
+                className="px-4 py-2 text-xs font-bold rounded-lg bg-amber-600 hover:bg-amber-700 text-white shadow-md shadow-amber-600/20 transition-colors cursor-pointer"
+              >
+                Descartar cambios
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body,
+      )}
+
+      {/* ==================================================================== */}
       {/* MODAL: CONSULTA DETALLE DE EXPEDIENTE DOCUMENTAL */}
       {/* ==================================================================== */}
       {montado && modalDetalle && createPortal(
-        <div className="fixed inset-0 z-[100] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-hidden">
+        <div
+          id="modalDetalleExpediente"
+          data-testid="modal-detalle-expediente"
+          className="fixed inset-0 z-[100] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-hidden"
+        >
           <div className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-2xl w-full max-w-2xl shadow-2xl flex flex-col max-h-[94vh] sm:max-h-[90vh] overflow-hidden animate-in zoom-in-95">
             <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-slate-800/60 shrink-0">
               <div className="flex items-center gap-2.5">
@@ -1447,16 +1739,17 @@ export default function PaginaControlDocumental() {
                   <FileCheck2 className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-bold text-slate-900 dark:text-white text-lg">
+                  <h3 id="modalDetalleTitulo" className="font-bold text-slate-900 dark:text-white text-lg">
                     Expediente {modalDetalle.numeroDocumento}
                   </h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 font-mono font-medium">
+                  <p id="modalDetalleUuid" className="text-xs text-slate-500 dark:text-slate-400 font-mono font-medium">
                     ID: {modalDetalle.id}
                   </p>
                 </div>
               </div>
               <button
-                onClick={() => setModalDetalle(null)}
+                id="btnCerrarModalDetalleX"
+                onClick={cerrarFichaCompletaExpediente}
                 className="p-1.5 text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-800 transition-colors"
                 title="Cerrar modal"
               >
@@ -1469,13 +1762,14 @@ export default function PaginaControlDocumental() {
               <div className="p-4 rounded-xl border border-border bg-muted/20 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
                 <div>
                   <div className="flex items-center gap-2">
-                    <span className="font-bold text-lg text-foreground font-mono">
+                    <span id="modalDetalleNumero" className="font-bold text-lg text-foreground font-mono">
                       {modalDetalle.numeroDocumento}
                     </span>
                     <span className="text-xs px-2 py-0.5 rounded font-mono bg-card border border-border">
                       Parte {modalDetalle.parteFormateada}
                     </span>
                     <span
+                      id="modalDetalleEstado"
                       className={`text-xs px-2 py-0.5 rounded-full font-medium ${
                         modalDetalle.estado === 'archivado_fisico'
                           ? 'bg-emerald-500/10 text-emerald-600'
@@ -1491,7 +1785,7 @@ export default function PaginaControlDocumental() {
                         : 'Traspaso'}
                     </span>
                   </div>
-                  <p className="text-sm font-semibold text-foreground mt-1">
+                  <p id="modalDetalleCliente" className="text-sm font-semibold text-foreground mt-1">
                     {modalDetalle.clienteNombre}
                   </p>
                 </div>
@@ -1521,42 +1815,42 @@ export default function PaginaControlDocumental() {
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
                 <div className="p-2.5 rounded-lg border border-border bg-card">
                   <span className="text-muted-foreground block">Tipo de Movimiento</span>
-                  <span className="font-semibold text-foreground uppercase mt-0.5 block">
+                  <span id="modalDetalleTipoMovimiento" className="font-semibold text-foreground uppercase mt-0.5 block">
                     {modalDetalle.tipoMovimiento}
                   </span>
                 </div>
 
                 <div className="p-2.5 rounded-lg border border-border bg-card">
                   <span className="text-muted-foreground block">Fecha Documento</span>
-                  <span className="font-semibold text-foreground mt-0.5 block">
+                  <span id="modalDetalleFechaDoc" className="font-semibold text-foreground mt-0.5 block">
                     {modalDetalle.fechaDocumento ? modalDetalle.fechaDocumento.slice(0, 10) : '-'}
                   </span>
                 </div>
 
                 <div className="p-2.5 rounded-lg border border-border bg-card">
                   <span className="text-muted-foreground block">Almacén</span>
-                  <span className="font-semibold text-foreground mt-0.5 block">
+                  <span id="modalDetalleAlmacen" className="font-semibold text-foreground mt-0.5 block">
                     {modalDetalle.almacenNombre || 'No asignado'}
                   </span>
                 </div>
 
                 <div className="p-2.5 rounded-lg border border-border bg-card">
                   <span className="text-muted-foreground block">Procedencia</span>
-                  <span className="font-semibold text-foreground mt-0.5 block">
+                  <span id="modalDetalleProcedencia" className="font-semibold text-foreground mt-0.5 block">
                     {modalDetalle.procedencia}
                   </span>
                 </div>
 
                 <div className="p-2.5 rounded-lg border border-border bg-card">
                   <span className="text-muted-foreground block">Lugar</span>
-                  <span className="font-semibold text-foreground mt-0.5 block">
+                  <span id="modalDetalleLugar" className="font-semibold text-foreground mt-0.5 block">
                     {modalDetalle.lugar}
                   </span>
                 </div>
 
                 <div className="p-2.5 rounded-lg border border-border bg-card">
                   <span className="text-muted-foreground block">Año</span>
-                  <span className="font-semibold text-foreground mt-0.5 block">
+                  <span id="modalDetalleAnio" className="font-semibold text-foreground mt-0.5 block">
                     {modalDetalle.anio}
                   </span>
                 </div>
@@ -1570,7 +1864,7 @@ export default function PaginaControlDocumental() {
                   </span>
                   <p className="text-sm font-medium text-foreground mt-0.5 flex items-center gap-2">
                     <MapPin className="w-4 h-4 text-emerald-600" />
-                    <span>{modalDetalle.ubicacionFisica || 'Sin ubicación específica'}</span>
+                    <span id="modalDetalleUbicacionFisica">{modalDetalle.ubicacionFisica || 'Sin ubicación específica'}</span>
                   </p>
                 </div>
               )}
@@ -1582,7 +1876,18 @@ export default function PaginaControlDocumental() {
                   </span>
                   <p className="text-sm text-foreground mt-0.5 flex items-center gap-2">
                     <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
-                    <span>{modalDetalle.motivoPendiente}</span>
+                    <span id="modalDetalleMotivoPendiente">{modalDetalle.motivoPendiente}</span>
+                  </p>
+                </div>
+              )}
+
+              {modalDetalle.observaciones && (
+                <div id="modalDetalleObservacionesCard" className="p-3.5 rounded-xl bg-muted/30 border border-border">
+                  <span className="text-xs font-semibold text-muted-foreground block">
+                    Observaciones / Información Complementaria:
+                  </span>
+                  <p id="modalDetalleObservaciones" className="text-xs font-medium text-foreground mt-0.5">
+                    {modalDetalle.observaciones}
                   </p>
                 </div>
               )}
@@ -1653,22 +1958,26 @@ export default function PaginaControlDocumental() {
                               </a>
 
                               {/* Subir Nueva Versión */}
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setModalSubirVersionDoc(adj);
-                                  setArchivoNuevaVer(null);
-                                  setMotivoNuevaVer('');
-                                }}
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold transition-colors cursor-pointer shadow-xs"
-                                title="Subir nueva versión para este documento"
-                              >
-                                <UploadCloud className="w-3.5 h-3.5" />
-                                <span className="hidden sm:inline">+ Nueva Versión</span>
-                              </button>
+                              {tienePermisoEdicionM06 && (
+                                <button
+                                  id={`btnSubirNuevaVersion-${adj.id}`}
+                                  type="button"
+                                  onClick={() => {
+                                    setModalSubirVersionDoc(adj);
+                                    setArchivoNuevaVer(null);
+                                    setMotivoNuevaVer('');
+                                  }}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold transition-colors cursor-pointer shadow-xs"
+                                  title="Subir nueva versión para este documento"
+                                >
+                                  <UploadCloud className="w-3.5 h-3.5" />
+                                  <span className="hidden sm:inline">+ Nueva Versión</span>
+                                </button>
+                              )}
 
                               {/* Toggle Historial de Versiones */}
                               <button
+                                id={`btnHistorialVersiones-${adj.id}`}
                                 type="button"
                                 onClick={() =>
                                   setHistorialVersionesAbierto((prev) => ({
@@ -1780,17 +2089,43 @@ export default function PaginaControlDocumental() {
               <div className="pt-3 border-t border-border text-[11px] text-muted-foreground flex flex-wrap justify-between gap-2">
                 <span>Registrado por: {modalDetalle.usuarioCreacionNombre || 'Usuario'}</span>
                 <span>Fecha registro: {new Date(modalDetalle.fechaCreacion).toLocaleString()}</span>
-                <span>Versión: {modalDetalle.versionFila}</span>
+                <span id="modalDetalleVersionFila">Versión: {modalDetalle.versionFila}</span>
               </div>
             </div>
 
-            <div className="px-6 py-3 bg-muted/30 border-t border-border flex justify-end shrink-0">
-              <button
-                onClick={() => setModalDetalle(null)}
-                className="px-4 py-2 text-sm font-medium rounded-lg bg-card border border-border hover:bg-muted text-foreground"
-              >
-                Cerrar Ficha
-              </button>
+            <div className="px-6 py-3.5 bg-muted/30 border-t border-border flex flex-wrap items-center justify-between gap-2.5 shrink-0">
+              <div className="flex items-center gap-2">
+                {!tienePermisoEdicionM06 && (
+                  <span
+                    id="badgeSoloLecturaFicha"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-500/10 text-slate-600 dark:text-slate-400 border border-slate-500/20"
+                  >
+                    <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
+                    <span>Modo consulta (sin permiso de edición)</span>
+                  </span>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center justify-end gap-2.5 ml-auto">
+                {tienePermisoEdicionM06 && (
+                  <button
+                    id="btnEditarDesdeFicha"
+                    type="button"
+                    onClick={() => abrirEdicion(modalDetalle, true)}
+                    className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold rounded-lg bg-blue-600 hover:bg-blue-700 text-white shadow-sm transition-colors cursor-pointer"
+                  >
+                    <Edit className="w-4 h-4" />
+                    <span>Editar expediente</span>
+                  </button>
+                )}
+                <button
+                  id="btnCerrarModalDetalle"
+                  type="button"
+                  onClick={cerrarFichaCompletaExpediente}
+                  className="px-4 py-2 text-sm font-medium rounded-lg bg-card border border-border hover:bg-muted text-foreground transition-colors"
+                >
+                  Cerrar Ficha
+                </button>
+              </div>
             </div>
           </div>
         </div>,
@@ -1995,5 +2330,20 @@ export default function PaginaControlDocumental() {
         onCerrar={() => setPdfVisorActivo(null)}
       />
     </div>
+  );
+}
+
+export default function PaginaControlDocumental() {
+  return (
+    <Suspense
+      fallback={
+        <div className="py-16 text-center text-muted-foreground">
+          <RefreshCw className="w-6 h-6 animate-spin mx-auto text-blue-600 mb-2" />
+          <span>Cargando módulo de Archivo Documental (M06)...</span>
+        </div>
+      }
+    >
+      <ContenidoControlDocumental />
+    </Suspense>
   );
 }

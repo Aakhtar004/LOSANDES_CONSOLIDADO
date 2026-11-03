@@ -748,3 +748,17 @@ Consulta de referencias: 6 de octubre de 2026. Las secciones CAM 007 definen req
 3. **Reconciliación de Datos Reales vs. Fixtures de Prueba Playwright y Seguridad de Credenciales:**
    - Se mantiene la prohibición de datos ficticios en operación. En entornos locales de prueba se autorizan únicamente registros identificados (`TEST-PW-*`, `ALM-PW-*`) creados mediante suites de Playwright sobre los flujos reales.
    - Ningún script ni documento versionado puede almacenar contraseñas en texto plano; toda ejecución de pruebas utiliza variables de entorno (`SGO_ADMIN_PASSWORD`).
+4. **Distribución Física Oficial de los Cuatro Almacenes Reales (`A`, `B`, `C`, `D`) y Segundo Piso (`C-2A` / `C-2B`):**
+   - El recinto principal (`59 × 71 m = 4.189 m²`, escala `10 SVG = 1 m`, cuadrante estándar `0,50 × 0,50 m = 0,25 m²`) se estructura en cuatro almacenes operativos independientes:
+     - **Almacén A (`ALM-LOA-A` — `A - Almacén de 240 m²`):** `10 × 24 m = 240 m²` (`20 × 48 = 960` cuadrantes), Piso 1 (`Planta baja`), 100% zona de estiba (`ZONA-ESTIBA-A`).
+     - **Almacén B (`ALM-LOA-B` — `B - Galpón 2 (G2)`):** `29,5 × 35 m = 1.032,5 m²` (`59 × 70 = 4.130` cuadrantes), Piso 1 (`Planta baja`), pasillo longitudinal central `PASILLO-CENTRAL-B` (`4 × 35 m = 140 m²`, `560` cuadrantes) y dos franjas de estiba `ZONA-ESTIBA-B-IZQ` y `ZONA-ESTIBA-B-DER` (`12,75 × 35 m = 446,25 m²` geométricos cada una; `1.750` cuadrantes completos de `0,50 × 0,50 m` = `437,5 m²` por franja).
+     - **Almacén C (`ALM-LOA-C` — `C - Galpón 1 (G1)`):** `29,5 × 35 m = 1.032,5 m²` (`59 × 70 = 4.130` cuadrantes).
+       - **Piso 1 (`Planta baja`):** Pasillo central `PASILLO-CENTRAL-C` (`4 × 35 m = 140 m²`) y dos franjas de estiba (`ZONA-ESTIBA-C-IZQ` y `ZONA-ESTIBA-C-DER`, `446,25 m²` geométricos / `1.750` cuadrantes completos cada una).
+       - **Piso 2 (`Segundo piso` dentro de Almacén C — prohibido crearlos como almacenes separados):** Dos sectores de estiba sobre la parte superior de cada ala:
+         - **`C-2A · 2 PISO A`:** `12,75 × 14,5 m = 184,875 m²` geométricos (`25 × 29 = 725` cuadrantes completos = `181,25 m²`).
+         - **`C-2B · 2 PISO B`:** `12,75 × 12,5 m = 159,375 m²` geométricos (`25 × 25 = 625` cuadrantes completos = `156,25 m²`).
+         - **Total Segundo Piso de C:** `344,25 m²` geométricos (`1.350` cuadrantes completos = `337,5 m²`). El resto de la superficie de Piso 2 permanece sin zona de estiba y bloqueado para registro/reubicación de mercancía (`RN-03`).
+     - **Almacén D (`ALM-LOA-D` — `D - Almacén lateral`):** `10 × 36 m = 360 m²` (`20 × 72 = 1.440` cuadrantes), Piso 1 (`Planta baja`), 100% zona de estiba (`ZONA-ESTIBA-D`).
+     - **Exclusión expresa:** Las áreas `SC` (`Sin construir`, `39 × 36 m = 1.404 m²`) y `OF` (`Oficina`, `10 × 12 m = 120 m²`) del plano general no constituyen almacenes operativos ni admiten estiba de mercancía.
+5. **Apertura Directa de Ficha Completa en Navegación `M03 → M06` (`📄 Ver en Archivo Documental (M06)`):**
+   - Al seleccionar un ingreso ubicado en M03 y pulsar `📄 Ver en Archivo Documental (M06)` (`#btnVerEnArchivoM06`), el sistema redirige a `/archivo-documental?expedienteId=<UUID>&accion=consultar&movimientoId=<UUID>&ingreso=<NUM>` y **abre automáticamente la ventana modal de «Ficha Completa del Expediente Documental» (`#modalDetalleExpediente`)**, idéntica a la que despliega el botón de icono de ojo (`Consultar ficha completa y documentos`) en la tabla de M06.

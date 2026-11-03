@@ -589,6 +589,9 @@ def ejecutar_pruebas():
             page.reload(wait_until="domcontentloaded")
             page.wait_for_selector("#v4MapCanvas", timeout=20000)
             page.wait_for_timeout(1000)
+            if alm_pw_val:
+                page.locator("#warehousePicker").select_option(alm_pw_val)
+                page.wait_for_timeout(800)
             page.locator("#tabCAD").click()
             page.wait_for_selector("#floorCanvas", state="visible", timeout=10000)
             page.wait_for_timeout(600)
@@ -605,23 +608,24 @@ def ejecutar_pruebas():
                 ev08,
             )
 
-            # Garantizar precondición idempotente: si (8, 10) quedó ocupada por una corrida interrumpida, liberarla en M03 antes de ir a M06
+            # Garantizar precondición idempotente: si alguna celda de [(8, 10), (8, 11), (9, 10), (9, 11)] quedó ocupada por una corrida previa, liberarla en M03 antes de ir a M06
             page.locator("#tabView").click()
             page.wait_for_selector("#v4MapCanvas", state="visible", timeout=10000)
-            page.locator("#v4ToolSelect").click()
-            page.locator("#v4ZoomFit").click()
-            page.wait_for_timeout(400)
-            clic_celda_real(page, "#v4MapCanvas", 8, 10, cols_totales=40, pad_interno=16)
-            page.wait_for_timeout(300)
-            btn_salida_previa = page.locator("button", has_text="📤 Salida de mercancía")
-            if btn_salida_previa.is_visible():
-                btn_salida_previa.click()
-                page.wait_for_selector("#modalSalidaTitulo", state="visible", timeout=8000)
-                page.locator("#btnModoSalidaTotal").click()
-                page.wait_for_timeout(200)
-                page.fill("#inputMotivoSalida", "Liberación precondición idempotente Playwright")
-                page.locator("#btnConfirmarSalida").click()
-                page.wait_for_timeout(1600)
+            for f_pre, c_pre in [(8, 10), (8, 11), (9, 10), (9, 11)]:
+                page.locator("#v4ToolSelect").click()
+                page.locator("#v4ZoomFit").click()
+                page.wait_for_timeout(300)
+                clic_celda_real(page, "#v4MapCanvas", f_pre, c_pre, cols_totales=40, pad_interno=16)
+                page.wait_for_timeout(300)
+                btn_salida_previa = page.locator("button", has_text="📤 Salida de mercancía")
+                if btn_salida_previa.is_visible():
+                    btn_salida_previa.click()
+                    page.wait_for_selector("#modalSalidaTitulo", state="visible", timeout=8000)
+                    page.locator("#btnModoSalidaTotal").click()
+                    page.wait_for_timeout(200)
+                    page.fill("#inputMotivoSalida", "Liberación precondición idempotente Playwright")
+                    page.locator("#btnConfirmarSalida").click()
+                    page.wait_for_timeout(1600)
 
             # ==================================================================
             # PASO 5: M06 SIN KPI, CREACIÓN DE EXPEDIENTE, INGRESO EN M03 Y GPS
@@ -673,6 +677,11 @@ def ejecutar_pruebas():
             page.wait_for_url("**/inventario-deposito**", timeout=15000)
             page.wait_for_selector("#v4MapCanvas", state="visible", timeout=15000)
             page.wait_for_timeout(1200)
+
+            # Seleccionar ALM-PW-CENTRAL explícitamente para asignar en su zona ZONA-ESTIBA-LIBRE-PW
+            if alm_pw_val:
+                page.locator("#warehousePicker").select_option(alm_pw_val)
+                page.wait_for_timeout(800)
 
             # Asegurar que el plano esté ajustado para hacer clic real en 4 celdas libres de ZONA-ESTIBA-LIBRE-PW
             page.locator("#v4ToolSelect").click()
@@ -950,6 +959,9 @@ def ejecutar_pruebas():
             page.reload(wait_until="domcontentloaded")
             page.wait_for_selector("#v4MapCanvas", state="visible", timeout=20000)
             page.wait_for_timeout(1200)
+            if alm_pw_val:
+                page.locator("#warehousePicker").select_option(alm_pw_val)
+                page.wait_for_timeout(800)
             # Clic en celda (8, 11) -> F09-C12 que permaneció retenida
             page.locator("#v4ZoomFit").click()
             page.wait_for_timeout(400)

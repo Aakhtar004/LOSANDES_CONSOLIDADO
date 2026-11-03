@@ -1,0 +1,344 @@
+{
+  "fecha": "2026-11-03 01:33:20",
+  "total": 35,
+  "aprobados": 35,
+  "fallidos": 0,
+  "almacenes_postgresql": [
+    "ALM-LOA-A|A - Almacén de 240 m²|10.00|24.00|1",
+    "ALM-LOA-B|B - Galpón 2 (G2)|29.50|35.00|1",
+    "ALM-LOA-C|C - Galpón 1 (G1)|29.50|35.00|2",
+    "ALM-LOA-D|D - Almacén lateral|10.00|36.00|1"
+  ],
+  "pisos_almacen_c_postgresql": [
+    "1|PB|Planta Baja|0.00",
+    "2|P2|Segundo piso|0.00"
+  ],
+  "ingresos_postgresql": [
+    "ALM-LOA-A|1|TEST-PW-LOA-ING-A01|IMPORTADORA ANDINA LOA SAC|4",
+    "ALM-LOA-A|1|TEST-PW-LOA-ING-A02|IMPORTADORA ANDINA LOA SAC|4",
+    "ALM-LOA-B|1|TEST-PW-LOA-ING-B01|IMPORTADORA ANDINA LOA SAC|2",
+    "ALM-LOA-B|1|TEST-PW-LOA-ING-B02|IMPORTADORA ANDINA LOA SAC|2",
+    "ALM-LOA-C|1|TEST-PW-LOA-ING-C101|CONSIGNATARIA PACIFICO LOA|3",
+    "ALM-LOA-C|2|TEST-PW-LOA-ING-C2A|CORPORACION TEXTIL SUR LOA|4",
+    "ALM-LOA-C|2|TEST-PW-LOA-ING-C2B|LOGISTICA ALTIPLANO LOA|4",
+    "ALM-LOA-C|2|TEST-PW-LOA-REUB-C2|CORPORACION TEXTIL SUR LOA|2",
+    "ALM-LOA-D|1|TEST-PW-LOA-ING-D01|DISTRIBUIDORA CORDILLERA LOA|4"
+  ],
+  "resultados": [
+    {
+      "codigo": "ALM-A-CAD",
+      "categoria": "Almacén A",
+      "nombre": "Creación y configuración CAD de Almacén A (10 × 24 m = 240 m², 960 cuadrantes)",
+      "estado": "APROBADO",
+      "detalle": "Dims='10 × 24 m · resolución de 0,50 m · 20 × 48 celdas', Celdas totales=960, Celdas estiba=960",
+      "evidencia": "almacen_A_plano_cad.png",
+      "timestamp": "2026-11-03 01:31:35"
+    },
+    {
+      "codigo": "ALM-B-CAD",
+      "categoria": "Almacén B",
+      "nombre": "Creación y configuración CAD de Almacén B (29,5 × 35 m = 1.032,5 m², pasillo 140 m², estiba 892,5 m²)",
+      "estado": "APROBADO",
+      "detalle": "Dims='29.5 × 35 m · resolución de 0,50 m · 59 × 70 celdas', Superficie geométrica total zonas='1,032.5 m²'",
+      "evidencia": "almacen_B_plano_cad_pasillo_y_estiba.png",
+      "timestamp": "2026-11-03 01:31:38"
+    },
+    {
+      "codigo": "ALM-C-P1-CAD",
+      "categoria": "Almacén C (Piso 1)",
+      "nombre": "Configuración CAD de Planta Baja en Almacén C (29,5 × 35 m, pasillo 140 m², estiba 892,5 m²)",
+      "estado": "APROBADO",
+      "detalle": "Piso 1 configurado con ZONA-ESTIBA-C-IZQ, PASILLO-CENTRAL-C y ZONA-ESTIBA-C-DER",
+      "evidencia": "almacen_C_piso1_plano_cad.png",
+      "timestamp": "2026-11-03 01:31:42"
+    },
+    {
+      "codigo": "C-P01",
+      "categoria": "Almacén C (Piso 2)",
+      "nombre": "Creación del segundo piso en Almacén C asociado al mismo almacén C",
+      "estado": "APROBADO",
+      "detalle": "Piso 2 activo en Almacén C (id=345ddf3e-0b07-4f6e-82fa-66944480c371, badge='2 piso(s)')",
+      "evidencia": "",
+      "timestamp": "2026-11-03 01:31:42"
+    },
+    {
+      "codigo": "C-P02",
+      "categoria": "Almacén C (Piso 2)",
+      "nombre": "Cambio de piso entre Piso 1 y Piso 2 sin pérdida de estado ni mezcla de zonas",
+      "estado": "APROBADO",
+      "detalle": "Selector cambia limpiamente entre 'Piso 1 · Planta Baja' y 'Piso 2 · Segundo piso'",
+      "evidencia": "",
+      "timestamp": "2026-11-03 01:31:44"
+    },
+    {
+      "codigo": "C-P03",
+      "categoria": "Almacén C (Piso 2)",
+      "nombre": "Configuración CAD del sector C-2A (12,75 × 14,5 m = 184,875 m² geom.; 725 cuadrantes = 181,25 m²)",
+      "estado": "APROBADO",
+      "detalle": "Cuadrantes=725 (181.25 m²), Dims reales=12.75 × 14.5 m, Sup. geométrica=184.875 m²",
+      "evidencia": "",
+      "timestamp": "2026-11-03 01:31:44"
+    },
+    {
+      "codigo": "C-P04",
+      "categoria": "Almacén C (Piso 2)",
+      "nombre": "Configuración CAD del sector C-2B (12,75 × 12,5 m = 159,375 m² geom.; total Piso 2 = 344,25 m²)",
+      "estado": "APROBADO",
+      "detalle": "Cuadrantes=625 (156.25 m²), Dims=12.75 × 12.5 m, Geom=159.375 m², Total Piso 2=344.25 m²",
+      "evidencia": "almacen_C_piso2_plano_cad_C2A_C2B.png",
+      "timestamp": "2026-11-03 01:31:45"
+    },
+    {
+      "codigo": "ALM-D-CAD",
+      "categoria": "Almacén D",
+      "nombre": "Creación y configuración CAD de Almacén D (10 × 36 m = 360 m², 1.440 cuadrantes)",
+      "estado": "APROBADO",
+      "detalle": "Dims='10 × 36 m · resolución de 0,50 m · 20 × 72 celdas', Celdas totales=1,440, Celdas estiba=1,440",
+      "evidencia": "almacen_D_plano_cad.png",
+      "timestamp": "2026-11-03 01:31:47"
+    },
+    {
+      "codigo": "EXCLUSION-SC-OF",
+      "categoria": "Geometría General",
+      "nombre": "Áreas SC (1.404 m²) y OF (120 m²) excluidas como almacenes de estiba",
+      "estado": "APROBADO",
+      "detalle": "Selector de almacenes contiene únicamente almacenes válidos sin SC ni OF.",
+      "evidencia": "",
+      "timestamp": "2026-11-03 01:31:47"
+    },
+    {
+      "codigo": "ALM-A-OP",
+      "categoria": "Almacén A",
+      "nombre": "Registro de mercancía en cuadrantes de estiba de Almacén A y ocupación ámbar",
+      "estado": "APROBADO",
+      "detalle": "Ingreso TEST-PW-LOA-ING-A02 (10 BULTOS en 4 celdas F07-C07..F08-C08) registrado.",
+      "evidencia": "almacen_A_ocupacion_operativa.png",
+      "timestamp": "2026-11-03 01:31:50"
+    },
+    {
+      "codigo": "ALM-B-PASILLO-NEG",
+      "categoria": "Almacén B",
+      "nombre": "Bloqueo de registro de mercancía sobre el pasillo central de 4 × 35 m (140 m²)",
+      "estado": "APROBADO",
+      "detalle": "Clic en celda de PASILLO-CENTRAL-B rechazado (seleccionadas=0, estado='Sin registro reciente. Selecciona cuadrantes y registra el ingreso.')",
+      "evidencia": "almacen_B_ocupacion_operativa.png",
+      "timestamp": "2026-11-03 01:31:55"
+    },
+    {
+      "codigo": "ALM-C-P1-OP",
+      "categoria": "Almacén C (Piso 1)",
+      "nombre": "Ingreso en estiba Piso 1 de Almacén C y bloqueo sobre pasillo central (4 × 35 m)",
+      "estado": "APROBADO",
+      "detalle": "Ingreso TEST-PW-LOA-ING-C101 registrado en Piso 1; clic en pasillo rechazado (celdas=0).",
+      "evidencia": "",
+      "timestamp": "2026-11-03 01:31:59"
+    },
+    {
+      "codigo": "C-P05",
+      "categoria": "Almacén C (Piso 2)",
+      "nombre": "Ingreso de mercancía en sector C-2A (Piso 2 de Almacén C)",
+      "estado": "APROBADO",
+      "detalle": "Ingreso TEST-PW-LOA-ING-C2A (15 BULTOS en 4 cuadrantes de C-2A) registrado en PostgreSQL.",
+      "evidencia": "",
+      "timestamp": "2026-11-03 01:32:00"
+    },
+    {
+      "codigo": "C-P06",
+      "categoria": "Almacén C (Piso 2)",
+      "nombre": "Ingreso de mercancía en sector C-2B (Piso 2 de Almacén C)",
+      "estado": "APROBADO",
+      "detalle": "Ingreso TEST-PW-LOA-ING-C2B (8 CAJAS en 4 cuadrantes de C-2B) registrado en PostgreSQL.",
+      "evidencia": "almacen_C_piso2_ocupacion_C2A_C2B.png",
+      "timestamp": "2026-11-03 01:32:01"
+    },
+    {
+      "codigo": "C-P07",
+      "categoria": "Almacén C (Piso 2)",
+      "nombre": "Prueba negativa fuera de C-2A y C-2B en Piso 2 (rechazo de área no habilitada)",
+      "estado": "APROBADO",
+      "detalle": "Clic en fila 46 col 29 (fuera de C-2A/C-2B) rechazado: seleccionadas=0, msg='Sin registro reciente. Selecciona cuadrantes y registra el ingreso.'",
+      "evidencia": "almacen_C_piso2_bloqueo_fuera_sectores.png",
+      "timestamp": "2026-11-03 01:32:02"
+    },
+    {
+      "codigo": "C-P08",
+      "categoria": "Almacén C (Piso 2)",
+      "nombre": "Persistencia tras F5 del segundo piso de C, sectores C-2A/C-2B y ocupaciones",
+      "estado": "APROBADO",
+      "detalle": "Tras F5 persisten C-2A y C-2B con superficie geométrica '344.25 m²'.",
+      "evidencia": "",
+      "timestamp": "2026-11-03 01:32:08"
+    },
+    {
+      "codigo": "C-P09",
+      "categoria": "Almacén C (Piso 2)",
+      "nombre": "Localización GPS automática en Piso 2 (C-2A) desde Control de Ingresos",
+      "estado": "APROBADO",
+      "detalle": "Ubicar en plano cambió automáticamente a 'Piso 2 · Segundo piso' y enfocó C-2A.",
+      "evidencia": "",
+      "timestamp": "2026-11-03 01:32:10"
+    },
+    {
+      "codigo": "C-P10",
+      "categoria": "Almacén C (Piso 2)",
+      "nombre": "Reubicación de mercancía entre sectores C-2A y C-2B del segundo piso",
+      "estado": "APROBADO",
+      "detalle": "Ingreso TEST-PW-LOA-REUB-C2 trasladado de C-2A (F09-C04..C05) a C-2B (F09-C41..C42).",
+      "evidencia": "",
+      "timestamp": "2026-11-03 01:32:13"
+    },
+    {
+      "codigo": "C-P11",
+      "categoria": "Almacén C (Piso 2)",
+      "nombre": "Salida parcial y salida total en segundo piso (C-2B) liberando cuadrantes",
+      "estado": "APROBADO",
+      "detalle": "Salida parcial (2/6 bultos) y salida total (4/4 bultos) ejecutadas en C-2B liberando F13-C39..C40.",
+      "evidencia": "",
+      "timestamp": "2026-11-03 01:32:23"
+    },
+    {
+      "codigo": "C-P12",
+      "categoria": "Almacén C (Piso 2)",
+      "nombre": "Protección RN-08 de sector C-2A ocupado en segundo piso frente a eliminación o cambio a pasillo",
+      "estado": "APROBADO",
+      "detalle": "Intento de liberar/eliminar C-2A con mercancía activa fue bloqueado por RN-08; C-2A permanece intacto.",
+      "evidencia": "",
+      "timestamp": "2026-11-03 01:32:25"
+    },
+    {
+      "codigo": "ALM-D-OP",
+      "categoria": "Almacén D",
+      "nombre": "Registro de mercancía en cuadrantes de estiba de Almacén D",
+      "estado": "APROBADO",
+      "detalle": "Ingreso TEST-PW-LOA-ING-D01 (20 BULTOS en 4 celdas) registrado en Almacén D.",
+      "evidencia": "almacen_D_ocupacion_operativa.png",
+      "timestamp": "2026-11-03 01:32:28"
+    },
+    {
+      "codigo": "M03-M06-P01",
+      "categoria": "Navegación M03 → M06",
+      "nombre": "Selección de ingreso en M03 muestra tarjeta contextual con botón 'Ver en Archivo Documental (M06)'",
+      "estado": "APROBADO",
+      "detalle": "Botón #btnVerEnArchivoM06 visible con data-expediente-id=5268ed83-3b37-4836-af8e-7c949fe3e6ab",
+      "evidencia": "m03_ingreso_seleccionado_boton_ver_archivo_m06.png",
+      "timestamp": "2026-11-03 01:32:30"
+    },
+    {
+      "codigo": "M03-M06-P02",
+      "categoria": "Navegación M03 → M06",
+      "nombre": "Clic en 'Ver en Archivo Documental (M06)' navega con ?expedienteId=<UUID>&accion=consultar",
+      "estado": "APROBADO",
+      "detalle": "URL destino: http://localhost:3000/archivo-documental?expedienteId=5268ed83-3b37-4836-af8e-7c949fe3e6ab&accion=consultar&movimientoId=369f4f7a-6647-4dc5-a55a-fefc7e0c400c&ingreso=TEST-PW-LOA-ING-A02",
+      "evidencia": "m06_ficha_completa_abierta_automaticamente_desde_m03.png",
+      "timestamp": "2026-11-03 01:32:32"
+    },
+    {
+      "codigo": "M03-M06-P03",
+      "categoria": "Navegación M03 → M06",
+      "nombre": "Apertura automática de la ficha documental completa del expediente en M06",
+      "estado": "APROBADO",
+      "detalle": "Modal abierto=True, Expediente='TEST-PW-LOA-EXP-A01', UUID='5268ed83-3b37-4836-af8e-7c949fe3e6ab'",
+      "evidencia": "m06_ficha_completa_abierta_automaticamente_desde_m03.png",
+      "timestamp": "2026-11-03 01:32:32"
+    },
+    {
+      "codigo": "M03-M06-P04",
+      "categoria": "Navegación M03 → M06",
+      "nombre": "Correspondencia exacta de datos entre el ingreso en M03 y la ficha documental en M06",
+      "estado": "APROBADO",
+      "detalle": "Cliente='IMPORTADORA ANDINA LOA SAC', Documento='TEST-PW-LOA-EXP-A01', UUID='5268ed83-3b37-4836-af8e-7c949fe3e6ab'",
+      "evidencia": "",
+      "timestamp": "2026-11-03 01:32:32"
+    },
+    {
+      "codigo": "M03-M06-P06",
+      "categoria": "Navegación M03 → M06",
+      "nombre": "Cierre limpio de la ficha documental retornando al listado de M06 sin bloqueos",
+      "estado": "APROBADO",
+      "detalle": "Modal cerrado=True, URL limpia=http://localhost:3000/archivo-documental",
+      "evidencia": "",
+      "timestamp": "2026-11-03 01:32:32"
+    },
+    {
+      "codigo": "M03-M06-P05",
+      "categoria": "Navegación M03 → M06",
+      "nombre": "Equivalencia 100% entre la ficha abierta desde M03 y la abierta con el icono del ojo en M06",
+      "estado": "APROBADO",
+      "detalle": "Ambas acciones abren #modalDetalleExpediente ('Expediente TEST-PW-LOA-EXP-A01') con UUID=5268ed83-3b37-4836-af8e-7c949fe3e6ab y N.º=TEST-PW-LOA-EXP-A01",
+      "evidencia": "m06_ficha_completa_abierta_desde_icono_ojo_comparacion.png",
+      "timestamp": "2026-11-03 01:32:34"
+    },
+    {
+      "codigo": "M03-M06-P07",
+      "categoria": "Navegación M03 → M06",
+      "nombre": "Persistencia de la ficha documental abierta al recargar la página con F5",
+      "estado": "APROBADO",
+      "detalle": "Tras F5 el modal sigue abierto=True con UUID=5268ed83-3b37-4836-af8e-7c949fe3e6ab",
+      "evidencia": "",
+      "timestamp": "2026-11-03 01:32:39"
+    },
+    {
+      "codigo": "M03-M06-P08",
+      "categoria": "Navegación M03 → M06",
+      "nombre": "Apertura directa de ficha documental en M06 verificada desde A, B, C (Piso 1 y Piso 2) y D",
+      "estado": "APROBADO",
+      "detalle": "Verificado en todos los almacenes y pisos: ALM-LOA-B(P1)->b4dddcc9, ALM-LOA-C(P1)->650fc933, ALM-LOA-C(P2)->1efddd7d, ALM-LOA-D(P1)->38f167c1",
+      "evidencia": "",
+      "timestamp": "2026-11-03 01:33:03"
+    },
+    {
+      "codigo": "M03-M06-N01",
+      "categoria": "Navegación M03 → M06 (Negativa)",
+      "nombre": "Ingreso sin expediente asociado muestra mensaje controlado y no navega a un expediente incorrecto",
+      "estado": "APROBADO",
+      "detalle": "Permanece en M03=True, aviso visible=True",
+      "evidencia": "",
+      "timestamp": "2026-11-03 01:33:09"
+    },
+    {
+      "codigo": "M03-M06-N02",
+      "categoria": "Navegación M03 → M06 (Negativa)",
+      "nombre": "Parámetro expedienteId inexistente en URL de M06 muestra aviso controlado sin romper la vista",
+      "estado": "APROBADO",
+      "detalle": "Modal cerrado=True, alerta controlada mostrada=True",
+      "evidencia": "",
+      "timestamp": "2026-11-03 01:33:12"
+    },
+    {
+      "codigo": "M03-M06-N03",
+      "categoria": "Navegación M03 → M06 (Borde)",
+      "nombre": "Múltiples expedientes del mismo cliente: abre exactamente el expediente vinculado por UUID (EXP-B01 y no EXP-A01)",
+      "estado": "APROBADO",
+      "detalle": "Abrió exactamente TEST-PW-LOA-EXP-B01 (b4dddcc9-ed15-4961-9e80-b4cd5645f6a5) pese a compartir cliente con EXP-A01.",
+      "evidencia": "",
+      "timestamp": "2026-11-03 01:33:14"
+    },
+    {
+      "codigo": "M03-M06-N04",
+      "categoria": "Navegación M03 → M06 (Borde)",
+      "nombre": "Apertura directa del expediente por endpoint específico sin depender de paginación ni filtros previos",
+      "estado": "APROBADO",
+      "detalle": "Ficha de C-2A abierta directamente por ID (1efddd7d-cde2-4b69-b577-c9a7af69b452).",
+      "evidencia": "",
+      "timestamp": "2026-11-03 01:33:18"
+    },
+    {
+      "codigo": "M03-M06-N05",
+      "categoria": "Regresión M06",
+      "nombre": "M06 mantiene 0 tarjetas KPI superiores y conserva todas sus acciones operativas",
+      "estado": "APROBADO",
+      "detalle": "Tarjetas KPI detectadas en M06 = 0 (cumple prohibición irreversible).",
+      "evidencia": "",
+      "timestamp": "2026-11-03 01:33:18"
+    },
+    {
+      "codigo": "PG-VERIF-15",
+      "categoria": "PostgreSQL 17",
+      "nombre": "Verificación en BD de los 4 almacenes, 2 pisos en C, zonas CAD, movimientos, expedientes y 0 huérfanos",
+      "estado": "APROBADO",
+      "detalle": "Almacenes=4, Pisos en C=2, Movimientos LOA=9, Huérfanos=0",
+      "evidencia": "",
+      "timestamp": "2026-11-03 01:33:20"
+    }
+  ]
+}

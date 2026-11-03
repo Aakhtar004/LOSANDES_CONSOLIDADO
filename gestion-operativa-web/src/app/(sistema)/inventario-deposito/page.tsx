@@ -58,6 +58,11 @@ export interface GrupoCadV05 {
   type: TipoFuncionCelda;
   cells: number[]; // Índices lineales: r * COLS + c
   notes?: string;
+  xInicioM?: number;
+  yInicioM?: number;
+  anchoGeometricoM?: number;
+  largoGeometricoM?: number;
+  superficieGeometricaM2?: number;
 }
 
 export interface IngresoDepositoV05 {
@@ -382,7 +387,7 @@ function formatNumber(n: number): string {
 function formatArea(n: number): string {
   return (
     new Intl.NumberFormat('es-PE', {
-      maximumFractionDigits: 2,
+      maximumFractionDigits: 3,
     }).format(n) + ' m²'
   );
 }
@@ -498,6 +503,12 @@ function ContenidoInventarioDeposito() {
   const [grupoNombre, setGrupoNombre] = useState('');
   const [grupoTipo, setGrupoTipo] = useState<TipoFuncionCelda>('estiba');
   const [grupoNotas, setGrupoNotas] = useState('');
+  const [grupoFilaInicio, setGrupoFilaInicio] = useState<string>('1');
+  const [grupoFilaFin, setGrupoFilaFin] = useState<string>('1');
+  const [grupoColInicio, setGrupoColInicio] = useState<string>('1');
+  const [grupoColFin, setGrupoColFin] = useState<string>('1');
+  const [grupoAnchoGeom, setGrupoAnchoGeom] = useState<string>('');
+  const [grupoLargoGeom, setGrupoLargoGeom] = useState<string>('');
 
   // Modales Contextuales (P0-03 Salida y P0-04 Traslado)
   const [modalSalidaAbierto, setModalSalidaAbierto] = useState(false);
@@ -999,7 +1010,7 @@ function ContenidoInventarioDeposito() {
                 id: String(i + 1),
                 pisoNumero: i + 1,
                 name: i === 0 ? 'Planta baja' : i === 1 ? 'Segundo piso' : `Piso ${i + 1}`,
-                inset: i === 0 ? 0 : 0.5,
+                inset: 0,
                 height: i * 3,
               })),
           direccion: r.direccion,
@@ -1592,6 +1603,21 @@ function ContenidoInventarioDeposito() {
       ctx.stroke();
     }
 
+    // 4b. Contorno geométrico exacto del sector cuando difiere del múltiplo de 0,50 m (ej. 12,75 m)
+    for (const zone of gruposNivelActual) {
+      if (!zone.cells.length || !zone.anchoGeometricoM || !zone.largoGeometricoM) continue;
+      const gx = ((zone.xInicioM ?? 0) / METERS) * size;
+      const gy = ((zone.yInicioM ?? 0) / METERS) * size;
+      const gw = (zone.anchoGeometricoM / METERS) * size;
+      const gh = (zone.largoGeometricoM / METERS) * size;
+      ctx.save();
+      ctx.strokeStyle = TYPES[zone.type]?.color || '#1f5eff';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([4, 3]);
+      ctx.strokeRect(gx + 0.5, gy + 0.5, Math.max(1, gw - 1), Math.max(1, gh - 1));
+      ctx.restore();
+    }
+
     // 5. Etiquetas de zonas con fondo de color y texto (con soporte para vistas alejadas y zona enfocada)
     for (const zone of gruposNivelActual) {
       if (!zone.cells.length) continue;
@@ -1942,6 +1968,21 @@ function ContenidoInventarioDeposito() {
         ctx.lineTo(x + 1, y + sz);
       }
       ctx.stroke();
+    }
+
+    // 4b. Contorno geométrico exacto en Diseñador CAD (ej. 12,75 × 14,5 m, 12,75 × 12,5 m, 12,75 × 35 m)
+    for (const g of gruposNivelActual) {
+      if (capasOcultas.has(g.id) || !g.cells.length || !g.anchoGeometricoM || !g.largoGeometricoM) continue;
+      const gx = ((g.xInicioM ?? 0) / METERS) * sz;
+      const gy = ((g.yInicioM ?? 0) / METERS) * sz;
+      const gw = (g.anchoGeometricoM / METERS) * sz;
+      const gh = (g.largoGeometricoM / METERS) * sz;
+      ctx.save();
+      ctx.strokeStyle = TYPES[g.type]?.color || '#2b68eb';
+      ctx.lineWidth = 1.75;
+      ctx.setLineDash([5, 3]);
+      ctx.strokeRect(gx + 0.5, gy + 0.5, Math.max(1, gw - 1), Math.max(1, gh - 1));
+      ctx.restore();
     }
 
     // 5. Nombres de zonas
@@ -2463,6 +2504,32 @@ function ContenidoInventarioDeposito() {
     enfocarIngresoGps(e, true);
   };
 
+  // Acción "Ver en Archivo Documental (M06)" -> abre directamente la ficha completa del expediente asociado
+  const navegarAFichaExpedienteM06 = (inf: IngresoDepositoV05) => {
+    const expId = inf.expedienteDocumentalId || inf.expedienteId;
+    const uuidValido =
+      typeof expId === 'string' &&
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(expId.trim());
+    if (!expId || !uuidValido) {
+      const msg = `El ingreso ${inf.number} no tiene un expediente documental vinculado en M06. Asocia un expediente antes de consultar su ficha documental.`;
+      showToast(msg, 'error');
+      setEstadoRegTipo('error');
+      setEstadoRegTexto(msg);
+      return;
+    }
+    const params = new URLSearchParams({
+      expedienteId: String(expId).trim(),
+      accion: 'consultar',
+    });
+    if (inf.movimientoId || inf.id) {
+      params.set('movimientoId', String(inf.movimientoId || inf.id));
+    }
+    if (inf.number) {
+      params.set('ingreso', String(inf.number));
+    }
+    router.push(`/archivo-documental?${params.toString()}`);
+  };
+
   // ============================================================================
   // GESTIÓN DE ALMACENES Y MODAL DE ALMACÉN
   // ============================================================================
@@ -2625,7 +2692,7 @@ function ContenidoInventarioDeposito() {
     }
     setModoEdicionPiso(false);
     setPisoNombre(`Piso ${almacenActivo.floors.length + 1}`);
-    setPisoInset(0.5);
+    setPisoInset(0);
     setPisoAltura(3);
     setPisoError(null);
     setModalPisoAbierto(true);
@@ -2695,12 +2762,56 @@ function ContenidoInventarioDeposito() {
       showToast('Primero selecciona uno o más cuadrantes en el plano.', 'error');
       return;
     }
+    const coords = [...celdasSeleccionadasCad].map((ci) => [Math.floor(ci / COLS), ci % COLS]);
+    const minR = Math.min(...coords.map((x) => x[0]));
+    const maxR = Math.max(...coords.map((x) => x[0]));
+    const minC = Math.min(...coords.map((x) => x[1]));
+    const maxC = Math.max(...coords.map((x) => x[1]));
+    setGrupoFilaInicio(String(minR + 1));
+    setGrupoFilaFin(String(maxR + 1));
+    setGrupoColInicio(String(minC + 1));
+    setGrupoColFin(String(maxC + 1));
+    setGrupoAnchoGeom(String(Number(((maxC - minC + 1) * METERS).toFixed(2))));
+    setGrupoLargoGeom(String(Number(((maxR - minR + 1) * METERS).toFixed(2))));
     setModoModalGrupo('create');
     setGrupoNombre('Zona de estiba ' + (gruposNivelActual.length + 1));
     setGrupoTipo('estiba');
     setGrupoNotas('');
     setModalGrupoAbierto(true);
   };
+
+  const aplicarRangoCuadrantesModalCad = useCallback(
+    (fIniStr: string, fFinStr: string, cIniStr: string, cFinStr: string, actualizarDimsGeom: boolean = true) => {
+      if (!almacenActivo) return;
+      const r0 = Math.max(0, Math.min(ROWS - 1, (parseInt(fIniStr, 10) || 1) - 1));
+      const r1 = Math.max(0, Math.min(ROWS - 1, (parseInt(fFinStr, 10) || 1) - 1));
+      const c0 = Math.max(0, Math.min(COLS - 1, (parseInt(cIniStr, 10) || 1) - 1));
+      const c1 = Math.max(0, Math.min(COLS - 1, (parseInt(cFinStr, 10) || 1) - 1));
+      const minR = Math.min(r0, r1);
+      const maxR = Math.max(r0, r1);
+      const minC = Math.min(c0, c1);
+      const maxC = Math.max(c0, c1);
+      const nuevasCeldas = new Set<number>();
+      for (let r = minR; r <= maxR; r++) {
+        for (let c = minC; c <= maxC; c++) {
+          const idx = r * COLS + c;
+          const propietario = mapeoGruposPorCelda[idx];
+          const libreOPertenece = !propietario || (modoModalGrupo === 'edit' && propietario.id === grupoActivoId);
+          if (libreOPertenece && geo.cellAllowed(idx, almacenActivo, nivelActivo, COLS)) {
+            nuevasCeldas.add(idx);
+          }
+        }
+      }
+      if (nuevasCeldas.size > 0) {
+        setCeldasSeleccionadasCad(nuevasCeldas);
+        if (actualizarDimsGeom) {
+          setGrupoAnchoGeom(String(Number(((maxC - minC + 1) * METERS).toFixed(2))));
+          setGrupoLargoGeom(String(Number(((maxR - minR + 1) * METERS).toFixed(2))));
+        }
+      }
+    },
+    [almacenActivo, ROWS, COLS, mapeoGruposPorCelda, modoModalGrupo, grupoActivoId, nivelActivo],
+  );
 
   if (typeof window !== 'undefined') {
     const parseCells = (cells: any[]): number[] => {
@@ -2745,6 +2856,25 @@ function ContenidoInventarioDeposito() {
   const abrirModalEditarGrupoCad = () => {
     const g = gruposNivelActual.find((x) => x.id === grupoActivoId);
     if (!g) return;
+    const coords = g.cells.map((ci) => [Math.floor(ci / COLS), ci % COLS]);
+    const minR = coords.length ? Math.min(...coords.map((x) => x[0])) : 0;
+    const maxR = coords.length ? Math.max(...coords.map((x) => x[0])) : 0;
+    const minC = coords.length ? Math.min(...coords.map((x) => x[1])) : 0;
+    const maxC = coords.length ? Math.max(...coords.map((x) => x[1])) : 0;
+    setGrupoFilaInicio(String(minR + 1));
+    setGrupoFilaFin(String(maxR + 1));
+    setGrupoColInicio(String(minC + 1));
+    setGrupoColFin(String(maxC + 1));
+    setGrupoAnchoGeom(
+      g.anchoGeometricoM !== undefined
+        ? String(g.anchoGeometricoM)
+        : String(Number(((maxC - minC + 1) * METERS).toFixed(2))),
+    );
+    setGrupoLargoGeom(
+      g.largoGeometricoM !== undefined
+        ? String(g.largoGeometricoM)
+        : String(Number(((maxR - minR + 1) * METERS).toFixed(2))),
+    );
     setModoModalGrupo('edit');
     setGrupoNombre(g.name);
     setGrupoTipo(g.type);
@@ -2763,14 +2893,42 @@ function ContenidoInventarioDeposito() {
     guardarHistorialCad();
 
     let nuevosGrupos: Record<string, GrupoCadV05[]> = { ...gruposPorPiso };
+    const celdasBase =
+      modoModalGrupo === 'create'
+        ? [...celdasSeleccionadasCad].sort((a, b) => a - b)
+        : celdasSeleccionadasCad.size > 0
+          ? [...celdasSeleccionadasCad].sort((a, b) => a - b)
+          : (gruposNivelActual.find((x) => x.id === grupoActivoId)?.cells || []);
+
+    const coords = celdasBase.map((ci) => [Math.floor(ci / COLS), ci % COLS]);
+    const minR = coords.length ? Math.min(...coords.map((x) => x[0])) : 0;
+    const maxR = coords.length ? Math.max(...coords.map((x) => x[0])) : 0;
+    const minC = coords.length ? Math.min(...coords.map((x) => x[1])) : 0;
+    const maxC = coords.length ? Math.max(...coords.map((x) => x[1])) : 0;
+
+    const anchoCeldasM = Number(((maxC - minC + 1) * METERS).toFixed(2));
+    const largoCeldasM = Number(((maxR - minR + 1) * METERS).toFixed(2));
+    const anchoG = parseFloat(grupoAnchoGeom) > 0 ? parseFloat(grupoAnchoGeom) : anchoCeldasM;
+    const largoG = parseFloat(grupoLargoGeom) > 0 ? parseFloat(grupoLargoGeom) : largoCeldasM;
+    const supGeom = Number((anchoG * largoG).toFixed(3));
+    const xIniM =
+      almacenActivo && maxC === COLS - 1 && Math.abs(anchoG - anchoCeldasM) > 0.01
+        ? Number(Math.max(0, almacenActivo.width - anchoG).toFixed(2))
+        : Number((minC * METERS).toFixed(2));
+    const yIniM = Number((minR * METERS).toFixed(2));
 
     if (modoModalGrupo === 'create') {
       const nuevo: GrupoCadV05 = {
         id: typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : ('grp-' + Date.now().toString(36)),
         name,
         type: grupoTipo,
-        cells: [...celdasSeleccionadasCad].sort((a, b) => a - b),
+        cells: celdasBase,
         notes: grupoNotas.trim() || undefined,
+        xInicioM: xIniM,
+        yInicioM: yIniM,
+        anchoGeometricoM: anchoG,
+        largoGeometricoM: largoG,
+        superficieGeometricaM2: supGeom,
       };
 
       const nuevosGruposDelNivel = [...gruposNivelActual, nuevo];
@@ -2780,10 +2938,24 @@ function ContenidoInventarioDeposito() {
       setCeldasSeleccionadasCad(new Set());
     } else if (modoModalGrupo === 'edit' && grupoActivoId) {
       const nuevosGruposDelNivel = gruposNivelActual.map((g) =>
-        g.id === grupoActivoId ? { ...g, name, type: grupoTipo, notes: grupoNotas.trim() } : g,
+        g.id === grupoActivoId
+          ? {
+              ...g,
+              name,
+              type: grupoTipo,
+              cells: celdasBase,
+              notes: grupoNotas.trim(),
+              xInicioM: xIniM,
+              yInicioM: yIniM,
+              anchoGeometricoM: anchoG,
+              largoGeometricoM: largoG,
+              superficieGeometricaM2: supGeom,
+            }
+          : g,
       );
       nuevosGrupos = sincronizarGruposPorPiso(gruposPorPiso, nivelActivo, nuevosGruposDelNivel);
       setGruposPorPiso(nuevosGrupos);
+      setCeldasSeleccionadasCad(new Set());
     }
 
     setModalGrupoAbierto(false);
@@ -3893,15 +4065,32 @@ function ContenidoInventarioDeposito() {
                         </button>
                       </div>
 
-                      {inf.expedienteDocumentalId && (
-                        <button
-                          type="button"
-                          className="btn"
-                          style={{ width: '100%' }}
-                          onClick={() => router.push(`/archivo-documental?busqueda=${encodeURIComponent(inf.number)}`)}
+                      <button
+                        type="button"
+                        id="btnVerEnArchivoM06"
+                        className="btn"
+                        style={{ width: '100%' }}
+                        data-expediente-id={inf.expedienteDocumentalId || inf.expedienteId || ''}
+                        onClick={() => navegarAFichaExpedienteM06(inf)}
+                      >
+                        📄 Ver en Archivo Documental (M06)
+                      </button>
+                      {estadoRegTipo === 'error' && estadoRegTexto && (
+                        <div
+                          id="avisoSinExpedienteM06"
+                          style={{
+                            marginTop: '8px',
+                            padding: '8px 10px',
+                            borderRadius: '8px',
+                            background: 'rgba(239, 68, 68, 0.1)',
+                            border: '1px solid rgba(239, 68, 68, 0.3)',
+                            color: '#dc2626',
+                            fontSize: '12px',
+                            fontWeight: 500,
+                          }}
                         >
-                          📄 Ver en Archivo Documental (M06)
-                        </button>
+                          {estadoRegTexto}
+                        </div>
                       )}
                     </div>
                   </div>
@@ -4372,6 +4561,14 @@ function ContenidoInventarioDeposito() {
                           >
                             Reubicar
                           </button>
+                          <button
+                            type="button"
+                            className="btn-ver-archivo-m06-fila"
+                            onClick={() => navegarAFichaExpedienteM06(e)}
+                            title="Consultar ficha documental completa en M06"
+                          >
+                            Ficha M06
+                          </button>
                         </div>
                       </td>
                     </tr>
@@ -4785,7 +4982,18 @@ function ContenidoInventarioDeposito() {
             <div className="card mini-stat">
               <span>CELDAS ASIGNADAS</span>
               <strong id="assignedMetric">{formatNumber(celdasAsignadas)}</strong>
-              <em>cuadrantes</em>
+              <em>
+                cuadrantes ·{' '}
+                <span id="floorGeomSurfaceMetric">
+                  {formatArea(
+                    gruposNivelActual.reduce(
+                      (acc, g) => acc + (g.superficieGeometricaM2 ?? g.cells.length * SURFACE),
+                      0,
+                    ),
+                  )}
+                </span>{' '}
+                geom.
+              </em>
             </div>
             <div className="card mini-stat">
               <span>SUPERFICIE LIBRE</span>
@@ -4904,15 +5112,29 @@ function ContenidoInventarioDeposito() {
                       </div>
                       <div className="group-info">
                         <div className="info-tile">
-                          <span>Cuadrantes</span>
+                          <span>Cuadrantes (0,50 m)</span>
                           <strong id="groupInspectorCells">
                             {formatNumber(g.cells.length)}
                           </strong>
                         </div>
                         <div className="info-tile">
-                          <span>Superficie</span>
+                          <span>Sup. cuadrantes</span>
                           <strong id="groupInspectorArea">
                             {formatArea(g.cells.length * SURFACE)}
+                          </strong>
+                        </div>
+                        <div className="info-tile">
+                          <span>Dimensiones reales</span>
+                          <strong id="groupInspectorDims">
+                            {g.anchoGeometricoM && g.largoGeometricoM
+                              ? `${formatNumber(g.anchoGeometricoM)} × ${formatNumber(g.largoGeometricoM)} m`
+                              : 'Según cuadrantes'}
+                          </strong>
+                        </div>
+                        <div className="info-tile">
+                          <span>Sup. geométrica</span>
+                          <strong id="groupInspectorGeomArea">
+                            {formatArea(g.superficieGeometricaM2 ?? g.cells.length * SURFACE)}
                           </strong>
                         </div>
                       </div>
@@ -5457,11 +5679,101 @@ function ContenidoInventarioDeposito() {
 
               <div className="modal-row">
                 <div className="field">
-                  <label>Cuadrantes involucrados</label>
+                  <label htmlFor="groupColStart">Columna inicial (1..{COLS})</label>
+                  <input
+                    id="groupColStart"
+                    type="number"
+                    min={1}
+                    max={COLS}
+                    value={grupoColInicio}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      setGrupoColInicio(v);
+                      aplicarRangoCuadrantesModalCad(grupoFilaInicio, grupoFilaFin, v, grupoColFin, true);
+                    }}
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="groupColEnd">Columna final (1..{COLS})</label>
+                  <input
+                    id="groupColEnd"
+                    type="number"
+                    min={1}
+                    max={COLS}
+                    value={grupoColFin}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      setGrupoColFin(v);
+                      aplicarRangoCuadrantesModalCad(grupoFilaInicio, grupoFilaFin, grupoColInicio, v, true);
+                    }}
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="groupRowStart">Fila inicial (1..{ROWS})</label>
+                  <input
+                    id="groupRowStart"
+                    type="number"
+                    min={1}
+                    max={ROWS}
+                    value={grupoFilaInicio}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      setGrupoFilaInicio(v);
+                      aplicarRangoCuadrantesModalCad(v, grupoFilaFin, grupoColInicio, grupoColFin, true);
+                    }}
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="groupRowEnd">Fila final (1..{ROWS})</label>
+                  <input
+                    id="groupRowEnd"
+                    type="number"
+                    min={1}
+                    max={ROWS}
+                    value={grupoFilaFin}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      setGrupoFilaFin(v);
+                      aplicarRangoCuadrantesModalCad(grupoFilaInicio, v, grupoColInicio, grupoColFin, true);
+                    }}
+                  />
+                </div>
+              </div>
+
+              <div className="modal-row">
+                <div className="field">
+                  <label htmlFor="groupGeomWidth">Ancho geométrico real (m)</label>
+                  <input
+                    id="groupGeomWidth"
+                    type="number"
+                    step="0.01"
+                    min="0.5"
+                    max={almacenActivo?.width || 40}
+                    value={grupoAnchoGeom}
+                    onChange={(e) => setGrupoAnchoGeom(e.target.value)}
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="groupGeomLength">Largo geométrico real (m)</label>
+                  <input
+                    id="groupGeomLength"
+                    type="number"
+                    step="0.01"
+                    min="0.5"
+                    max={almacenActivo?.length || 40}
+                    value={grupoLargoGeom}
+                    onChange={(e) => setGrupoLargoGeom(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div className="modal-row">
+                <div className="field">
+                  <label>Cuadrantes involucrados (0,50 × 0,50 m)</label>
                   <input
                     id="groupCellCount"
                     readOnly
-                    value={`${modoModalGrupo === 'create'
+                    value={`${modoModalGrupo === 'create' || celdasSeleccionadasCad.size > 0
                         ? celdasSeleccionadasCad.size
                         : gruposNivelActual.find((x) => x.id === grupoActivoId)?.cells.length || 0
                       } cuadrantes`}
@@ -5469,16 +5781,18 @@ function ContenidoInventarioDeposito() {
                 </div>
 
                 <div className="field">
-                  <label>Superficie estimada</label>
+                  <label>Superficie (cuadrantes / geométrica)</label>
                   <input
                     id="groupSurface"
                     readOnly
-                    value={formatArea(
-                      (modoModalGrupo === 'create'
+                    value={`${formatArea(
+                      (modoModalGrupo === 'create' || celdasSeleccionadasCad.size > 0
                         ? celdasSeleccionadasCad.size
                         : gruposNivelActual.find((x) => x.id === grupoActivoId)?.cells.length || 0) *
                       SURFACE,
-                    )}
+                    )} · Geom: ${formatArea(
+                      (parseFloat(grupoAnchoGeom) || 0) * (parseFloat(grupoLargoGeom) || 0),
+                    )}`}
                   />
                 </div>
               </div>

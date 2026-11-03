@@ -777,7 +777,14 @@ export class ArchivoRepositorio {
           ed.procedencia,
           ed.lugar,
           ed.almacen_id AS "almacenId",
-          alm.nombre AS "almacenNombre",
+          COALESCE(alm.nombre, (
+            SELECT alm_ub.nombre
+            FROM operacion.asignaciones_cuadrantes_inventario aci_alm
+            JOIN operacion.almacenes alm_ub ON alm_ub.id = aci_alm.almacen_id
+            WHERE (aci_alm.movimiento_id = ed.movimiento_operativo_id OR aci_alm.expediente_documental_id = ed.id)
+              AND aci_alm.estado = 'activo'
+            LIMIT 1
+          )) AS "almacenNombre",
           ed.movimiento_operativo_id AS "movimientoOperativoId",
           ed.fecha_documento AS "fechaDocumento",
           ed.numero_parte AS "numeroParte",
@@ -1004,6 +1011,9 @@ export class ArchivoRepositorio {
   }
 
   async obtenerExpedienteDocumental(contexto: ContextoUsuario, id: string): Promise<any> {
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id || '')) {
+      throw new NotFoundException(`Expediente con ID ${id} no encontrado`);
+    }
     return this.db.ejecutarEnTransaccion(contexto, async (cliente) => {
       const sql = `
         SELECT
@@ -1017,7 +1027,14 @@ export class ArchivoRepositorio {
           ed.procedencia,
           ed.lugar,
           ed.almacen_id AS "almacenId",
-          alm.nombre AS "almacenNombre",
+          COALESCE(alm.nombre, (
+            SELECT alm_ub.nombre
+            FROM operacion.asignaciones_cuadrantes_inventario aci_alm
+            JOIN operacion.almacenes alm_ub ON alm_ub.id = aci_alm.almacen_id
+            WHERE (aci_alm.movimiento_id = ed.movimiento_operativo_id OR aci_alm.expediente_documental_id = ed.id)
+              AND aci_alm.estado = 'activo'
+            LIMIT 1
+          )) AS "almacenNombre",
           ed.movimiento_operativo_id AS "movimientoOperativoId",
           ed.fecha_documento AS "fechaDocumento",
           ed.numero_parte AS "numeroParte",
@@ -1029,13 +1046,37 @@ export class ArchivoRepositorio {
           COALESCE((
             SELECT COUNT(*)::int
             FROM operacion.asignaciones_cuadrantes_inventario aci
-            WHERE aci.movimiento_id = ed.movimiento_operativo_id
+            WHERE (aci.movimiento_id = ed.movimiento_operativo_id OR aci.expediente_documental_id = ed.id)
+              AND aci.estado = 'activo'
           ), 0) AS "cantidadCuadrantesAsignados",
           (
             SELECT json_agg(aci.codigo_cuadrante)
             FROM operacion.asignaciones_cuadrantes_inventario aci
-            WHERE aci.movimiento_id = ed.movimiento_operativo_id
+            WHERE (aci.movimiento_id = ed.movimiento_operativo_id OR aci.expediente_documental_id = ed.id)
+              AND aci.estado = 'activo'
           ) AS "cuadrantesAsignados",
+          (
+            SELECT aci.almacen_id
+            FROM operacion.asignaciones_cuadrantes_inventario aci
+            WHERE (aci.movimiento_id = ed.movimiento_operativo_id OR aci.expediente_documental_id = ed.id)
+              AND aci.estado = 'activo'
+            LIMIT 1
+          ) AS "almacenIdUbicado",
+          (
+            SELECT ne.piso_numero
+            FROM operacion.asignaciones_cuadrantes_inventario aci
+            JOIN operacion.niveles_edificio ne ON ne.id = aci.nivel_edificio_id
+            WHERE (aci.movimiento_id = ed.movimiento_operativo_id OR aci.expediente_documental_id = ed.id)
+              AND aci.estado = 'activo'
+            LIMIT 1
+          ) AS "pisoNumeroUbicado",
+          (
+            SELECT aci.nivel_edificio_id
+            FROM operacion.asignaciones_cuadrantes_inventario aci
+            WHERE (aci.movimiento_id = ed.movimiento_operativo_id OR aci.expediente_documental_id = ed.id)
+              AND aci.estado = 'activo'
+            LIMIT 1
+          ) AS "nivelEdificioIdUbicado",
           ed.fecha_archivo_fisico AS "fechaArchivoFisico",
           ed.observaciones,
           ed.version_fila AS "versionFila",
@@ -1095,7 +1136,7 @@ export class ArchivoRepositorio {
     return this.db.ejecutarEnTransaccion(contexto, async (cliente) => {
       // 1. Obtener registro actual y validar concurrencia optimista
       const actualRes = await cliente.query(
-        `SELECT id, version_fila, estado, numero_parte, total_partes, almacen_id, cliente_id FROM operacion.expedientes_documentales
+        `SELECT id, version_fila, estado, numero_parte, total_partes, almacen_id, cliente_id, observaciones FROM operacion.expedientes_documentales
          WHERE organizacion_id = $1 AND id = $2 AND eliminado_en IS NULL`,
         [contexto.organizacionId, id],
       );
@@ -1128,11 +1169,13 @@ export class ArchivoRepositorio {
           ? dto.fechaArchivoFisico || new Date().toISOString()
           : null;
 
-      // Soporte explícito para desasignar cliente o almacén a NULL
+      // Soporte explícito para desasignar cliente, almacén u observaciones a NULL
       const clienteIdFinal =
         dto.clienteId !== undefined ? (dto.clienteId ? dto.clienteId : null) : actual.cliente_id;
       const almacenIdFinal =
         dto.almacenId !== undefined ? (dto.almacenId ? dto.almacenId : null) : actual.almacen_id;
+      const observacionesFinal =
+        dto.observaciones !== undefined ? (dto.observaciones ? dto.observaciones : null) : actual.observaciones;
 
       const sql = `
         UPDATE operacion.expedientes_documentales
@@ -1152,7 +1195,7 @@ export class ArchivoRepositorio {
           motivo_pendiente = $13,
           ubicacion_fisica = $14,
           fecha_archivo_fisico = $15,
-          observaciones = COALESCE($16, observaciones),
+          observaciones = $16,
           usuario_modificacion_id = $17,
           fecha_modificacion = now()
         WHERE organizacion_id = $18 AND id = $19 AND eliminado_en IS NULL
@@ -1168,6 +1211,7 @@ export class ArchivoRepositorio {
           estado,
           motivo_pendiente AS "motivoPendiente",
           ubicacion_fisica AS "ubicacionFisica",
+          observaciones,
           version_fila AS "versionFila"
       `;
 
@@ -1187,7 +1231,7 @@ export class ArchivoRepositorio {
         motivoPendienteFinal,
         ubicacionFisicaFinal,
         fechaArchivoFisicoFinal,
-        dto.observaciones !== undefined ? dto.observaciones : null,
+        observacionesFinal,
         contexto.usuarioId,
         contexto.organizacionId,
         id,
