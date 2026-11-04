@@ -767,6 +767,9 @@ function ContenidoControlDocumental() {
       params.append('ingreso', exp.numeroDocumento);
       if (exp.clienteNombre) params.append('cliente', exp.clienteNombre);
       if (exp.procedencia) params.append('producto', exp.procedencia);
+      if (exp.pisoNumeroUbicado !== undefined && exp.pisoNumeroUbicado !== null) {
+        params.append('piso', exp.pisoNumeroUbicado.toString());
+      }
     }
 
     router.push(`/inventario-deposito?${params.toString()}`);

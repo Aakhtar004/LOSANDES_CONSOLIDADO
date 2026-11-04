@@ -1235,13 +1235,29 @@ function ContenidoInventarioDeposito() {
           adjuntos: [],
         });
       }
+      setIngresoEnfocadoId(null);
+      setModoHerramientaOp('select');
+      setModoReubicacion(false);
+      setModoSalidaLienzoPrincipal(false);
+      setCeldasSeleccionadasOp(new Set());
+      setZonaSeleccionadaId(null);
       setTabActiva('visualizacion');
+      setPistaOp(
+        `Modo Asignación: Ubicando expediente ${urlIngreso || ''}. Selecciona cuadrantes libres de una zona de estiba en el plano.`,
+      );
       showToast(
         `Modo Asignación: Ubicando expediente ${urlIngreso || ''}. Seleccione cuadrantes de estiba en el plano.`,
         'success',
       );
       if (urlAlmId && urlAlmId !== almacenActivoIdRef.current) {
         cambiarAlmacenActivo(urlAlmId, false);
+      }
+      if (urlPiso) {
+        const alm = almacenes.find((w) => w.id === (urlAlmId || almacenActivoIdRef.current));
+        const fl = alm?.floors?.find(
+          (f) => String(f.pisoNumero) === String(urlPiso) || String(f.id) === String(urlPiso),
+        );
+        if (fl) setNivelActivo(fl.id);
       }
       urlParamsAplicadosRef.current = true;
       return;
@@ -1313,7 +1329,7 @@ function ContenidoInventarioDeposito() {
       setCeldasSeleccionadasOp(new Set());
       setCeldasSeleccionadasCad(new Set());
       setGrupoActivoId(null);
-      if (!searchParams?.get('ingreso') && !searchParams?.get('movimientoId')) {
+      if (searchParams?.get('modo') === 'asignar' || (!searchParams?.get('ingreso') && !searchParams?.get('movimientoId'))) {
         setIngresoEnfocadoId(null);
       }
     }
@@ -1758,6 +1774,13 @@ function ContenidoInventarioDeposito() {
       }
 
       if (ocupante) {
+        // Si el usuario está activamente en modo asignación o con formulario precargado, no desmontar el formulario
+        if (searchParams?.get('modo') === 'asignar' || formIngreso.trim() || expedienteSeleccionado) {
+          setPistaOp(
+            `El cuadrante ${labels(cell)} está ocupado por ${ocupante.number} (${ocupante.client}). Selecciona cuadrantes libres para asignar.`,
+          );
+          return;
+        }
         // W-04: Clic sobre cuadrante ocupado: selecciona el ingreso y abre la ficha contextual
         setIngresoEnfocadoId(ocupante.id);
         if (area) {
@@ -1770,8 +1793,9 @@ function ContenidoInventarioDeposito() {
       }
 
       if (!area || area.type !== 'estiba') {
+        const descTipo = area ? (TYPES[area.type as TipoFuncionCelda]?.title || area.type) : 'sin función asignada';
         setPistaOp(
-          `El cuadrante ${labels(cell)} no pertenece a una zona de estiba. Puedes definir su función en Diseñador CAD.`,
+          `El cuadrante ${labels(cell)} no pertenece a una zona de estiba (${descTipo}). Selecciona cuadrantes dentro de una zona de estiba válida.`,
         );
         return;
       }
@@ -1793,7 +1817,7 @@ function ContenidoInventarioDeposito() {
       });
       setPistaOp('');
     },
-    [almacenActivo, nivelActivo, COLS, mapeoGruposPorCelda, mapaOcupacionNivel, zonaSeleccionadaId, celdasSeleccionadasOp.size, labels, modoReubicacion],
+    [almacenActivo, nivelActivo, COLS, mapeoGruposPorCelda, mapaOcupacionNivel, zonaSeleccionadaId, celdasSeleccionadasOp.size, labels, modoReubicacion, searchParams, formIngreso, expedienteSeleccionado],
   );
 
   const manejarPointerDownOp = (e: React.PointerEvent<HTMLCanvasElement>) => {
@@ -1846,9 +1870,17 @@ function ContenidoInventarioDeposito() {
     if (!modoReubicacion) {
       const ocupante = mapaOcupacionNivel.get(id);
       if (ocupante) {
+        if (searchParams?.get('modo') === 'asignar' || formIngreso.trim() || expedienteSeleccionado) {
+          setPistaOp(`El cuadrante ${labels(id)} está ocupado por ${ocupante.number}. Selecciona cuadrantes libres para asignar.`);
+          return;
+        }
         setIngresoEnfocadoId(ocupante.id);
       } else {
-        cerrarEnfoqueGps(true);
+        if (searchParams?.get('modo') !== 'asignar') {
+          cerrarEnfoqueGps(false);
+        } else {
+          setIngresoEnfocadoId(null);
+        }
       }
     }
     marcarCeldaOperativa(id, accionPintadoOpRef.current);
@@ -3486,7 +3518,17 @@ function ContenidoInventarioDeposito() {
             <strong id="warehouseMapTitle">
               Plano: [{almacenActivo?.code}] {almacenActivo?.name}
             </strong>
-            <small>Selecciona cuadrantes de una misma zona de estiba para ubicar un ingreso.</small>
+            <small>
+              {modoReubicacion
+                ? `Modo Reubicación: Selecciona nuevos cuadrantes libres de estiba para ${ingresoParaTraslado?.number || 'la mercancía'}.`
+                : searchParams?.get('modo') === 'asignar'
+                ? `Modo Asignación: Selecciona cuadrantes libres de estiba para el expediente ${formIngreso || ''}.`
+                : ingresoEnfocadoId
+                ? `Localización GPS activa: Visualizando cuadrantes ocupados por el ingreso seleccionado.`
+                : modoHerramientaOp === 'pan'
+                ? `Modo Mano / Pan: Arrastra para desplazar el plano del depósito.`
+                : 'Selecciona cuadrantes de una misma zona de estiba para ubicar un ingreso.'}
+            </small>
           </div>
 
           <div className="v4-map-controls">
@@ -3692,7 +3734,8 @@ function ContenidoInventarioDeposito() {
                         const nuevoNivel = e.target.value;
                         setNivelDestinoTraslado(nuevoNivel);
                         setNivelActivo(nuevoNivel);
-                        setCeldasSeleccionadasOp(new Set());
+                        console.log('M03_DEBUG: RESETTING celdasSeleccionadasOp due to almacenActivoId change', almacenActivoId);
+      setCeldasSeleccionadasOp(new Set());
                         setZonaSeleccionadaId(null);
                       }}
                     >
@@ -3776,8 +3819,7 @@ function ContenidoInventarioDeposito() {
 
                     {/* PIN / BALIZA GPS FLOTANTE CON ONDAS DE SONAR */}
                     <div
-                      className={`absolute z-30 -translate-x-1/2 -translate-y-[calc(100%+6px)] flex flex-col items-center select-none ${modoSalidaLienzoPrincipal ? 'pointer-events-none opacity-65' : 'pointer-events-auto cursor-pointer'
-                        }`}
+                      className="absolute z-30 -translate-x-1/2 -translate-y-[calc(100%+6px)] flex flex-col items-center select-none pointer-events-none"
                       style={{
                         left: datosBalizaGps.beaconX,
                         top: datosBalizaGps.beaconY,
@@ -3893,7 +3935,8 @@ function ContenidoInventarioDeposito() {
                       const nuevoNivel = e.target.value;
                       setNivelDestinoTraslado(nuevoNivel);
                       setNivelActivo(nuevoNivel);
-                      setCeldasSeleccionadasOp(new Set());
+                      console.log('M03_DEBUG: RESETTING celdasSeleccionadasOp due to almacenActivoId change', almacenActivoId);
+      setCeldasSeleccionadasOp(new Set());
                       setZonaSeleccionadaId(null);
                     }}
                   >

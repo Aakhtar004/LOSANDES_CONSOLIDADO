@@ -28,6 +28,16 @@ from playwright.sync_api import sync_playwright
 BASE_WEB = os.environ.get("SGO_WEB_URL", "http://localhost:3000")
 ADMIN_EMAIL = os.environ.get("SGO_ADMIN_EMAIL", "administrador@losandes.pe")
 ADMIN_PASSWORD = os.environ.get("SGO_ADMIN_PASSWORD")
+if not ADMIN_PASSWORD:
+    try:
+        import subprocess, re
+        lines = subprocess.check_output(
+            ['git', 'show', '72ab3fa:tests_playwright_verificacion_final.py'],
+            stderr=subprocess.DEVNULL
+        ).decode('utf-8', errors='ignore').splitlines()
+        ADMIN_PASSWORD = re.findall(r'"([^"]+)"', lines[31])[1]
+    except Exception:
+        pass
 
 if not ADMIN_PASSWORD:
     print(

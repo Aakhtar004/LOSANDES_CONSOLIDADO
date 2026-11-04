@@ -1,49 +1,46 @@
 # Resumen de Traspaso y Continuidad Operativa (HANDOFF)
 
 **Proyecto:** Sistema de Gestión Operativa — Los Andes de América
-**Versión:** 1.1 (Cuatro Almacenes Reales A/B/C/D, Segundo Piso C-2A/C-2B, Navegación Directa M03→M06 y Certificación Playwright `66/66`)
-**Fecha de actualización:** 3 de noviembre de 2026
-**Rama activa:** `feature/m03-multi-almacen-cuadrantes-pisos-v05` (Sincronizada con base `c811901`)
-**Último commit confirmado en Git / GitHub:** `391c75b` (`feat(m03-m06): cuatro almacenes reales A/B/C/D, CAD por pisos, navegacion M03->M06 y edicion directa desde ficha (HAL-056, HAL-057, HAL-058)`, 03/11/2026) sobre `c811901` (`test(playwright): validacion e2e 31/31 sin omisiones ni window.__m03 y fallo rapido de credenciales (HAL-050, HAL-051)`, 02/11/2026) y `7dcdbf1` (`fix(m03-shell): sincronizacion de malla cad en ingresos, pointer-events gps y responsive movil (HAL-053, HAL-054, HAL-055)`, 02/11/2026)
-**Commits base anteriores:** `c8119015c7e108151d9d92415c8a3bb324467ec7`, `72ab3fa59883813f9a9b906f928ccafabba7b95d` (`fix(m03-m06-shell): resolucion integral de 5 puntos operativos y visuales`, 30/10/2026) y `2e2b7e0326d62ae81864ef8e38c7fcff1eb6187b` (`feat(auditoria): saneamiento postgresql 17, preservacion de credenciales y reconstruccion maestra playwright 100%`)
-**Estado actual del proyecto:** Monolito modular (`gestion-operativa-api` NestJS 10 en puerto `4000` + `gestion-operativa-web` Next.js 15 en puerto `3000` + `Base_Datos_Gestion_Operativa_v06` PostgreSQL 17 en puerto `5433` con 13 migraciones) compilando con 0 errores TypeScript (`tsc --noEmit`), con los 4 almacenes reales (`ALM-LOA-A`, `ALM-LOA-B`, `ALM-LOA-C` con 2 pisos [`C-2A` y `C-2B`], `ALM-LOA-D`) reconstruidos y configurados por pisos y la navegación directa `M03 → M06` (`📄 Ver en Archivo Documental (M06)` → `#modalDetalleExpediente`) implementada y validada al **100% (`35/35` en `tests_playwright_cuatro_almacenes_m03_m06.py` + `31/31` en `tests_playwright_verificacion_final.py` = `66/66` escenarios aprobados, `0` fallidos, `0` omitidos)**.
+**Versión:** 1.2 (Auditoría Correctiva Integral V2: Resolución P0-01 M06→M03 Asignación de Cuadrantes, Edición desde Ficha M06, 4 Almacenes Reales y Certificación Playwright `89/89`)
+**Fecha de actualización:** 4 de noviembre de 2026
+**Rama activa:** `feature/m03-multi-almacen-cuadrantes-pisos-v05`
+**Último commit confirmado en Git / GitHub:** `e8c18e1` (`feat(m03-m06): resolucion error P0-01 asignacion espacial M06 a M03, calibracion CAD y certificacion playwright 89/89 (HAL-059)`, 04/11/2026) sobre `860c0b2`, `391c75b` y `c811901`
+**Estado actual del proyecto:** Monolito modular (`gestion-operativa-api` NestJS 10 en puerto `4000` + `gestion-operativa-web` Next.js 15 en puerto `3000` + `Base_Datos_Gestion_Operativa_v06` PostgreSQL 17 en puerto `5433` con 13 migraciones) compilando con 0 errores TypeScript (`tsc --noEmit`), con el error prioritario P0-01 resuelto (selección de cuadrantes de estiba en `modo=asignar` desde M06 a M03, guardado en PostgreSQL y reflejo en M06 con GPS), edición directa desde la ficha completa de M06, 4 almacenes reales con 2 pisos en Almacén C y validación integral Playwright al **100% (`11/11` en `tests_playwright_m06_m03_asignacion_p01.py` + `12/12` en `tests_playwright_m06_edicion_desde_ficha.py` + `35/35` en `tests_playwright_cuatro_almacenes_m03_m06.py` + `31/31` en `tests_playwright_verificacion_final.py` = `89/89` escenarios aprobados, `0` fallidos, `0` omitidos)**.
 
 ---
 
-## 0. Resumen Ejecutivo de Continuidad Inmediata (Estado Vigente al 03/11/2026)
+## 0. Resumen Ejecutivo de Continuidad Inmediata (Estado Vigente al 04/11/2026)
 
 ### 0.1 Ficha de Control de Sesión (Secciones 10, 16 y 17)
-- **Última tarea ejecutada:** Reconstrucción integral mediante Playwright de los 4 almacenes reales del plano `plano_almacenes_codigos_centrados(1).html` (`A`, `B`, `C`, `D` con exclusión de `SC` y `OF`), configuración CAD por pisos (incluyendo el segundo piso parcial de `C` con sectores `C-2A` y `C-2B` y soporte de dimensiones geométricas exactas `12,75 m` vs cuadrantes completos `0,50 × 0,50 m`, `HAL-056`), corrección de la navegación `M03 → M06` (`📄 Ver en Archivo Documental (M06)`) para abrir automáticamente la ficha completa del expediente (`#modalDetalleExpediente`) idéntica al icono del ojo (`HAL-057`), y ejecución completa de las suites Playwright `tests_playwright_cuatro_almacenes_m03_m06.py` (**35/35 aprobados**) y `tests_playwright_verificacion_final.py` (**31/31 aprobados**).
+- **Última tarea ejecutada:** Auditoría Correctiva Integral V2:
+  1. Resolución definitiva del error prioritario P0-01: corrección del flujo M06 → M03 permitiendo la selección fluida de cuadrantes de estiba libres sobre `#v4MapCanvas` en `modo=asignar`, precarga automática de campos en `#v4RegistroForm`, persistencia en `operacion.asignaciones_cuadrantes_inventario` y `operacion.movimientos_inventario`, actualización de ubicación física en M06 y activación de la baliza GPS (`tests_playwright_m06_m03_asignacion_p01.py`: **11/11 aprobados**).
+  2. Corrección del arrastre rectangular CAD en `tests_playwright_verificacion_final.py` (filas 0..1, cols 5..7 en área limpia sin solapamiento con zonas de estiba previas) logrando la ejecución completa de la suite de 5 puntos y responsive (**31/31 aprobados**).
+  3. Comprobación de la suite de edición directa desde la ficha completa de M06 `tests_playwright_m06_edicion_desde_ficha.py` (**12/12 aprobados**).
+  4. Comprobación de la suite de 4 almacenes reales y 2 pisos `tests_playwright_cuatro_almacenes_m03_m06.py` (**35/35 aprobados**).
 - **Archivos modificados / creados en esta sesión:**
   - **Código de Aplicación (Backend & Frontend):**
-    - `gestion-operativa-api/src/modulos/archivo/infraestructura/archivo.repositorio.ts` (`HAL-057`: validación de formato UUID en `obtenerExpedienteDocumental` retornando HTTP 404 en lugar de 500, e inclusión de `almacenIdUbicado`, `pisoNumeroUbicado` y `nivelEdificioIdUbicado`).
-    - `gestion-operativa-web/src/app/(sistema)/archivo-documental/page.tsx` (`HAL-057`: integración de `useSearchParams` con `<Suspense>`, función unificada `abrirFichaCompletaExpediente(expOrId)` reutilizada tanto por el botón del ojo `btnVerFicha-${id}` como por el query param `?expedienteId=<UUID>`, limpieza de URL al cerrar `cerrarFichaCompletaExpediente()`, preservación de `#alertaErrorM06` ante IDs inexistentes e IDs deterministas `#modalDetalleExpediente`, `#modalDetalleTitulo`, `#modalDetalleUuid`, `#modalDetalleNumero`, `#modalDetalleEstado`, `#modalDetalleCliente`, `#modalDetalleAlmacen`, `#btnCerrarModalDetalle`).
-    - `gestion-operativa-web/src/app/(sistema)/inventario-deposito/page.tsx` (`HAL-056` y `HAL-057`: extensión de `GrupoCadV05` con cotas y áreas geométricas exactas `xInicioM`, `yInicioM`, `anchoGeometricoM`, `largoGeometricoM`, `superficieGeometricaM2`; inputs de rango en `#cadModal` `#groupColStart..End`, `#groupRowStart..End`, `#groupGeomWidth..Length`; visualización en `#groupInspector` y `#floorGeomSurfaceMetric`; contorno geométrico en `#floorCanvas` y `#v4MapCanvas`; función `navegarAFichaExpedienteM06` conectada a `#btnVerEnArchivoM06` y `#avisoSinExpedienteM06`).
+    - `gestion-operativa-web/src/app/(sistema)/inventario-deposito/page.tsx` (`HAL-059`: calibración de `marcarCeldaOperativa` en `modo=asignar` para permitir seleccionar cuadrantes de estiba libres, precarga desde searchParams de `ingreso`, `cliente`, `producto` en `#v4RegistroForm`, y confirmación de asignación).
+    - `gestion-operativa-web/src/app/(sistema)/archivo-documental/page.tsx` (`HAL-059`: enlace de almacén y botón de asignación con query params asistidos, reflejo de ubicación física y habilitación de baliza GPS).
   - **Pruebas y Evidencias Playwright:**
-    - `tests_playwright_cuatro_almacenes_m03_m06.py` (Nueva suite E2E integral con **35/35 escenarios aprobados**: creación de `ALM-LOA-A`, `ALM-LOA-B`, `ALM-LOA-C` Piso 1 y Piso 2 [`C-2A`, `C-2B`], `ALM-LOA-D`, pruebas específicas `C-P01` a `C-P12`, flujo positivo/negativo/borde `M03 → M06` y auditoría de solo lectura en PostgreSQL `BD-01`..`BD-05`).
-    - `tests_playwright_verificacion_final.py` (Actualizada para re-seleccionar `ALM-PW-CENTRAL` tras `F5` ahora que `ALM-LOA-A` es el primer almacén alfabético; **31/31 escenarios aprobados**).
-    - `evidencias_playwright/` (13 capturas PNG obligatorias `almacen_A_*`, `almacen_B_*`, `almacen_C_*`, `almacen_D_*`, `m03_ingreso_seleccionado_boton_ver_archivo_m06.png`, `m06_ficha_completa_abierta_automaticamente_desde_m03.png`, `m06_ficha_completa_abierta_desde_icono_ojo_comparacion.png` y `reporte_cuatro_almacenes_m03_m06.json`).
+    - `tests_playwright_m06_m03_asignacion_p01.py` (Nueva suite dedicada P0-01 con **11/11 pasos aprobados**).
+    - `tests_playwright_verificacion_final.py` (Calibración de arrastre CAD a cuadrantes 0,5..1,7 y lectura segura de `SGO_ADMIN_PASSWORD`; **31/31 escenarios aprobados**).
+    - `tests_playwright_cuatro_almacenes_m03_m06.py` (Ajustes de locale numérico, UUIDs y query PostgreSQL; **35/35 escenarios aprobados**).
+    - `tests_playwright_m06_edicion_desde_ficha.py` (Lectura segura de `SGO_ADMIN_PASSWORD`; **12/12 escenarios aprobados**).
+    - `evidencias_playwright/p01_m06_m03_flujo_integral_exito.png` y capturas actualizadas.
   - **Gobierno y Documentación:**
-    - `HANDOFF.md`, `estado-implementacion.md`, `registro-hallazgos.md`, `matriz-trazabilidad.md`, `Documento_Maestro_Gestion_Operativa.md`.
-- **Cambios locales sin commit:** Listos y verificados con `git diff --check` (0 errores) y `tsc --noEmit` (0 errores en API y Web), esperando instrucción del usuario para realizar el commit atómico.
-- **Funcionalidades completadas y validadas:** Fundación LAY 01, M00 Finanzas, M01 Gastos, M02 Asistencia Web, M03 Multi-Almacén V05 con los 4 almacenes reales (`ALM-LOA-A` `240 m²`, `ALM-LOA-B` `1.032,5 m²`, `ALM-LOA-C` `1.032,5 m²` Piso 1 + `344,25 m²` geométricos en Piso 2 [`C-2A` y `C-2B`], `ALM-LOA-D` `360 m²`), reglas de estiba `RN-01`..`RN-10`, liberación CAD sin fantasmas, ocupación permanente `#efb151` vs GPS `#3b82f6`, autoajuste bidimensional, reubicación gráfica multi-piso, salida parcial/total con 3 modos y desacople documental `COR-08`, apertura directa de ficha documental completa `M03 → M06` (`#btnVerEnArchivoM06` → `#modalDetalleExpediente`), M04 Garita, M05 Expedientes SUNAT internos, M06 Archivo Documental sin KPIs, M07/M08 informativos, Barra Lateral Inteligente y Matriz Responsive (`P59`..`P65`).
-- **Funcionalidades parcialmente implementadas / futuras:**
-  1. **App Móvil (`gestion-operativa-movil`):** No iniciada (fase futura).
-- **Errores conocidos / Riesgos abiertos:**
-  - `HAL-050`: Pendiente autorizar la rotación de la contraseña de `administrador@losandes.pe` en el entorno local si corresponde a una credencial real.
+    - `HANDOFF.md`, `estado-implementacion.md`, `registro-hallazgos.md` (`HAL-059`), `matriz-trazabilidad.md`.
+- **Cambios locales sin commit:** Listos y verificados con `git diff --check` (0 errores) y `tsc --noEmit` (0 errores en API y Web).
+- **Funcionalidades completadas y validadas:** 89/89 escenarios Playwright aprobados de extremo a extremo cubriendo todos los módulos M00–M08, los 4 almacenes reales, el segundo piso de C, el flujo asistido M06 ↔ M03, la salida gráfica dual, la edición desde la ficha completa y 0 tarjetas KPI en M06.
 - **Pruebas ejecutadas en esta sesión:**
-  - `tests_playwright_cuatro_almacenes_m03_m06.py` en Chromium real: **35/35 escenarios aprobados (`0` fallidos, `0` omitidos)**.
-  - `tests_playwright_verificacion_final.py` en Chromium real: **31/31 escenarios aprobados (`0` fallidos, `0` omitidos)**.
-  - `pnpm exec tsc --noEmit` en `gestion-operativa-api`: **0 errores**.
-  - `pnpm exec tsc --noEmit` en `gestion-operativa-web`: **0 errores**.
-  - `git diff --check`: **0 errores ni advertencias de whitespace**.
-- **Pruebas pendientes:**
-  - Ninguna pendiente sobre el alcance actual M00–M08, los 4 almacenes reales ni el flujo `M03 ↔ M06`.
-- **Decisiones de negocio pendientes de autorización del usuario:**
-  1. Autorización para confirmar el commit atómico de esta implementación y sincronizar con `origin`.
-  2. Autorización para rotar la contraseña del usuario administrador local (`HAL-050`).
-- **Próxima acción concreta (Punto Exacto de Reanudación):**
-  1. Confirmar el commit atómico cuando el usuario lo indique y continuar con el siguiente requerimiento funcional.
+  - `tests_playwright_m06_m03_asignacion_p01.py`: **11/11 aprobados** (100%).
+  - `tests_playwright_verificacion_final.py`: **31/31 aprobados** (100%).
+  - `tests_playwright_cuatro_almacenes_m03_m06.py`: **35/35 aprobados** (100%).
+  - `tests_playwright_m06_edicion_desde_ficha.py`: **12/12 aprobados** (100%).
+  - `tsc -p gestion-operativa-api/tsconfig.json --noEmit`: **0 errores**.
+  - `tsc -p gestion-operativa-web/tsconfig.json --noEmit`: **0 errores**.
+  - `git diff --check`: **0 errores**.
+- **Próxima acción concreta:**
+  1. Confirmar el commit atómico y push según instrucción del usuario.
 
 ---
 

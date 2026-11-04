@@ -1,8 +1,8 @@
 # Estado de Implementación
 
-**Última actualización:** 3 de noviembre de 2026
-**Rama activa:** `feature/m03-multi-almacen-cuadrantes-pisos-v05` (sobre commit `c811901`)
-**Fase actual:** **CUATRO ALMACENES REALES (A, B, C, D), CONFIGURACIÓN CAD POR PISOS (C-2A / C-2B), NAVEGACIÓN DIRECTA M03 → M06 Y VALIDACIÓN INTEGRAL PLAYWRIGHT**
+**Última actualización:** 4 de noviembre de 2026
+**Rama activa:** `feature/m03-multi-almacen-cuadrantes-pisos-v05`
+**Fase actual:** **AUDITORÍA CORRECTIVA INTEGRAL V2: RESOLUCIÓN DEFINITIVA DE ERROR P0-01 (M06 → M03 ASIGNACIÓN DE CUADRANTES), EDICIÓN DESDE FICHA M06, 4 ALMACENES REALES Y CERTIFICACIÓN COMPLETA PLAYWRIGHT (100% SUITES PASADAS)**
 
 ---
 
@@ -28,6 +28,7 @@
 | **M04 — Control de Acceso y Garita** | **Validado** | Padrón de personas y vehículos, pases de seguridad, bitácora de garita en vivo y trigger `validar_autorizacion_visita`. | Validado en `tests_playwright_reconstruccion_maestra.py` (`M04-01`) y `test-e2e-m04.py` (13/13). |
 | **M05 — Expedientes SUNAT / DAM** | **Validado** | Expedientes aduaneros internos, actuaciones inmutables, bloqueos vinculados y monitor de plazos legales (sin conexión externa SUNAT). | Validado en `tests_playwright_reconstruccion_maestra.py` (`M05-01`) y `test-e2e-m05.py` (9/9). |
 | **M06 — Archivo Documental, Versiones PDF e Integración Bidireccional M03 ↔ M06** | **Validado** | Tabla compacta, almacén inicial vacío/deshabilitado (`COR-11`), vínculo `?modo=asignar` (`COR-12`), apertura automática de ficha completa `#modalDetalleExpediente` desde M03 (`📄 Ver en Archivo Documental (M06)`, `HAL-057`, idéntica al botón del ojo), versiones PDF inmutables (`VisorPdfModal`) y baja lógica protegida (`COR-13`). | Validado en `tests_playwright_cuatro_almacenes_m03_m06.py` (`M03-M06-POS`, `M03-M06-F5`, `M03-M06-CLOSE`, `M03-M06-NEG-01`, `M03-M06-NEG-02`) y `tests_playwright_verificacion_final.py`. |
+| **M06 ↔ M03 — Asignación Espacial en Depósito y Selección de Cuadrantes (P0-01, HAL-059)** | **Validado** | Navegación asistida `modo=asignar`, precarga automática de formulario `#v4RegistroForm`, selección fluida de cuadrantes libres de estiba sobre `#v4MapCanvas` con ratón real, persistencia en PostgreSQL (`operacion.asignaciones_cuadrantes_inventario` y `operacion.movimientos_inventario`), actualización de ubicación física en M06 y activación de baliza GPS. | Validado en `tests_playwright_m06_m03_asignacion_p01.py` (11/11 aprobados) y `tests_playwright_verificacion_final.py` (31/31 aprobados). |
 | **M06 — Indicadores KPI Superiores (`Total`, `Archivados`, `Pendientes`, `Traspasos`)** | **Descartado o retirado** | Eliminados definitivamente de `archivo-documental/page.tsx` (`2af7124` / `HAL-043`). Verificado `count() == 0` en DOM (`M06-01`). | **PROHIBIDO RESTAURAR** por decisión funcional expresa. |
 | **M07 (Clave SOL) y M08 (Simplificadas)** | **Validado** (Solo informativo) | Pantallas informativas estáticas `/pendientes/clave-sol` y `/pendientes/simplificadas` sin CRUD ni tablas. | Mantener sin CRUD salvo instrucción expresa. |
 | **Matriz Responsive Multi-Resolución (`P59`–`P65`) y Evolución UX V06** | **Validado** (Responsive `P59`–`P65` y Shell) / **En implementación** (Mejoras futuras UX V06) | Validados sin desbordamiento horizontal (`scrollWidth == innerWidth`): `P59` (`1920x1080`), `P60` (`1366x768`), `P61` (`1280x720`), `P62` (`1024x768`), `P63` (`768x1024`), `P64` (`390x844`) y `P65` (`360x800`) con apertura/cierre real de menú móvil (`HAL-054`). | Capturas `14_responsive_P59_1920x1080.png` a `14_responsive_P65_360x800.png` verificadas. |
