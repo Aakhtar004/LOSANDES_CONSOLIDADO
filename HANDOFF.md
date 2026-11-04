@@ -4,7 +4,7 @@
 **Versión:** 1.2 (Auditoría Correctiva Integral V2: Resolución P0-01 M06→M03 Asignación de Cuadrantes, Edición desde Ficha M06, 4 Almacenes Reales y Certificación Playwright `89/89`)
 **Fecha de actualización:** 4 de noviembre de 2026
 **Rama activa:** `feature/m03-multi-almacen-cuadrantes-pisos-v05`
-**Último commit confirmado en Git / GitHub:** `e8c18e1` (`feat(m03-m06): resolucion error P0-01 asignacion espacial M06 a M03, calibracion CAD y certificacion playwright 89/89 (HAL-059)`, 04/11/2026) sobre `860c0b2`, `391c75b` y `c811901`
+**Último commit confirmado en Git / GitHub:** `d6f38b3` (`feat(m03-m06): resolucion error P0-01 asignacion espacial M06 a M03, calibracion CAD y certificacion playwright 89/89 (HAL-059)`, 04/11/2026) sobre `860c0b2`, `391c75b` y `c811901`
 **Estado actual del proyecto:** Monolito modular (`gestion-operativa-api` NestJS 10 en puerto `4000` + `gestion-operativa-web` Next.js 15 en puerto `3000` + `Base_Datos_Gestion_Operativa_v06` PostgreSQL 17 en puerto `5433` con 13 migraciones) compilando con 0 errores TypeScript (`tsc --noEmit`), con el error prioritario P0-01 resuelto (selección de cuadrantes de estiba en `modo=asignar` desde M06 a M03, guardado en PostgreSQL y reflejo en M06 con GPS), edición directa desde la ficha completa de M06, 4 almacenes reales con 2 pisos en Almacén C y validación integral Playwright al **100% (`11/11` en `tests_playwright_m06_m03_asignacion_p01.py` + `12/12` en `tests_playwright_m06_edicion_desde_ficha.py` + `35/35` en `tests_playwright_cuatro_almacenes_m03_m06.py` + `31/31` en `tests_playwright_verificacion_final.py` = `89/89` escenarios aprobados, `0` fallidos, `0` omitidos)**.
 
 ---
