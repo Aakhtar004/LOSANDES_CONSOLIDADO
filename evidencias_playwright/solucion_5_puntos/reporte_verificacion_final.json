@@ -1,5 +1,5 @@
 {
-  "fecha": "2026-11-04 13:05:15",
+  "fecha": "2026-11-05 02:15:23",
   "total": 31,
   "aprobados": 31,
   "fallidos": 0,
@@ -12,7 +12,7 @@
       "estado": "APROBADO",
       "detalle": "Redirección verificada a http://localhost:3000/inicio",
       "evidencia": "01_inicio_sesion.png",
-      "timestamp": "2026-11-04 13:03:20"
+      "timestamp": "2026-11-05 02:12:59"
     },
     {
       "codigo": "SB-01",
@@ -21,7 +21,7 @@
       "estado": "APROBADO",
       "detalle": "Ancho expandido=256px, botón fijar visible",
       "evidencia": "02_sidebar_fijada.png",
-      "timestamp": "2026-11-04 13:03:20"
+      "timestamp": "2026-11-05 02:12:59"
     },
     {
       "codigo": "SB-02",
@@ -30,7 +30,7 @@
       "estado": "APROBADO",
       "detalle": "Ancho contraído=80px",
       "evidencia": "03_sidebar_contraida.png",
-      "timestamp": "2026-11-04 13:03:21"
+      "timestamp": "2026-11-05 02:13:00"
     },
     {
       "codigo": "SB-03",
@@ -39,7 +39,7 @@
       "estado": "APROBADO",
       "detalle": "Ancho tras F5=80px (conservó estado contraído)",
       "evidencia": "03_sidebar_contraida.png",
-      "timestamp": "2026-11-04 13:03:23"
+      "timestamp": "2026-11-05 02:13:02"
     },
     {
       "codigo": "SB-04",
@@ -48,7 +48,7 @@
       "estado": "APROBADO",
       "detalle": "Fuera=80px -> Hover=256px -> Fijado nuevamente",
       "evidencia": "02_sidebar_fijada.png",
-      "timestamp": "2026-11-04 13:03:25"
+      "timestamp": "2026-11-05 02:13:04"
     },
     {
       "codigo": "VIS-01",
@@ -57,7 +57,7 @@
       "estado": "APROBADO",
       "detalle": "client=689x668, scroll=689x668",
       "evidencia": "05_m03_auto_ajustar.png",
-      "timestamp": "2026-11-04 13:03:30"
+      "timestamp": "2026-11-05 02:13:10"
     },
     {
       "codigo": "VIS-02",
@@ -66,7 +66,7 @@
       "estado": "APROBADO",
       "detalle": "Zoom 150% verificado (150 %), arrastre Pan ejecutado y retorno a Ajuste",
       "evidencia": "05_m03_auto_ajustar.png",
-      "timestamp": "2026-11-04 13:03:31"
+      "timestamp": "2026-11-05 02:13:11"
     },
     {
       "codigo": "VIS-03",
@@ -75,7 +75,7 @@
       "estado": "APROBADO",
       "detalle": "Coordenada leída='Fila 3 · Columna 4 · Rectángulo', viewport=494x670",
       "evidencia": "06_m03_cad_inicial.png",
-      "timestamp": "2026-11-04 13:03:33"
+      "timestamp": "2026-11-05 02:13:14"
     },
     {
       "codigo": "CAD-01",
@@ -84,52 +84,52 @@
       "estado": "APROBADO",
       "detalle": "levelSelect='1678beac-dfed-4645-8963-69b5a0e97661', etiqueta='Piso 1 · Planta baja'",
       "evidencia": "06_m03_cad_inicial.png",
-      "timestamp": "2026-11-04 13:03:33"
+      "timestamp": "2026-11-05 02:13:14"
     },
     {
       "codigo": "CAD-02",
       "categoria": "CAD",
       "nombre": "Selección real por arrastre de ratón en #floorCanvas y creación de zona operativa",
       "estado": "APROBADO",
-      "detalle": "Zona 'ZONA-CAD-TEMP-15396' creada con 6 celdas y persistida en servidor",
+      "detalle": "Zona 'ZONA-CAD-TEMP-62774' creada con 6 celdas y persistida en servidor",
       "evidencia": "07_cad_zona_creada.png",
-      "timestamp": "2026-11-04 13:03:37"
+      "timestamp": "2026-11-05 02:13:18"
     },
     {
       "codigo": "CAD-03",
       "categoria": "CAD",
       "nombre": "Liberación de cuadrantes y eliminación de zona (#deleteBtn) con confirmación",
       "estado": "APROBADO",
-      "detalle": "Zona 'ZONA-CAD-TEMP-15396' eliminada de #layersList y sincronizada con API",
+      "detalle": "Zona 'ZONA-CAD-TEMP-62774' eliminada de #layersList y sincronizada con API",
       "evidencia": "08_cad_zona_liberada.png",
-      "timestamp": "2026-11-04 13:03:40"
+      "timestamp": "2026-11-05 02:13:21"
     },
     {
       "codigo": "CAD-04",
       "categoria": "CAD",
       "nombre": "Ausencia de persistencia fantasma de zonas eliminadas después de actualizar (F5)",
       "estado": "APROBADO",
-      "detalle": "Tras F5, 'ZONA-CAD-TEMP-15396' no reaparece en #layersList ni en PostgreSQL",
+      "detalle": "Tras F5, 'ZONA-CAD-TEMP-62774' no reaparece en #layersList ni en PostgreSQL",
       "evidencia": "08_cad_zona_liberada.png",
-      "timestamp": "2026-11-04 13:03:45"
+      "timestamp": "2026-11-05 02:13:26"
     },
     {
       "codigo": "M06-01",
       "categoria": "M06",
       "nombre": "Ausencia definitiva de indicadores KPI y creación real de expediente documental",
       "estado": "APROBADO",
-      "detalle": "0 tarjetas KPI en /archivo-documental; expediente PW-15396/26 creado en estado Archivado en Físico",
+      "detalle": "0 tarjetas KPI en /archivo-documental; expediente PW-62774/26 creado en estado Archivado en Físico",
       "evidencia": "09_m06_archivo_documental.png",
-      "timestamp": "2026-11-04 13:03:59"
+      "timestamp": "2026-11-05 02:13:38"
     },
     {
       "codigo": "M06-02",
       "categoria": "M06 / M03",
       "nombre": "Integración M06 -> M03 y registro real de mercancía (10 BULTOS en 4 cuadrantes)",
       "estado": "APROBADO",
-      "detalle": "Ingreso PW-15396/26 registrado sobre 4 cuadrantes de ZONA-ESTIBA-LIBRE-PW con ratón real",
+      "detalle": "Ingreso PW-62774/26 registrado sobre 4 cuadrantes de ZONA-ESTIBA-LIBRE-PW con ratón real",
       "evidencia": "05_m03_auto_ajustar.png",
-      "timestamp": "2026-11-04 13:04:08"
+      "timestamp": "2026-11-05 02:13:47"
     },
     {
       "codigo": "CAD-05",
@@ -138,7 +138,7 @@
       "estado": "APROBADO",
       "detalle": "Operación rechazada sin mutar estado: '⚠️ Esta zona contiene mercancía registrada. No se puede liberar. (RN-08)'",
       "evidencia": "08_cad_zona_liberada.png",
-      "timestamp": "2026-11-04 13:04:10"
+      "timestamp": "2026-11-05 02:13:49"
     },
     {
       "codigo": "GPS-01",
@@ -147,7 +147,7 @@
       "estado": "APROBADO",
       "detalle": "Baliza GPS activa con 4 cuadrantes parpadeantes y zona identificada",
       "evidencia": "05_m03_auto_ajustar.png",
-      "timestamp": "2026-11-04 13:04:11"
+      "timestamp": "2026-11-05 02:13:51"
     },
     {
       "codigo": "GPS-02",
@@ -156,7 +156,7 @@
       "estado": "APROBADO",
       "detalle": "Redirección M06->M03 exitosa, 'Zona: ZONA-ESTIBA-LIBRE-PW' visible y 4 celdas resaltadas",
       "evidencia": "10_gps_auto_zoom_enfocado.png",
-      "timestamp": "2026-11-04 13:04:16"
+      "timestamp": "2026-11-05 02:13:58"
     },
     {
       "codigo": "GPS-03",
@@ -165,7 +165,7 @@
       "estado": "APROBADO",
       "detalle": "Persistencia F5 verificada (4 celdas) y ocupación física permanente comprobada",
       "evidencia": "11_gps_persistencia_f5.png",
-      "timestamp": "2026-11-04 13:04:22"
+      "timestamp": "2026-11-05 02:14:04"
     },
     {
       "codigo": "SAL-01",
@@ -174,7 +174,7 @@
       "estado": "APROBADO",
       "detalle": "Grilla espacial del depósito renderizada con cuadrantes del lote e indicadores RETENIDO/LIBERAR",
       "evidencia": "12_modal_salida_contexto_almacen.png",
-      "timestamp": "2026-11-04 13:04:24"
+      "timestamp": "2026-11-05 02:14:05"
     },
     {
       "codigo": "SAL-02",
@@ -183,7 +183,7 @@
       "estado": "APROBADO",
       "detalle": "Contenedor #mapaInteractivoSalida visible con los 4 cuadrantes del ingreso",
       "evidencia": "12_modal_salida_contexto_almacen.png",
-      "timestamp": "2026-11-04 13:04:24"
+      "timestamp": "2026-11-05 02:14:06"
     },
     {
       "codigo": "SAL-03",
@@ -192,7 +192,7 @@
       "estado": "APROBADO",
       "detalle": "Clic en celda (8,10) del lienzo principal actualizó a 'A liberar: 1 celdas | Retenidas: 3 celdas'",
       "evidencia": "13_salida_lienzo_principal.png",
-      "timestamp": "2026-11-04 13:04:26"
+      "timestamp": "2026-11-05 02:14:08"
     },
     {
       "codigo": "SAL-04",
@@ -201,7 +201,7 @@
       "estado": "APROBADO",
       "detalle": "Operación bloqueada sin mutar saldo: '⚠️ La cantidad debe ser mayor a 0 y no superar el saldo disponible (10 BULTOS).'",
       "evidencia": "13_salida_lienzo_principal.png",
-      "timestamp": "2026-11-04 13:04:27"
+      "timestamp": "2026-11-05 02:14:09"
     },
     {
       "codigo": "SAL-05",
@@ -210,16 +210,16 @@
       "estado": "APROBADO",
       "detalle": "Saldo disponible actualizado a 6 BULTOS en 3 cuadrantes ocupados tras F5",
       "evidencia": "12_modal_salida_contexto_almacen.png",
-      "timestamp": "2026-11-04 13:04:35"
+      "timestamp": "2026-11-05 02:14:17"
     },
     {
       "codigo": "SAL-06",
       "categoria": "Salidas / M06",
       "nombre": "Salida Total del remanente (6 BULTOS), liberación total de celdas y desacople documental COR-08",
       "estado": "APROBADO",
-      "detalle": "3 cuadrantes restantes liberados en M03; expediente PW-15396/26 conserva 'Archivado en Físico' en M06",
+      "detalle": "3 cuadrantes restantes liberados en M03; expediente PW-62774/26 conserva 'Archivado en Físico' en M06",
       "evidencia": "09_m06_archivo_documental.png",
-      "timestamp": "2026-11-04 13:04:39"
+      "timestamp": "2026-11-05 02:14:23"
     },
     {
       "codigo": "P59",
@@ -228,7 +228,7 @@
       "estado": "APROBADO",
       "detalle": "innerWidth=1920px, scrollWidth=1920px (sin desborde)",
       "evidencia": "14_responsive_P59_1920x1080.png",
-      "timestamp": "2026-11-04 13:04:42"
+      "timestamp": "2026-11-05 02:14:27"
     },
     {
       "codigo": "P60",
@@ -237,7 +237,7 @@
       "estado": "APROBADO",
       "detalle": "innerWidth=1366px, scrollWidth=1366px (sin desborde)",
       "evidencia": "14_responsive_P60_1366x768.png",
-      "timestamp": "2026-11-04 13:04:45"
+      "timestamp": "2026-11-05 02:14:32"
     },
     {
       "codigo": "P61",
@@ -246,7 +246,7 @@
       "estado": "APROBADO",
       "detalle": "innerWidth=1280px, scrollWidth=1280px (sin desborde)",
       "evidencia": "14_responsive_P61_1280x720.png",
-      "timestamp": "2026-11-04 13:04:48"
+      "timestamp": "2026-11-05 02:14:35"
     },
     {
       "codigo": "P62",
@@ -255,7 +255,7 @@
       "estado": "APROBADO",
       "detalle": "innerWidth=1024px, scrollWidth=1024px (sin desborde)",
       "evidencia": "14_responsive_P62_1024x768.png",
-      "timestamp": "2026-11-04 13:04:52"
+      "timestamp": "2026-11-05 02:14:44"
     },
     {
       "codigo": "P63",
@@ -264,7 +264,7 @@
       "estado": "APROBADO",
       "detalle": "innerWidth=768px, scrollWidth=768px (sin desborde)",
       "evidencia": "14_responsive_P63_768x1024.png",
-      "timestamp": "2026-11-04 13:04:55"
+      "timestamp": "2026-11-05 02:14:48"
     },
     {
       "codigo": "P64",
@@ -273,7 +273,7 @@
       "estado": "APROBADO",
       "detalle": "innerWidth=390px, scrollWidth=390px (sin desborde), cajón de navegación móvil desplegado y cerrado con clic real",
       "evidencia": "14_responsive_P64_390x844.png",
-      "timestamp": "2026-11-04 13:05:00"
+      "timestamp": "2026-11-05 02:14:53"
     },
     {
       "codigo": "P65",
@@ -282,7 +282,7 @@
       "estado": "APROBADO",
       "detalle": "innerWidth=360px, scrollWidth=360px (sin desborde), cajón de navegación móvil desplegado y cerrado con clic real",
       "evidencia": "14_responsive_P65_360x800.png",
-      "timestamp": "2026-11-04 13:05:05"
+      "timestamp": "2026-11-05 02:14:58"
     }
   ]
 }

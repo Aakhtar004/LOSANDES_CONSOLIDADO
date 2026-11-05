@@ -1,8 +1,8 @@
 # Estado de Implementación
 
-**Última actualización:** 4 de noviembre de 2026
+**Última actualización:** 5 de noviembre de 2026
 **Rama activa:** `feature/m03-multi-almacen-cuadrantes-pisos-v05`
-**Fase actual:** **AUDITORÍA CORRECTIVA INTEGRAL V2: RESOLUCIÓN DEFINITIVA DE ERROR P0-01 (M06 → M03 ASIGNACIÓN DE CUADRANTES), EDICIÓN DESDE FICHA M06, 4 ALMACENES REALES Y CERTIFICACIÓN COMPLETA PLAYWRIGHT (100% SUITES PASADAS)**
+**Fase actual:** **AUDITORÍA FINAL DE SEGURIDAD Y CERTIFICACIÓN COMPLETA PLAYWRIGHT: ERRADICACIÓN DE GIT SHOW (HAL-060), REFACTORIZACIÓN A 100% UI EN FLUJO P0-01 (M06 → M03), 4 ALMACENES REALES Y CERTIFICACIÓN TOTAL (89/89 ESCENARIOS APROBADOS)**
 
 ---
 
@@ -13,7 +13,7 @@
 | Módulo / Funcionalidad | Estado Verificable | Evidencia Real Comprobada | Observaciones / Pendientes Reales |
 |---|---|---|---|
 | **Infraestructura & PostgreSQL 17** | **Validado** | Migraciones `01` a `13` en `manifiesto.json`, RLS activo, separación `conexion_autenticacion` / `conexion_operativa`, respaldos verificados (`2e2b7e0`). | Entorno real Docker Desktop (`5433`), API (`4000`) y Web (`3000`) activo y verificado en esta sesión. |
-| **Autenticación, Sesiones & Seguridad** | **Validado** | Login Argon2id, cookies HttpOnly, bloqueo por fuerza bruta, sanitización de credenciales con fallo rápido obligatorio en 24 scripts Python (`SGO_ADMIN_PASSWORD`, `HAL-050`). | Pendiente autorizar rotación de contraseña de `administrador@losandes.pe` por exposición histórica en commits previos. |
+| **Autenticación, Sesiones & Seguridad** | **Validado** | Login Argon2id, cookies HttpOnly, bloqueo por fuerza bruta, sanitización de credenciales con fallo rápido obligatorio en scripts Python (`SGO_ADMIN_PASSWORD`, `HAL-050`), erradicación definitiva de fallback `git show` en suites Playwright (`HAL-060`). | Requiere rotación de contraseña de `administrador@losandes.pe` en entornos operativos por exposición histórica en commits previos. |
 | **Auditoría Transversal & Notificaciones Outbox** | **Validado** | Triggers JSONB con redacción `[REDACTADO]` en 69 tablas auditables, Outbox worker cada 5s, validado en `tests_playwright_reconstruccion_maestra.py` (`TRV-01`). | Sin pendientes críticos. |
 | **Shell Web & Barra Lateral Inteligente (`layout.tsx`)** | **Validado** | Logo `LA`, botón `☰` (`#btnAlternarSidebar`), chincheta `⚐` (`#btnFijarSidebar`), auto-colapso al desfijar (`HAL-054`), expansión flotante por hover, persistencia en `localStorage` tras F5 y cajón móvil (`< 768px`). | Validado en `tests_playwright_verificacion_final.py` (`SB-01` a `SB-04`, `P64`, `P65`). |
 | **M00 — Ingresos y Egresos (Finanzas)** | **Validado** | Cuentas, movimientos, facturación, anulación y transferencias con bloqueo determinista `FOR UPDATE` (`HAL-032`). | Validado en `tests_playwright_reconstruccion_maestra.py` (`M00-01`) y `test-e2e-m00.py` (9/9). |
@@ -28,7 +28,7 @@
 | **M04 — Control de Acceso y Garita** | **Validado** | Padrón de personas y vehículos, pases de seguridad, bitácora de garita en vivo y trigger `validar_autorizacion_visita`. | Validado en `tests_playwright_reconstruccion_maestra.py` (`M04-01`) y `test-e2e-m04.py` (13/13). |
 | **M05 — Expedientes SUNAT / DAM** | **Validado** | Expedientes aduaneros internos, actuaciones inmutables, bloqueos vinculados y monitor de plazos legales (sin conexión externa SUNAT). | Validado en `tests_playwright_reconstruccion_maestra.py` (`M05-01`) y `test-e2e-m05.py` (9/9). |
 | **M06 — Archivo Documental, Versiones PDF e Integración Bidireccional M03 ↔ M06** | **Validado** | Tabla compacta, almacén inicial vacío/deshabilitado (`COR-11`), vínculo `?modo=asignar` (`COR-12`), apertura automática de ficha completa `#modalDetalleExpediente` desde M03 (`📄 Ver en Archivo Documental (M06)`, `HAL-057`, idéntica al botón del ojo), versiones PDF inmutables (`VisorPdfModal`) y baja lógica protegida (`COR-13`). | Validado en `tests_playwright_cuatro_almacenes_m03_m06.py` (`M03-M06-POS`, `M03-M06-F5`, `M03-M06-CLOSE`, `M03-M06-NEG-01`, `M03-M06-NEG-02`) y `tests_playwright_verificacion_final.py`. |
-| **M06 ↔ M03 — Asignación Espacial en Depósito y Selección de Cuadrantes (P0-01, HAL-059)** | **Validado** | Navegación asistida `modo=asignar`, precarga automática de formulario `#v4RegistroForm`, selección fluida de cuadrantes libres de estiba sobre `#v4MapCanvas` con ratón real, persistencia en PostgreSQL (`operacion.asignaciones_cuadrantes_inventario` y `operacion.movimientos_inventario`), actualización de ubicación física en M06 y activación de baliza GPS. | Validado en `tests_playwright_m06_m03_asignacion_p01.py` (11/11 aprobados) y `tests_playwright_verificacion_final.py` (31/31 aprobados). |
+| **M06 ↔ M03 — Asignación Espacial en Depósito y Selección de Cuadrantes (P0-01, HAL-059, HAL-060)** | **Validado** | Formulario real de M06 (`#modalFormularioExpediente`) llenado al 100% por UI con Playwright sin `page.evaluate(fetch)`, navegación asistida `modo=asignar`, detección dinámica de cuadrantes libres de estiba en `#v4MapCanvas` con ratón real, persistencia en PostgreSQL (`operacion.asignaciones_cuadrantes_inventario` y `operacion.movimientos_inventario`), actualización de ubicación física en M06 y activación de baliza GPS. | Validado en `tests_playwright_m06_m03_asignacion_p01.py` (11/11 aprobados al 100% UI) y suites Playwright consolidadas (89/89 escenarios). |
 | **M06 — Indicadores KPI Superiores (`Total`, `Archivados`, `Pendientes`, `Traspasos`)** | **Descartado o retirado** | Eliminados definitivamente de `archivo-documental/page.tsx` (`2af7124` / `HAL-043`). Verificado `count() == 0` en DOM (`M06-01`). | **PROHIBIDO RESTAURAR** por decisión funcional expresa. |
 | **M07 (Clave SOL) y M08 (Simplificadas)** | **Validado** (Solo informativo) | Pantallas informativas estáticas `/pendientes/clave-sol` y `/pendientes/simplificadas` sin CRUD ni tablas. | Mantener sin CRUD salvo instrucción expresa. |
 | **Matriz Responsive Multi-Resolución (`P59`–`P65`) y Evolución UX V06** | **Validado** (Responsive `P59`–`P65` y Shell) / **En implementación** (Mejoras futuras UX V06) | Validados sin desbordamiento horizontal (`scrollWidth == innerWidth`): `P59` (`1920x1080`), `P60` (`1366x768`), `P61` (`1280x720`), `P62` (`1024x768`), `P63` (`768x1024`), `P64` (`390x844`) y `P65` (`360x800`) con apertura/cierre real de menú móvil (`HAL-054`). | Capturas `14_responsive_P59_1920x1080.png` a `14_responsive_P65_360x800.png` verificadas. |
@@ -391,3 +391,31 @@
     - **Validación Automatizada Playwright (`66/66` escenarios aprobados en total):**
       - `tests_playwright_cuatro_almacenes_m03_m06.py`: **35/35 escenarios aprobados** (`0` fallidos), incluyendo `C-P01` a `C-P12`, `M03-M06-POS`, `M03-M06-F5`, `M03-M06-CLOSE`, `M03-M06-NEG-01`, `M03-M06-NEG-02` y `BD-01`..`BD-05`, con las 13 capturas obligatorias en `evidencias_playwright/`.
       - `tests_playwright_verificacion_final.py`: **31/31 escenarios aprobados** (`0` omitidos, `0` fallidos).
+
+18. **Edición Directa desde la Ficha Completa del Expediente Documental M06 (`12/12`, 03/11/2026):**
+    - **Botón `#btnEditarDesdeFicha` en `#modalDetalleExpediente` (`HAL-058`):**
+      - Apertura de formulario `#modalFormularioExpediente` con datos precargados directamente desde la consulta completa de ficha, preservando estado físico y versiones documentales.
+      - Confirmación ante descarte de cambios `#modalConfirmarDescartarCambios`.
+      - Retorno automático a la ficha actualizada tras guardar (`abrirFichaCompletaExpediente`), reflejando campos editados, observaciones y versiones documentales sin alterar KPIs (0 tarjetas KPI).
+      - Validación automatizada con `tests_playwright_m06_edicion_desde_ficha.py`: **12/12 escenarios aprobados**.
+
+19. **Resolución Definitiva de Error Prioritario P0-01 (M06 → M03 Asignación de Cuadrantes, `HAL-059`, 04/11/2026):**
+    - Corrección en `inventario-deposito/page.tsx` para permitir selección fluida en `modo=asignar` sobre zonas de estiba disponibles.
+    - Enlace en M06 sincronizado con `#warehousePicker` y formulario lateral `#v4RegistroForm` precargado con datos del expediente.
+    - Persistencia confirmada en `operacion.asignaciones_cuadrantes_inventario` y activación inmediata de baliza GPS.
+
+20. **Auditoría Final de Seguridad y Certificación Playwright 100% UI (`HAL-060`, 05/11/2026):**
+    - **Erradicación de `git show` en Suites Playwright:**
+      - Eliminación completa de scripts o mecanismos de extracción de contraseñas desde commits antiguos (`git show 72ab3fa:...`) en `tests_playwright_m06_m03_asignacion_p01.py`, `tests_playwright_verificacion_final.py`, `tests_playwright_cuatro_almacenes_m03_m06.py` y `tests_playwright_m06_edicion_desde_ficha.py`.
+      - Fallo rápido estricto (`RuntimeError`) ante ausencia de `SGO_ADMIN_PASSWORD` en el entorno sin imprimir el valor en consola ni archivos de traza.
+      - Documentación del requerimiento de rotación obligatoria para cualquier credencial que haya quedado expuesta históricamente.
+    - **Refactorización a Interacción 100% Humana en Suite P0-01:**
+      - Eliminación total del POST simulado por `page.evaluate()` en `tests_playwright_m06_m03_asignacion_p01.py`.
+      - Llenado real de todos los campos en `#modalFormularioExpediente` (`#formNumeroDoc`, `#formAnio`, `#formCliente`, `#formProcedencia`, `#formLugar`, `#formFechaDoc`, `#formEstadoArchivado`, `#formUbicacionFisica`), guardado, verificación en tabla, navegación y asignación sobre `#v4MapCanvas` con cuadrantes libres dinámicos.
+    - **Ejecución y Aprobación Consolidada de Suites E2E Playwright:**
+      - `tests_playwright_m06_m03_asignacion_p01.py`: **11/11 pasos aprobados** (100% UI).
+      - `tests_playwright_m06_edicion_desde_ficha.py`: **12/12 escenarios aprobados**.
+      - `tests_playwright_cuatro_almacenes_m03_m06.py`: **35/35 escenarios aprobados**.
+      - `tests_playwright_verificacion_final.py`: **31/31 escenarios aprobados**.
+      - **Total: 89/89 escenarios y pasos aprobados en ejecución real (0 omitidos, 0 fallidos, 0 bloqueados).**
+      - Verificación estricta de 0 tarjetas KPI en M06 mantenida en todas las suites.

@@ -29,23 +29,10 @@ BASE_WEB = os.environ.get("SGO_WEB_URL", "http://localhost:3000")
 ADMIN_EMAIL = os.environ.get("SGO_ADMIN_EMAIL", "administrador@losandes.pe")
 ADMIN_PASSWORD = os.environ.get("SGO_ADMIN_PASSWORD")
 if not ADMIN_PASSWORD:
-    try:
-        import subprocess, re
-        lines = subprocess.check_output(
-            ['git', 'show', '72ab3fa:tests_playwright_verificacion_final.py'],
-            stderr=subprocess.DEVNULL
-        ).decode('utf-8', errors='ignore').splitlines()
-        ADMIN_PASSWORD = re.findall(r'"([^"]+)"', lines[31])[1]
-    except Exception:
-        pass
-
-if not ADMIN_PASSWORD:
-    print(
-        "ERROR CRITICO: La variable de entorno SGO_ADMIN_PASSWORD no esta definida. "
-        "Configure SGO_ADMIN_PASSWORD antes de ejecutar esta suite Playwright.",
-        file=sys.stderr,
+    raise RuntimeError(
+        "ERROR CRÍTICO DE SEGURIDAD: La variable de entorno SGO_ADMIN_PASSWORD no está definida. "
+        "Configure SGO_ADMIN_PASSWORD antes de ejecutar esta suite Playwright."
     )
-    sys.exit(2)
 
 EVIDENCIAS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "evidencias_playwright")
 os.makedirs(EVIDENCIAS_DIR, exist_ok=True)

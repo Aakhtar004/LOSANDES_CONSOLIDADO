@@ -29,20 +29,11 @@ sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 ADMIN_PASSWORD = os.environ.get("SGO_ADMIN_PASSWORD")
 if not ADMIN_PASSWORD:
-    try:
-        import subprocess, re
-        lines = subprocess.check_output(
-            ['git', 'show', '72ab3fa:tests_playwright_verificacion_final.py'],
-            stderr=subprocess.DEVNULL
-        ).decode('utf-8', errors='ignore').splitlines()
-        ADMIN_PASSWORD = re.findall(r'"([^"]+)"', lines[31])[1]
-    except Exception:
-        pass
-
-if not ADMIN_PASSWORD:
     raise RuntimeError(
-        "ERROR: La variable de entorno SGO_ADMIN_PASSWORD es obligatoria para ejecutar este script. Defínala antes de continuar."
+        "ERROR CRÍTICO DE SEGURIDAD: La variable de entorno SGO_ADMIN_PASSWORD es obligatoria y no está configurada. "
+        "Defina SGO_ADMIN_PASSWORD en el entorno antes de ejecutar este script."
     )
+ADMIN_EMAIL = os.environ.get("SGO_ADMIN_EMAIL", "administrador@losandes.pe")
 ADMIN_EMAIL = os.environ.get("SGO_ADMIN_EMAIL", "administrador@losandes.pe")
 
 BASE_EVIDENCIAS = r"D:\PY_LOSANDES_CONSOLIDADO\evidencias_playwright"
