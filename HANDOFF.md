@@ -4,7 +4,7 @@
 **Versión:** 1.3 (Auditoría Final de Seguridad y Pruebas: Erradicación git show HAL-060, Refactorización 100% UI en Flujo P0-01 M06→M03, 4 Almacenes Reales y Certificación Playwright `89/89`)
 **Fecha de actualización:** 5 de noviembre de 2026
 **Rama activa:** `feature/m03-multi-almacen-cuadrantes-pisos-v05`
-**Último commit confirmado en Git / GitHub:** `a89272a` (`docs: actualizar hash confirmado en HANDOFF (d6f38b3)`, 04/11/2026) sobre `d6f38b3` y `860c0b2`
+**Último commit confirmado en Git / GitHub:** `bf96a4f` (`feat(seguridad-pruebas): erradicacion de git show en suites playwright, refactorizacion 100% UI en flujo P0-01 y certificacion 89/89 (HAL-060)`, 05/11/2026) sobre `a89272a` y `d6f38b3`
 **Estado actual del proyecto:** Monolito modular (`gestion-operativa-api` NestJS 10 en puerto `4000` + `gestion-operativa-web` Next.js 15 en puerto `3000` + `Base_Datos_Gestion_Operativa_v06` PostgreSQL 17 en puerto `5433` con 13 migraciones) compilando con 0 errores TypeScript (`tsc --noEmit`), con el error prioritario P0-01 resuelto (creación de expediente 100% por UI en M06, selección de cuadrantes de estiba libres en `modo=asignar` sobre `#v4MapCanvas` de M03, guardado en PostgreSQL y reflejo en M06 con GPS), erradicación absoluta de lectura de contraseñas mediante `git show` (HAL-060), edición directa desde la ficha completa de M06, 4 almacenes reales con 2 pisos en Almacén C y validación integral Playwright al **100% (`11/11` en `tests_playwright_m06_m03_asignacion_p01.py` + `12/12` en `tests_playwright_m06_edicion_desde_ficha.py` + `35/35` en `tests_playwright_cuatro_almacenes_m03_m06.py` + `31/31` en `tests_playwright_verificacion_final.py` = `89/89` escenarios aprobados, `0` fallidos, `0` omitidos)**.
 
 ---
