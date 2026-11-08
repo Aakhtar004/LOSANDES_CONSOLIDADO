@@ -1,15 +1,15 @@
 # Guía de Ejecución y Validación Local
 
 **Proyecto:** Sistema de Gestión Operativa — Los Andes de América
-**Versión:** 0.9 (Consolidado M03–M06 V05, Playwright Exclusivo y Sanitización de Credenciales)
-**Última actualización:** 2 de noviembre de 2026
+**Versión:** 1.0 (Consolidado M03–M06 V05, Registro Unificado de Ingresos, Extracción PDF, Integraciones IA Cifradas y Playwright Exclusivo)
+**Última actualización:** 8 de noviembre de 2026
 
 ## 1. Requisitos del Entorno
 
 - Docker Desktop con Docker Compose v2 (Engine 28+, Compose v2.39+).
 - Node.js v20+ o v22+ LTS (instalado: v22.16.0).
 - pnpm 9+ u 11+ (instalado: 11.25.0) o npm.
-- Python 3.11+ (instalado: Python 3.13.4) con biblioteca `requests` instalada.
+- Python 3.11+ (instalado: Python 3.13.4) con bibliotecas `requests`, `playwright` y `pymupdf` instaladas.
 
 ---
 
@@ -26,7 +26,7 @@ docker compose ps
 docker compose exec base-datos pg_isready -U administrador_bd -d gestion_operativa
 ```
 
-### 2.2 Aplicación de Migraciones Versionadas (01 a 13)
+### 2.2 Aplicación de Migraciones Versionadas (01 a 14)
 
 ```powershell
 cd d:\PY_LOSANDES_CONSOLIDADO\Base_Datos_Gestion_Operativa_v06
@@ -58,6 +58,8 @@ docker compose exec base-datos psql -X -U administrador_bd -d gestion_operativa 
 
 ```powershell
 cd d:\PY_LOSANDES_CONSOLIDADO\gestion-operativa-api
+# Opcional: definir llave maestra de 32 bytes para cifrado autenticado AES-256-GCM de credenciales IA:
+# $env:SGO_IA_MASTER_KEY = "<clave_maestra_local_segura>"
 pnpm install
 pnpm run build
 pnpm run start:prod
@@ -89,6 +91,10 @@ cd d:\PY_LOSANDES_CONSOLIDADO
 $env:SGO_ADMIN_PASSWORD = "<su_contrasena_administrador_local>"
 
 # Suites Funcionales y E2E Oficiales (Playwright Chromium):
+python tests_playwright_m03_m06_unificado_pdf_ia.py  # Registro unificado M03<->M06, extracción PDF e IA multiproveedor (20/20)
+python tests_playwright_m06_m03_asignacion_p01.py    # Flujo P0-01 M06 -> M03 creación 100% UI y asignación espacial (11/11)
+python tests_playwright_m06_edicion_desde_ficha.py   # Edición directa desde ficha completa de M06 y RBAC (12/12)
+python tests_playwright_cuatro_almacenes_m03_m06.py  # 4 almacenes reales (A, B, C con 2 pisos, D) y enlace M03->M06 (35/35)
 python tests_playwright_reconstruccion_maestra.py    # Reconstrucción y validación integral M00-M08 (23/23)
 python tests_playwright_estiba_reglas.py             # Reglas de negocio de estiba RN-01 a RN-10 y CAD (18/18)
 python tests_playwright_persistencia_gps.py          # Persistencia de ocupación naranja vs GPS y F5 (10/10)

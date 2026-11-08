@@ -9,6 +9,9 @@ import {
   IsInt,
   Min,
   Max,
+  IsNumber,
+  IsArray,
+  IsBoolean,
 } from 'class-validator';
 
 export class CrearUbicacionArchivoDto {
@@ -87,6 +90,36 @@ export class VincularDocumentoDigitalDto {
   documentoId!: string;
 }
 
+export class ProcesarPdfIngresoDto {
+  @IsNotEmpty({ message: 'El nombre del archivo PDF es obligatorio' })
+  @IsString()
+  nombreArchivo!: string;
+
+  @IsNotEmpty({ message: 'El contenido del archivo PDF en Base64 es obligatorio' })
+  @IsString()
+  archivoBase64!: string;
+
+  @IsOptional()
+  @IsString()
+  tipoMime?: string;
+
+  @IsOptional()
+  @IsIn(['local', 'ia'], { message: 'El modo de extracción debe ser local o ia' })
+  modoExtraccion?: 'local' | 'ia';
+
+  @IsOptional()
+  @IsIn(['google', 'openai', 'anthropic'])
+  proveedorIa?: 'google' | 'openai' | 'anthropic';
+
+  @IsOptional()
+  @IsString()
+  modeloIa?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  consentimientoIaExpreso?: boolean;
+}
+
 export class CrearExpedienteDocumentalDto {
   @IsNotEmpty({ message: 'El tipo de movimiento es obligatorio' })
   @IsIn(['ingreso', 'salida'], { message: 'Tipo de movimiento debe ser ingreso o salida' })
@@ -95,6 +128,14 @@ export class CrearExpedienteDocumentalDto {
   @IsNotEmpty({ message: 'El número de documento es obligatorio' })
   @IsString()
   numeroDocumento!: string;
+
+  @IsOptional()
+  @IsString()
+  numeroIngresoOperativo?: string;
+
+  @IsOptional()
+  @IsString()
+  numeroManifiesto?: string;
 
   @IsNotEmpty({ message: 'El año es obligatorio' })
   @IsInt({ message: 'El año debe ser un número entero' })
@@ -110,6 +151,10 @@ export class CrearExpedienteDocumentalDto {
   @IsString()
   clienteNombre!: string;
 
+  @IsOptional()
+  @IsString()
+  clienteRuc?: string;
+
   @IsNotEmpty({ message: 'La procedencia es obligatoria' })
   @IsString()
   procedencia!: string;
@@ -117,6 +162,68 @@ export class CrearExpedienteDocumentalDto {
   @IsNotEmpty({ message: 'El lugar es obligatorio' })
   @IsString()
   lugar!: string;
+
+  @IsOptional()
+  @IsString()
+  viaTransporte?: string;
+
+  @IsOptional()
+  @IsString()
+  tipoDocumentoTransporte?: string;
+
+  @IsOptional()
+  @IsString()
+  numeroDocumentoTransporte?: string;
+
+  @IsOptional()
+  @IsString()
+  formaEnvio?: string;
+
+  @IsOptional()
+  @IsString()
+  empresaTransportista?: string;
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  placasTransporte?: string[];
+
+  @IsOptional()
+  @IsString()
+  depositoFrancoRazonSocial?: string;
+
+  @IsOptional()
+  @IsString()
+  depositoFrancoDireccion?: string;
+
+  @IsOptional()
+  @IsNumber()
+  valorFobTotal?: number | null;
+
+  @IsOptional()
+  @IsNumber()
+  valorSeguro?: number | null;
+
+  @IsOptional()
+  @IsNumber()
+  valorFlete?: number | null;
+
+  @IsOptional()
+  @IsNumber()
+  valorCifTotal?: number | null;
+
+  @IsOptional()
+  @IsString()
+  descripcionGeneralMercancia?: string;
+
+  @IsOptional()
+  @IsIn(['manual', 'pdf_asistido', 'pdf_ia_asistido', 'sincronizado_m03'])
+  origenRegistro?: 'manual' | 'pdf_asistido' | 'pdf_ia_asistido' | 'sincronizado_m03';
+
+  @IsOptional()
+  @ValidateIf((o) => o.procesamientoPdfId !== null && o.procesamientoPdfId !== undefined && o.procesamientoPdfId !== '')
+  @IsUUID('4')
+  procesamientoPdfId?: string;
 
   @IsOptional()
   @IsUUID('4', { message: 'El ID de almacén debe ser UUID' })
@@ -129,6 +236,11 @@ export class CrearExpedienteDocumentalDto {
   @IsNotEmpty({ message: 'La fecha del documento es obligatoria' })
   @IsDateString({}, { message: 'Fecha de documento no válida' })
   fechaDocumento!: string;
+
+  @IsOptional()
+  @ValidateIf((o) => o.fechaIngresoDeposito !== null && o.fechaIngresoDeposito !== undefined && o.fechaIngresoDeposito !== '')
+  @IsDateString({}, { message: 'Fecha de ingreso al depósito no válida' })
+  fechaIngresoDeposito?: string | null;
 
   @IsNotEmpty({ message: 'El número de parte es obligatorio' })
   @IsInt({ message: 'El número de parte debe ser un número entero' })
@@ -180,6 +292,14 @@ export class ActualizarExpedienteDocumentalDto {
   numeroDocumento?: string;
 
   @IsOptional()
+  @IsString()
+  numeroIngresoOperativo?: string | null;
+
+  @IsOptional()
+  @IsString()
+  numeroManifiesto?: string | null;
+
+  @IsOptional()
   @IsInt()
   @Min(1980)
   @Max(2100)
@@ -196,11 +316,72 @@ export class ActualizarExpedienteDocumentalDto {
 
   @IsOptional()
   @IsString()
+  clienteRuc?: string | null;
+
+  @IsOptional()
+  @IsString()
   procedencia?: string;
 
   @IsOptional()
   @IsString()
   lugar?: string;
+
+  @IsOptional()
+  @IsString()
+  viaTransporte?: string | null;
+
+  @IsOptional()
+  @IsString()
+  tipoDocumentoTransporte?: string | null;
+
+  @IsOptional()
+  @IsString()
+  numeroDocumentoTransporte?: string | null;
+
+  @IsOptional()
+  @IsString()
+  formaEnvio?: string | null;
+
+  @IsOptional()
+  @IsString()
+  empresaTransportista?: string | null;
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  placasTransporte?: string[];
+
+  @IsOptional()
+  @IsString()
+  depositoFrancoRazonSocial?: string | null;
+
+  @IsOptional()
+  @IsString()
+  depositoFrancoDireccion?: string | null;
+
+  @IsOptional()
+  @ValidateIf((o) => o.valorFobTotal !== null && o.valorFobTotal !== undefined)
+  @IsNumber()
+  valorFobTotal?: number | null;
+
+  @IsOptional()
+  @ValidateIf((o) => o.valorSeguro !== null && o.valorSeguro !== undefined)
+  @IsNumber()
+  valorSeguro?: number | null;
+
+  @IsOptional()
+  @ValidateIf((o) => o.valorFlete !== null && o.valorFlete !== undefined)
+  @IsNumber()
+  valorFlete?: number | null;
+
+  @IsOptional()
+  @ValidateIf((o) => o.valorCifTotal !== null && o.valorCifTotal !== undefined)
+  @IsNumber()
+  valorCifTotal?: number | null;
+
+  @IsOptional()
+  @IsString()
+  descripcionGeneralMercancia?: string | null;
 
   @IsOptional()
   @ValidateIf((o) => o.almacenId !== null && o.almacenId !== undefined && o.almacenId !== '')
@@ -210,6 +391,11 @@ export class ActualizarExpedienteDocumentalDto {
   @IsOptional()
   @IsDateString()
   fechaDocumento?: string;
+
+  @IsOptional()
+  @ValidateIf((o) => o.fechaIngresoDeposito !== null && o.fechaIngresoDeposito !== undefined && o.fechaIngresoDeposito !== '')
+  @IsDateString()
+  fechaIngresoDeposito?: string | null;
 
   @IsOptional()
   @IsInt()

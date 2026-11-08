@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { ClienteApi } from '@/compartido/cliente-api';
 import { useAutenticacion } from '@/proveedores/proveedor-autenticacion';
 import { VisorPdfModal, ArchivoPdfInfo } from '@/compartido/componentes/visor-pdf-modal';
+import { BloqueExtraccionPdfM06 } from './bloque-extraccion-pdf';
 import {
   FileText,
   FileCheck2,
@@ -100,6 +101,26 @@ export interface ExpedienteDocumental {
   pisoNumeroUbicado?: number | null;
   nivelEdificioIdUbicado?: string | null;
   adjuntos?: AdjuntoItem[];
+  informacionGeneralId?: string | null;
+  numeroIngresoOperativo?: string | null;
+  numeroManifiesto?: string | null;
+  fechaIngresoDeposito?: string | null;
+  clienteRuc?: string | null;
+  viaTransporte?: string | null;
+  tipoDocumentoTransporte?: string | null;
+  numeroDocumentoTransporte?: string | null;
+  formaEnvio?: string | null;
+  empresaTransportista?: string | null;
+  placasTransporte?: string[];
+  depositoFrancoRazonSocial?: string | null;
+  depositoFrancoDireccion?: string | null;
+  valorFobTotal?: number | null;
+  valorSeguro?: number | null;
+  valorFlete?: number | null;
+  valorCifTotal?: number | null;
+  descripcionGeneralMercancia?: string | null;
+  origenRegistro?: string | null;
+  procesamientoPdfId?: string | null;
 }
 
 function estaUbicadoEnDeposito(exp: ExpedienteDocumental | null | undefined): boolean {
@@ -189,19 +210,47 @@ function ContenidoControlDocumental() {
   // Formulario nuevo/editar
   const [formTipo, setFormTipo] = useState<TipoMovimiento>('ingreso');
   const [formNumero, setFormNumero] = useState('');
+  const [formNumeroIngresoOp, setFormNumeroIngresoOp] = useState('');
+  const [formNumeroManifiesto, setFormNumeroManifiesto] = useState('');
   const [formAnio, setFormAnio] = useState(new Date().getFullYear());
   const [formClienteId, setFormClienteId] = useState('');
   const [formClienteNombre, setFormClienteNombre] = useState('');
+  const [formClienteRuc, setFormClienteRuc] = useState('');
   const [formProcedencia, setFormProcedencia] = useState('');
   const [formLugar, setFormLugar] = useState('Almacén Principal');
   const [formAlmacenId, setFormAlmacenId] = useState('');
   const [formFechaDoc, setFormFechaDoc] = useState(new Date().toISOString().slice(0, 10));
+  const [formFechaIngresoDeposito, setFormFechaIngresoDeposito] = useState('');
+  const [formViaTransporte, setFormViaTransporte] = useState('');
+  const [formTipoDocTransporte, setFormTipoDocTransporte] = useState('');
+  const [formNumeroDocTransporte, setFormNumeroDocTransporte] = useState('');
+  const [formFormaEnvio, setFormFormaEnvio] = useState('');
+  const [formEmpresaTransportista, setFormEmpresaTransportista] = useState('');
+  const [formPlacasTransporteTexto, setFormPlacasTransporteTexto] = useState('');
+  const [formDepositoFrancoRazon, setFormDepositoFrancoRazon] = useState('');
+  const [formDepositoFrancoDireccion, setFormDepositoFrancoDireccion] = useState('');
+  const [formValorFob, setFormValorFob] = useState('');
+  const [formValorSeguro, setFormValorSeguro] = useState('');
+  const [formValorFlete, setFormValorFlete] = useState('');
+  const [formValorCif, setFormValorCif] = useState('');
+  const [formOrigenRegistro, setFormOrigenRegistro] = useState<'manual' | 'pdf_asistido' | 'pdf_ia_asistido'>('manual');
+  const [formProcesamientoPdfId, setFormProcesamientoPdfId] = useState<string | null>(null);
+  const [mostrarSeccionEconomica, setMostrarSeccionEconomica] = useState(false);
   const [formParte, setFormParte] = useState(1);
   const [formTotalPartes, setFormTotalPartes] = useState(1);
   const [formEstado, setFormEstado] = useState<EstadoDocumentacion>('archivado_fisico');
   const [formMotivoPendiente, setFormMotivoPendiente] = useState('');
   const [formUbicacionFisica, setFormUbicacionFisica] = useState('');
   const [formObservaciones, setFormObservaciones] = useState('');
+
+  const parsearPlacasTexto = (texto: string): string[] => {
+    if (!texto || !texto.trim()) return [];
+    const partes = texto
+      .split(/[,;/\s]+/)
+      .map((p) => p.trim().toUpperCase().replace(/[^A-Z0-9-]/g, ''))
+      .filter((p) => p.length >= 4);
+    return Array.from(new Set(partes));
+  };
 
   // Adjunto PDF en formulario
   const [archivoPdf, setArchivoPdf] = useState<{
@@ -474,16 +523,35 @@ function ContenidoControlDocumental() {
     setSubiendoPdf(true);
     setError(null);
     try {
+      const listaPlacas = parsearPlacasTexto(formPlacasTransporteTexto);
       await ClienteApi.post('/archivo/expedientes-documentales', {
         tipoMovimiento: formTipo,
         numeroDocumento: formNumero.trim(),
+        numeroIngresoOperativo: formNumeroIngresoOp.trim() || formNumero.trim(),
+        numeroManifiesto: formNumeroManifiesto.trim() || undefined,
         anio: Number(formAnio),
         clienteId: formClienteId || undefined,
         clienteNombre: formClienteNombre.trim(),
+        clienteRuc: formClienteRuc.trim() || undefined,
         procedencia: formProcedencia.trim() || 'Nacional / Local',
         lugar: formLugar.trim() || 'Almacén Principal',
         almacenId: formAlmacenId || undefined,
         fechaDocumento: formFechaDoc,
+        fechaIngresoDeposito: formFechaIngresoDeposito ? formFechaIngresoDeposito : undefined,
+        viaTransporte: formViaTransporte.trim() || undefined,
+        tipoDocumentoTransporte: formTipoDocTransporte.trim() || undefined,
+        numeroDocumentoTransporte: formNumeroDocTransporte.trim() || undefined,
+        formaEnvio: formFormaEnvio.trim() || undefined,
+        empresaTransportista: formEmpresaTransportista.trim() || undefined,
+        placasTransporte: listaPlacas.length > 0 ? listaPlacas : undefined,
+        depositoFrancoRazonSocial: formDepositoFrancoRazon.trim() || undefined,
+        depositoFrancoDireccion: formDepositoFrancoDireccion.trim() || undefined,
+        valorFobTotal: formValorFob !== '' ? Number(formValorFob) : undefined,
+        valorSeguro: formValorSeguro !== '' ? Number(formValorSeguro) : undefined,
+        valorFlete: formValorFlete !== '' ? Number(formValorFlete) : undefined,
+        valorCifTotal: formValorCif !== '' ? Number(formValorCif) : undefined,
+        origenRegistro: formOrigenRegistro,
+        procesamientoPdfId: formProcesamientoPdfId || undefined,
         numeroParte: Number(formParte),
         totalPartes: Number(formTotalPartes),
         estado: formEstado,
@@ -531,16 +599,33 @@ function ContenidoControlDocumental() {
     const debiaVolverAFicha = Boolean(volverAFichaTrasEdicion);
     setSubiendoPdf(true);
     try {
+      const listaPlacas = parsearPlacasTexto(formPlacasTransporteTexto);
       await ClienteApi.patch(`/archivo/expedientes-documentales/${idEditado}`, {
         tipoMovimiento: formTipo,
         numeroDocumento: formNumero.trim(),
+        numeroIngresoOperativo: formNumeroIngresoOp.trim() || formNumero.trim(),
+        numeroManifiesto: formNumeroManifiesto.trim() || null,
         anio: Number(formAnio),
         clienteId: formClienteId ? formClienteId : null,
         clienteNombre: formClienteNombre.trim(),
+        clienteRuc: formClienteRuc.trim() || null,
         procedencia: formProcedencia.trim(),
         lugar: formLugar.trim(),
         almacenId: formAlmacenId ? formAlmacenId : null,
         fechaDocumento: formFechaDoc,
+        fechaIngresoDeposito: formFechaIngresoDeposito ? formFechaIngresoDeposito : null,
+        viaTransporte: formViaTransporte.trim() || null,
+        tipoDocumentoTransporte: formTipoDocTransporte.trim() || null,
+        numeroDocumentoTransporte: formNumeroDocTransporte.trim() || null,
+        formaEnvio: formFormaEnvio.trim() || null,
+        empresaTransportista: formEmpresaTransportista.trim() || null,
+        placasTransporte: listaPlacas,
+        depositoFrancoRazonSocial: formDepositoFrancoRazon.trim() || null,
+        depositoFrancoDireccion: formDepositoFrancoDireccion.trim() || null,
+        valorFobTotal: formValorFob !== '' ? Number(formValorFob) : null,
+        valorSeguro: formValorSeguro !== '' ? Number(formValorSeguro) : null,
+        valorFlete: formValorFlete !== '' ? Number(formValorFlete) : null,
+        valorCifTotal: formValorCif !== '' ? Number(formValorCif) : null,
         numeroParte: Number(formParte),
         totalPartes: Number(formTotalPartes),
         estado: formEstado,
@@ -615,13 +700,31 @@ function ContenidoControlDocumental() {
     setModalEditar(exp);
     setFormTipo(exp.tipoMovimiento);
     setFormNumero(exp.numeroDocumento);
+    setFormNumeroIngresoOp(exp.numeroIngresoOperativo || exp.numeroDocumento || '');
+    setFormNumeroManifiesto(exp.numeroManifiesto || '');
     setFormAnio(exp.anio);
     setFormClienteId(exp.clienteId || '');
     setFormClienteNombre(exp.clienteNombre);
+    setFormClienteRuc(exp.clienteRuc || '');
     setFormProcedencia(exp.procedencia);
     setFormLugar(exp.lugar);
     setFormAlmacenId(exp.almacenId || exp.almacenIdUbicado || '');
     setFormFechaDoc(exp.fechaDocumento ? exp.fechaDocumento.slice(0, 10) : '');
+    setFormFechaIngresoDeposito(exp.fechaIngresoDeposito ? exp.fechaIngresoDeposito.slice(0, 10) : '');
+    setFormViaTransporte(exp.viaTransporte || '');
+    setFormTipoDocTransporte(exp.tipoDocumentoTransporte || '');
+    setFormNumeroDocTransporte(exp.numeroDocumentoTransporte || '');
+    setFormFormaEnvio(exp.formaEnvio || '');
+    setFormEmpresaTransportista(exp.empresaTransportista || '');
+    setFormPlacasTransporteTexto(Array.isArray(exp.placasTransporte) ? exp.placasTransporte.join(', ') : '');
+    setFormDepositoFrancoRazon(exp.depositoFrancoRazonSocial || '');
+    setFormDepositoFrancoDireccion(exp.depositoFrancoDireccion || '');
+    setFormValorFob(exp.valorFobTotal !== null && exp.valorFobTotal !== undefined ? String(exp.valorFobTotal) : '');
+    setFormValorSeguro(exp.valorSeguro !== null && exp.valorSeguro !== undefined ? String(exp.valorSeguro) : '');
+    setFormValorFlete(exp.valorFlete !== null && exp.valorFlete !== undefined ? String(exp.valorFlete) : '');
+    setFormValorCif(exp.valorCifTotal !== null && exp.valorCifTotal !== undefined ? String(exp.valorCifTotal) : '');
+    setFormOrigenRegistro((exp.origenRegistro as any) || 'manual');
+    setFormProcesamientoPdfId(exp.procesamientoPdfId || null);
     setFormParte(exp.numeroParte);
     setFormTotalPartes(exp.totalPartes);
     setFormEstado(exp.estado);
@@ -634,13 +737,32 @@ function ContenidoControlDocumental() {
   const resetearFormulario = () => {
     setFormTipo('ingreso');
     setFormNumero('');
+    setFormNumeroIngresoOp('');
+    setFormNumeroManifiesto('');
     setFormAnio(new Date().getFullYear());
     setFormClienteId('');
     setFormClienteNombre('');
+    setFormClienteRuc('');
     setFormProcedencia('');
     setFormLugar('Almacén Principal');
     setFormAlmacenId('');
     setFormFechaDoc(new Date().toISOString().slice(0, 10));
+    setFormFechaIngresoDeposito('');
+    setFormViaTransporte('');
+    setFormTipoDocTransporte('');
+    setFormNumeroDocTransporte('');
+    setFormFormaEnvio('');
+    setFormEmpresaTransportista('');
+    setFormPlacasTransporteTexto('');
+    setFormDepositoFrancoRazon('');
+    setFormDepositoFrancoDireccion('');
+    setFormValorFob('');
+    setFormValorSeguro('');
+    setFormValorFlete('');
+    setFormValorCif('');
+    setFormOrigenRegistro('manual');
+    setFormProcesamientoPdfId(null);
+    setMostrarSeccionEconomica(false);
     setFormParte(1);
     setFormTotalPartes(1);
     setFormEstado('archivado_fisico');
@@ -1312,6 +1434,67 @@ function ContenidoControlDocumental() {
             {/* Formulario */}
             <form onSubmit={modalNuevo ? handleCrearExpediente : handleGuardarEdicion} className="flex flex-col flex-1 min-h-0 overflow-hidden">
               <div className="flex-1 overflow-y-auto px-6 py-5 space-y-4">
+              {modalNuevo && formTipo === 'ingreso' && (
+                <BloqueExtraccionPdfM06
+                  valoresActuales={{
+                    numeroDocumento: formNumero,
+                    numeroIngresoOperativo: formNumeroIngresoOp,
+                    numeroManifiesto: formNumeroManifiesto,
+                    anio: formAnio,
+                    fechaDocumento: formFechaDoc,
+                    fechaIngresoDeposito: formFechaIngresoDeposito,
+                    clienteNombre: formClienteNombre,
+                    clienteRuc: formClienteRuc,
+                    procedencia: formProcedencia,
+                    lugar: formLugar,
+                    viaTransporte: formViaTransporte,
+                    tipoDocumentoTransporte: formTipoDocTransporte,
+                    numeroDocumentoTransporte: formNumeroDocTransporte,
+                    formaEnvio: formFormaEnvio,
+                    empresaTransportista: formEmpresaTransportista,
+                    placasTransporte: parsearPlacasTexto(formPlacasTransporteTexto),
+                    depositoFrancoRazonSocial: formDepositoFrancoRazon,
+                    depositoFrancoDireccion: formDepositoFrancoDireccion,
+                    valorFobTotal: formValorFob,
+                    valorSeguro: formValorSeguro,
+                    valorFlete: formValorFlete,
+                    valorCifTotal: formValorCif,
+                  }}
+                  onAplicarDatosExtraidos={(datos, meta) => {
+                    if (datos.numeroDocumento !== undefined) setFormNumero(datos.numeroDocumento);
+                    if (datos.numeroIngresoOperativo !== undefined) setFormNumeroIngresoOp(datos.numeroIngresoOperativo);
+                    if (datos.numeroManifiesto !== undefined) setFormNumeroManifiesto(datos.numeroManifiesto);
+                    if (datos.anio !== undefined) setFormAnio(datos.anio);
+                    if (datos.fechaDocumento !== undefined) setFormFechaDoc(datos.fechaDocumento);
+                    if (datos.fechaIngresoDeposito !== undefined) setFormFechaIngresoDeposito(datos.fechaIngresoDeposito);
+                    if (datos.clienteNombre !== undefined) setFormClienteNombre(datos.clienteNombre);
+                    if (datos.clienteRuc !== undefined) setFormClienteRuc(datos.clienteRuc);
+                    if (datos.procedencia !== undefined) setFormProcedencia(datos.procedencia);
+                    if (datos.lugar !== undefined) setFormLugar(datos.lugar);
+                    if (datos.viaTransporte !== undefined) setFormViaTransporte(datos.viaTransporte);
+                    if (datos.tipoDocumentoTransporte !== undefined) setFormTipoDocTransporte(datos.tipoDocumentoTransporte);
+                    if (datos.numeroDocumentoTransporte !== undefined) setFormNumeroDocTransporte(datos.numeroDocumentoTransporte);
+                    if (datos.formaEnvio !== undefined) setFormFormaEnvio(datos.formaEnvio);
+                    if (datos.empresaTransportista !== undefined) setFormEmpresaTransportista(datos.empresaTransportista);
+                    if (Array.isArray(datos.placasTransporte)) {
+                      setFormPlacasTransporteTexto(datos.placasTransporte.join(', '));
+                    }
+                    if (datos.depositoFrancoRazonSocial !== undefined) setFormDepositoFrancoRazon(datos.depositoFrancoRazonSocial);
+                    if (datos.depositoFrancoDireccion !== undefined) setFormDepositoFrancoDireccion(datos.depositoFrancoDireccion);
+                    if (datos.valorFobTotal !== undefined) setFormValorFob(datos.valorFobTotal);
+                    if (datos.valorSeguro !== undefined) setFormValorSeguro(datos.valorSeguro);
+                    if (datos.valorFlete !== undefined) setFormValorFlete(datos.valorFlete);
+                    if (datos.valorCifTotal !== undefined) setFormValorCif(datos.valorCifTotal);
+                    setFormOrigenRegistro(meta.origenRegistro);
+                    setFormProcesamientoPdfId(meta.procesamientoPdfId);
+                    setArchivoPdf(meta.archivoPdf);
+                    if (datos.valorFobTotal || datos.valorCifTotal || datos.depositoFrancoRazonSocial) {
+                      setMostrarSeccionEconomica(true);
+                    }
+                  }}
+                />
+              )}
+
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 {/* Tipo de movimiento */}
                 <div>
@@ -1333,12 +1516,12 @@ function ContenidoControlDocumental() {
                 {/* Número de documento */}
                 <div>
                   <label htmlFor="formNumeroDoc" className="text-xs font-bold text-slate-700 dark:text-slate-200 block mb-1">
-                    N° Documento (ej. 0501/26) *
+                    N° Declaración / Documento *
                   </label>
                   <input
                     id="formNumeroDoc"
                     type="text"
-                    placeholder="0501/26"
+                    placeholder="000748/25-26"
                     value={formNumero}
                     onChange={(e) => setFormNumero(e.target.value)}
                     className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 focus:ring-2 focus:ring-blue-600 focus:border-blue-600 text-slate-900 dark:text-slate-100 font-mono shadow-2xs placeholder:text-slate-400 dark:placeholder:text-slate-500"
@@ -1362,11 +1545,55 @@ function ContenidoControlDocumental() {
                 </div>
               </div>
 
-              {/* Cliente o Empresa */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {/* Identificadores adicionales: N° Ingreso Operativo, N° Manifiesto, Fecha Ingreso Depósito */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
+                  <label htmlFor="formNumeroIngresoOp" className="text-xs font-bold text-slate-700 dark:text-slate-200 block mb-1">
+                    N° Ingreso Operativo (M03)
+                  </label>
+                  <input
+                    id="formNumeroIngresoOp"
+                    type="text"
+                    placeholder="Igual al N° Declaración si se omite"
+                    value={formNumeroIngresoOp}
+                    onChange={(e) => setFormNumeroIngresoOp(e.target.value)}
+                    className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-mono shadow-2xs placeholder:text-slate-400 dark:placeholder:text-slate-500"
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="formNumeroManifiesto" className="text-xs font-bold text-slate-700 dark:text-slate-200 block mb-1">
+                    N° de Manifiesto
+                  </label>
+                  <input
+                    id="formNumeroManifiesto"
+                    type="text"
+                    placeholder="Opcional"
+                    value={formNumeroManifiesto}
+                    onChange={(e) => setFormNumeroManifiesto(e.target.value)}
+                    className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-mono shadow-2xs placeholder:text-slate-400 dark:placeholder:text-slate-500"
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="formFechaIngresoDeposito" className="text-xs font-bold text-slate-700 dark:text-slate-200 block mb-1">
+                    Fecha Ingreso al Depósito
+                  </label>
+                  <input
+                    id="formFechaIngresoDeposito"
+                    type="date"
+                    value={formFechaIngresoDeposito}
+                    onChange={(e) => setFormFechaIngresoDeposito(e.target.value)}
+                    className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-medium shadow-2xs"
+                  />
+                </div>
+              </div>
+
+              {/* Cliente o Empresa y RUC */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="sm:col-span-2">
                   <label className="text-xs font-bold text-slate-700 dark:text-slate-200 block mb-1">
-                    Cliente o Empresa Propietaria *
+                    Cliente / Usuario o Empresa Propietaria *
                   </label>
                   {clientes.length > 0 ? (
                     <div className="space-y-1.5">
@@ -1376,7 +1603,10 @@ function ContenidoControlDocumental() {
                           const cliId = e.target.value;
                           setFormClienteId(cliId);
                           const encontrado = clientes.find((c) => c.id === cliId);
-                          if (encontrado) setFormClienteNombre(encontrado.nombre);
+                          if (encontrado) {
+                            setFormClienteNombre(encontrado.nombre);
+                            if (encontrado.numeroDocumento) setFormClienteRuc(encontrado.numeroDocumento);
+                          }
                         }}
                         className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-medium shadow-2xs"
                       >
@@ -1410,36 +1640,44 @@ function ContenidoControlDocumental() {
                   )}
                 </div>
 
-                {/* Almacén relacionado (COR-11: inicia vacío y bloqueado en alta; se asigna en M03) */}
-                <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <label className="text-xs font-bold text-slate-700 dark:text-slate-200">
-                      Almacén Relacionado
+                <div className="space-y-2">
+                  <div>
+                    <label htmlFor="formClienteRuc" className="text-xs font-bold text-slate-700 dark:text-slate-200 block mb-1">
+                      RUC / Documento Fiscal
                     </label>
-                    {!modalEditar && (
-                      <span className="text-[10px] text-slate-500 font-medium">Asignación física en M03</span>
-                    )}
+                    <input
+                      id="formClienteRuc"
+                      type="text"
+                      placeholder="20609459710"
+                      value={formClienteRuc}
+                      onChange={(e) => setFormClienteRuc(e.target.value)}
+                      className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-mono shadow-2xs placeholder:text-slate-400 dark:placeholder:text-slate-500"
+                    />
                   </div>
-                  <select
-                    id="exp-form-almacen"
-                    value={formAlmacenId}
-                    onChange={(e) => setFormAlmacenId(e.target.value)}
-                    disabled={!modalEditar}
-                    className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-medium shadow-2xs disabled:bg-slate-100 dark:disabled:bg-slate-900 disabled:text-slate-500 disabled:cursor-not-allowed"
-                    title={!modalEditar ? "El almacén se asigna físicamente desde Depósito e Inventario (M03) al registrar la mercancía." : undefined}
-                  >
-                    <option value="">-- Sin asignar (se define en Depósito M03) --</option>
-                    {almacenes.map((a) => (
-                      <option key={a.id} value={a.id}>
-                        {a.codigo} - {a.nombre}
-                      </option>
-                    ))}
-                  </select>
-                  {!modalEditar && (
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 italic">
-                      ℹ️ El almacén y cuadrantes se asignan en M03 (Depósito) al ubicar la mercancía.
-                    </p>
-                  )}
+
+                  {/* Almacén relacionado (COR-11: inicia vacío y bloqueado en alta; se asigna en M03) */}
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                        Almacén Relacionado
+                      </label>
+                    </div>
+                    <select
+                      id="exp-form-almacen"
+                      value={formAlmacenId}
+                      onChange={(e) => setFormAlmacenId(e.target.value)}
+                      disabled={!modalEditar}
+                      className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-medium shadow-2xs disabled:bg-slate-100 dark:disabled:bg-slate-900 disabled:text-slate-500 disabled:cursor-not-allowed"
+                      title={!modalEditar ? "El almacén se asigna físicamente desde Depósito e Inventario (M03) al registrar la mercancía." : undefined}
+                    >
+                      <option value="">-- Se define en Depósito M03 --</option>
+                      {almacenes.map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.codigo} - {a.nombre}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
               </div>
 
@@ -1452,7 +1690,7 @@ function ContenidoControlDocumental() {
                   <input
                     id="formProcedencia"
                     type="text"
-                    placeholder="ej. Callao / Aduana / Local"
+                    placeholder="ej. DEL EXTERIOR / Resto del Territorio"
                     value={formProcedencia}
                     onChange={(e) => setFormProcedencia(e.target.value)}
                     className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-medium shadow-2xs placeholder:text-slate-400 dark:placeholder:text-slate-500"
@@ -1462,12 +1700,12 @@ function ContenidoControlDocumental() {
 
                 <div>
                   <label className="text-xs font-bold text-slate-700 dark:text-slate-200 block mb-1">
-                    Lugar del Movimiento *
+                    Lugar de Ingreso / Control *
                   </label>
                   <input
                     id="formLugar"
                     type="text"
-                    placeholder="ej. Almacén Lurín / Rampa 2"
+                    placeholder="ej. MUELLE PERUANO EN ARICA"
                     value={formLugar}
                     onChange={(e) => setFormLugar(e.target.value)}
                     className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-medium shadow-2xs placeholder:text-slate-400 dark:placeholder:text-slate-500"
@@ -1477,7 +1715,7 @@ function ContenidoControlDocumental() {
 
                 <div>
                   <label className="text-xs font-bold text-slate-700 dark:text-slate-200 block mb-1">
-                    Fecha del Documento *
+                    Fecha de Registro / Documento *
                   </label>
                   <input
                     id="formFechaDoc"
@@ -1488,6 +1726,201 @@ function ContenidoControlDocumental() {
                     required
                   />
                 </div>
+              </div>
+
+              {/* Transporte, Empresa Transportista y Placas */}
+              <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 space-y-3">
+                <span className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider block">
+                  Datos de Transporte y Unidades Vehiculares
+                </span>
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+                  <div>
+                    <label htmlFor="formViaTransporte" className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
+                      Vía de Transporte
+                    </label>
+                    <input
+                      id="formViaTransporte"
+                      type="text"
+                      placeholder="CARRETERA / MARITIMA"
+                      value={formViaTransporte}
+                      onChange={(e) => setFormViaTransporte(e.target.value)}
+                      className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="formTipoDocTransporte" className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
+                      Tipo Doc. Transp.
+                    </label>
+                    <input
+                      id="formTipoDocTransporte"
+                      type="text"
+                      placeholder="C/P · B/L · Guía"
+                      value={formTipoDocTransporte}
+                      onChange={(e) => setFormTipoDocTransporte(e.target.value)}
+                      className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="formNumeroDocTransporte" className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
+                      N° Doc. Transporte
+                    </label>
+                    <input
+                      id="formNumeroDocTransporte"
+                      type="text"
+                      placeholder="GIB2025061"
+                      value={formNumeroDocTransporte}
+                      onChange={(e) => setFormNumeroDocTransporte(e.target.value)}
+                      className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="formFormaEnvio" className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
+                      Forma de Envío
+                    </label>
+                    <input
+                      id="formFormaEnvio"
+                      type="text"
+                      placeholder="UNICO / PARCIAL"
+                      value={formFormaEnvio}
+                      onChange={(e) => setFormFormaEnvio(e.target.value)}
+                      className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div>
+                    <label htmlFor="formEmpresaTransportista" className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
+                      Empresa de Transporte
+                    </label>
+                    <input
+                      id="formEmpresaTransportista"
+                      type="text"
+                      placeholder="GLOBAL INTERNATIONAL BUSINESS LIMITADA"
+                      value={formEmpresaTransportista}
+                      onChange={(e) => setFormEmpresaTransportista(e.target.value)}
+                      className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="formPlacasTransporte" className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
+                      Placas de Transporte (separadas por coma)
+                    </label>
+                    <input
+                      id="formPlacasTransporte"
+                      type="text"
+                      placeholder="BDJD99, BPDB47"
+                      value={formPlacasTransporteTexto}
+                      onChange={(e) => setFormPlacasTransporteTexto(e.target.value)}
+                      className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-mono"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Depósito Franco y Valores Generales (Desplegable opcional) */}
+              <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/40 p-3">
+                <button
+                  type="button"
+                  id="btnToggleSeccionEconomica"
+                  onClick={() => setMostrarSeccionEconomica(!mostrarSeccionEconomica)}
+                  className="w-full flex items-center justify-between text-xs font-bold text-slate-700 dark:text-slate-300"
+                >
+                  <span>Depósito Franco Declarado y Valores Generales FOB / CIF (Opcional)</span>
+                  <span className="text-blue-600 dark:text-blue-400">
+                    {mostrarSeccionEconomica ? 'Ocultar ▲' : 'Mostrar ▼'}
+                  </span>
+                </button>
+                {mostrarSeccionEconomica && (
+                  <div className="mt-3 space-y-2.5 pt-2.5 border-t border-slate-200 dark:border-slate-800">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <div>
+                        <label htmlFor="formDepositoFrancoRazon" className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
+                          Depósito Franco (Razón Social)
+                        </label>
+                        <input
+                          id="formDepositoFrancoRazon"
+                          type="text"
+                          placeholder="LOS ANDES DE AMERICA E.I.R.L."
+                          value={formDepositoFrancoRazon}
+                          onChange={(e) => setFormDepositoFrancoRazon(e.target.value)}
+                          className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100"
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="formDepositoFrancoDireccion" className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
+                          Dirección Declarada
+                        </label>
+                        <input
+                          id="formDepositoFrancoDireccion"
+                          type="text"
+                          placeholder="Opcional"
+                          value={formDepositoFrancoDireccion}
+                          onChange={(e) => setFormDepositoFrancoDireccion(e.target.value)}
+                          className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100"
+                        />
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                      <div>
+                        <label htmlFor="formValorFob" className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
+                          Valor FOB Total
+                        </label>
+                        <input
+                          id="formValorFob"
+                          type="number"
+                          step="0.01"
+                          placeholder="0.00"
+                          value={formValorFob}
+                          onChange={(e) => setFormValorFob(e.target.value)}
+                          className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-mono"
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="formValorSeguro" className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
+                          Seguro Total
+                        </label>
+                        <input
+                          id="formValorSeguro"
+                          type="number"
+                          step="0.01"
+                          placeholder="0.00"
+                          value={formValorSeguro}
+                          onChange={(e) => setFormValorSeguro(e.target.value)}
+                          className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-mono"
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="formValorFlete" className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
+                          Flete Total
+                        </label>
+                        <input
+                          id="formValorFlete"
+                          type="number"
+                          step="0.01"
+                          placeholder="0.00"
+                          value={formValorFlete}
+                          onChange={(e) => setFormValorFlete(e.target.value)}
+                          className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-mono"
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="formValorCif" className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
+                          Valor CIF / Aduana
+                        </label>
+                        <input
+                          id="formValorCif"
+                          type="number"
+                          step="0.01"
+                          placeholder="0.00"
+                          value={formValorCif}
+                          onChange={(e) => setFormValorCif(e.target.value)}
+                          className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-mono"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Partes: Oculto por defecto según COR-09, envía 1/1 automáticamente */}
@@ -1857,6 +2290,103 @@ function ContenidoControlDocumental() {
                     {modalDetalle.anio}
                   </span>
                 </div>
+
+                {modalDetalle.clienteRuc && (
+                  <div className="p-2.5 rounded-lg border border-border bg-card">
+                    <span className="text-muted-foreground block">RUC Cliente</span>
+                    <span id="modalDetalleRuc" className="font-mono font-semibold text-foreground mt-0.5 block">
+                      {modalDetalle.clienteRuc}
+                    </span>
+                  </div>
+                )}
+
+                {modalDetalle.numeroIngresoOperativo && (
+                  <div className="p-2.5 rounded-lg border border-border bg-card">
+                    <span className="text-muted-foreground block">N° Ingreso Operativo</span>
+                    <span id="modalDetalleIngresoOp" className="font-mono font-semibold text-foreground mt-0.5 block">
+                      {modalDetalle.numeroIngresoOperativo}
+                    </span>
+                  </div>
+                )}
+
+                {modalDetalle.numeroManifiesto && (
+                  <div className="p-2.5 rounded-lg border border-border bg-card">
+                    <span className="text-muted-foreground block">N° Manifiesto</span>
+                    <span id="modalDetalleManifiesto" className="font-mono font-semibold text-foreground mt-0.5 block">
+                      {modalDetalle.numeroManifiesto}
+                    </span>
+                  </div>
+                )}
+
+                <div className="p-2.5 rounded-lg border border-border bg-card">
+                  <span className="text-muted-foreground block">Fecha Ingreso Depósito</span>
+                  <span id="modalDetalleFechaIngresoDeposito" className="font-semibold text-foreground mt-0.5 block">
+                    {modalDetalle.fechaIngresoDeposito
+                      ? modalDetalle.fechaIngresoDeposito.slice(0, 10)
+                      : 'Pendiente / Sin fecha'}
+                  </span>
+                </div>
+
+                {modalDetalle.viaTransporte && (
+                  <div className="p-2.5 rounded-lg border border-border bg-card">
+                    <span className="text-muted-foreground block">Vía / Doc. Transporte</span>
+                    <span id="modalDetalleTransporte" className="font-semibold text-foreground mt-0.5 block">
+                      {modalDetalle.viaTransporte}
+                      {modalDetalle.tipoDocumentoTransporte ? ` · ${modalDetalle.tipoDocumentoTransporte}` : ''}
+                      {modalDetalle.numeroDocumentoTransporte ? ` ${modalDetalle.numeroDocumentoTransporte}` : ''}
+                    </span>
+                  </div>
+                )}
+
+                {modalDetalle.formaEnvio && (
+                  <div className="p-2.5 rounded-lg border border-border bg-card">
+                    <span className="text-muted-foreground block">Forma de Envío</span>
+                    <span id="modalDetalleFormaEnvio" className="font-semibold text-foreground mt-0.5 block">
+                      {modalDetalle.formaEnvio}
+                    </span>
+                  </div>
+                )}
+
+                {modalDetalle.empresaTransportista && (
+                  <div className="p-2.5 rounded-lg border border-border bg-card sm:col-span-2">
+                    <span className="text-muted-foreground block">Empresa Transportista</span>
+                    <span id="modalDetalleTransportista" className="font-semibold text-foreground mt-0.5 block">
+                      {modalDetalle.empresaTransportista}
+                    </span>
+                  </div>
+                )}
+
+                {Array.isArray(modalDetalle.placasTransporte) && modalDetalle.placasTransporte.length > 0 && (
+                  <div className="p-2.5 rounded-lg border border-border bg-card">
+                    <span className="text-muted-foreground block">Placas de Transporte</span>
+                    <span id="modalDetallePlacas" className="font-mono font-semibold text-blue-600 dark:text-blue-400 mt-0.5 block">
+                      {modalDetalle.placasTransporte.join(', ')}
+                    </span>
+                  </div>
+                )}
+
+                {modalDetalle.depositoFrancoRazonSocial && (
+                  <div className="p-2.5 rounded-lg border border-border bg-card sm:col-span-2">
+                    <span className="text-muted-foreground block">Depósito Franco Declarado</span>
+                    <span id="modalDetalleDepositoFranco" className="font-semibold text-foreground mt-0.5 block">
+                      {modalDetalle.depositoFrancoRazonSocial}
+                      {modalDetalle.depositoFrancoDireccion ? ` (${modalDetalle.depositoFrancoDireccion})` : ''}
+                    </span>
+                  </div>
+                )}
+
+                {(modalDetalle.valorFobTotal !== null && modalDetalle.valorFobTotal !== undefined) ||
+                (modalDetalle.valorCifTotal !== null && modalDetalle.valorCifTotal !== undefined) ? (
+                  <div className="p-2.5 rounded-lg border border-border bg-card sm:col-span-3">
+                    <span className="text-muted-foreground block">Valores Generales de Declaración (USD)</span>
+                    <div id="modalDetalleValoresEconomicos" className="mt-1 flex flex-wrap gap-4 font-mono text-xs font-semibold text-foreground">
+                      <span>FOB: {modalDetalle.valorFobTotal ?? '-'}</span>
+                      <span>Seguro: {modalDetalle.valorSeguro ?? '-'}</span>
+                      <span>Flete: {modalDetalle.valorFlete ?? '-'}</span>
+                      <span>CIF / Aduana: {modalDetalle.valorCifTotal ?? '-'}</span>
+                    </div>
+                  </div>
+                ) : null}
               </div>
 
               {/* Ubicación física o motivo */}

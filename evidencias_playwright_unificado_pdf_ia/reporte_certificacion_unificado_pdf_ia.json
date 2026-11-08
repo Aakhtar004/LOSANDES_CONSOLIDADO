@@ -1,0 +1,129 @@
+{
+  "fechaEjecucion": "2026-11-08T08:39:24Z",
+  "totalEscenarios": 20,
+  "aprobados": 20,
+  "fallidos": 0,
+  "erroresConsola": [],
+  "escenarios": [
+    {
+      "codigo": "GRP-F01",
+      "descripcion": "M06 mantiene 0 tarjetas KPI superiores",
+      "estado": "APROBADO",
+      "detalle": "Verificado sin tarjetas estadísticas en /archivo-documental"
+    },
+    {
+      "codigo": "GRP-A01",
+      "descripcion": "Alta manual de expediente en M06 con todos los campos generales",
+      "estado": "APROBADO",
+      "detalle": "Expediente TEST-PW-MAN-27103/26 creado sin requerir PDF ni IA"
+    },
+    {
+      "codigo": "GRP-A02",
+      "descripcion": "Consulta de ficha completa manual en M06",
+      "estado": "APROBADO",
+      "detalle": "Verificados RUC, manifiesto, placas, transporte y fecha ingreso depósito vacía"
+    },
+    {
+      "codigo": "GRP-C01",
+      "descripcion": "Renderizado de tarjetas Google Gemini, OpenAI y Anthropic",
+      "estado": "APROBADO",
+      "detalle": "Las 3 integraciones se muestran en /configuracion/integraciones-ia"
+    },
+    {
+      "codigo": "GRP-C02",
+      "descripcion": "Rechazo controlado de API Key inválida (401)",
+      "estado": "APROBADO",
+      "detalle": "OpenAI SIM-INVALID reporta credencial inválida sin exponer secreto"
+    },
+    {
+      "codigo": "GRP-C03",
+      "descripcion": "Manejo controlado de límite de cuota agotada (429)",
+      "estado": "APROBADO",
+      "detalle": "Anthropic SIM-QUOTA reporta cuota agotada claramente"
+    },
+    {
+      "codigo": "GRP-C04",
+      "descripcion": "Guardado cifrado AES-256-GCM, máscara, listado dinámico de modelos y prueba de conexión",
+      "estado": "APROBADO",
+      "detalle": "Máscara mostrada: SIM…••••••••6666"
+    },
+    {
+      "codigo": "GRP-G01",
+      "descripcion": "Seguridad de credenciales IA en navegador y PostgreSQL",
+      "estado": "APROBADO",
+      "detalle": "Cero secretos en localStorage/DOM y cifrado AES-256-GCM verificado en BD"
+    },
+    {
+      "codigo": "GRP-B01",
+      "descripcion": "Rechazo de archivo inválido no-PDF",
+      "estado": "APROBADO",
+      "detalle": "Formato no admitido: Solo se permiten archivos en formato PDF (.pdf)."
+    },
+    {
+      "codigo": "GRP-C05",
+      "descripcion": "Exigencia de consentimiento explícito antes de enviar PDF a proveedor IA",
+      "estado": "APROBADO",
+      "detalle": "Debe marcar la casilla de autorización explícita antes de enviar el documento a un proveedor externo de IA."
+    },
+    {
+      "codigo": "GRP-B02",
+      "descripcion": "Extracción estructurada local exacta de Declaración 000748_25_26.pdf (15 páginas)",
+      "estado": "APROBADO",
+      "detalle": "Extraídos 000748/25-26, 2025-11-24, MORYA (20609459710), MUELLE PERUANO EN ARICA, CARRETERA C/P GIB2025061, GLOBAL INTERNATIONAL BUSINESS LIMITADA, placas BDJD99/BPDB47 y totales FOB/CIF sin extraer los 115 ítems"
+    },
+    {
+      "codigo": "GRP-B03",
+      "descripcion": "Detección de conflicto entre valor escrito manualmente y valor extraído del PDF",
+      "estado": "APROBADO",
+      "detalle": "Se presenta selector radio para conservar valor manual o usar valor del PDF"
+    },
+    {
+      "codigo": "GRP-B04",
+      "descripcion": "Cancelación de borrador de extracción PDF sin crear expediente",
+      "estado": "APROBADO",
+      "detalle": "Borrador cancelado limpiamente"
+    },
+    {
+      "codigo": "GRP-B05",
+      "descripcion": "Confirmación y guardado de expediente asistido por PDF + conservación del PDF original adjunto",
+      "estado": "APROBADO",
+      "detalle": "Expediente 000748/25-26-PW27103 guardado con PDF original 000748_25_26.pdf adjunto (v1) y sin almacén/cuadrantes preasignados"
+    },
+    {
+      "codigo": "GRP-D01",
+      "descripcion": "Precarga automática de información general compartida en M03 al navegar desde M06",
+      "estado": "APROBADO",
+      "detalle": "M03 recibe N° Declaración, Cliente MORYA, RUC 20609459710, Transporte CARRETERA C/P GIB2025061 y placas BDJD99, BPDB47"
+    },
+    {
+      "codigo": "GRP-D02",
+      "descripcion": "Asignación física en M03 (almacén, piso, cuadrantes de estiba y bultos manuales)",
+      "estado": "APROBADO",
+      "detalle": "✓ Ingreso 000748/25-26-PW27103 guardado exitosamente (25 BULTOS; 2 cuadrantes en A - Almacén de 240 m²)."
+    },
+    {
+      "codigo": "GRP-D03",
+      "descripcion": "Visualización de datos generales compartidos (RUC y Placas) en Control de Ingresos M03",
+      "estado": "APROBADO",
+      "detalle": "Verificados RUC 20609459710 y placas BDJD99, BPDB47 en #v4Rows"
+    },
+    {
+      "codigo": "GRP-D04",
+      "descripcion": "Sincronización bidireccional inmediata M06 ↔ M03 sobre la fuente única (informacion_general_ingresos)",
+      "estado": "APROBADO",
+      "detalle": "Actualización de placas a 'BDJD99, BPDB47, ZZZ999' en M06 reflejada instantáneamente en la tarjeta de contexto de M03"
+    },
+    {
+      "codigo": "GRP-G02",
+      "descripcion": "Redacción de secretos en seguridad.eventos_auditoria",
+      "estado": "APROBADO",
+      "detalle": "0 coincidencias de la API key en texto plano dentro de seguridad.eventos_auditoria"
+    },
+    {
+      "codigo": "GRP-C06",
+      "descripcion": "Revocación segura de credencial de proveedor IA",
+      "estado": "APROBADO",
+      "detalle": "Credencial Google revocada y deshabilitada correctamente"
+    }
+  ]
+}

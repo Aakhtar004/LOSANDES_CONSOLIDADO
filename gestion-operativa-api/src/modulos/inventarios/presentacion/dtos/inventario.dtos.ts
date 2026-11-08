@@ -521,3 +521,71 @@ export class RegistrarSalidaDepositoDto {
   claveIdempotencia?: string;
 }
 
+
+// --- UNIFICACIÓN DE INFORMACIÓN GENERAL DE INGRESOS (M03 <-> M06) ---
+export class ActualizarInformacionGeneralIngresoDto {
+  @IsString()
+  @IsOptional()
+  numeroDeclaracion?: string;
+
+  @IsString()
+  @IsOptional()
+  numeroIngreso?: string;
+
+  @IsString()
+  @IsOptional()
+  numeroManifiesto?: string;
+
+  @IsString()
+  @IsOptional()
+  cliente?: string;
+
+  @IsString()
+  @IsOptional()
+  clienteRuc?: string;
+
+  @IsString()
+  @IsOptional()
+  procedencia?: string;
+
+  @IsString()
+  @IsOptional()
+  lugarIngreso?: string;
+
+  @IsString()
+  @IsOptional()
+  viaTransporte?: string;
+
+  @IsString()
+  @IsOptional()
+  tipoDocumentoTransporte?: string;
+
+  @IsString()
+  @IsOptional()
+  numeroDocumentoTransporte?: string;
+
+  @IsString()
+  @IsOptional()
+  formaEnvio?: string;
+
+  @IsString()
+  @IsOptional()
+  empresaTransportista?: string;
+
+  @IsArray()
+  @IsOptional()
+  @IsString({ each: true })
+  placasTransporte?: string[];
+
+  @IsString()
+  @IsOptional()
+  fechaRegistro?: string;
+
+  @IsString()
+  @IsOptional()
+  fechaIngresoDeposito?: string;
+
+  @IsString()
+  @IsOptional()
+  observacionesGenerales?: string;
+}

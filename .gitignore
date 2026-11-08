@@ -49,3 +49,8 @@ respaldos_bd/
 Base_Datos_Gestion_Operativa_v06/backups/
 *.dump
 *.sql
+!Base_Datos_Gestion_Operativa_v06/base-datos/**/*.sql
+!Base_Datos_Gestion_Operativa_v06/configurar-conexiones.sql
+
+# Documentos reales de referencia locales (no versionar en Git)
+000748_25_26*.pdf

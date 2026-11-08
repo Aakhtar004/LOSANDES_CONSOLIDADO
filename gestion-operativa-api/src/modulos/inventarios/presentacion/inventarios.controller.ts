@@ -3,6 +3,7 @@ import {
   Get,
   Post,
   Put,
+  Patch,
   Body,
   Param,
   Query,
@@ -31,6 +32,7 @@ import {
   RegistrarIngresoDepositoDto,
   ReubicarMercanciaDepositoDto,
   RegistrarSalidaDepositoDto,
+  ActualizarInformacionGeneralIngresoDto,
 } from './dtos/inventario.dtos';
 
 @Controller('inventario')
@@ -213,6 +215,22 @@ export class InventariosController {
   async registrarSalidaDeposito(@Req() req: any, @Body() dto: RegistrarSalidaDepositoDto) {
     const usuario = req.usuario as ContextoUsuario;
     return this.movimientosCasoUso.registrarSalidaDeposito(usuario.organizacionId, usuario.usuarioId, dto);
+  }
+
+  @PermisoRequerido('M03', 'escribir')
+  @Patch('ingresos-deposito/:movimientoId/informacion-general')
+  async actualizarInformacionGeneralIngreso(
+    @Req() req: any,
+    @Param('movimientoId') movimientoId: string,
+    @Body() dto: ActualizarInformacionGeneralIngresoDto,
+  ) {
+    const usuario = req.usuario as ContextoUsuario;
+    return this.movimientosCasoUso.actualizarInformacionGeneralIngreso(
+      usuario.organizacionId,
+      usuario.usuarioId,
+      movimientoId,
+      dto,
+    );
   }
 
 

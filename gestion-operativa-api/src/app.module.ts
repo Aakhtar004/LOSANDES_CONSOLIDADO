@@ -14,6 +14,7 @@ import { ControlAccesoModule } from './modulos/control-acceso/control-acceso.mod
 import { ExpedientesModule } from './modulos/expedientes/expedientes.module';
 import { ArchivoModule } from './modulos/archivo/archivo.module';
 import { AlmacenamientoModule } from './servicios-compartidos/almacenamiento-documentos/almacenamiento.module';
+import { IntegracionesIaModule } from './modulos/integraciones-ia/integraciones-ia.module';
 
 @Module({
   imports: [
@@ -32,6 +33,7 @@ import { AlmacenamientoModule } from './servicios-compartidos/almacenamiento-doc
     ArchivoModule,
     InicioModule,
     AlmacenamientoModule,
+    IntegracionesIaModule,
   ],
 })
 export class AppModule {}

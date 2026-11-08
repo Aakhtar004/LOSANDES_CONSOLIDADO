@@ -157,4 +157,16 @@ export class GestionarArchivoCasoUso {
   ) {
     return this.repositorio.exportarExpedientesDocumentalesCsv(contexto, filtros);
   }
+
+  async procesarPdfIngresoBorrador(contexto: ContextoUsuario, dto: any) {
+    return this.repositorio.procesarPdfIngresoBorrador(contexto, dto);
+  }
+
+  async obtenerProcesamientoPdf(contexto: ContextoUsuario, id: string) {
+    return this.repositorio.obtenerProcesamientoPdf(contexto, id);
+  }
+
+  async cancelarProcesamientoPdf(contexto: ContextoUsuario, id: string) {
+    return this.repositorio.cancelarProcesamientoPdf(contexto, id);
+  }
 }

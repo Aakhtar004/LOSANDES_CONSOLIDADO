@@ -50,5 +50,9 @@
   {
     "archivo": "base-datos/migraciones/20261021180000_13_correcciones_deposito_pisos_m06.sql",
     "huella_sha256": "13fbf82f01aadf618b63e22b4574d0dbe28f8adb00723d060bce4dabf179e7a1"
+  },
+  {
+    "archivo": "base-datos/migraciones/20261108030000_14_registro_unificado_ingresos_pdf_ia.sql",
+    "huella_sha256": "39f1b2d95e33519b5f9fc6c1daaa94f6c17da4e9ded5b05cd6eaf11513168996"
   }
 ]

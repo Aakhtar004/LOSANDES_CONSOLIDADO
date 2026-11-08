@@ -25,6 +25,7 @@ import {
   CuadranteAsignadoDto,
   ReubicarMercanciaDepositoDto,
   RegistrarSalidaDepositoDto,
+  ActualizarInformacionGeneralIngresoDto,
 } from '../presentacion/dtos/inventario.dtos';
 
 const ES_UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -1114,16 +1115,71 @@ export class InventariosRepositorio {
         );
       }
 
-      // 11. Vincular expediente documental M06 si se especificó (W-08)
-      if (dto.expedienteDocumentalId) {
-        await cliente.query(
+      // 11. Vincular expediente documental M06 y sincronizar Fuente Única de Información General (M03 <-> M06)
+      let informacionGeneralId: string | null = null;
+      if (dto.expedienteDocumentalId && ES_UUID_REGEX.test(dto.expedienteDocumentalId)) {
+        const expUpd = await cliente.query(
           `UPDATE operacion.expedientes_documentales
            SET movimiento_operativo_id = $2,
                almacen_id = $3,
+               numero_ingreso_operativo = COALESCE(numero_ingreso_operativo, $5),
+               numero_manifiesto = COALESCE(numero_manifiesto, $6),
                fecha_modificacion = now()
-           WHERE organizacion_id = $1 AND id = $4`,
-          [contexto.organizacionId, movimientoId, dto.almacenId, dto.expedienteDocumentalId],
+           WHERE organizacion_id = $1 AND id = $4
+           RETURNING informacion_general_id`,
+          [
+            contexto.organizacionId,
+            movimientoId,
+            dto.almacenId,
+            dto.expedienteDocumentalId,
+            dto.numeroIngreso.trim(),
+            dto.numeroManifiesto?.trim() || null,
+          ],
         );
+        informacionGeneralId = expUpd.rows[0]?.informacion_general_id || null;
+        if (informacionGeneralId) {
+          await cliente.query(
+            `UPDATE operacion.informacion_general_ingresos
+             SET movimiento_operativo_id = $2,
+                 numero_ingreso_operativo = COALESCE(numero_ingreso_operativo, $3),
+                 numero_manifiesto = COALESCE(numero_manifiesto, $4),
+                 fecha_modificacion = now()
+             WHERE organizacion_id = $1 AND id = $5`,
+            [
+              contexto.organizacionId,
+              movimientoId,
+              dto.numeroIngreso.trim(),
+              dto.numeroManifiesto?.trim() || null,
+              informacionGeneralId,
+            ],
+          );
+        }
+      } else {
+        // Ingreso iniciado directamente en M03: crear registro canónico de información general
+        const fechaHoy = new Date().toISOString().slice(0, 10);
+        const anioActual = new Date().getFullYear();
+        const infoIns = await cliente.query(
+          `INSERT INTO operacion.informacion_general_ingresos (
+             organizacion_id, movimiento_operativo_id, tipo_movimiento,
+             numero_declaracion, numero_ingreso_operativo, numero_manifiesto,
+             anio, fecha_registro, cliente_nombre, procedencia, lugar_ingreso,
+             descripcion_general_mercancia, origen_registro, usuario_creacion_id
+           ) VALUES ($1, $2, 'ingreso', $3, $4, $5, $6, $7, $8, 'DEL EXTERIOR', 'DEPOSITO OPERATIVO', $9, 'sincronizado_m03', $10)
+           RETURNING id`,
+          [
+            contexto.organizacionId,
+            movimientoId,
+            dto.numeroIngreso.trim(),
+            dto.numeroIngreso.trim(),
+            dto.numeroManifiesto?.trim() || null,
+            anioActual,
+            fechaHoy,
+            dto.cliente?.trim() || 'Cliente General',
+            dto.producto.trim(),
+            contexto.usuarioId,
+          ],
+        );
+        informacionGeneralId = infoIns.rows[0]?.id || null;
       }
 
       // 13. Obtener nombre del usuario que registra
@@ -1160,7 +1216,7 @@ export class InventariosRepositorio {
     contexto: Partial<ContextoUsuario>,
     almacenId: UUID,
     nivelEdificioId?: UUID,
-  ): Promise<IngresoDepositoResponseDto[]> {
+  ): Promise<any[]> {
     return await this.transaccional.ejecutarConsultaSegura(contexto, async (cliente) => {
       const params: any[] = [contexto.organizacionId, almacenId];
       let query = `
@@ -1168,10 +1224,25 @@ export class InventariosRepositorio {
           m.id AS "movimientoId",
           m.fecha_creacion AS "fechaCreacion",
           m.motivo,
-          m.cliente_nombre AS "clienteNombre",
-          m.numero_ingreso AS "numIngresoDirecto",
-          m.numero_manifiesto AS "numManifiestoDirecto",
-          m.expediente_documental_id AS "expedienteDocumentalId",
+          COALESCE(ig.cliente_nombre, ed.cliente_nombre, m.cliente_nombre) AS "clienteNombre",
+          COALESCE(ig.cliente_ruc, ed.cliente_ruc) AS "clienteRuc",
+          COALESCE(ig.numero_ingreso_operativo, ed.numero_ingreso_operativo, ed.numero_documento, m.numero_ingreso) AS "numIngresoDirecto",
+          COALESCE(ig.numero_declaracion, ed.numero_documento, m.numero_ingreso) AS "numeroDeclaracion",
+          COALESCE(ig.numero_manifiesto, ed.numero_manifiesto, m.numero_manifiesto) AS "numManifiestoDirecto",
+          COALESCE(ig.procedencia, ed.procedencia) AS "procedencia",
+          COALESCE(ig.lugar_ingreso, ed.lugar) AS "lugarIngreso",
+          COALESCE(ig.via_transporte, ed.via_transporte) AS "viaTransporte",
+          COALESCE(ig.tipo_documento_transporte, ed.tipo_documento_transporte) AS "tipoDocumentoTransporte",
+          COALESCE(ig.numero_documento_transporte, ed.numero_documento_transporte) AS "numeroDocumentoTransporte",
+          COALESCE(ig.forma_envio, ed.forma_envio) AS "formaEnvio",
+          COALESCE(ig.empresa_transportista, ed.empresa_transportista) AS "empresaTransportista",
+          COALESCE(ig.placas_transporte, ed.placas_transporte, '[]'::jsonb) AS "placasTransporte",
+          COALESCE(ig.fecha_registro, ed.fecha_documento) AS "fechaRegistro",
+          COALESCE(ig.fecha_ingreso_deposito, ed.fecha_ingreso_deposito) AS "fechaIngresoDeposito",
+          COALESCE(ig.observaciones_generales, ed.observaciones) AS "observacionesGenerales",
+          COALESCE(ig.origen_registro, ed.origen_registro, 'manual') AS "origenRegistro",
+          ig.id AS "informacionGeneralId",
+          COALESCE(m.expediente_documental_id, ed.id) AS "expedienteDocumentalId",
           u.nombre_completo AS "usuarioCreacionNombre",
           ne.id AS "nivelEdificioId",
           ne.piso_numero AS "pisoNumero",
@@ -1199,18 +1270,33 @@ export class InventariosRepositorio {
         JOIN operacion.unidades_medida um ON (um.organizacion_id, um.id) = (pr.organizacion_id, pr.unidad_medida_id)
         JOIN operacion.asignaciones_cuadrantes_inventario ac ON (ac.organizacion_id, ac.movimiento_id) = (m.organizacion_id, m.id)
         JOIN operacion.niveles_edificio ne ON (ne.organizacion_id, ne.id) = (ac.organizacion_id, ac.nivel_edificio_id)
+        LEFT JOIN operacion.expedientes_documentales ed
+          ON ed.organizacion_id = m.organizacion_id
+          AND (ed.id = m.expediente_documental_id OR ed.movimiento_operativo_id = m.id)
+          AND ed.eliminado_en IS NULL
+        LEFT JOIN operacion.informacion_general_ingresos ig
+          ON ig.organizacion_id = m.organizacion_id
+          AND (ig.id = ed.informacion_general_id OR ig.movimiento_operativo_id = m.id)
         WHERE m.organizacion_id = $1 AND ac.almacen_id = $2 AND m.tipo = 'ingreso' AND ac.estado = 'activo'
       `;
 
       if (nivelEdificioId) {
         params.push(nivelEdificioId);
-        query += ` AND ac.nivel_edificio_id = $${params.length}`;
+        query += ` AND ac.nivel_edificio_id = ${params.length}`;
       }
 
       query += `
         GROUP BY m.id, m.fecha_creacion, m.motivo, m.cliente_nombre, m.numero_ingreso, m.numero_manifiesto,
                  m.expediente_documental_id, u.nombre_completo, ne.id, ne.piso_numero, asi.cantidad, asi.partida_mercancia_id,
-                 pr.nombre, um.codigo, pt.numero_lote
+                 pr.nombre, um.codigo, pt.numero_lote,
+                 ed.id, ed.cliente_nombre, ed.cliente_ruc, ed.numero_ingreso_operativo, ed.numero_documento,
+                 ed.numero_manifiesto, ed.procedencia, ed.lugar, ed.via_transporte, ed.tipo_documento_transporte,
+                 ed.numero_documento_transporte, ed.forma_envio, ed.empresa_transportista, ed.placas_transporte,
+                 ed.fecha_documento, ed.fecha_ingreso_deposito, ed.observaciones, ed.origen_registro,
+                 ig.id, ig.cliente_nombre, ig.cliente_ruc, ig.numero_ingreso_operativo, ig.numero_declaracion,
+                 ig.numero_manifiesto, ig.procedencia, ig.lugar_ingreso, ig.via_transporte, ig.tipo_documento_transporte,
+                 ig.numero_documento_transporte, ig.forma_envio, ig.empresa_transportista, ig.placas_transporte,
+                 ig.fecha_registro, ig.fecha_ingreso_deposito, ig.observaciones_generales, ig.origen_registro
         ORDER BY m.fecha_creacion DESC
       `;
 
@@ -1225,10 +1311,12 @@ export class InventariosRepositorio {
         return {
           id: row.movimientoId,
           movimientoId: row.movimientoId,
+          informacionGeneralId: row.informacionGeneralId || undefined,
           almacenId,
           nivelEdificioId: row.nivelEdificioId,
           pisoNumero: row.pisoNumero || 1,
           numeroIngreso: numIngreso,
+          numeroDeclaracion: row.numeroDeclaracion || numIngreso,
           numeroManifiesto: row.numManifiestoDirecto || row.lote || undefined,
           expedienteDocumentalId: row.expedienteDocumentalId || undefined,
           producto: row.producto,
@@ -1236,6 +1324,19 @@ export class InventariosRepositorio {
           saldoDisponible: Math.max(0, saldoReal),
           unidad: row.unidad || 'Bultos',
           cliente: row.clienteNombre || 'Cliente Registrado',
+          clienteRuc: row.clienteRuc || undefined,
+          procedencia: row.procedencia || undefined,
+          lugarIngreso: row.lugarIngreso || undefined,
+          viaTransporte: row.viaTransporte || undefined,
+          tipoDocumentoTransporte: row.tipoDocumentoTransporte || undefined,
+          numeroDocumentoTransporte: row.numeroDocumentoTransporte || undefined,
+          formaEnvio: row.formaEnvio || undefined,
+          empresaTransportista: row.empresaTransportista || undefined,
+          placasTransporte: Array.isArray(row.placasTransporte) ? row.placasTransporte : [],
+          fechaRegistro: row.fechaRegistro || undefined,
+          fechaIngresoDeposito: row.fechaIngresoDeposito || undefined,
+          observacionesGenerales: row.observacionesGenerales || undefined,
+          origenRegistro: row.origenRegistro || 'manual',
           tipoCarga: 'general',
           color: '#3b82f6',
           cuadrantes: Array.isArray(row.cuadrantes) ? row.cuadrantes : [],
@@ -1243,6 +1344,199 @@ export class InventariosRepositorio {
           usuarioCreacionNombre: row.usuarioCreacionNombre,
         };
       });
+    });
+  }
+
+  /**
+   * Actualiza la información general compartida de un ingreso desde M03,
+   * reflejándose automáticamente en M06 y en la fuente única canónica (sin mutar el libro mayor inmutable).
+   */
+  async actualizarInformacionGeneralIngreso(
+    contexto: Partial<ContextoUsuario>,
+    movimientoId: UUID,
+    dto: ActualizarInformacionGeneralIngresoDto,
+  ): Promise<any> {
+    return await this.transaccional.ejecutarEnTransaccion(contexto, async (cliente) => {
+      const movRes = await cliente.query(
+        `SELECT m.id, m.expediente_documental_id, m.cliente_nombre, m.numero_ingreso, m.numero_manifiesto,
+                ed.id AS exp_id, ed.informacion_general_id AS exp_info_id
+         FROM operacion.movimientos_inventario m
+         LEFT JOIN operacion.expedientes_documentales ed
+           ON ed.organizacion_id = m.organizacion_id
+           AND (ed.id = m.expediente_documental_id OR ed.movimiento_operativo_id = m.id)
+           AND ed.eliminado_en IS NULL
+         WHERE m.organizacion_id = $1 AND m.id = $2
+         LIMIT 1`,
+        [contexto.organizacionId, movimientoId],
+      );
+      if (movRes.rows.length === 0) {
+        throw new NotFoundException('Movimiento de ingreso no encontrado.');
+      }
+      const mov = movRes.rows[0];
+      const expedienteId = mov.exp_id || mov.expediente_documental_id || null;
+
+      const placasJson = dto.placasTransporte
+        ? JSON.stringify(
+            Array.from(
+              new Set(
+                dto.placasTransporte.map((p) => String(p || '').trim().toUpperCase()).filter(Boolean),
+              ),
+            ),
+          )
+        : null;
+
+      // 1. Actualizar expediente documental en M06 si está vinculado
+      if (expedienteId) {
+        await cliente.query(
+          `UPDATE operacion.expedientes_documentales
+           SET numero_documento = COALESCE($3, numero_documento),
+               numero_ingreso_operativo = COALESCE($4, numero_ingreso_operativo),
+               numero_manifiesto = COALESCE($5, numero_manifiesto),
+               cliente_nombre = COALESCE($6, cliente_nombre),
+               cliente_ruc = COALESCE($7, cliente_ruc),
+               procedencia = COALESCE($8, procedencia),
+               lugar = COALESCE($9, lugar),
+               via_transporte = COALESCE($10, via_transporte),
+               tipo_documento_transporte = COALESCE($11, tipo_documento_transporte),
+               numero_documento_transporte = COALESCE($12, numero_documento_transporte),
+               forma_envio = COALESCE($13, forma_envio),
+               empresa_transportista = COALESCE($14, empresa_transportista),
+               placas_transporte = COALESCE($15::jsonb, placas_transporte),
+               fecha_documento = COALESCE($16::date, fecha_documento),
+               fecha_ingreso_deposito = COALESCE($17::date, fecha_ingreso_deposito),
+               observaciones = COALESCE($18, observaciones),
+               usuario_modificacion_id = $19,
+               fecha_modificacion = now()
+           WHERE organizacion_id = $1 AND id = $2`,
+          [
+            contexto.organizacionId,
+            expedienteId,
+            dto.numeroDeclaracion?.trim() || null,
+            dto.numeroIngreso?.trim() || dto.numeroDeclaracion?.trim() || null,
+            dto.numeroManifiesto?.trim() || null,
+            dto.cliente?.trim() || null,
+            dto.clienteRuc?.trim() || null,
+            dto.procedencia?.trim() || null,
+            dto.lugarIngreso?.trim() || null,
+            dto.viaTransporte?.trim() || null,
+            dto.tipoDocumentoTransporte?.trim() || null,
+            dto.numeroDocumentoTransporte?.trim() || null,
+            dto.formaEnvio?.trim() || null,
+            dto.empresaTransportista?.trim() || null,
+            placasJson,
+            dto.fechaRegistro || null,
+            dto.fechaIngresoDeposito || null,
+            dto.observacionesGenerales !== undefined ? dto.observacionesGenerales : null,
+            contexto.usuarioId,
+          ],
+        );
+      }
+
+      // 2. Actualizar o insertar en operacion.informacion_general_ingresos
+      const infoRes = await cliente.query(
+        `SELECT id FROM operacion.informacion_general_ingresos
+         WHERE organizacion_id = $1
+           AND (movimiento_operativo_id = $2 OR ($3::uuid IS NOT NULL AND expediente_documental_id = $3::uuid))
+         LIMIT 1`,
+        [contexto.organizacionId, movimientoId, expedienteId],
+      );
+
+      if (infoRes.rows.length > 0) {
+        await cliente.query(
+          `UPDATE operacion.informacion_general_ingresos
+           SET numero_declaracion = COALESCE($3, numero_declaracion),
+               numero_ingreso_operativo = COALESCE($4, numero_ingreso_operativo),
+               numero_manifiesto = COALESCE($5, numero_manifiesto),
+               cliente_nombre = COALESCE($6, cliente_nombre),
+               cliente_ruc = COALESCE($7, cliente_ruc),
+               procedencia = COALESCE($8, procedencia),
+               lugar_ingreso = COALESCE($9, lugar_ingreso),
+               via_transporte = COALESCE($10, via_transporte),
+               tipo_documento_transporte = COALESCE($11, tipo_documento_transporte),
+               numero_documento_transporte = COALESCE($12, numero_documento_transporte),
+               forma_envio = COALESCE($13, forma_envio),
+               empresa_transportista = COALESCE($14, empresa_transportista),
+               placas_transporte = COALESCE($15::jsonb, placas_transporte),
+               fecha_registro = COALESCE($16::date, fecha_registro),
+               fecha_ingreso_deposito = COALESCE($17::date, fecha_ingreso_deposito),
+               observaciones_generales = COALESCE($18, observaciones_generales),
+               usuario_modificacion_id = $19,
+               fecha_modificacion = now()
+           WHERE organizacion_id = $1 AND id = $2`,
+          [
+            contexto.organizacionId,
+            infoRes.rows[0].id,
+            dto.numeroDeclaracion?.trim() || null,
+            dto.numeroIngreso?.trim() || dto.numeroDeclaracion?.trim() || null,
+            dto.numeroManifiesto?.trim() || null,
+            dto.cliente?.trim() || null,
+            dto.clienteRuc?.trim() || null,
+            dto.procedencia?.trim() || null,
+            dto.lugarIngreso?.trim() || null,
+            dto.viaTransporte?.trim() || null,
+            dto.tipoDocumentoTransporte?.trim() || null,
+            dto.numeroDocumentoTransporte?.trim() || null,
+            dto.formaEnvio?.trim() || null,
+            dto.empresaTransportista?.trim() || null,
+            placasJson,
+            dto.fechaRegistro || null,
+            dto.fechaIngresoDeposito || null,
+            dto.observacionesGenerales !== undefined ? dto.observacionesGenerales : null,
+            contexto.usuarioId,
+          ],
+        );
+      } else {
+        const fechaHoy = dto.fechaRegistro || new Date().toISOString().slice(0, 10);
+        const anioActual = Number(fechaHoy.slice(0, 4)) || new Date().getFullYear();
+        await cliente.query(
+          `INSERT INTO operacion.informacion_general_ingresos (
+             organizacion_id, expediente_documental_id, movimiento_operativo_id,
+             tipo_movimiento, numero_declaracion, numero_ingreso_operativo,
+             numero_manifiesto, anio, fecha_registro, fecha_ingreso_deposito,
+             cliente_nombre, cliente_ruc, procedencia, lugar_ingreso,
+             via_transporte, tipo_documento_transporte, numero_documento_transporte,
+             forma_envio, empresa_transportista, placas_transporte,
+             observaciones_generales, origen_registro, usuario_creacion_id
+           ) VALUES (
+             $1, $2, $3,
+             'ingreso', $4, $5,
+             $6, $7, $8::date, $9::date,
+             $10, $11, $12, $13,
+             $14, $15, $16,
+             $17, $18, COALESCE($19::jsonb, '[]'::jsonb),
+             $20, 'sincronizado_m03', $21
+           )`,
+          [
+            contexto.organizacionId,
+            expedienteId,
+            movimientoId,
+            dto.numeroDeclaracion?.trim() || dto.numeroIngreso?.trim() || mov.numero_ingreso || 'SIN-NUM',
+            dto.numeroIngreso?.trim() || dto.numeroDeclaracion?.trim() || mov.numero_ingreso || 'SIN-NUM',
+            dto.numeroManifiesto?.trim() || mov.numero_manifiesto || null,
+            anioActual,
+            fechaHoy,
+            dto.fechaIngresoDeposito || null,
+            dto.cliente?.trim() || mov.cliente_nombre || 'Cliente General',
+            dto.clienteRuc?.trim() || null,
+            dto.procedencia?.trim() || 'DEL EXTERIOR',
+            dto.lugarIngreso?.trim() || 'DEPOSITO OPERATIVO',
+            dto.viaTransporte?.trim() || null,
+            dto.tipoDocumentoTransporte?.trim() || null,
+            dto.numeroDocumentoTransporte?.trim() || null,
+            dto.formaEnvio?.trim() || null,
+            dto.empresaTransportista?.trim() || null,
+            placasJson,
+            dto.observacionesGenerales || null,
+            contexto.usuarioId,
+          ],
+        );
+      }
+
+      return {
+        actualizado: true,
+        movimientoId,
+        expedienteDocumentalId: expedienteId,
+      };
     });
   }
 

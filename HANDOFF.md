@@ -1,46 +1,68 @@
 # Resumen de Traspaso y Continuidad Operativa (HANDOFF)
 
 **Proyecto:** Sistema de Gestión Operativa — Los Andes de América
-**Versión:** 1.3 (Auditoría Final de Seguridad y Pruebas: Erradicación git show HAL-060, Refactorización 100% UI en Flujo P0-01 M06→M03, 4 Almacenes Reales y Certificación Playwright `89/89`)
-**Fecha de actualización:** 5 de noviembre de 2026
-**Rama activa:** `feature/m03-multi-almacen-cuadrantes-pisos-v05`
-**Último commit confirmado en Git / GitHub:** `0b274d0` (`docs: registrar 14 expedientes residuales pendientes de limpieza selectiva en HANDOFF y estado (HAL-060)`, 05/11/2026) sobre `9b5e602` y `bf96a4f`
-**Estado actual del proyecto:** Monolito modular (`gestion-operativa-api` NestJS 10 en puerto `4000` + `gestion-operativa-web` Next.js 15 en puerto `3000` + `Base_Datos_Gestion_Operativa_v06` PostgreSQL 17 en puerto `5433` con 13 migraciones) compilando con 0 errores TypeScript (`tsc --noEmit`), con el error prioritario P0-01 resuelto (creación de expediente 100% por UI en M06, selección de cuadrantes de estiba libres en `modo=asignar` sobre `#v4MapCanvas` de M03, guardado en PostgreSQL y reflejo en M06 con GPS), erradicación absoluta de lectura de contraseñas mediante `git show` (HAL-060), edición directa desde la ficha completa de M06, 4 almacenes reales con 2 pisos en Almacén C y validación integral Playwright al **100% (`11/11` en `tests_playwright_m06_m03_asignacion_p01.py` + `12/12` en `tests_playwright_m06_edicion_desde_ficha.py` + `35/35` en `tests_playwright_cuatro_almacenes_m03_m06.py` + `31/31` en `tests_playwright_verificacion_final.py` = `89/89` escenarios aprobados, `0` fallidos, `0` omitidos)**.
+**Versión:** 1.4 (Registro Unificado de Información General de Ingresos M03↔M06, Extracción Automática Estructurada desde PDF `000748_25_26.pdf`, Integraciones IA Multiproveedor Cifradas AES-256-GCM y Certificación Playwright `20/20` + Regresión `89/89`)
+**Fecha de actualización:** 8 de noviembre de 2026
+**Rama activa:** `feature/m03-m06-ingresos-unificados-pdf-ia-v01` (creada desde `feature/m03-multi-almacen-cuadrantes-pisos-v05` `e583e52`)
+**Último commit confirmado en la rama base:** `e583e52` (`docs: actualizar ultimo commit confirmado 0b274d0 en HANDOFF (HAL-060)`, 05/11/2026)
+**Estado actual del proyecto:** Monolito modular (`gestion-operativa-api` NestJS 10 en puerto `4000` + `gestion-operativa-web` Next.js 15 en puerto `3000` + `Base_Datos_Gestion_Operativa_v06` PostgreSQL 17 en puerto `5433` con **14 migraciones**) compilando con `0` errores TypeScript (`tsc --noEmit`), con el **Registro Unificado de Información General de Ingresos entre M03 y M06 (`operacion.informacion_general_ingresos`)**, **Extracción Estructurada desde Declaración PDF (`000748_25_26.pdf`, 15 páginas)** sin extracción de los 115 ítems comerciales ni inferencia de bultos, **Configuración Segura de Integraciones IA Multiproveedor (Google Gemini, OpenAI, Anthropic)** con cifrado autenticado AES-256-GCM y redacción `[REDACTADO]` en auditoría (`HAL-061`), y certificación Playwright al **100% (`20/20` escenarios aprobados en `tests_playwright_m03_m06_unificado_pdf_ia.py` + `11/11` en `tests_playwright_m06_m03_asignacion_p01.py` + `12/12` en `tests_playwright_m06_edicion_desde_ficha.py` + `35/35` en `tests_playwright_cuatro_almacenes_m03_m06.py` + `31/31` en `tests_playwright_verificacion_final.py`)**.
 
 ---
 
-## 0. Resumen Ejecutivo de Continuidad Inmediata (Estado Vigente al 05/11/2026)
+## 0. Resumen Ejecutivo de Continuidad Inmediata (Estado Vigente al 08/11/2026)
 
 ### 0.1 Ficha de Control de Sesión (Secciones 10, 16 y 17)
-- **Última tarea ejecutada:** Auditoría Final de Seguridad y Corrección de Pruebas Playwright:
-  1. Erradicación total y definitiva de cualquier extracción de credenciales mediante `git show` en las 4 suites Playwright (`tests_playwright_m06_m03_asignacion_p01.py`, `tests_playwright_verificacion_final.py`, `tests_playwright_cuatro_almacenes_m03_m06.py`, `tests_playwright_m06_edicion_desde_ficha.py`), implementando fallo rápido estricto con `RuntimeError` ante ausencia de `SGO_ADMIN_PASSWORD` sin imprimir secretos.
-  2. Refactorización completa de `tests_playwright_m06_m03_asignacion_p01.py` eliminando `page.evaluate()` con `fetch(POST)` para la creación de expedientes. Ahora realiza interacción 100% humana a través del formulario oficial de M06 (`#modalFormularioExpediente`), verifica su inserción en la tabla, navega a M03 mediante el botón «Asignar en Depósito», detecta el almacén activo y cuadrantes libres de estiba en `#v4MapCanvas`, realiza clics reales de ratón, confirma la asignación y valida el reflejo de ubicación física y navegación GPS en M06 (**11/11 pasos aprobados**).
-  3. Ejecución y certificación de las 4 suites Playwright en entorno real con resultado 100% exitoso:
-     - `tests_playwright_m06_m03_asignacion_p01.py`: **11/11 pasos aprobados** (100% UI).
-     - `tests_playwright_m06_edicion_desde_ficha.py`: **12/12 escenarios aprobados**.
-     - `tests_playwright_cuatro_almacenes_m03_m06.py`: **35/35 escenarios aprobados**.
-     - `tests_playwright_verificacion_final.py`: **31/31 escenarios aprobados**.
-     - **Total: 89/89 escenarios y pasos aprobados en ejecución real**.
+- **Última tarea ejecutada:** Implementación integral del requerimiento funcional `PLAN_M03_M06_REGISTRO_UNIFICADO_PDF_IA_V01.md` (`HAL-061`) sobre la rama aislada `feature/m03-m06-ingresos-unificados-pdf-ia-v01`:
+  1. **Aislamiento de Git y Protección de Datos (Fase 0):** Creación de la rama `feature/m03-m06-ingresos-unificados-pdf-ia-v01` a partir de `feature/m03-multi-almacen-cuadrantes-pisos-v05` (`e583e52`), inclusión de `000748_25_26*.pdf` en `.gitignore` para no publicar el PDF de referencia en Git, y preservación íntegra de los 14 expedientes residuales de prueba (`TEST-PW-P01-6...`), cuentas, roles, permisos y 4 almacenes reales (`A`, `B`, `C`, `D`).
+  2. **Modelo Canónico y Migración 14 de PostgreSQL (Fases 1 a 4):** Creación y aplicación de `20261108030000_14_registro_unificado_ingresos_pdf_ia.sql` (registrada en `manifiesto.json`) con:
+     - `operacion.informacion_general_ingresos`: fuente única de información general compartida entre M06 y M03 (declaración, ingreso operativo, manifiesto, fechas, cliente, RUC, procedencia, lugar, vía/documento de transporte, forma de envío, empresa transportista, placas `jsonb`, depósito franco y totales FOB/Seguro/Flete/CIF) con backfill automático no destructivo.
+     - `operacion.procesamientos_pdf_ingresos`: borradores de extracción PDF con huella SHA-256, trazabilidad por campo y expiración en 24h.
+     - `operacion.configuraciones_ia_organizacion`: credenciales multiproveedor (`google`, `openai`, `anthropic`) cifradas con AES-256-GCM y redacción automática `[REDACTADO]` en `seguridad.saneador_json_auditoria`.
+  3. **Extracción Estructurada Local y Adaptador Multiproveedor IA (Fases 6 y 7):**
+     - `ExtractorPdfDeclaracionService`: validación `%PDF-`, extracción con `pymupdf` (`sort=True`), corte estricto antes de `VI. Detalle de la Mercancia` en todas las páginas (garantizando `0` ítems comerciales extraídos y `0` bultos inferidos), consolidación de placas de las 15 páginas (`BDJD99` págs. 1–9 y `BPDB47` págs. 10–15) y preservación de vacíos reales (`fechaIngresoDeposito` y `depositoFrancoDireccion`).
+     - `IntegracionesIaService` + `cifrado-credenciales.util.ts`: cifrado autenticado AES-256-GCM (`SGO_IA_MASTER_KEY`), máscara segura (`SIM…••••••••6666`), descubrimiento dinámico de modelos compatibles por proveedor, manejo controlado de errores `401` y `429` y exigencia de consentimiento explícito de privacidad antes de enviar cabeceras a un proveedor externo.
+  4. **Interfaz Unificada en M06, M03 y Configuración IA (Fase 8):**
+     - Nueva sección `/configuracion` y `/configuracion/integraciones-ia` accesible desde la barra lateral.
+     - En M06 (`/archivo-documental`, manteniendo **0 tarjetas KPI**): modalidad manual completa y modalidad asistida `BloqueExtraccionPdfM06` con vista previa del PDF, revisión de campos extraídos, resolución de conflictos sin sobrescritura silenciosa, cancelación limpia de borrador y conservación del PDF original adjunto al confirmar.
+     - En M03 (`/inventario-deposito`): precarga automática de toda la información general compartida al navegar desde M06 (`modo=asignar`), visualización de RUC, transporte y placas en la tarjeta de contexto y en Control de Ingresos, y sincronización bidireccional inmediata `M06 ↔ M03` manteniendo en M03 la asignación exclusiva de almacén, piso, cuadrantes de estiba y cantidad de bultos.
+  5. **Certificación E2E con Playwright (Fase 10):**
+     - `tests_playwright_m03_m06_unificado_pdf_ia.py`: **20/20 escenarios aprobados** (`GRP-F01`, `GRP-A01..A02`, `GRP-C01..C06`, `GRP-B01..B05`, `GRP-D01..D04`, `GRP-G01..G02`).
+     - Suites de regresión `tests_playwright_m06_m03_asignacion_p01.py` (**11/11**) y `tests_playwright_m06_edicion_desde_ficha.py` (**12/12**) aprobadas sin regresiones.
 - **Archivos modificados / creados en esta sesión:**
-  - **Pruebas y Automatización Playwright:**
-    - `tests_playwright_m06_m03_asignacion_p01.py` (Eliminación de `git show`, creación de expediente 100% UI en M06, detección dinámica de almacén y cuadrantes libres de estiba).
-    - `tests_playwright_verificacion_final.py` (Eliminación definitiva de `git show`).
-    - `tests_playwright_cuatro_almacenes_m03_m06.py` (Eliminación definitiva de `git show`).
-    - `tests_playwright_m06_edicion_desde_ficha.py` (Eliminación definitiva de `git show`).
+  - **Base de Datos:**
+    - `Base_Datos_Gestion_Operativa_v06/base-datos/migraciones/20261108030000_14_registro_unificado_ingresos_pdf_ia.sql`
+    - `Base_Datos_Gestion_Operativa_v06/manifiesto.json`
+  - **Backend (`gestion-operativa-api`):**
+    - `src/compartido/seguridad/cifrado-credenciales.util.ts`
+    - `src/modulos/integraciones-ia/integraciones-ia.module.ts`
+    - `src/modulos/integraciones-ia/infraestructura/integraciones-ia.service.ts`
+    - `src/modulos/integraciones-ia/presentacion/integraciones-ia.controller.ts`
+    - `src/modulos/integraciones-ia/presentacion/dtos/integraciones-ia.dtos.ts`
+    - `src/modulos/archivo/infraestructura/extractor-pdf-declaracion.service.ts`
+    - `src/modulos/archivo/infraestructura/archivo.repositorio.ts`
+    - `src/modulos/archivo/aplicacion/gestionar-archivo.caso-uso.ts`
+    - `src/modulos/archivo/presentacion/archivo.controller.ts`
+    - `src/modulos/archivo/presentacion/dtos/archivo.dtos.ts`
+    - `src/modulos/archivo/archivo.module.ts`
+    - `src/modulos/inventarios/infraestructura/inventarios.repositorio.ts`
+    - `src/modulos/inventarios/presentacion/dtos/operaciones-deposito-v05.dto.ts`
+    - `src/app.module.ts`
+  - **Frontend (`gestion-operativa-web`):**
+    - `src/app/(sistema)/layout.tsx`
+    - `src/app/(sistema)/configuracion/page.tsx`
+    - `src/app/(sistema)/configuracion/integraciones-ia/page.tsx`
+    - `src/app/(sistema)/archivo-documental/bloque-extraccion-pdf.tsx`
+    - `src/app/(sistema)/archivo-documental/page.tsx`
+    - `src/app/(sistema)/inventario-deposito/page.tsx`
+  - **Pruebas y Evidencias Playwright:**
+    - `tests_playwright_m03_m06_unificado_pdf_ia.py`
+    - `evidencias_playwright_unificado_pdf_ia/reporte_certificacion_unificado_pdf_ia.json` y capturas `01` a `08`
   - **Gobierno y Documentación:**
-    - `registro-hallazgos.md` (`HAL-060`), `estado-implementacion.md`, `matriz-trazabilidad.md`, `HANDOFF.md`.
-- **Cambios locales sin commit:** Listos y verificados con `git status`, `git diff --check` (0 errores) y compilación limpia en API y Web.
-- **Funcionalidades completadas y validadas:** 89/89 escenarios Playwright aprobados de extremo a extremo cubriendo todos los módulos, la seguridad estricta de credenciales sin bypass de Git, la creación y edición documental, y 0 tarjetas KPI en M06.
-- **Pruebas ejecutadas en esta sesión:**
-  - `tests_playwright_m06_m03_asignacion_p01.py`: **11/11 aprobados** (100% UI real).
-  - `tests_playwright_m06_edicion_desde_ficha.py`: **12/12 aprobados** (100%).
-  - `tests_playwright_cuatro_almacenes_m03_m06.py`: **35/35 aprobados** (100%).
-  - `tests_playwright_verificacion_final.py`: **31/31 aprobados** (100%).
-  - `git diff --check`: **0 errores**.
+    - `.gitignore`, `PLAN_M03_M06_REGISTRO_UNIFICADO_PDF_IA_V01.md`, `HANDOFF.md`, `estado-implementacion.md`, `registro-hallazgos.md`, `matriz-trazabilidad.md`, `cobertura-auditoria.md`, `guia-ejecucion-local.md`.
 - **Próxima acción concreta:**
-  1. Ejecutar `git push origin feature/m03-multi-almacen-cuadrantes-pisos-v05` cuando el usuario lo autorice expresamente.
-  2. Mantener pendiente la rotación de credenciales administrativas en entornos operativos reales.
-  3. Ejecutar la limpieza selectiva de los 14 expedientes de prueba en estado pendiente (`TEST-PW-P01-6...`) cuando sea autorizado.
+  1. Confirmar el commit atómico en la rama `feature/m03-m06-ingresos-unificados-pdf-ia-v01` y esperar autorización explícita del usuario antes de ejecutar `git push`.
+  2. Mantener pendiente la rotación de credenciales administrativas en entornos operativos reales (`HAL-050`/`HAL-060`).
+  3. Mantener los 14 expedientes de prueba en estado pendiente (`TEST-PW-P01-6...`) hasta que el usuario autorice su limpieza selectiva.
 
 ---
 

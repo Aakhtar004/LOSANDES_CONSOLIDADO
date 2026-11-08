@@ -23,6 +23,7 @@ import {
   IngresoDepositoResponseDto,
   ReubicarMercanciaDepositoDto,
   RegistrarSalidaDepositoDto,
+  ActualizarInformacionGeneralIngresoDto,
 } from '../presentacion/dtos/inventario.dtos';
 
 @Injectable()
@@ -158,6 +159,15 @@ export class GestionarMovimientosInventarioCasoUso {
     dto: RegistrarSalidaDepositoDto,
   ): Promise<{ salidaId: string; saldoRestante: number; celdasLiberadas: number; estadoExpediente?: string }> {
     return this.repositorio.registrarSalidaDeposito({ organizacionId: orgId, usuarioId: usrId }, dto);
+  }
+
+  async actualizarInformacionGeneralIngreso(
+    orgId: UUID,
+    usrId: UUID,
+    movimientoId: UUID,
+    dto: ActualizarInformacionGeneralIngresoDto,
+  ) {
+    return this.repositorio.actualizarInformacionGeneralIngreso({ organizacionId: orgId, usuarioId: usrId }, movimientoId, dto);
   }
 }
 

@@ -88,18 +88,42 @@ export interface IngresoDepositoV05 {
   demo?: boolean;
   expedienteId?: string;
   expedienteDocumentalId?: string;
+  informacionGeneralId?: string;
+  numeroDeclaracion?: string;
+  clienteRuc?: string;
+  procedencia?: string;
+  lugarIngreso?: string;
+  viaTransporte?: string;
+  tipoDocumentoTransporte?: string;
+  numeroDocumentoTransporte?: string;
+  formaEnvio?: string;
+  empresaTransportista?: string;
+  placasTransporte?: string[];
+  depositoFrancoRazonSocial?: string;
+  valorFobTotal?: number | null;
+  valorCifTotal?: number | null;
 }
 
 export interface ExpedienteReferencia {
   id: string;
   numeroDocumento: string;
+  numeroIngresoOperativo?: string;
+  numeroManifiesto?: string;
   tipoMovimiento: string;
   clienteNombre: string;
+  clienteRuc?: string;
   procedencia: string;
   lugar: string;
   estado: string;
   almacenId?: string;
   almacenNombre?: string;
+  viaTransporte?: string;
+  tipoDocumentoTransporte?: string;
+  numeroDocumentoTransporte?: string;
+  formaEnvio?: string;
+  empresaTransportista?: string;
+  placasTransporte?: string[];
+  depositoFrancoRazonSocial?: string;
   adjuntos?: any[];
 }
 
@@ -1138,6 +1162,20 @@ function ContenidoInventarioDeposito() {
               ref: r.motivo || '',
               expedienteDocumentalId: r.expedienteDocumentalId || r.expediente_documental_id || undefined,
               expedienteId: r.expedienteDocumentalId || r.expediente_documental_id || undefined,
+              informacionGeneralId: r.informacionGeneralId || undefined,
+              numeroDeclaracion: r.numeroDeclaracion || r.numeroIngreso || undefined,
+              clienteRuc: r.clienteRuc || undefined,
+              procedencia: r.procedencia || undefined,
+              lugarIngreso: r.lugarIngreso || undefined,
+              viaTransporte: r.viaTransporte || undefined,
+              tipoDocumentoTransporte: r.tipoDocumentoTransporte || undefined,
+              numeroDocumentoTransporte: r.numeroDocumentoTransporte || undefined,
+              formaEnvio: r.formaEnvio || undefined,
+              empresaTransportista: r.empresaTransportista || undefined,
+              placasTransporte: Array.isArray(r.placasTransporte) ? r.placasTransporte : [],
+              depositoFrancoRazonSocial: r.depositoFrancoRazonSocial || undefined,
+              valorFobTotal: r.valorFobTotal ?? null,
+              valorCifTotal: r.valorCifTotal ?? null,
               date: r.fechaCreacion
                 ? new Date(r.fechaCreacion).toLocaleString('es-PE', {
                   dateStyle: 'short',
@@ -1234,6 +1272,25 @@ function ContenidoInventarioDeposito() {
           estado: 'disponible',
           adjuntos: [],
         });
+        ClienteApi.get<any>(`/archivo/expedientes-documentales/${encodeURIComponent(urlExpId)}`)
+          .then((expCompleto) => {
+            if (expCompleto && expCompleto.id) {
+              setExpedienteSeleccionado(expCompleto);
+              if (expCompleto.numeroIngresoOperativo || expCompleto.numeroDocumento) {
+                setFormIngreso(expCompleto.numeroIngresoOperativo || expCompleto.numeroDocumento);
+              }
+              if (expCompleto.numeroManifiesto) {
+                setFormManifiesto(expCompleto.numeroManifiesto);
+              }
+              if (expCompleto.clienteNombre) {
+                setFormCliente(expCompleto.clienteNombre);
+              }
+              if (expCompleto.procedencia) {
+                setFormProducto(expCompleto.procedencia);
+              }
+            }
+          })
+          .catch(() => {});
       }
       setIngresoEnfocadoId(null);
       setModoHerramientaOp('select');
@@ -4027,11 +4084,30 @@ function ContenidoInventarioDeposito() {
                       <div>
                         <span style={{ color: '#64748b', fontSize: '10px', textTransform: 'uppercase' }}>Cliente / Propietario:</span>
                         <div style={{ fontWeight: 700, color: '#1e293b' }}>{inf.client}</div>
+                        {inf.clienteRuc && (
+                          <div style={{ fontSize: '11px', color: '#475569', fontFamily: 'monospace' }}>RUC: {inf.clienteRuc}</div>
+                        )}
                       </div>
                       <div>
                         <span style={{ color: '#64748b', fontSize: '10px', textTransform: 'uppercase' }}>Producto:</span>
                         <div style={{ fontWeight: 700, color: '#1e293b' }}>{inf.product}</div>
                       </div>
+                      {inf.viaTransporte && (
+                        <div>
+                          <span style={{ color: '#64748b', fontSize: '10px', textTransform: 'uppercase' }}>Transporte:</span>
+                          <div style={{ fontWeight: 600, color: '#1e293b' }}>
+                            {inf.viaTransporte} {inf.tipoDocumentoTransporte ? `· ${inf.tipoDocumentoTransporte}` : ''} {inf.numeroDocumentoTransporte || ''}
+                          </div>
+                        </div>
+                      )}
+                      {Array.isArray(inf.placasTransporte) && inf.placasTransporte.length > 0 && (
+                        <div>
+                          <span style={{ color: '#64748b', fontSize: '10px', textTransform: 'uppercase' }}>Placas:</span>
+                          <div style={{ fontWeight: 700, color: '#1d4ed8', fontFamily: 'monospace' }}>
+                            {inf.placasTransporte.join(', ')}
+                          </div>
+                        </div>
+                      )}
                       <div>
                         <span style={{ color: '#64748b', fontSize: '10px', textTransform: 'uppercase' }}>Cantidad Original:</span>
                         <div style={{ fontWeight: 700 }}>{inf.qty} {inf.unit}</div>
@@ -4269,8 +4345,12 @@ function ContenidoInventarioDeposito() {
                               onClick={() => {
                                 setExpedienteSeleccionado(exp);
                                 setFormDoc(exp.numeroDocumento);
-                                if (exp.clienteNombre && !formCliente) setFormCliente(exp.clienteNombre);
-                                if (exp.numeroDocumento && !formIngreso) setFormIngreso(exp.numeroDocumento);
+                                if (exp.clienteNombre) setFormCliente(exp.clienteNombre);
+                                if (exp.numeroIngresoOperativo || exp.numeroDocumento) {
+                                  setFormIngreso(exp.numeroIngresoOperativo || exp.numeroDocumento);
+                                }
+                                if (exp.numeroManifiesto) setFormManifiesto(exp.numeroManifiesto);
+                                if (exp.procedencia && !formProducto) setFormProducto(exp.procedencia);
                                 setMostrarDropdownM06(false);
                               }}
                             >
@@ -4298,6 +4378,62 @@ function ContenidoInventarioDeposito() {
                       </div>
                     )}
                   </div>
+
+                  {expedienteSeleccionado && (
+                    <div
+                      data-testid="m03-ficha-general-compartida"
+                      style={{
+                        marginTop: '10px',
+                        marginBottom: '12px',
+                        padding: '10px 12px',
+                        borderRadius: '10px',
+                        backgroundColor: '#f8fafc',
+                        border: '1px solid #cbd5e1',
+                        fontSize: '11px',
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                        <strong style={{ color: '#1e40af', fontSize: '11px', textTransform: 'uppercase' }}>
+                          Información General Compartida (M06 ↔ M03)
+                        </strong>
+                        <span style={{ fontFamily: 'monospace', fontWeight: 700, color: '#0f172a' }}>
+                          {expedienteSeleccionado.numeroDocumento}
+                        </span>
+                      </div>
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '4px 10px', color: '#334155' }}>
+                        {expedienteSeleccionado.clienteRuc && (
+                          <div><b>RUC:</b> {expedienteSeleccionado.clienteRuc}</div>
+                        )}
+                        {expedienteSeleccionado.procedencia && (
+                          <div><b>Procedencia:</b> {expedienteSeleccionado.procedencia}</div>
+                        )}
+                        {expedienteSeleccionado.lugar && (
+                          <div><b>Lugar:</b> {expedienteSeleccionado.lugar}</div>
+                        )}
+                        {expedienteSeleccionado.viaTransporte && (
+                          <div>
+                            <b>Transporte:</b> {expedienteSeleccionado.viaTransporte}{' '}
+                            {expedienteSeleccionado.tipoDocumentoTransporte || ''}{' '}
+                            {expedienteSeleccionado.numeroDocumentoTransporte || ''}
+                          </div>
+                        )}
+                        {expedienteSeleccionado.empresaTransportista && (
+                          <div style={{ gridColumn: '1 / -1' }}>
+                            <b>Transportista:</b> {expedienteSeleccionado.empresaTransportista}
+                          </div>
+                        )}
+                        {Array.isArray(expedienteSeleccionado.placasTransporte) &&
+                          expedienteSeleccionado.placasTransporte.length > 0 && (
+                            <div style={{ gridColumn: '1 / -1' }}>
+                              <b>Placas:</b>{' '}
+                              <span style={{ fontFamily: 'monospace', fontWeight: 700, color: '#1d4ed8' }}>
+                                {expedienteSeleccionado.placasTransporte.join(', ')}
+                              </span>
+                            </div>
+                          )}
+                      </div>
+                    </div>
+                  )}
 
                   <div className="v4-fields">
                     <div className="v4-field">
@@ -4553,7 +4689,19 @@ function ContenidoInventarioDeposito() {
                         <b>{e.number}</b>
                       </td>
                       <td>{e.manifest || '—'}</td>
-                      <td>{e.client}</td>
+                      <td>
+                        <div>{e.client}</div>
+                        {e.clienteRuc && (
+                          <div className="v4-td-muted" style={{ fontFamily: 'monospace', fontSize: '11px' }}>
+                            RUC {e.clienteRuc}
+                          </div>
+                        )}
+                        {Array.isArray(e.placasTransporte) && e.placasTransporte.length > 0 && (
+                          <div className="v4-td-muted" style={{ fontFamily: 'monospace', fontSize: '10px', color: '#1d4ed8' }}>
+                            Placas: {e.placasTransporte.join(', ')}
+                          </div>
+                        )}
+                      </td>
                       <td>
                         <b>{e.product}</b>
                       </td>

@@ -27,7 +27,10 @@ import {
   ActualizarExpedienteDocumentalDto,
   EliminarExpedienteDocumentalDto,
   AdjuntarDocumentoPdfDto,
+  ProcesarPdfIngresoDto,
 } from './dtos/archivo.dtos';
+import * as fs from 'fs';
+import * as path from 'path';
 
 @Controller('archivo')
 @UseGuards(AuthGuard, RolesGuard)
@@ -272,5 +275,64 @@ export class ArchivoController {
   ) {
     const contexto: ContextoUsuario = req.usuario;
     return this.casoUso.adjuntarDocumentoPdf(contexto, id, dto);
+  }
+
+  // ============================================================================
+  // EXTRACCIÓN ASISTIDA Y VISTA PREVIA DE PDF (BORRADORES M06)
+  // ============================================================================
+
+  @Post('procesamientos-pdf')
+  @PermisoRequerido('M06', 'escribir')
+  async procesarPdfIngreso(
+    @Req() req: any,
+    @Body() dto: ProcesarPdfIngresoDto,
+  ) {
+    const contexto: ContextoUsuario = req.usuario;
+    return this.casoUso.procesarPdfIngresoBorrador(contexto, dto);
+  }
+
+  @Get('procesamientos-pdf/:id')
+  @PermisoRequerido('M06', 'consultar')
+  async obtenerProcesamientoPdf(
+    @Req() req: any,
+    @Param('id') id: string,
+  ) {
+    const contexto: ContextoUsuario = req.usuario;
+    return this.casoUso.obtenerProcesamientoPdf(contexto, id);
+  }
+
+  @Get('procesamientos-pdf/:id/visualizar')
+  @PermisoRequerido('M06', 'consultar')
+  async visualizarProcesamientoPdf(
+    @Req() req: any,
+    @Param('id') id: string,
+    @Res() res: Response,
+  ) {
+    const contexto: ContextoUsuario = req.usuario;
+    const proc = await this.casoUso.obtenerProcesamientoPdf(contexto, id);
+    const rutaBase =
+      process.env.RUTA_ALMACENAMIENTO_LOCAL ||
+      path.resolve(process.cwd(), '../Base_Datos_Gestion_Operativa_v06/datos/archivos');
+    const rutaFisica = path.join(rutaBase, 'borradores-pdf', path.basename(proc.rutaTemporal || ''));
+    if (!fs.existsSync(rutaFisica)) {
+      res.status(404).json({ message: 'El archivo PDF temporal del borrador ya no se encuentra disponible.' });
+      return;
+    }
+    res.setHeader('Content-Type', proc.tipoMime || 'application/pdf');
+    res.setHeader(
+      'Content-Disposition',
+      `inline; filename="${encodeURIComponent(proc.nombreOriginal || 'declaracion.pdf')}"`,
+    );
+    fs.createReadStream(rutaFisica).pipe(res);
+  }
+
+  @Post('procesamientos-pdf/:id/cancelar')
+  @PermisoRequerido('M06', 'escribir')
+  async cancelarProcesamientoPdf(
+    @Req() req: any,
+    @Param('id') id: string,
+  ) {
+    const contexto: ContextoUsuario = req.usuario;
+    return this.casoUso.cancelarProcesamientoPdf(contexto, id);
   }
 }

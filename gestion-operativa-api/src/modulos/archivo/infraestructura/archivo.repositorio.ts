@@ -15,7 +15,10 @@ import {
   ActualizarExpedienteDocumentalDto,
   EliminarExpedienteDocumentalDto,
   AdjuntarDocumentoPdfDto,
+  ProcesarPdfIngresoDto,
 } from '../presentacion/dtos/archivo.dtos';
+import { ExtractorPdfDeclaracionService } from './extractor-pdf-declaracion.service';
+import { IntegracionesIaService } from '@modulos/integraciones-ia/infraestructura/integraciones-ia.service';
 
 export interface UbicacionArchivo {
   id: string;
@@ -94,7 +97,11 @@ export interface DetalleRegistroArchivo extends RegistroArchivo {
 
 @Injectable()
 export class ArchivoRepositorio {
-  constructor(private readonly db: ContextoTransaccionalService) {}
+  constructor(
+    private readonly db: ContextoTransaccionalService,
+    private readonly extractorPdf: ExtractorPdfDeclaracionService,
+    private readonly integracionesIa: IntegracionesIaService,
+  ) {}
 
   // 1. UBICACIONES FISICAS
   async crearUbicacion(
@@ -740,7 +747,7 @@ export class ArchivoRepositorio {
       }
       if (filtros.busqueda) {
         condiciones.push(
-          `(ed.numero_documento ILIKE $${pIdx} OR ed.cliente_nombre ILIKE $${pIdx} OR ed.observaciones ILIKE $${pIdx} OR ed.procedencia ILIKE $${pIdx})`,
+          `(ed.numero_documento ILIKE $${pIdx} OR ed.cliente_nombre ILIKE $${pIdx} OR ed.observaciones ILIKE $${pIdx} OR ed.procedencia ILIKE $${pIdx} OR COALESCE(ed.cliente_ruc, '') ILIKE $${pIdx} OR COALESCE(ed.numero_manifiesto, '') ILIKE $${pIdx})`,
         );
         params.push(`%${filtros.busqueda}%`);
         pIdx++;
@@ -769,13 +776,32 @@ export class ArchivoRepositorio {
         SELECT
           ed.id,
           ed.organizacion_id AS "organizacionId",
+          ed.informacion_general_id AS "informacionGeneralId",
           ed.tipo_movimiento AS "tipoMovimiento",
           ed.numero_documento AS "numeroDocumento",
+          COALESCE(ed.numero_ingreso_operativo, ed.numero_documento) AS "numeroIngresoOperativo",
+          ed.numero_manifiesto AS "numeroManifiesto",
           ed.anio,
           ed.cliente_id AS "clienteId",
           ed.cliente_nombre AS "clienteNombre",
+          ed.cliente_ruc AS "clienteRuc",
           ed.procedencia,
           ed.lugar,
+          ed.via_transporte AS "viaTransporte",
+          ed.tipo_documento_transporte AS "tipoDocumentoTransporte",
+          ed.numero_documento_transporte AS "numeroDocumentoTransporte",
+          ed.forma_envio AS "formaEnvio",
+          ed.empresa_transportista AS "empresaTransportista",
+          COALESCE(ed.placas_transporte, '[]'::jsonb) AS "placasTransporte",
+          ed.deposito_franco_razon_social AS "depositoFrancoRazonSocial",
+          ed.deposito_franco_direccion AS "depositoFrancoDireccion",
+          ed.valor_fob_total AS "valorFobTotal",
+          ed.valor_seguro AS "valorSeguro",
+          ed.valor_flete AS "valorFlete",
+          ed.valor_cif_total AS "valorCifTotal",
+          ed.descripcion_general_mercancia AS "descripcionGeneralMercancia",
+          ed.origen_registro AS "origenRegistro",
+          ed.procesamiento_pdf_id AS "procesamientoPdfId",
           ed.almacen_id AS "almacenId",
           COALESCE(alm.nombre, (
             SELECT alm_ub.nombre
@@ -787,6 +813,7 @@ export class ArchivoRepositorio {
           )) AS "almacenNombre",
           ed.movimiento_operativo_id AS "movimientoOperativoId",
           ed.fecha_documento AS "fechaDocumento",
+          ed.fecha_ingreso_deposito AS "fechaIngresoDeposito",
           ed.numero_parte AS "numeroParte",
           ed.total_partes AS "totalPartes",
           (LPAD(ed.numero_parte::text, 2, '0') || '/' || LPAD(ed.total_partes::text, 2, '0')) AS "parteFormateada",
@@ -878,6 +905,210 @@ export class ArchivoRepositorio {
     });
   }
 
+  // ============================================================================
+  // 7.1 PROCESAMIENTO ASISTIDO DE PDF PARA INFORMACIÓN GENERAL (M06)
+  // ============================================================================
+
+  async procesarPdfIngresoBorrador(
+    contexto: ContextoUsuario,
+    dto: ProcesarPdfIngresoDto,
+  ): Promise<any> {
+    const cleanBase64 = (dto.archivoBase64 || '').replace(/^data:[^;]+;base64,/, '');
+    const buffer = Buffer.from(cleanBase64, 'base64');
+
+    // 1. Extracción estructurada local (cabeceras, datos generales, placas de todas las páginas)
+    const extraccionLocal = await this.extractorPdf.inspeccionarYExtraerPdf(
+      buffer,
+      dto.nombreArchivo,
+      dto.tipoMime || 'application/pdf',
+    );
+
+    let datosGenerales = extraccionLocal.datosGenerales;
+    let advertencias = [...extraccionLocal.advertencias];
+    const errores = [...extraccionLocal.errores];
+    const trazabilidadCampos = { ...extraccionLocal.trazabilidadCampos };
+    const modoExtraccion = dto.modoExtraccion || 'local';
+    let proveedorIaUsado: string | null = null;
+    let modeloIaUsado: string | null = null;
+
+    // 2. Si el usuario solicitó modo IA, validar consentimiento expreso y consultar el adaptador multiproveedor
+    if (modoExtraccion === 'ia') {
+      const resultadoIa = await this.integracionesIa.ejecutarExtraccionGeneralConIa(contexto, {
+        proveedorPreferido: dto.proveedorIa,
+        modeloPreferido: dto.modeloIa,
+        consentimientoExpreso: Boolean(dto.consentimientoIaExpreso),
+        textoCabeceraResumen: extraccionLocal.textoCabeceraResumen,
+        datosBaseLocales: extraccionLocal.datosGenerales,
+      });
+
+      proveedorIaUsado = resultadoIa.proveedor;
+      modeloIaUsado = resultadoIa.modeloUtilizado;
+      datosGenerales = {
+        ...datosGenerales,
+        ...resultadoIa.datosGenerales,
+      };
+      advertencias = [...advertencias, ...resultadoIa.advertenciasIa];
+
+      Object.keys(trazabilidadCampos).forEach((k) => {
+        trazabilidadCampos[k] = {
+          ...trazabilidadCampos[k],
+          metodo: 'ia_asistida',
+        };
+      });
+    }
+
+    // 3. Guardar archivo temporal para vista previa y posterior promoción al confirmar el expediente
+    const rutaBase =
+      process.env.RUTA_ALMACENAMIENTO_LOCAL ||
+      path.resolve(process.cwd(), '../Base_Datos_Gestion_Operativa_v06/datos/archivos');
+    const carpetaBorradores = path.join(rutaBase, 'borradores-pdf');
+    if (!fs.existsSync(carpetaBorradores)) {
+      fs.mkdirSync(carpetaBorradores, { recursive: true });
+    }
+    const nombreLimpio = path.basename(dto.nombreArchivo || 'declaracion.pdf');
+    const claveTemporal = `${crypto.randomUUID()}-${nombreLimpio}`;
+    const rutaTemporal = path.join(carpetaBorradores, claveTemporal);
+    await fs.promises.writeFile(rutaTemporal, buffer);
+
+    const estadoFinal =
+      errores.length > 0
+        ? 'fallido'
+        : extraccionLocal.camposPendientes.length > 0
+        ? 'requiere_revision'
+        : 'listo_para_confirmar';
+
+    return this.db.ejecutarEnTransaccion(contexto, async (cliente) => {
+      const ins = await cliente.query(
+        `INSERT INTO operacion.procesamientos_pdf_ingresos (
+           organizacion_id, nombre_original, tipo_mime, tamano_bytes,
+           huella_sha256, numero_paginas, ruta_temporal, modo_extraccion,
+           proveedor_ia, modelo_ia, consentimiento_ia_otorgado, estado,
+           tipo_documento_detectado, datos_extraidos, trazabilidad_campos,
+           campos_pendientes, advertencias, errores, usuario_creacion_id
+         ) VALUES (
+           $1, $2, $3, $4,
+           $5, $6, $7, $8,
+           $9, $10, $11, $12,
+           $13, $14::jsonb, $15::jsonb,
+           $16::jsonb, $17::jsonb, $18::jsonb, $19
+         )
+         RETURNING id, fecha_creacion AS "fechaCreacion", expira_en AS "expiraEn"`,
+        [
+          contexto.organizacionId,
+          nombreLimpio,
+          dto.tipoMime || 'application/pdf',
+          extraccionLocal.metadatosArchivo.tamanoBytes,
+          extraccionLocal.metadatosArchivo.huellaSha256,
+          extraccionLocal.metadatosArchivo.numeroPaginas,
+          claveTemporal,
+          modoExtraccion,
+          proveedorIaUsado,
+          modeloIaUsado,
+          Boolean(dto.consentimientoIaExpreso),
+          estadoFinal,
+          extraccionLocal.tipoDocumentoDetectado,
+          JSON.stringify(datosGenerales),
+          JSON.stringify(trazabilidadCampos),
+          JSON.stringify(extraccionLocal.camposPendientes),
+          JSON.stringify(advertencias),
+          JSON.stringify(errores),
+          contexto.usuarioId,
+        ],
+      );
+
+      if (errores.length > 0) {
+        throw new BadRequestException(errores.join(' '));
+      }
+
+      return {
+        procesamientoId: ins.rows[0].id,
+        estado: estadoFinal,
+        modoExtraccion,
+        proveedorIa: proveedorIaUsado,
+        modeloIa: modeloIaUsado,
+        tipoDocumentoDetectado: extraccionLocal.tipoDocumentoDetectado,
+        metadatosArchivo: extraccionLocal.metadatosArchivo,
+        datosGenerales,
+        trazabilidadCampos,
+        camposPendientes: extraccionLocal.camposPendientes,
+        advertencias,
+        errores,
+        fechaCreacion: ins.rows[0].fechaCreacion,
+        expiraEn: ins.rows[0].expiraEn,
+      };
+    });
+  }
+
+  async obtenerProcesamientoPdf(contexto: ContextoUsuario, id: string): Promise<any> {
+    return this.db.ejecutarEnTransaccion(contexto, async (cliente) => {
+      const res = await cliente.query(
+        `SELECT
+           id AS "procesamientoId",
+           nombre_original AS "nombreOriginal",
+           tipo_mime AS "tipoMime",
+           tamano_bytes AS "tamanoBytes",
+           huella_sha256 AS "huellaSha256",
+           numero_paginas AS "numeroPaginas",
+           ruta_temporal AS "rutaTemporal",
+           modo_extraccion AS "modoExtraccion",
+           proveedor_ia AS "proveedorIa",
+           modelo_ia AS "modeloIa",
+           estado,
+           tipo_documento_detectado AS "tipoDocumentoDetectado",
+           datos_extraidos AS "datosGenerales",
+           trazabilidad_campos AS "trazabilidadCampos",
+           campos_pendientes AS "camposPendientes",
+           advertencias,
+           errores,
+           expediente_confirmado_id AS "expedienteConfirmadoId",
+           fecha_creacion AS "fechaCreacion",
+           expira_en AS "expiraEn"
+         FROM operacion.procesamientos_pdf_ingresos
+         WHERE organizacion_id = $1 AND id = $2 LIMIT 1`,
+        [contexto.organizacionId, id],
+      );
+      if (res.rows.length === 0) {
+        throw new NotFoundException(`Procesamiento de PDF ${id} no encontrado.`);
+      }
+      return res.rows[0];
+    });
+  }
+
+  async cancelarProcesamientoPdf(
+    contexto: ContextoUsuario,
+    id: string,
+  ): Promise<{ cancelado: boolean; procesamientoId: string }> {
+    return this.db.ejecutarEnTransaccion(contexto, async (cliente) => {
+      const res = await cliente.query(
+        `UPDATE operacion.procesamientos_pdf_ingresos
+         SET estado = 'cancelado',
+             usuario_modificacion_id = $3,
+             fecha_modificacion = now()
+         WHERE organizacion_id = $1 AND id = $2
+         RETURNING ruta_temporal AS "rutaTemporal"`,
+        [contexto.organizacionId, id, contexto.usuarioId],
+      );
+      if (res.rows.length === 0) {
+        throw new NotFoundException(`Procesamiento de PDF ${id} no encontrado.`);
+      }
+      const claveTemporal = res.rows[0].rutaTemporal;
+      if (claveTemporal) {
+        const rutaBase =
+          process.env.RUTA_ALMACENAMIENTO_LOCAL ||
+          path.resolve(process.cwd(), '../Base_Datos_Gestion_Operativa_v06/datos/archivos');
+        const rutaFisica = path.join(rutaBase, 'borradores-pdf', path.basename(claveTemporal));
+        if (fs.existsSync(rutaFisica)) {
+          try {
+            await fs.promises.unlink(rutaFisica);
+          } catch {
+            // ignorar
+          }
+        }
+      }
+      return { cancelado: true, procesamientoId: id };
+    });
+  }
+
   async crearExpedienteDocumental(
     contexto: ContextoUsuario,
     dto: CrearExpedienteDocumentalDto,
@@ -918,25 +1149,128 @@ export class ArchivoRepositorio {
         );
       }
 
-      // Si es archivado en físico y no vino fecha, asignar now()
       const fechaArchivoFisico =
         dto.estado === 'archivado_fisico'
           ? dto.fechaArchivoFisico || new Date().toISOString()
           : null;
 
+      const placasNormalizadas = Array.isArray(dto.placasTransporte)
+        ? Array.from(
+            new Set(
+              dto.placasTransporte
+                .map((p) => String(p || '').trim().toUpperCase())
+                .filter((p) => p.length > 0),
+            ),
+          )
+        : [];
+
+      const numeroIngresoOpFinal =
+        dto.numeroIngresoOperativo?.trim() || dto.numeroDocumento.trim();
+      const numeroManifiestoFinal =
+        dto.numeroManifiesto?.trim() ||
+        (dto.numeroDocumentoTransporte
+          ? dto.tipoDocumentoTransporte
+            ? `${dto.tipoDocumentoTransporte.trim()} - ${dto.numeroDocumentoTransporte.trim()}`
+            : dto.numeroDocumentoTransporte.trim()
+          : null);
+
+      const origenRegistroFinal =
+        dto.origenRegistro ||
+        (dto.procesamientoPdfId ? 'pdf_asistido' : 'manual');
+
+      // 2. Crear registro canónico en operacion.informacion_general_ingresos (Fuente Única M03-M06)
+      const infoGenRes = await cliente.query(
+        `INSERT INTO operacion.informacion_general_ingresos (
+           organizacion_id, tipo_movimiento, numero_declaracion,
+           numero_ingreso_operativo, numero_manifiesto, anio,
+           fecha_registro, fecha_ingreso_deposito, cliente_id,
+           cliente_nombre, cliente_ruc, procedencia, lugar_ingreso,
+           via_transporte, tipo_documento_transporte, numero_documento_transporte,
+           forma_envio, empresa_transportista, placas_transporte,
+           deposito_franco_razon_social, deposito_franco_direccion,
+           valor_fob_total, valor_seguro, valor_flete, valor_cif_total,
+           descripcion_general_mercancia, observaciones_generales,
+           origen_registro, usuario_creacion_id
+         ) VALUES (
+           $1, $2, $3,
+           $4, $5, $6,
+           $7, $8, $9,
+           $10, $11, $12, $13,
+           $14, $15, $16,
+           $17, $18, $19::jsonb,
+           $20, $21,
+           $22, $23, $24, $25,
+           $26, $27,
+           $28, $29
+         ) RETURNING id`,
+        [
+          contexto.organizacionId,
+          dto.tipoMovimiento,
+          dto.numeroDocumento.trim(),
+          numeroIngresoOpFinal,
+          numeroManifiestoFinal,
+          dto.anio,
+          dto.fechaDocumento,
+          dto.fechaIngresoDeposito || null,
+          dto.clienteId || null,
+          dto.clienteNombre.trim(),
+          dto.clienteRuc?.trim() || null,
+          dto.procedencia.trim(),
+          dto.lugar.trim(),
+          dto.viaTransporte?.trim() || null,
+          dto.tipoDocumentoTransporte?.trim() || null,
+          dto.numeroDocumentoTransporte?.trim() || null,
+          dto.formaEnvio?.trim() || null,
+          dto.empresaTransportista?.trim() || null,
+          JSON.stringify(placasNormalizadas),
+          dto.depositoFrancoRazonSocial?.trim() || null,
+          dto.depositoFrancoDireccion?.trim() || null,
+          dto.valorFobTotal !== undefined && dto.valorFobTotal !== null ? Number(dto.valorFobTotal) : null,
+          dto.valorSeguro !== undefined && dto.valorSeguro !== null ? Number(dto.valorSeguro) : null,
+          dto.valorFlete !== undefined && dto.valorFlete !== null ? Number(dto.valorFlete) : null,
+          dto.valorCifTotal !== undefined && dto.valorCifTotal !== null ? Number(dto.valorCifTotal) : null,
+          dto.descripcionGeneralMercancia?.trim() || null,
+          dto.observaciones?.trim() || null,
+          origenRegistroFinal,
+          contexto.usuarioId,
+        ],
+      );
+      const informacionGeneralId = infoGenRes.rows[0].id;
+
+      // 3. Crear expediente documental en M06 vinculado a la fuente única
       const sql = `
         INSERT INTO operacion.expedientes_documentales (
           organizacion_id,
+          informacion_general_id,
           tipo_movimiento,
           numero_documento,
+          numero_ingreso_operativo,
+          numero_manifiesto,
           anio,
           cliente_id,
           cliente_nombre,
+          cliente_ruc,
           procedencia,
           lugar,
+          via_transporte,
+          tipo_documento_transporte,
+          numero_documento_transporte,
+          forma_envio,
+          empresa_transportista,
+          placas_transporte,
+          deposito_franco_razon_social,
+          deposito_franco_direccion,
+          valor_fob_total,
+          valor_seguro,
+          valor_flete,
+          valor_cif_total,
+          descripcion_general_mercancia,
+          origen_registro,
+          procesamiento_pdf_id,
           almacen_id,
           movimiento_operativo_id,
           fecha_documento,
+          fecha_ingreso_deposito,
           numero_parte,
           total_partes,
           estado,
@@ -945,20 +1279,45 @@ export class ArchivoRepositorio {
           fecha_archivo_fisico,
           observaciones,
           usuario_creacion_id
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
+        ) VALUES (
+          $1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
+          $11, $12, $13, $14, $15, $16, $17, $18::jsonb, $19, $20,
+          $21, $22, $23, $24, $25, $26, $27, $28, $29, $30,
+          $31, $32, $33, $34, $35, $36, $37, $38, $39
+        )
         RETURNING
           id,
           organizacion_id AS "organizacionId",
+          informacion_general_id AS "informacionGeneralId",
           tipo_movimiento AS "tipoMovimiento",
           numero_documento AS "numeroDocumento",
+          numero_ingreso_operativo AS "numeroIngresoOperativo",
+          numero_manifiesto AS "numeroManifiesto",
           anio,
           cliente_id AS "clienteId",
           cliente_nombre AS "clienteNombre",
+          cliente_ruc AS "clienteRuc",
           procedencia,
           lugar,
+          via_transporte AS "viaTransporte",
+          tipo_documento_transporte AS "tipoDocumentoTransporte",
+          numero_documento_transporte AS "numeroDocumentoTransporte",
+          forma_envio AS "formaEnvio",
+          empresa_transportista AS "empresaTransportista",
+          placas_transporte AS "placasTransporte",
+          deposito_franco_razon_social AS "depositoFrancoRazonSocial",
+          deposito_franco_direccion AS "depositoFrancoDireccion",
+          valor_fob_total AS "valorFobTotal",
+          valor_seguro AS "valorSeguro",
+          valor_flete AS "valorFlete",
+          valor_cif_total AS "valorCifTotal",
+          descripcion_general_mercancia AS "descripcionGeneralMercancia",
+          origen_registro AS "origenRegistro",
+          procesamiento_pdf_id AS "procesamientoPdfId",
           almacen_id AS "almacenId",
           movimiento_operativo_id AS "movimientoOperativoId",
           fecha_documento AS "fechaDocumento",
+          fecha_ingreso_deposito AS "fechaIngresoDeposito",
           numero_parte AS "numeroParte",
           total_partes AS "totalPartes",
           estado,
@@ -972,16 +1331,36 @@ export class ArchivoRepositorio {
 
       const res = await cliente.query(sql, [
         contexto.organizacionId,
+        informacionGeneralId,
         dto.tipoMovimiento,
-        dto.numeroDocumento,
+        dto.numeroDocumento.trim(),
+        numeroIngresoOpFinal,
+        numeroManifiestoFinal,
         dto.anio,
         dto.clienteId || null,
-        dto.clienteNombre,
-        dto.procedencia,
-        dto.lugar,
+        dto.clienteNombre.trim(),
+        dto.clienteRuc?.trim() || null,
+        dto.procedencia.trim(),
+        dto.lugar.trim(),
+        dto.viaTransporte?.trim() || null,
+        dto.tipoDocumentoTransporte?.trim() || null,
+        dto.numeroDocumentoTransporte?.trim() || null,
+        dto.formaEnvio?.trim() || null,
+        dto.empresaTransportista?.trim() || null,
+        JSON.stringify(placasNormalizadas),
+        dto.depositoFrancoRazonSocial?.trim() || null,
+        dto.depositoFrancoDireccion?.trim() || null,
+        dto.valorFobTotal !== undefined && dto.valorFobTotal !== null ? Number(dto.valorFobTotal) : null,
+        dto.valorSeguro !== undefined && dto.valorSeguro !== null ? Number(dto.valorSeguro) : null,
+        dto.valorFlete !== undefined && dto.valorFlete !== null ? Number(dto.valorFlete) : null,
+        dto.valorCifTotal !== undefined && dto.valorCifTotal !== null ? Number(dto.valorCifTotal) : null,
+        dto.descripcionGeneralMercancia?.trim() || null,
+        origenRegistroFinal,
+        dto.procesamientoPdfId || null,
         dto.almacenId || null,
         dto.movimientoOperativoId || null,
         dto.fechaDocumento,
+        dto.fechaIngresoDeposito || null,
         dto.numeroParte,
         dto.totalPartes,
         dto.estado,
@@ -994,9 +1373,22 @@ export class ArchivoRepositorio {
 
       const expediente = res.rows[0];
 
-      // Si incluye archivo PDF digital en base64
+      await cliente.query(
+        `UPDATE operacion.informacion_general_ingresos
+         SET expediente_documental_id = $2,
+             movimiento_operativo_id = $3
+         WHERE organizacion_id = $1 AND id = $4`,
+        [
+          contexto.organizacionId,
+          expediente.id,
+          dto.movimientoOperativoId || null,
+          informacionGeneralId,
+        ],
+      );
+
+      // 4. Si incluye archivo PDF digital en base64, guardarlo como adjunto oficial
       if (dto.archivoBase64 && dto.nombreArchivoAdjunto) {
-        await this.guardarAdjuntoInterno(
+        const adj = await this.guardarAdjuntoInterno(
           cliente,
           contexto,
           expediente.id,
@@ -1004,6 +1396,66 @@ export class ArchivoRepositorio {
           dto.archivoBase64,
           'application/pdf',
         );
+        if (dto.procesamientoPdfId) {
+          await cliente.query(
+            `UPDATE operacion.procesamientos_pdf_ingresos
+             SET estado = 'confirmado',
+                 expediente_confirmado_id = $3,
+                 documento_adjunto_id = $4,
+                 usuario_modificacion_id = $5,
+                 fecha_modificacion = now()
+             WHERE organizacion_id = $1 AND id = $2`,
+            [
+              contexto.organizacionId,
+              dto.procesamientoPdfId,
+              expediente.id,
+              adj.documentoId,
+              contexto.usuarioId,
+            ],
+          );
+        }
+      } else if (dto.procesamientoPdfId) {
+        // Promover automáticamente el archivo PDF desde el borrador de extracción al expediente confirmado
+        const procRes = await cliente.query(
+          `SELECT nombre_original, tipo_mime, ruta_temporal
+           FROM operacion.procesamientos_pdf_ingresos
+           WHERE organizacion_id = $1 AND id = $2 LIMIT 1`,
+          [contexto.organizacionId, dto.procesamientoPdfId],
+        );
+        if (procRes.rows.length > 0 && procRes.rows[0].ruta_temporal) {
+          const proc = procRes.rows[0];
+          const rutaBase =
+            process.env.RUTA_ALMACENAMIENTO_LOCAL ||
+            path.resolve(process.cwd(), '../Base_Datos_Gestion_Operativa_v06/datos/archivos');
+          const rutaBorrador = path.join(rutaBase, 'borradores-pdf', path.basename(proc.ruta_temporal));
+          if (fs.existsSync(rutaBorrador)) {
+            const bufPdf = await fs.promises.readFile(rutaBorrador);
+            const adj = await this.guardarAdjuntoInterno(
+              cliente,
+              contexto,
+              expediente.id,
+              proc.nombre_original || 'declaracion.pdf',
+              bufPdf.toString('base64'),
+              proc.tipo_mime || 'application/pdf',
+            );
+            await cliente.query(
+              `UPDATE operacion.procesamientos_pdf_ingresos
+               SET estado = 'confirmado',
+                   expediente_confirmado_id = $3,
+                   documento_adjunto_id = $4,
+                   usuario_modificacion_id = $5,
+                   fecha_modificacion = now()
+               WHERE organizacion_id = $1 AND id = $2`,
+              [
+                contexto.organizacionId,
+                dto.procesamientoPdfId,
+                expediente.id,
+                adj.documentoId,
+                contexto.usuarioId,
+              ],
+            );
+          }
+        }
       }
 
       return expediente;
@@ -1019,13 +1471,32 @@ export class ArchivoRepositorio {
         SELECT
           ed.id,
           ed.organizacion_id AS "organizacionId",
+          ed.informacion_general_id AS "informacionGeneralId",
           ed.tipo_movimiento AS "tipoMovimiento",
           ed.numero_documento AS "numeroDocumento",
+          COALESCE(ed.numero_ingreso_operativo, ed.numero_documento) AS "numeroIngresoOperativo",
+          ed.numero_manifiesto AS "numeroManifiesto",
           ed.anio,
           ed.cliente_id AS "clienteId",
           ed.cliente_nombre AS "clienteNombre",
+          ed.cliente_ruc AS "clienteRuc",
           ed.procedencia,
           ed.lugar,
+          ed.via_transporte AS "viaTransporte",
+          ed.tipo_documento_transporte AS "tipoDocumentoTransporte",
+          ed.numero_documento_transporte AS "numeroDocumentoTransporte",
+          ed.forma_envio AS "formaEnvio",
+          ed.empresa_transportista AS "empresaTransportista",
+          COALESCE(ed.placas_transporte, '[]'::jsonb) AS "placasTransporte",
+          ed.deposito_franco_razon_social AS "depositoFrancoRazonSocial",
+          ed.deposito_franco_direccion AS "depositoFrancoDireccion",
+          ed.valor_fob_total AS "valorFobTotal",
+          ed.valor_seguro AS "valorSeguro",
+          ed.valor_flete AS "valorFlete",
+          ed.valor_cif_total AS "valorCifTotal",
+          ed.descripcion_general_mercancia AS "descripcionGeneralMercancia",
+          ed.origen_registro AS "origenRegistro",
+          ed.procesamiento_pdf_id AS "procesamientoPdfId",
           ed.almacen_id AS "almacenId",
           COALESCE(alm.nombre, (
             SELECT alm_ub.nombre
@@ -1037,6 +1508,7 @@ export class ArchivoRepositorio {
           )) AS "almacenNombre",
           ed.movimiento_operativo_id AS "movimientoOperativoId",
           ed.fecha_documento AS "fechaDocumento",
+          ed.fecha_ingreso_deposito AS "fechaIngresoDeposito",
           ed.numero_parte AS "numeroParte",
           ed.total_partes AS "totalPartes",
           (LPAD(ed.numero_parte::text, 2, '0') || '/' || LPAD(ed.total_partes::text, 2, '0')) AS "parteFormateada",
@@ -1136,7 +1608,7 @@ export class ArchivoRepositorio {
     return this.db.ejecutarEnTransaccion(contexto, async (cliente) => {
       // 1. Obtener registro actual y validar concurrencia optimista
       const actualRes = await cliente.query(
-        `SELECT id, version_fila, estado, numero_parte, total_partes, almacen_id, cliente_id, observaciones FROM operacion.expedientes_documentales
+        `SELECT * FROM operacion.expedientes_documentales
          WHERE organizacion_id = $1 AND id = $2 AND eliminado_en IS NULL`,
         [contexto.organizacionId, id],
       );
@@ -1161,7 +1633,6 @@ export class ArchivoRepositorio {
         throw new BadRequestException('El motivo es obligatorio cuando el estado de documentación está pendiente');
       }
 
-      // Si cambia de estado, campos que ya no correspondan se limpian
       const motivoPendienteFinal = nuevoEstado === 'pendiente' ? dto.motivoPendiente : null;
       const ubicacionFisicaFinal = nuevoEstado === 'archivado_fisico' ? dto.ubicacionFisica : null;
       const fechaArchivoFisicoFinal =
@@ -1169,13 +1640,73 @@ export class ArchivoRepositorio {
           ? dto.fechaArchivoFisico || new Date().toISOString()
           : null;
 
-      // Soporte explícito para desasignar cliente, almacén u observaciones a NULL
       const clienteIdFinal =
         dto.clienteId !== undefined ? (dto.clienteId ? dto.clienteId : null) : actual.cliente_id;
       const almacenIdFinal =
         dto.almacenId !== undefined ? (dto.almacenId ? dto.almacenId : null) : actual.almacen_id;
       const observacionesFinal =
         dto.observaciones !== undefined ? (dto.observaciones ? dto.observaciones : null) : actual.observaciones;
+
+      const numIngresoOpFinal =
+        dto.numeroIngresoOperativo !== undefined
+          ? dto.numeroIngresoOperativo
+          : actual.numero_ingreso_operativo || dto.numeroDocumento || actual.numero_documento;
+      const numManifiestoFinal =
+        dto.numeroManifiesto !== undefined ? dto.numeroManifiesto : actual.numero_manifiesto;
+      const fechaIngresoDepFinal =
+        dto.fechaIngresoDeposito !== undefined
+          ? dto.fechaIngresoDeposito || null
+          : actual.fecha_ingreso_deposito;
+      const clienteRucFinal =
+        dto.clienteRuc !== undefined ? dto.clienteRuc : actual.cliente_ruc;
+      const viaTransporteFinal =
+        dto.viaTransporte !== undefined ? dto.viaTransporte : actual.via_transporte;
+      const tipoDocTranspFinal =
+        dto.tipoDocumentoTransporte !== undefined
+          ? dto.tipoDocumentoTransporte
+          : actual.tipo_documento_transporte;
+      const numDocTranspFinal =
+        dto.numeroDocumentoTransporte !== undefined
+          ? dto.numeroDocumentoTransporte
+          : actual.numero_documento_transporte;
+      const formaEnvioFinal =
+        dto.formaEnvio !== undefined ? dto.formaEnvio : actual.forma_envio;
+      const empTranspFinal =
+        dto.empresaTransportista !== undefined
+          ? dto.empresaTransportista
+          : actual.empresa_transportista;
+      const placasFinal =
+        dto.placasTransporte !== undefined
+          ? Array.from(
+              new Set(
+                dto.placasTransporte
+                  .map((p) => String(p || '').trim().toUpperCase())
+                  .filter(Boolean),
+              ),
+            )
+          : Array.isArray(actual.placas_transporte)
+          ? actual.placas_transporte
+          : [];
+      const depFrancoRazonFinal =
+        dto.depositoFrancoRazonSocial !== undefined
+          ? dto.depositoFrancoRazonSocial
+          : actual.deposito_franco_razon_social;
+      const depFrancoDirFinal =
+        dto.depositoFrancoDireccion !== undefined
+          ? dto.depositoFrancoDireccion
+          : actual.deposito_franco_direccion;
+      const fobFinal =
+        dto.valorFobTotal !== undefined ? dto.valorFobTotal : actual.valor_fob_total;
+      const seguroFinal =
+        dto.valorSeguro !== undefined ? dto.valorSeguro : actual.valor_seguro;
+      const fleteFinal =
+        dto.valorFlete !== undefined ? dto.valorFlete : actual.valor_flete;
+      const cifFinal =
+        dto.valorCifTotal !== undefined ? dto.valorCifTotal : actual.valor_cif_total;
+      const descGeneralFinal =
+        dto.descripcionGeneralMercancia !== undefined
+          ? dto.descripcionGeneralMercancia
+          : actual.descripcion_general_mercancia;
 
       const sql = `
         UPDATE operacion.expedientes_documentales
@@ -1197,16 +1728,51 @@ export class ArchivoRepositorio {
           fecha_archivo_fisico = $15,
           observaciones = $16,
           usuario_modificacion_id = $17,
+          numero_ingreso_operativo = $20,
+          numero_manifiesto = $21,
+          fecha_ingreso_deposito = $22,
+          cliente_ruc = $23,
+          via_transporte = $24,
+          tipo_documento_transporte = $25,
+          numero_documento_transporte = $26,
+          forma_envio = $27,
+          empresa_transportista = $28,
+          placas_transporte = $29::jsonb,
+          deposito_franco_razon_social = $30,
+          deposito_franco_direccion = $31,
+          valor_fob_total = $32,
+          valor_seguro = $33,
+          valor_flete = $34,
+          valor_cif_total = $35,
+          descripcion_general_mercancia = $36,
           fecha_modificacion = now()
         WHERE organizacion_id = $18 AND id = $19 AND eliminado_en IS NULL
         RETURNING
           id,
+          informacion_general_id AS "informacionGeneralId",
           tipo_movimiento AS "tipoMovimiento",
           numero_documento AS "numeroDocumento",
+          numero_ingreso_operativo AS "numeroIngresoOperativo",
+          numero_manifiesto AS "numeroManifiesto",
           anio,
           cliente_nombre AS "clienteNombre",
+          cliente_ruc AS "clienteRuc",
           procedencia,
           lugar,
+          via_transporte AS "viaTransporte",
+          tipo_documento_transporte AS "tipoDocumentoTransporte",
+          numero_documento_transporte AS "numeroDocumentoTransporte",
+          forma_envio AS "formaEnvio",
+          empresa_transportista AS "empresaTransportista",
+          placas_transporte AS "placasTransporte",
+          deposito_franco_razon_social AS "depositoFrancoRazonSocial",
+          deposito_franco_direccion AS "depositoFrancoDireccion",
+          valor_fob_total AS "valorFobTotal",
+          valor_seguro AS "valorSeguro",
+          valor_flete AS "valorFlete",
+          valor_cif_total AS "valorCifTotal",
+          descripcion_general_mercancia AS "descripcionGeneralMercancia",
+          fecha_ingreso_deposito AS "fechaIngresoDeposito",
           almacen_id AS "almacenId",
           estado,
           motivo_pendiente AS "motivoPendiente",
@@ -1235,9 +1801,95 @@ export class ArchivoRepositorio {
         contexto.usuarioId,
         contexto.organizacionId,
         id,
+        numIngresoOpFinal,
+        numManifiestoFinal,
+        fechaIngresoDepFinal,
+        clienteRucFinal,
+        viaTransporteFinal,
+        tipoDocTranspFinal,
+        numDocTranspFinal,
+        formaEnvioFinal,
+        empTranspFinal,
+        JSON.stringify(placasFinal),
+        depFrancoRazonFinal,
+        depFrancoDirFinal,
+        fobFinal,
+        seguroFinal,
+        fleteFinal,
+        cifFinal,
+        descGeneralFinal,
       ]);
 
-      return res.rows[0];
+      const actualizado = res.rows[0];
+
+      // 2. Sincronizar con la fuente única compartida M03-M06 (operacion.informacion_general_ingresos)
+      if (actual.informacion_general_id) {
+        await cliente.query(
+          `UPDATE operacion.informacion_general_ingresos
+           SET tipo_movimiento = COALESCE($3, tipo_movimiento),
+               numero_declaracion = COALESCE($4, numero_declaracion),
+               numero_ingreso_operativo = $5,
+               numero_manifiesto = $6,
+               anio = COALESCE($7, anio),
+               fecha_registro = COALESCE($8, fecha_registro),
+               fecha_ingreso_deposito = $9,
+               cliente_id = $10,
+               cliente_nombre = COALESCE($11, cliente_nombre),
+               cliente_ruc = $12,
+               procedencia = COALESCE($13, procedencia),
+               lugar_ingreso = COALESCE($14, lugar_ingreso),
+               via_transporte = $15,
+               tipo_documento_transporte = $16,
+               numero_documento_transporte = $17,
+               forma_envio = $18,
+               empresa_transportista = $19,
+               placas_transporte = $20::jsonb,
+               deposito_franco_razon_social = $21,
+               deposito_franco_direccion = $22,
+               valor_fob_total = $23,
+               valor_seguro = $24,
+               valor_flete = $25,
+               valor_cif_total = $26,
+               descripcion_general_mercancia = $27,
+               observaciones_generales = $28,
+               usuario_modificacion_id = $29,
+               fecha_modificacion = now()
+           WHERE organizacion_id = $1 AND id = $2`,
+          [
+            contexto.organizacionId,
+            actual.informacion_general_id,
+            dto.tipoMovimiento || null,
+            dto.numeroDocumento || null,
+            numIngresoOpFinal,
+            numManifiestoFinal,
+            dto.anio || null,
+            dto.fechaDocumento || null,
+            fechaIngresoDepFinal,
+            clienteIdFinal,
+            dto.clienteNombre || null,
+            clienteRucFinal,
+            dto.procedencia || null,
+            dto.lugar || null,
+            viaTransporteFinal,
+            tipoDocTranspFinal,
+            numDocTranspFinal,
+            formaEnvioFinal,
+            empTranspFinal,
+            JSON.stringify(placasFinal),
+            depFrancoRazonFinal,
+            depFrancoDirFinal,
+            fobFinal,
+            seguroFinal,
+            fleteFinal,
+            cifFinal,
+            descGeneralFinal,
+            observacionesFinal,
+            contexto.usuarioId,
+          ],
+        );
+      }
+
+      return actualizado;
     });
   }
 
