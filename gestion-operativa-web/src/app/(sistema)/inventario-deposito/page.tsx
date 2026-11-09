@@ -102,6 +102,8 @@ export interface IngresoDepositoV05 {
   depositoFrancoRazonSocial?: string;
   valorFobTotal?: number | null;
   valorCifTotal?: number | null;
+  estadoLogistico?: 'sin_ubicacion' | 'en_deposito' | 'salida_parcial' | 'salida_completa';
+  conteoSalidas?: number;
 }
 
 export interface ExpedienteReferencia {
@@ -536,6 +538,13 @@ function ContenidoInventarioDeposito() {
 
   // Modales Contextuales (P0-03 Salida y P0-04 Traslado)
   const [modalSalidaAbierto, setModalSalidaAbierto] = useState(false);
+  const [archivoPdfSalida, setArchivoPdfSalida] = useState<{
+    nombre: string;
+    base64: string;
+    tamano: number;
+  } | null>(null);
+  const [numeroDocSalida, setNumeroDocSalida] = useState('');
+  const [observacionesDocSalida, setObservacionesDocSalida] = useState('');
   const [ingresoParaSalida, setIngresoParaSalida] = useState<IngresoDepositoV05 | null>(null);
   const [cantidadSalida, setCantidadSalida] = useState<number>(1);
   const [motivoSalida, setMotivoSalida] = useState('');
@@ -1152,6 +1161,8 @@ function ContenidoInventarioDeposito() {
               product: r.producto || 'Mercancía Registrada',
               qty: Number(r.cantidad || 0),
               saldoDisponible: r.saldoDisponible !== undefined ? Number(r.saldoDisponible) : Number(r.cantidad || 0),
+              estadoLogistico: r.estadoLogistico || (Number(r.saldoDisponible || 0) <= 0 && Number(r.conteoSalidas || 0) > 0 ? 'salida_completa' : Number(r.conteoSalidas || 0) > 0 ? 'salida_parcial' : 'en_deposito'),
+              conteoSalidas: Number(r.conteoSalidas || 0),
               unit: r.unidad || 'UND',
               level: String(numPiso),
               pisoNumero: numPiso,
@@ -3250,6 +3261,9 @@ function ContenidoInventarioDeposito() {
     setCantidadSalida(1);
     setCeldasSeleccionadasSalida([]);
     setMotivoSalida('');
+    setArchivoPdfSalida(null);
+    setNumeroDocSalida('');
+    setObservacionesDocSalida('');
     setModalSalidaAbierto(true);
   };
 
@@ -3287,6 +3301,10 @@ function ContenidoInventarioDeposito() {
         cuadrantesLiberar: cuadrantesPayload.length > 0 ? cuadrantesPayload : undefined,
         motivo: motivoSalida.trim() || undefined,
         claveIdempotencia: generarUuidV4(),
+        nombreArchivoSalida: archivoPdfSalida ? archivoPdfSalida.nombre : undefined,
+        archivoBase64Salida: archivoPdfSalida ? archivoPdfSalida.base64 : undefined,
+        numeroDocumentoSalida: numeroDocSalida.trim() || undefined,
+        observacionesDocumentoSalida: observacionesDocSalida.trim() || undefined,
       });
 
       showToast(
@@ -3296,6 +3314,9 @@ function ContenidoInventarioDeposito() {
       setModalSalidaAbierto(false);
       setIngresoParaSalida(null);
       setMotivoSalida('');
+      setArchivoPdfSalida(null);
+      setNumeroDocSalida('');
+      setObservacionesDocSalida('');
       setCeldasSeleccionadasSalida([]);
       setEsSalidaTotal(false);
       if (almacenActivoId) await cargarDatosAlmacenActivo(almacenActivoId);
@@ -4706,7 +4727,14 @@ function ContenidoInventarioDeposito() {
                         <b>{e.product}</b>
                       </td>
                       <td>
-                        {formatNumber(e.qty)} {e.unit}
+                        <div style={{ fontWeight: e.saldoDisponible !== undefined && e.saldoDisponible !== e.qty ? 400 : 600 }}>
+                          {formatNumber(e.qty)} {e.unit}
+                        </div>
+                        {e.saldoDisponible !== undefined && e.saldoDisponible !== e.qty && (
+                          <div style={{ fontSize: '11px', color: e.saldoDisponible <= 0 ? '#dc2626' : '#2563eb', fontWeight: 700 }}>
+                            Saldo: {formatNumber(e.saldoDisponible)} {e.unit}
+                          </div>
+                        )}
                       </td>
                       <td>
                         <div className="v4-mini-tags">
@@ -4727,7 +4755,19 @@ function ContenidoInventarioDeposito() {
                       <td>{e.date}</td>
                       <td>{e.user}</td>
                       <td>
-                        <span className="status-token green">Registrado</span>
+                        {e.estadoLogistico === 'salida_completa' ? (
+                          <span className="status-token green" style={{ backgroundColor: '#ecfdf5', color: '#047857', border: '1px solid #a7f3d0' }}>
+                            Salida Completa
+                          </span>
+                        ) : e.estadoLogistico === 'salida_parcial' ? (
+                          <span className="status-token amber" style={{ backgroundColor: '#fffbeb', color: '#b45309', border: '1px solid #fde68a' }}>
+                            Salida Parcial
+                          </span>
+                        ) : (
+                          <span className="status-token blue" style={{ backgroundColor: '#eff6ff', color: '#1d4ed8', border: '1px solid #bfdbfe' }}>
+                            En Depósito
+                          </span>
+                        )}
                       </td>
                       <td>
                         <div className="row-actions">
@@ -6618,6 +6658,100 @@ function ContenidoInventarioDeposito() {
                           value={motivoSalida}
                           onChange={(e) => setMotivoSalida(e.target.value)}
                         />
+                      </div>
+
+                      {/* Adjunto PDF de Salida */}
+                      <div className="field" style={{ borderTop: '1px solid #e2e8f0', paddingTop: '10px' }}>
+                        <label style={{ fontSize: '12px', fontWeight: 600, color: '#1e293b', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                          <span>📄</span>
+                          <span>Documento de Salida (PDF Guía / Acta de Salida)</span>
+                          <span style={{ fontSize: '10px', color: '#64748b', fontWeight: 400 }}>(Opcional)</span>
+                        </label>
+                        <div style={{ display: 'flex', gap: '8px', alignItems: 'center', marginTop: '6px' }}>
+                          <label
+                            htmlFor="inputPdfSalida"
+                            className="btn"
+                            style={{
+                              cursor: 'pointer',
+                              fontSize: '11px',
+                              padding: '5px 10px',
+                              backgroundColor: '#f1f5f9',
+                              border: '1px solid #cbd5e1',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '4px'
+                            }}
+                          >
+                            <span>📎 Seleccionar PDF</span>
+                            <input
+                              id="inputPdfSalida"
+                              type="file"
+                              accept="application/pdf"
+                              style={{ display: 'none' }}
+                              onChange={(e) => {
+                                const f = e.target.files?.[0];
+                                if (!f) return;
+                                if (f.type !== 'application/pdf') {
+                                  showToast('Solo se admiten documentos PDF (.pdf)', 'error');
+                                  return;
+                                }
+                                const reader = new FileReader();
+                                reader.onload = (ev) => {
+                                  const b64 = (ev.target?.result as string) || '';
+                                  setArchivoPdfSalida({
+                                    nombre: f.name,
+                                    base64: b64,
+                                    tamano: f.size,
+                                  });
+                                };
+                                reader.readAsDataURL(f);
+                              }}
+                            />
+                          </label>
+                          {archivoPdfSalida && (
+                            <div style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '6px',
+                              padding: '4px 8px',
+                              backgroundColor: '#ecfdf5',
+                              border: '1px solid #a7f3d0',
+                              borderRadius: '4px',
+                              fontSize: '11px',
+                              color: '#065f46'
+                            }}>
+                              <span style={{ maxWidth: '180px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                ✓ {archivoPdfSalida.nombre} ({Math.round(archivoPdfSalida.tamano / 1024)} KB)
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => setArchivoPdfSalida(null)}
+                                style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#dc2626', fontWeight: 700, padding: 0 }}
+                                title="Quitar archivo"
+                              >
+                                ✕
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginTop: '6px' }}>
+                          <input
+                            id="inputNumeroDocSalida"
+                            type="text"
+                            placeholder="N° Guía / Acta (ej. GR-001-2026)"
+                            value={numeroDocSalida}
+                            onChange={(e) => setNumeroDocSalida(e.target.value)}
+                            style={{ fontSize: '11px', padding: '5px 8px' }}
+                          />
+                          <input
+                            id="inputObservacionesDocSalida"
+                            type="text"
+                            placeholder="Observaciones de salida"
+                            value={observacionesDocSalida}
+                            onChange={(e) => setObservacionesDocSalida(e.target.value)}
+                            style={{ fontSize: '11px', padding: '5px 8px' }}
+                          />
+                        </div>
                       </div>
                     </div>
                   </div>

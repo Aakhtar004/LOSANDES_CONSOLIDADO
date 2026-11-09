@@ -450,3 +450,30 @@ export class AdjuntarDocumentoPdfDto {
   @IsString()
   tipoMime?: string;
 }
+
+
+export class AdjuntarDocumentoSalidaDto {
+  @IsNotEmpty({ message: 'El nombre del archivo es obligatorio' })
+  @IsString()
+  nombreArchivo!: string;
+
+  @IsNotEmpty({ message: 'El contenido en Base64 es obligatorio' })
+  @IsString()
+  archivoBase64!: string;
+
+  @IsOptional()
+  @IsString()
+  tipoMime?: string;
+
+  @IsOptional()
+  @IsString()
+  numeroDocumentoSalida?: string;
+
+  @IsOptional()
+  @IsDateString({}, { message: 'Fecha de documento de salida no válida' })
+  fechaDocumentoSalida?: string;
+
+  @IsOptional()
+  @IsString()
+  observaciones?: string;
+}

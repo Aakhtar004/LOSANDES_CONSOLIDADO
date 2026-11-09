@@ -15,6 +15,7 @@ import {
   ActualizarExpedienteDocumentalDto,
   EliminarExpedienteDocumentalDto,
   AdjuntarDocumentoPdfDto,
+  AdjuntarDocumentoSalidaDto,
   ProcesarPdfIngresoDto,
 } from '../presentacion/dtos/archivo.dtos';
 import { ExtractorPdfDeclaracionService } from './extractor-pdf-declaracion.service';
@@ -854,6 +855,45 @@ export class ArchivoRepositorio {
               AND aci.estado = 'activo'
             LIMIT 1
           ) AS "nivelEdificioIdUbicado",
+          (
+            SELECT COALESCE(SUM(asi_calc.cantidad), 0)::numeric
+            FROM operacion.asientos_inventario asi_calc
+            WHERE asi_calc.organizacion_id = ed.organizacion_id
+              AND asi_calc.partida_mercancia_id = (
+                SELECT asi_p.partida_mercancia_id
+                FROM operacion.asientos_inventario asi_p
+                JOIN operacion.movimientos_inventario m_p ON m_p.id = asi_p.movimiento_id
+                WHERE (m_p.id = ed.movimiento_operativo_id OR m_p.expediente_documental_id = ed.id)
+                  AND m_p.tipo = 'ingreso'
+                LIMIT 1
+              )
+          ) AS "saldoActual",
+          (
+            SELECT asi_orig.cantidad::numeric
+            FROM operacion.asientos_inventario asi_orig
+            JOIN operacion.movimientos_inventario m_orig ON m_orig.id = asi_orig.movimiento_id
+            WHERE (m_orig.id = ed.movimiento_operativo_id OR m_orig.expediente_documental_id = ed.id)
+              AND m_orig.tipo = 'ingreso'
+            LIMIT 1
+          ) AS "cantidadOriginal",
+          (
+            SELECT COUNT(*)::int
+            FROM operacion.movimientos_inventario ms_cont
+            WHERE ms_cont.organizacion_id = ed.organizacion_id
+              AND ms_cont.tipo = 'salida'
+              AND (
+                ms_cont.expediente_documental_id = ed.id
+                OR ms_cont.id IN (
+                  SELECT asi_s.movimiento_id FROM operacion.asientos_inventario asi_s
+                  WHERE asi_s.partida_mercancia_id = (
+                    SELECT asi_pm.partida_mercancia_id FROM operacion.asientos_inventario asi_pm
+                    JOIN operacion.movimientos_inventario m_pm ON m_pm.id = asi_pm.movimiento_id
+                    WHERE (m_pm.id = ed.movimiento_operativo_id OR m_pm.expediente_documental_id = ed.id)
+                      AND m_pm.tipo = 'ingreso' LIMIT 1
+                  ) AND asi_s.cantidad < 0
+                )
+              )
+          ) AS "conteoSalidas",
           ed.fecha_archivo_fisico AS "fechaArchivoFisico",
           ed.observaciones,
           ed.version_fila AS "versionFila",
@@ -867,6 +907,11 @@ export class ArchivoRepositorio {
               'tamanoBytes', adj.tamano_bytes,
               'tipoMime', adj.tipo_mime,
               'versionArchivo', adj.version_archivo,
+              'tipoAdjunto', adj.tipo_adjunto,
+              'movimientoId', adj.movimiento_id,
+              'numeroDocumentoSalida', adj.numero_documento_salida,
+              'fechaDocumentoSalida', adj.fecha_documento_salida,
+              'observaciones', adj.observaciones,
               'fechaCreacion', adj.fecha_creacion,
               'versiones', (
                 SELECT COALESCE(json_agg(json_build_object(
@@ -895,8 +940,32 @@ export class ArchivoRepositorio {
       `;
       const resItems = await cliente.query(sqlItems, [...params, limite, offset]);
 
+      const itemsConEstado = resItems.rows.map((row: any) => {
+        const saldo = row.saldoActual !== null && row.saldoActual !== undefined ? Number(row.saldoActual) : null;
+        const salidas = Number(row.conteoSalidas || 0);
+        const tieneCuadrantes = Number(row.cantidadCuadrantesAsignados || 0) > 0 || Boolean(row.movimientoOperativoId);
+
+        let estadoLogistico: 'sin_ubicacion' | 'en_deposito' | 'salida_parcial' | 'salida_completa' = 'sin_ubicacion';
+        if (tieneCuadrantes) {
+          if (salidas > 0 && saldo !== null && saldo <= 0) {
+            estadoLogistico = 'salida_completa';
+          } else if (salidas > 0 && saldo !== null && saldo > 0) {
+            estadoLogistico = 'salida_parcial';
+          } else {
+            estadoLogistico = 'en_deposito';
+          }
+        }
+
+        return {
+          ...row,
+          saldoActual: saldo,
+          cantidadOriginal: row.cantidadOriginal !== null && row.cantidadOriginal !== undefined ? Number(row.cantidadOriginal) : null,
+          estadoLogistico,
+        };
+      });
+
       return {
-        items: resItems.rows,
+        items: itemsConEstado,
         total: kpis.total,
         pagina,
         limite,
@@ -1395,6 +1464,7 @@ export class ArchivoRepositorio {
           dto.nombreArchivoAdjunto,
           dto.archivoBase64,
           'application/pdf',
+          { tipoAdjunto: 'ingreso' },
         );
         if (dto.procesamientoPdfId) {
           await cliente.query(
@@ -1437,6 +1507,7 @@ export class ArchivoRepositorio {
               proc.nombre_original || 'declaracion.pdf',
               bufPdf.toString('base64'),
               proc.tipo_mime || 'application/pdf',
+              { tipoAdjunto: 'ingreso' },
             );
             await cliente.query(
               `UPDATE operacion.procesamientos_pdf_ingresos
@@ -1549,6 +1620,45 @@ export class ArchivoRepositorio {
               AND aci.estado = 'activo'
             LIMIT 1
           ) AS "nivelEdificioIdUbicado",
+          (
+            SELECT COALESCE(SUM(asi_calc.cantidad), 0)::numeric
+            FROM operacion.asientos_inventario asi_calc
+            WHERE asi_calc.organizacion_id = ed.organizacion_id
+              AND asi_calc.partida_mercancia_id = (
+                SELECT asi_p.partida_mercancia_id
+                FROM operacion.asientos_inventario asi_p
+                JOIN operacion.movimientos_inventario m_p ON m_p.id = asi_p.movimiento_id
+                WHERE (m_p.id = ed.movimiento_operativo_id OR m_p.expediente_documental_id = ed.id)
+                  AND m_p.tipo = 'ingreso'
+                LIMIT 1
+              )
+          ) AS "saldoActual",
+          (
+            SELECT asi_orig.cantidad::numeric
+            FROM operacion.asientos_inventario asi_orig
+            JOIN operacion.movimientos_inventario m_orig ON m_orig.id = asi_orig.movimiento_id
+            WHERE (m_orig.id = ed.movimiento_operativo_id OR m_orig.expediente_documental_id = ed.id)
+              AND m_orig.tipo = 'ingreso'
+            LIMIT 1
+          ) AS "cantidadOriginal",
+          (
+            SELECT COUNT(*)::int
+            FROM operacion.movimientos_inventario ms_cont
+            WHERE ms_cont.organizacion_id = ed.organizacion_id
+              AND ms_cont.tipo = 'salida'
+              AND (
+                ms_cont.expediente_documental_id = ed.id
+                OR ms_cont.id IN (
+                  SELECT asi_s.movimiento_id FROM operacion.asientos_inventario asi_s
+                  WHERE asi_s.partida_mercancia_id = (
+                    SELECT asi_pm.partida_mercancia_id FROM operacion.asientos_inventario asi_pm
+                    JOIN operacion.movimientos_inventario m_pm ON m_pm.id = asi_pm.movimiento_id
+                    WHERE (m_pm.id = ed.movimiento_operativo_id OR m_pm.expediente_documental_id = ed.id)
+                      AND m_pm.tipo = 'ingreso' LIMIT 1
+                  ) AND asi_s.cantidad < 0
+                )
+              )
+          ) AS "conteoSalidas",
           ed.fecha_archivo_fisico AS "fechaArchivoFisico",
           ed.observaciones,
           ed.version_fila AS "versionFila",
@@ -1596,7 +1706,159 @@ export class ArchivoRepositorio {
       if (res.rows.length === 0) {
         throw new NotFoundException(`Expediente con ID ${id} no encontrado`);
       }
-      return res.rows[0];
+      const exp = res.rows[0];
+
+      // Enriquecer con cálculo de estados logísticos, saldos e historial de salidas
+      const movIngresoRes = await cliente.query(
+        `SELECT m.id AS "movimientoId", m.fecha_creacion AS "fechaIngreso",
+                asi.partida_mercancia_id AS "partidaId", asi.cantidad AS "cantidadIngreso"
+         FROM operacion.movimientos_inventario m
+         JOIN operacion.asientos_inventario asi ON (asi.organizacion_id, asi.movimiento_id) = (m.organizacion_id, m.id)
+         WHERE m.organizacion_id = $1
+           AND (m.id = $2 OR m.expediente_documental_id = $3)
+           AND m.tipo = 'ingreso'
+         LIMIT 1`,
+        [contexto.organizacionId, exp.movimientoOperativoId || null, exp.id],
+      );
+
+      let saldoActual: number | null = null;
+      let cantidadOriginal: number | null = null;
+      let salidasRows: any[] = [];
+
+      if (movIngresoRes.rows.length > 0) {
+        const movIng = movIngresoRes.rows[0];
+        cantidadOriginal = Number(movIng.cantidadIngreso);
+
+        const saldoRes = await cliente.query(
+          `SELECT COALESCE(SUM(cantidad), 0)::numeric AS saldo
+           FROM operacion.asientos_inventario
+           WHERE organizacion_id = $1 AND partida_mercancia_id = $2`,
+          [contexto.organizacionId, movIng.partidaId],
+        );
+        saldoActual = Math.max(0, Number(saldoRes.rows[0]?.saldo || 0));
+
+        // Obtener salidas físicas asociadas a la partida
+        const salidasRes = await cliente.query(
+          `SELECT
+             ms.id AS "movimientoId",
+             ms.fecha_operacion AS "fechaOperacion",
+             ms.fecha_creacion AS "fechaCreacion",
+             ms.motivo,
+             ms.numero_ingreso AS "numeroSalida",
+             ABS(asi_sal.cantidad)::numeric AS "cantidadRetirada",
+             us.nombre_completo AS "usuarioNombre"
+           FROM operacion.movimientos_inventario ms
+           JOIN operacion.asientos_inventario asi_sal ON (asi_sal.organizacion_id, asi_sal.movimiento_id) = (ms.organizacion_id, ms.id)
+           LEFT JOIN seguridad.usuarios us ON us.id = ms.usuario_creacion_id
+           WHERE ms.organizacion_id = $1
+             AND asi_sal.partida_mercancia_id = $2
+             AND ms.tipo = 'salida'
+           ORDER BY ms.fecha_creacion ASC`,
+          [contexto.organizacionId, movIng.partidaId],
+        );
+        salidasRows = salidasRes.rows;
+      }
+
+      // Procesar historial de salidas con saldos sucesivos y documentos
+      let saldoAcumulado = cantidadOriginal !== null ? cantidadOriginal : 0;
+      const historialSalidas = [];
+
+      for (const sal of salidasRows) {
+        const cantRet = Number(sal.cantidadRetirada);
+        saldoAcumulado = Math.max(0, saldoAcumulado - cantRet);
+
+        // Buscar adjunto de salida vinculado
+        const adjSalRes = await cliente.query(
+          `SELECT
+             adj.id,
+             adj.documento_id AS "documentoId",
+             adj.nombre_archivo AS "nombreArchivo",
+             adj.tamano_bytes AS "tamanoBytes",
+             adj.tipo_mime AS "tipoMime",
+             adj.version_archivo AS "versionArchivo",
+             adj.numero_documento_salida AS "numeroDocumentoSalida",
+             adj.fecha_documento_salida AS "fechaDocumentoSalida",
+             adj.observaciones,
+             adj.fecha_creacion AS "fechaCreacion",
+             (
+               SELECT COALESCE(json_agg(json_build_object(
+                 'id', v.id,
+                 'numeroVersion', v.numero_version,
+                 'nombreOriginal', v.nombre_original,
+                 'tamanoBytes', v.tamano_bytes,
+                 'tipoMime', v.tipo_mime,
+                 'fechaCreacion', v.fecha_creacion
+               ) ORDER BY v.numero_version DESC), '[]'::json)
+               FROM operacion.versiones_documentos v
+               WHERE v.documento_id = adj.documento_id
+             ) AS "versiones"
+           FROM operacion.adjuntos_expedientes_documentales adj
+           WHERE adj.organizacion_id = $1
+             AND (adj.movimiento_id = $2 OR (adj.expediente_id = $3 AND adj.tipo_adjunto = 'salida' AND adj.numero_documento_salida = $4))
+           LIMIT 1`,
+          [contexto.organizacionId, sal.movimientoId, exp.id, sal.numeroSalida],
+        );
+
+        const docSalida = adjSalRes.rows.length > 0 ? adjSalRes.rows[0] : null;
+
+        // Cuadrantes liberados por esta salida
+        const cuadLibRes = await cliente.query(
+          `SELECT fila, columna, codigo_cuadrante AS "codigo"
+           FROM operacion.asignaciones_cuadrantes_inventario
+           WHERE organizacion_id = $1
+             AND (movimiento_id = $2 OR documento_salida_id = $3)
+             AND estado = 'liberado'`,
+          [contexto.organizacionId, sal.movimientoId, exp.id],
+        );
+
+        historialSalidas.push({
+          movimientoId: sal.movimientoId,
+          fechaOperacion: sal.fechaOperacion || sal.fechaCreacion,
+          fechaCreacion: sal.fechaCreacion,
+          motivo: sal.motivo,
+          numeroSalida: sal.numeroSalida,
+          cantidadRetirada: cantRet,
+          saldoResultante: saldoAcumulado,
+          usuarioNombre: sal.usuarioNombre,
+          cuadrantesLiberados: cuadLibRes.rows,
+          documentoSalida: docSalida,
+          documentoSalidaPendiente: !docSalida,
+        });
+      }
+
+      // Determinar estado logístico
+      const tieneUbicacionOCuadrantes =
+        (exp.cantidadCuadrantesAsignados && exp.cantidadCuadrantesAsignados > 0) ||
+        movIngresoRes.rows.length > 0;
+
+      let estadoLogistico: 'sin_ubicacion' | 'en_deposito' | 'salida_parcial' | 'salida_completa' = 'sin_ubicacion';
+      if (tieneUbicacionOCuadrantes) {
+        if (historialSalidas.length === 0) {
+          estadoLogistico = 'en_deposito';
+        } else if (saldoActual !== null && saldoActual > 0) {
+          estadoLogistico = 'salida_parcial';
+        } else {
+          estadoLogistico = 'salida_completa';
+        }
+      }
+
+      // Clasificar adjuntos: documento de ingreso original vs documentos de salida
+      const todosAdjuntos = Array.isArray(exp.adjuntos) ? exp.adjuntos : [];
+      const documentoIngreso =
+        todosAdjuntos.find((a: any) => a.tipoAdjunto === 'ingreso') ||
+        todosAdjuntos[0] ||
+        null;
+      const documentosSalida = todosAdjuntos.filter((a: any) => a.tipoAdjunto === 'salida');
+
+      return {
+        ...exp,
+        estadoLogistico,
+        saldoActual,
+        cantidadOriginalIngresada: cantidadOriginal,
+        documentoIngreso,
+        documentosSalida,
+        historialSalidas,
+      };
     });
   }
 
@@ -1982,13 +2244,20 @@ export class ArchivoRepositorio {
     });
   }
 
-  private async guardarAdjuntoInterno(
+  async guardarAdjuntoInterno(
     cliente: any,
     contexto: ContextoUsuario,
     expedienteId: string,
     nombreArchivo: string,
     base64Data: string,
     tipoMime: string,
+    opciones?: {
+      tipoAdjunto?: 'ingreso' | 'salida' | 'anexo';
+      movimientoId?: string | null;
+      numeroDocumentoSalida?: string | null;
+      fechaDocumentoSalida?: string | null;
+      observaciones?: string | null;
+    },
   ): Promise<any> {
     const cleanBase64 = base64Data.replace(/^data:[^;]+;base64,/, '');
     const buffer = Buffer.from(cleanBase64, 'base64');
@@ -2038,11 +2307,18 @@ export class ArchivoRepositorio {
     );
 
     // 3. Crear relación en operacion.adjuntos_expedientes_documentales
+    const tipoAdjunto = opciones?.tipoAdjunto || 'ingreso';
+    const movimientoId = opciones?.movimientoId || null;
+    const numeroDocSalida = opciones?.numeroDocumentoSalida || null;
+    const fechaDocSalida = opciones?.fechaDocumentoSalida || null;
+    const observacionesAdj = opciones?.observaciones || null;
+
     const adjRes = await cliente.query(
       `INSERT INTO operacion.adjuntos_expedientes_documentales (
         organizacion_id, expediente_id, documento_id, nombre_archivo,
-        tamano_bytes, tipo_mime, ruta_objeto, version_archivo, usuario_creacion_id
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, 1, $8)
+        tamano_bytes, tipo_mime, ruta_objeto, version_archivo, usuario_creacion_id,
+        tipo_adjunto, movimiento_id, numero_documento_salida, fecha_documento_salida, observaciones
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, 1, $8, $9, $10, $11, $12, $13)
       RETURNING
         id,
         documento_id AS "documentoId",
@@ -2050,6 +2326,11 @@ export class ArchivoRepositorio {
         tamano_bytes AS "tamanoBytes",
         tipo_mime AS "tipoMime",
         version_archivo AS "versionArchivo",
+        tipo_adjunto AS "tipoAdjunto",
+        movimiento_id AS "movimientoId",
+        numero_documento_salida AS "numeroDocumentoSalida",
+        fecha_documento_salida AS "fechaDocumentoSalida",
+        observaciones,
         fecha_creacion AS "fechaCreacion"`,
       [
         contexto.organizacionId,
@@ -2060,6 +2341,11 @@ export class ArchivoRepositorio {
         tipoMime,
         claveObjeto,
         contexto.usuarioId,
+        tipoAdjunto,
+        movimientoId,
+        numeroDocSalida,
+        fechaDocSalida,
+        observacionesAdj,
       ],
     );
 
@@ -2134,4 +2420,64 @@ export class ArchivoRepositorio {
       filas.map((f) => f.join(';')).join('\r\n')
     );
   }
+
+  async adjuntarDocumentoSalida(
+    contexto: ContextoUsuario,
+    expedienteId: string,
+    movimientoId: string,
+    dto: AdjuntarDocumentoSalidaDto,
+  ): Promise<any> {
+    return this.db.ejecutarEnTransaccion(contexto, async (cliente) => {
+      // 1. Validar existencia del expediente
+      const expRes = await cliente.query(
+        `SELECT id, numero_documento FROM operacion.expedientes_documentales
+         WHERE organizacion_id = $1 AND id = $2 AND eliminado_en IS NULL`,
+        [contexto.organizacionId, expedienteId],
+      );
+      if (expRes.rows.length === 0) {
+        throw new NotFoundException(`Expediente ${expedienteId} no encontrado`);
+      }
+
+      // 2. Validar existencia del movimiento de salida
+      const movRes = await cliente.query(
+        `SELECT id, tipo, numero_ingreso FROM operacion.movimientos_inventario
+         WHERE organizacion_id = $1 AND id = $2 AND tipo = 'salida'`,
+        [contexto.organizacionId, movimientoId],
+      );
+      if (movRes.rows.length === 0) {
+        throw new NotFoundException(`Movimiento de salida ${movimientoId} no encontrado`);
+      }
+
+      // 3. Guardar adjunto vinculado específicamente a este movimiento de salida
+      const adjunto = await this.guardarAdjuntoInterno(
+        cliente,
+        contexto,
+        expedienteId,
+        dto.nombreArchivo,
+        dto.archivoBase64,
+        dto.tipoMime || 'application/pdf',
+        {
+          tipoAdjunto: 'salida',
+          movimientoId,
+          numeroDocumentoSalida: dto.numeroDocumentoSalida || movRes.rows[0].numero_ingreso || null,
+          fechaDocumentoSalida: dto.fechaDocumentoSalida || null,
+          observaciones: dto.observaciones || null,
+        },
+      );
+
+      // 4. Actualizar documento_id en el movimiento de salida
+      await cliente.query(
+        `UPDATE operacion.movimientos_inventario
+         SET documento_id = $3
+         WHERE organizacion_id = $1 AND id = $2`,
+        [contexto.organizacionId, movimientoId, adjunto.documentoId],
+      );
+
+      return {
+        mensaje: 'Documento de salida adjuntado exitosamente',
+        adjunto,
+      };
+    });
+  }
+
 }

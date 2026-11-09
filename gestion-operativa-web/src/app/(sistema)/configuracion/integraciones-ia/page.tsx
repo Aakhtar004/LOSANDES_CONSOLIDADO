@@ -3,7 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
-import { PanelIntegracionesIa } from '../page';
+import { PanelIntegracionesIa } from '../panel-integraciones-ia';
 
 export default function PaginaIntegracionesIa() {
   return (

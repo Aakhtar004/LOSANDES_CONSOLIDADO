@@ -511,6 +511,26 @@ export class RegistrarSalidaDepositoDto {
   documentoSalidaId?: string;
 
   @IsOptional()
+  @IsString()
+  nombreArchivoSalida?: string;
+
+  @IsOptional()
+  @IsString()
+  archivoBase64Salida?: string;
+
+  @IsOptional()
+  @IsString()
+  numeroDocumentoSalida?: string;
+
+  @IsOptional()
+  @IsString()
+  fechaDocumentoSalida?: string;
+
+  @IsOptional()
+  @IsString()
+  observacionesDocumentoSalida?: string;
+
+  @IsOptional()
   @IsArray()
   @ValidateNested({ each: true })
   @Type(() => CuadranteAsignadoDto)

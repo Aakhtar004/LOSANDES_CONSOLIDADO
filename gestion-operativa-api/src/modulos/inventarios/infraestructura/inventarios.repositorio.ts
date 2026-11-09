@@ -1,3 +1,6 @@
+import * as fs from 'fs';
+import * as path from 'path';
+import * as crypto from 'crypto';
 import { Injectable, BadRequestException, NotFoundException, ConflictException } from '@nestjs/common';
 import { ContextoTransaccionalService } from '@infraestructura/base-datos/contexto-transaccional.service';
 import { ContextoUsuario, UUID } from '@compartido/tipos/comunes';
@@ -998,7 +1001,7 @@ export class InventariosRepositorio {
 
       // 7. Resolver o crear Partida de Mercancía
       let partidaId: string;
-      const loteValor = dto.numeroManifiesto?.trim() || dto.numeroIngreso.trim();
+      const loteValor = dto.numeroIngreso.trim() + (dto.numeroManifiesto ? ' [' + dto.numeroManifiesto.trim() + ']' : '');
       const partRes = await cliente.query(
         `SELECT id FROM operacion.partidas_mercancia
          WHERE organizacion_id = $1 AND producto_id = $2 AND numero_lote = $3 LIMIT 1`,
@@ -1254,6 +1257,14 @@ export class InventariosRepositorio {
             WHERE ai_saldo.organizacion_id = m.organizacion_id
               AND ai_saldo.partida_mercancia_id = asi.partida_mercancia_id
           ) AS "saldoDisponible",
+          (
+            SELECT COUNT(*)::int
+            FROM operacion.movimientos_inventario ms_c
+            JOIN operacion.asientos_inventario asi_c ON asi_c.movimiento_id = ms_c.id
+            WHERE ms_c.organizacion_id = m.organizacion_id
+              AND asi_c.partida_mercancia_id = asi.partida_mercancia_id
+              AND ms_c.tipo = 'salida'
+          ) AS "conteoSalidas",
           pr.nombre AS "producto",
           um.codigo AS "unidad",
           pt.numero_lote AS "lote",
@@ -1308,6 +1319,15 @@ export class InventariosRepositorio {
         const saldoReal = row.saldoDisponible !== undefined && row.saldoDisponible !== null
           ? Number(row.saldoDisponible)
           : Number(row.cantidad);
+        const conteoSalidas = Number(row.conteoSalidas || 0);
+        let estadoLogistico: 'sin_ubicacion' | 'en_deposito' | 'salida_parcial' | 'salida_completa' = 'en_deposito';
+        if (saldoReal <= 0 && conteoSalidas > 0) {
+          estadoLogistico = 'salida_completa';
+        } else if (conteoSalidas > 0 && saldoReal > 0) {
+          estadoLogistico = 'salida_parcial';
+        } else {
+          estadoLogistico = 'en_deposito';
+        }
         return {
           id: row.movimientoId,
           movimientoId: row.movimientoId,
@@ -1322,6 +1342,9 @@ export class InventariosRepositorio {
           producto: row.producto,
           cantidad: Number(row.cantidad),
           saldoDisponible: Math.max(0, saldoReal),
+          cantidadOriginal: Number(row.cantidad),
+          estadoLogistico,
+          conteoSalidas,
           unidad: row.unidad || 'Bultos',
           cliente: row.clienteNombre || 'Cliente Registrado',
           clienteRuc: row.clienteRuc || undefined,
@@ -1709,7 +1732,7 @@ export class InventariosRepositorio {
       // 1. Obtener movimiento de origen y validar
       const movOrig = await cliente.query(
         `SELECT m.id, m.cliente_nombre, m.numero_ingreso, m.numero_manifiesto,
-                m.expediente_documental_id, asi.partida_mercancia_id, asi.cantidad, asi.ubicacion_id
+                m.expediente_documental_id, m.informacion_general_id, asi.partida_mercancia_id, asi.cantidad, asi.ubicacion_id
          FROM operacion.movimientos_inventario m
          JOIN operacion.asientos_inventario asi ON (asi.organizacion_id, asi.movimiento_id) = (m.organizacion_id, m.id)
          WHERE m.organizacion_id = $1 AND m.id = $2
@@ -1751,8 +1774,8 @@ export class InventariosRepositorio {
         `INSERT INTO operacion.movimientos_inventario (
            organizacion_id, tipo, motivo, clave_idempotencia, documento_id,
            usuario_creacion_id, expediente_documental_id, cliente_nombre,
-           numero_ingreso, numero_manifiesto
-         ) VALUES ($1, 'salida', $2, $3, NULL, seguridad.obtener_usuario_actual(), $4, $5, $6, $7)
+           numero_ingreso, numero_manifiesto, informacion_general_id
+         ) VALUES ($1, 'salida', $2, $3, NULL, seguridad.obtener_usuario_actual(), $4, $5, $6, $7, $8)
          RETURNING id`,
         [
           contexto.organizacionId,
@@ -1762,6 +1785,7 @@ export class InventariosRepositorio {
           origen.cliente_nombre,
           numSalida,
           origen.numero_manifiesto || null,
+          origen.informacion_general_id || null,
         ],
       );
       const salidaMovimientoId = salidaIns.rows[0].id;
@@ -1829,7 +1853,88 @@ export class InventariosRepositorio {
         }
       }
 
-      // 6. Actualizar timestamp en expediente documental M06 sin mutar estado documental (T-01, COR-08)
+      // 6. Si se adjuntó documento PDF de salida, guardarlo y asociarlo al movimiento y expediente
+      let documentoSalidaCreadoId: string | null = null;
+      if (dto.archivoBase64Salida && dto.nombreArchivoSalida) {
+        const cleanBase64 = dto.archivoBase64Salida.replace(/^data:[^;]+;base64,/, '');
+        const buffer = Buffer.from(cleanBase64, 'base64');
+        const tamanoBytes = buffer.length;
+        const huellaSha256 = crypto.createHash('sha256').update(buffer).digest('hex');
+        const nombreLimpio = path.basename(dto.nombreArchivoSalida);
+
+        const rutaBase =
+          process.env.RUTA_ALMACENAMIENTO_LOCAL ||
+          path.resolve(process.cwd(), '../Base_Datos_Gestion_Operativa_v06/datos/archivos');
+        const carpetaContenedor = path.join(rutaBase, 'archivo-documental');
+        if (!fs.existsSync(carpetaContenedor)) {
+          fs.mkdirSync(carpetaContenedor, { recursive: true });
+        }
+
+        const claveObjeto = `${crypto.randomUUID()}-${nombreLimpio}`;
+        const rutaFisica = path.join(carpetaContenedor, claveObjeto);
+        await fs.promises.writeFile(rutaFisica, buffer);
+
+        // Crear registro en operacion.documentos
+        const docRes = await cliente.query(
+          `INSERT INTO operacion.documentos (
+            organizacion_id, modulo, titulo, propietario_id, estado, usuario_creacion_id
+          ) VALUES ($1, 'M03', $2, seguridad.obtener_usuario_actual(), 'activo', seguridad.obtener_usuario_actual())
+          RETURNING id`,
+          [contexto.organizacionId, nombreLimpio],
+        );
+        documentoSalidaCreadoId = docRes.rows[0].id;
+
+        // Crear versión de documento
+        await cliente.query(
+          `INSERT INTO operacion.versiones_documentos (
+            organizacion_id, usuario_creacion_id, documento_id, numero_version,
+            contenedor_id, proveedor_almacenamiento, clave_objeto, nombre_original,
+            tipo_mime, tamano_bytes, huella_sha256, estado
+          ) VALUES ($1, seguridad.obtener_usuario_actual(), $2, 1, 'archivo-documental', 'local', $3, $4, 'application/pdf', $5, $6, 'cargado')`,
+          [
+            contexto.organizacionId,
+            documentoSalidaCreadoId,
+            claveObjeto,
+            nombreLimpio,
+            tamanoBytes,
+            huellaSha256,
+          ],
+        );
+
+        // Asociar a adjuntos de expediente si existe expediente asociado
+        if (docSalidaExpedienteId) {
+          await cliente.query(
+            `INSERT INTO operacion.adjuntos_expedientes_documentales (
+              organizacion_id, expediente_id, documento_id, nombre_archivo,
+              tamano_bytes, tipo_mime, ruta_objeto, version_archivo, usuario_creacion_id,
+              tipo_adjunto, movimiento_id, numero_documento_salida, fecha_documento_salida, observaciones
+            ) VALUES ($1, $2, $3, $4, $5, 'application/pdf', $6, 1, seguridad.obtener_usuario_actual(),
+              'salida', $7, $8, $9, $10)`,
+            [
+              contexto.organizacionId,
+              docSalidaExpedienteId,
+              documentoSalidaCreadoId,
+              nombreLimpio,
+              tamanoBytes,
+              claveObjeto,
+              salidaMovimientoId,
+              dto.numeroDocumentoSalida || numSalida,
+              dto.fechaDocumentoSalida || null,
+              dto.observacionesDocumentoSalida || dto.motivo || null,
+            ],
+          );
+        }
+
+        // Vincular documento_id en movimientos_inventario de salida
+        await cliente.query(
+          `UPDATE operacion.movimientos_inventario
+           SET documento_id = $3
+           WHERE organizacion_id = $1 AND id = $2`,
+          [contexto.organizacionId, salidaMovimientoId, documentoSalidaCreadoId],
+        );
+      }
+
+      // 7. Actualizar timestamp en expediente documental M06 sin mutar estado documental (T-01, COR-08)
       if (origen.expediente_documental_id) {
         await cliente.query(
           `UPDATE operacion.expedientes_documentales
@@ -1842,6 +1947,7 @@ export class InventariosRepositorio {
       return {
         mensaje: esTotal ? 'Salida total registrada y cuadrantes liberados.' : 'Salida parcial registrada.',
         movimientoSalidaId: salidaMovimientoId,
+        documentoSalidaId: documentoSalidaCreadoId,
         saldoRestante: nuevoSaldo,
         cuadrantesLiberados,
         esSalidaTotal: esTotal,

@@ -75,7 +75,7 @@ Esta matriz audita todas las tablas y caminos de escritura de la base de datos p
 | 64 | operacion | destinatarios_notificaciones | Sí (Trigger genérico) | Sí | Sí | Estados de lectura/archivo |
 | 65 | operacion | preferencias_notificaciones | Sí (Trigger genérico) | Sí | Sí | Reglas de avisos |
 | 66 | operacion | expedientes_documentales | Sí (Migración 11) | Sí | Sí | Control documental de ingresos/salidas M06 |
-| 67 | operacion | adjuntos_expedientes_documentales | Sí (Migración 11) | Sí | Sí | Vínculo inmutable de documentos PDF M06 |
+| 67 | operacion | adjuntos_expedientes_documentales | Sí (Migración 11 / 15) | Sí | Sí | Vínculo inmutable de documentos PDF M06 (Ingresos y Salidas vinculadas a `movimiento_inventario_id`) |
 | 68 | operacion | movimientos_expedientes_documentales | Sí (Migración 11) | Sí | Sí | Línea de tiempo y trazabilidad M06 |
 | 69 | operacion | asignaciones_cuadrantes_inventario | Sí (Migración 12 / 13) | Sí | Sí | Asignación espacial de celdas por piso (`activo`, `reubicado`, `liberado`) |
 | 70 | operacion | informacion_general_ingresos | Sí (Migración 14) | Sí | Sí | Fuente única de información general compartida entre M06 y M03 (`M06` / `M03` RLS) |

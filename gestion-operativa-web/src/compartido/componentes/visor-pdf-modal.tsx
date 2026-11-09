@@ -287,7 +287,7 @@ export function VisorPdfModal({ abierto, archivo, onCerrar }: VisorPdfModalProps
   const maxVersion = listaVersiones.length > 0 ? Math.max(...listaVersiones.map((v) => v.numeroVersion)) : 1;
 
   return createPortal(
-    <div className="fixed inset-0 z-[120] bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 overflow-hidden animate-in fade-in duration-200">
+    <div id="visorPdfModal" data-testid="visor-pdf-modal" className="fixed inset-0 z-[120] bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 overflow-hidden animate-in fade-in duration-200">
       <div
         className={`bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 shadow-2xl flex flex-col overflow-hidden transition-all duration-200 ${
           pantallaCompleta
@@ -385,6 +385,7 @@ export function VisorPdfModal({ abierto, archivo, onCerrar }: VisorPdfModalProps
 
             {/* Cerrar visor */}
             <button
+              id="btnCerrarVisorPdf"
               type="button"
               onClick={onCerrar}
               className="p-2 rounded-lg text-slate-600 hover:text-red-600 dark:text-slate-400 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors cursor-pointer"
@@ -445,6 +446,7 @@ export function VisorPdfModal({ abierto, archivo, onCerrar }: VisorPdfModalProps
 
           {!cargando && !error && blobUrl && (
             <iframe
+              id="visorPdfIframe"
               src={`${blobUrl}#toolbar=1&navpanes=0`}
               className="w-full h-full border-0 select-auto"
               title={nombreArchivoActual || archivo.nombreArchivo}

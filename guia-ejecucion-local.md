@@ -26,7 +26,7 @@ docker compose ps
 docker compose exec base-datos pg_isready -U administrador_bd -d gestion_operativa
 ```
 
-### 2.2 Aplicación de Migraciones Versionadas (01 a 14)
+### 2.2 Aplicación de Migraciones Versionadas (01 a 15)
 
 ```powershell
 cd d:\PY_LOSANDES_CONSOLIDADO\Base_Datos_Gestion_Operativa_v06
@@ -91,6 +91,7 @@ cd d:\PY_LOSANDES_CONSOLIDADO
 $env:SGO_ADMIN_PASSWORD = "<su_contrasena_administrador_local>"
 
 # Suites Funcionales y E2E Oficiales (Playwright Chromium):
+python tests_playwright_ciclo_completo_ingreso_salida_pdf.py # Ciclo integral: PDF original SHA-256, salidas parciales con PDF, estados logísticos y regularización posterior (16/16)
 python tests_playwright_m03_m06_unificado_pdf_ia.py  # Registro unificado M03<->M06, extracción PDF e IA multiproveedor (20/20)
 python tests_playwright_m06_m03_asignacion_p01.py    # Flujo P0-01 M06 -> M03 creación 100% UI y asignación espacial (11/11)
 python tests_playwright_m06_edicion_desde_ficha.py   # Edición directa desde ficha completa de M06 y RBAC (12/12)

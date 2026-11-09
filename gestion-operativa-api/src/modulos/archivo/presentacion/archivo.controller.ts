@@ -27,6 +27,7 @@ import {
   ActualizarExpedienteDocumentalDto,
   EliminarExpedienteDocumentalDto,
   AdjuntarDocumentoPdfDto,
+  AdjuntarDocumentoSalidaDto,
   ProcesarPdfIngresoDto,
 } from './dtos/archivo.dtos';
 import * as fs from 'fs';
@@ -275,6 +276,18 @@ export class ArchivoController {
   ) {
     const contexto: ContextoUsuario = req.usuario;
     return this.casoUso.adjuntarDocumentoPdf(contexto, id, dto);
+  }
+
+  @Post('expedientes-documentales/:id/salidas/:movimientoId/adjuntos')
+  @PermisoRequerido('M06', 'escribir')
+  async adjuntarDocumentoSalida(
+    @Req() req: any,
+    @Param('id') id: string,
+    @Param('movimientoId') movimientoId: string,
+    @Body() dto: AdjuntarDocumentoSalidaDto,
+  ) {
+    const contexto: ContextoUsuario = req.usuario;
+    return this.casoUso.adjuntarDocumentoSalida(contexto, id, movimientoId, dto);
   }
 
   // ============================================================================

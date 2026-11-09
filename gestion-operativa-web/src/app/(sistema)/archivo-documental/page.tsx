@@ -66,6 +66,11 @@ export interface AdjuntoItem {
   fechaCreacion: string;
   usuarioCreacionNombre?: string;
   rutaObjeto?: string;
+  tipoAdjunto?: 'ingreso' | 'salida' | 'anexo';
+  movimientoId?: string | null;
+  numeroDocumentoSalida?: string | null;
+  fechaDocumentoSalida?: string | null;
+  observaciones?: string | null;
   versiones?: VersionItem[];
 }
 
@@ -121,6 +126,24 @@ export interface ExpedienteDocumental {
   descripcionGeneralMercancia?: string | null;
   origenRegistro?: string | null;
   procesamientoPdfId?: string | null;
+  estadoLogistico?: 'sin_ubicacion' | 'en_deposito' | 'salida_parcial' | 'salida_completa';
+  saldoActual?: number | null;
+  cantidadOriginalIngresada?: number | null;
+  documentoIngreso?: AdjuntoItem | null;
+  documentosSalida?: AdjuntoItem[];
+  historialSalidas?: {
+    movimientoId: string;
+    fechaOperacion: string;
+    fechaCreacion: string;
+    motivo: string;
+    numeroSalida: string;
+    cantidadRetirada: number;
+    saldoResultante: number;
+    usuarioNombre?: string;
+    cuadrantesLiberados?: { fila: number; columna: number; codigo: string }[];
+    documentoSalida?: AdjuntoItem | null;
+    documentoSalidaPendiente?: boolean;
+  }[];
 }
 
 function estaUbicadoEnDeposito(exp: ExpedienteDocumental | null | undefined): boolean {
@@ -203,6 +226,19 @@ function ContenidoControlDocumental() {
   // Gestión de versiones de documentos digitales
   const [historialVersionesAbierto, setHistorialVersionesAbierto] = useState<Record<string, boolean>>({});
   const [modalSubirVersionDoc, setModalSubirVersionDoc] = useState<AdjuntoItem | null>(null);
+  const [modalSalidaPosterior, setModalSalidaPosterior] = useState<{
+    expedienteId: string;
+    movimientoId: string;
+    numeroSalida: string;
+  } | null>(null);
+  const [archivoSalidaPosterior, setArchivoSalidaPosterior] = useState<{
+    nombre: string;
+    base64: string;
+    tamano: number;
+  } | null>(null);
+  const [numDocSalidaPosterior, setNumDocSalidaPosterior] = useState('');
+  const [obsSalidaPosterior, setObsSalidaPosterior] = useState('');
+  const [subiendoSalidaPosterior, setSubiendoSalidaPosterior] = useState(false);
   const [archivoNuevaVer, setArchivoNuevaVer] = useState<{ nombre: string; base64: string; tamano: number } | null>(null);
   const [motivoNuevaVer, setMotivoNuevaVer] = useState('');
   const [subiendoNuevaVer, setSubiendoNuevaVer] = useState(false);
@@ -501,7 +537,40 @@ function ContenidoControlDocumental() {
   };
 
   // Guardar nuevo expediente
-  const handleCrearExpediente = async (e: React.FormEvent) => {
+    const handleGuardarSalidaPosterior = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!modalSalidaPosterior || !archivoSalidaPosterior) {
+      alert('Debe seleccionar un archivo PDF para adjuntar a la salida.');
+      return;
+    }
+    setSubiendoSalidaPosterior(true);
+    try {
+      await ClienteApi.post(
+        `/archivo/expedientes-documentales/${modalSalidaPosterior.expedienteId}/salidas/${modalSalidaPosterior.movimientoId}/adjuntos`,
+        {
+          nombreArchivo: archivoSalidaPosterior.nombre,
+          archivoBase64: archivoSalidaPosterior.base64,
+          tipoMime: 'application/pdf',
+          numeroDocumentoSalida: numDocSalidaPosterior.trim() || modalSalidaPosterior.numeroSalida,
+          observaciones: obsSalidaPosterior.trim() || undefined,
+        },
+      );
+      setMensajeExito('Documento de salida vinculado exitosamente a la operación.');
+      setModalSalidaPosterior(null);
+      setArchivoSalidaPosterior(null);
+      setNumDocSalidaPosterior('');
+      setObsSalidaPosterior('');
+      if (modalDetalle) {
+        await recargarExpedienteDetalle(modalDetalle.id);
+      }
+    } catch (err: any) {
+      alert(`Error al adjuntar documento de salida: ${err?.message || 'Error del servidor'}`);
+    } finally {
+      setSubiendoSalidaPosterior(false);
+    }
+  };
+
+const handleCrearExpediente = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formNumero.trim()) {
       alert('El número de documento es obligatorio (ej. 0501/26)');
@@ -1224,26 +1293,53 @@ function ContenidoControlDocumental() {
                       )}
                     </td>
 
-                    {/* Estado */}
+                    {/* Estado Documental y Logístico */}
                     <td className="py-3 px-4 whitespace-nowrap">
-                      {exp.estado === 'archivado_fisico' && (
-                        <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20">
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                          <span>Archivado en Físico</span>
+                      <div className="flex flex-col gap-1 items-start">
+                        {exp.estado === 'archivado_fisico' && (
+                          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20">
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                            <span>Archivado en Físico</span>
+                          </span>
+                        )}
+                        {exp.estado === 'pendiente' && (
+                          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20">
+                            <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                            <span>Pendiente</span>
+                          </span>
+                        )}
+                        {exp.estado === 'traspaso' && (
+                          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium bg-purple-500/10 text-purple-700 dark:text-purple-400 border border-purple-500/20">
+                            <span className="w-1.5 h-1.5 rounded-full bg-purple-500" />
+                            <span>Traspaso</span>
+                          </span>
+                        )}
+
+                        {/* Badge Estado Logístico */}
+                        <span
+                          data-testid={`estado-logistico-${exp.id}`}
+                          className={`inline-flex items-center gap-1 px-1.5 py-0.2 rounded text-[10px] font-semibold ${
+                            exp.estadoLogistico === 'salida_completa'
+                              ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300 border border-emerald-300'
+                              : exp.estadoLogistico === 'salida_parcial'
+                              ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300 border border-amber-300'
+                              : exp.estadoLogistico === 'en_deposito'
+                              ? 'bg-blue-100 text-blue-800 dark:bg-blue-950/70 dark:text-blue-300 border border-blue-300'
+                              : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400 border border-slate-300'
+                          }`}
+                        >
+                          <span>📦</span>
+                          <span>
+                            {exp.estadoLogistico === 'salida_completa'
+                              ? 'Salida Completa'
+                              : exp.estadoLogistico === 'salida_parcial'
+                              ? 'Salida Parcial'
+                              : exp.estadoLogistico === 'en_deposito'
+                              ? 'En Depósito'
+                              : 'Sin Ubicación'}
+                          </span>
                         </span>
-                      )}
-                      {exp.estado === 'pendiente' && (
-                        <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-medium bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20">
-                          <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
-                          <span>Pendiente</span>
-                        </span>
-                      )}
-                      {exp.estado === 'traspaso' && (
-                        <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-medium bg-purple-500/10 text-purple-700 dark:text-purple-400 border border-purple-500/20">
-                          <span className="w-1.5 h-1.5 rounded-full bg-purple-500" />
-                          <span>Traspaso</span>
-                        </span>
-                      )}
+                      </div>
                     </td>
 
                     {/* Ubicación / Motivo */}
@@ -1666,9 +1762,7 @@ function ContenidoControlDocumental() {
                       id="exp-form-almacen"
                       value={formAlmacenId}
                       onChange={(e) => setFormAlmacenId(e.target.value)}
-                      disabled={!modalEditar}
                       className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-medium shadow-2xs disabled:bg-slate-100 dark:disabled:bg-slate-900 disabled:text-slate-500 disabled:cursor-not-allowed"
-                      title={!modalEditar ? "El almacén se asigna físicamente desde Depósito e Inventario (M03) al registrar la mercancía." : undefined}
                     >
                       <option value="">-- Se define en Depósito M03 --</option>
                       {almacenes.map((a) => (
@@ -2168,7 +2262,8 @@ function ContenidoControlDocumental() {
           data-testid="modal-detalle-expediente"
           className="fixed inset-0 z-[100] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-hidden"
         >
-          <div className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-2xl w-full max-w-2xl shadow-2xl flex flex-col max-h-[94vh] sm:max-h-[90vh] overflow-hidden animate-in zoom-in-95">
+          <div className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-2xl w-full max-w-3xl shadow-2xl flex flex-col max-h-[94vh] sm:max-h-[90vh] overflow-hidden animate-in zoom-in-95">
+            {/* Header del Modal */}
             <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-slate-800/60 shrink-0">
               <div className="flex items-center gap-2.5">
                 <div className="p-2 bg-emerald-600 text-white rounded-lg shadow-sm">
@@ -2193,25 +2288,27 @@ function ContenidoControlDocumental() {
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-6 space-y-5">
-              {/* Resumen principal con botón de mapa de depósito */}
+            {/* Cuerpo del Modal con scroll estructurado en 5 bloques */}
+            <div className="flex-1 overflow-y-auto p-6 space-y-6">
+              {/* Encabezado: Número, Cliente y Badges (Documental + Logístico) */}
               <div className="p-4 rounded-xl border border-border bg-muted/20 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
                 <div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span id="modalDetalleNumero" className="font-bold text-lg text-foreground font-mono">
                       {modalDetalle.numeroDocumento}
                     </span>
                     <span className="text-xs px-2 py-0.5 rounded font-mono bg-card border border-border">
                       Parte {modalDetalle.parteFormateada}
                     </span>
+                    {/* Badge Estado Documental */}
                     <span
                       id="modalDetalleEstado"
-                      className={`text-xs px-2 py-0.5 rounded-full font-medium ${
+                      className={`text-xs px-2.5 py-0.5 rounded-full font-medium ${
                         modalDetalle.estado === 'archivado_fisico'
-                          ? 'bg-emerald-500/10 text-emerald-600'
+                          ? 'bg-emerald-500/10 text-emerald-600 border border-emerald-500/20'
                           : modalDetalle.estado === 'pendiente'
-                          ? 'bg-amber-500/10 text-amber-600'
-                          : 'bg-purple-500/10 text-purple-600'
+                          ? 'bg-amber-500/10 text-amber-600 border border-amber-500/20'
+                          : 'bg-purple-500/10 text-purple-600 border border-purple-500/20'
                       }`}
                     >
                       {modalDetalle.estado === 'archivado_fisico'
@@ -2220,400 +2317,612 @@ function ContenidoControlDocumental() {
                         ? 'Pendiente'
                         : 'Traspaso'}
                     </span>
+
+                    {/* Badge Estado Logístico */}
+                    <span
+                      id="modalDetalleEstadoLogistico"
+                      className={`text-xs px-2.5 py-0.5 rounded-full font-semibold inline-flex items-center gap-1 ${
+                        modalDetalle.estadoLogistico === 'salida_completa'
+                          ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300 border border-emerald-300'
+                          : modalDetalle.estadoLogistico === 'salida_parcial'
+                          ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300 border border-amber-300'
+                          : modalDetalle.estadoLogistico === 'en_deposito'
+                          ? 'bg-blue-100 text-blue-800 dark:bg-blue-950/70 dark:text-blue-300 border border-blue-300'
+                          : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400 border border-slate-300'
+                      }`}
+                    >
+                      <span>📦</span>
+                      <span>
+                        {modalDetalle.estadoLogistico === 'salida_completa'
+                          ? 'Salida Completa'
+                          : modalDetalle.estadoLogistico === 'salida_parcial'
+                          ? 'Salida Parcial'
+                          : modalDetalle.estadoLogistico === 'en_deposito'
+                          ? 'En Depósito'
+                          : 'Sin Ubicación'}
+                      </span>
+                    </span>
                   </div>
-                  <p id="modalDetalleCliente" className="text-sm font-semibold text-foreground mt-1">
+                  <p id="modalDetalleCliente" className="text-sm font-semibold text-foreground mt-1.5">
                     {modalDetalle.clienteNombre}
                   </p>
                 </div>
 
-                {estaUbicadoEnDeposito(modalDetalle) ? (
-                  <button
-                    onClick={() => redirigirADeposito(modalDetalle)}
-                    className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-lg bg-blue-600 hover:bg-blue-700 text-white shadow-sm transition-colors"
-                    title={`Ver ubicación en el plano (${modalDetalle.cantidadCuadrantesAsignados || 1} cuadrante(s))`}
-                  >
-                    <MapPin className="w-4 h-4" />
-                    <span>Ver en Depósito</span>
-                  </button>
-                ) : (
-                  <button
-                    onClick={() => redirigirADeposito(modalDetalle)}
-                    className="inline-flex items-center gap-2 px-3 py-1.5 text-xs font-medium rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-400 hover:bg-amber-500/20 transition-colors"
-                    title="No cuenta con zona ni cuadrantes asignados en el depósito (o la zona fue retirada)"
-                  >
-                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                    <span>Sin ubicación en depósito</span>
-                  </button>
-                )}
+                {/* Acceso directo a M03 */}
+                <button
+                  id="btnVerEnDepositoHeader"
+                  onClick={() => redirigirADeposito(modalDetalle)}
+                  className={`inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-lg shadow-sm transition-colors cursor-pointer ${
+                    estaUbicadoEnDeposito(modalDetalle)
+                      ? 'bg-blue-600 hover:bg-blue-700 text-white'
+                      : 'bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-400 hover:bg-amber-500/20'
+                  }`}
+                  title="Ver cuadrantes y depósito físico en M03"
+                >
+                  <MapPin className="w-4 h-4" />
+                  <span>{estaUbicadoEnDeposito(modalDetalle) ? 'Ver en Depósito' : 'Sin ubicación en depósito'}</span>
+                </button>
               </div>
 
-              {/* Datos descriptivos */}
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
-                <div className="p-2.5 rounded-lg border border-border bg-card">
-                  <span className="text-muted-foreground block">Tipo de Movimiento</span>
-                  <span id="modalDetalleTipoMovimiento" className="font-semibold text-foreground uppercase mt-0.5 block">
-                    {modalDetalle.tipoMovimiento}
+              {/* BLOQUE A: INFORMACIÓN GENERAL COMPARTIDA (M06/M03) */}
+              <div id="bloqueInfoGeneral" className="space-y-3">
+                <div className="flex items-center gap-2 border-b border-border pb-1.5">
+                  <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                    A. Información General (Declaración / Ingreso)
                   </span>
                 </div>
 
-                <div className="p-2.5 rounded-lg border border-border bg-card">
-                  <span className="text-muted-foreground block">Fecha Documento</span>
-                  <span id="modalDetalleFechaDoc" className="font-semibold text-foreground mt-0.5 block">
-                    {modalDetalle.fechaDocumento ? modalDetalle.fechaDocumento.slice(0, 10) : '-'}
-                  </span>
-                </div>
-
-                <div className="p-2.5 rounded-lg border border-border bg-card">
-                  <span className="text-muted-foreground block">Almacén</span>
-                  <span id="modalDetalleAlmacen" className="font-semibold text-foreground mt-0.5 block">
-                    {modalDetalle.almacenNombre || 'No asignado'}
-                  </span>
-                </div>
-
-                <div className="p-2.5 rounded-lg border border-border bg-card">
-                  <span className="text-muted-foreground block">Procedencia</span>
-                  <span id="modalDetalleProcedencia" className="font-semibold text-foreground mt-0.5 block">
-                    {modalDetalle.procedencia}
-                  </span>
-                </div>
-
-                <div className="p-2.5 rounded-lg border border-border bg-card">
-                  <span className="text-muted-foreground block">Lugar</span>
-                  <span id="modalDetalleLugar" className="font-semibold text-foreground mt-0.5 block">
-                    {modalDetalle.lugar}
-                  </span>
-                </div>
-
-                <div className="p-2.5 rounded-lg border border-border bg-card">
-                  <span className="text-muted-foreground block">Año</span>
-                  <span id="modalDetalleAnio" className="font-semibold text-foreground mt-0.5 block">
-                    {modalDetalle.anio}
-                  </span>
-                </div>
-
-                {modalDetalle.clienteRuc && (
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
                   <div className="p-2.5 rounded-lg border border-border bg-card">
-                    <span className="text-muted-foreground block">RUC Cliente</span>
-                    <span id="modalDetalleRuc" className="font-mono font-semibold text-foreground mt-0.5 block">
-                      {modalDetalle.clienteRuc}
+                    <span className="text-muted-foreground block">Tipo de Movimiento</span>
+                    <span id="modalDetalleTipoMovimiento" className="font-semibold text-foreground uppercase mt-0.5 block">
+                      {modalDetalle.tipoMovimiento}
                     </span>
                   </div>
-                )}
 
-                {modalDetalle.numeroIngresoOperativo && (
                   <div className="p-2.5 rounded-lg border border-border bg-card">
-                    <span className="text-muted-foreground block">N° Ingreso Operativo</span>
-                    <span id="modalDetalleIngresoOp" className="font-mono font-semibold text-foreground mt-0.5 block">
-                      {modalDetalle.numeroIngresoOperativo}
+                    <span className="text-muted-foreground block">Fecha Documento</span>
+                    <span id="modalDetalleFechaDoc" className="font-semibold text-foreground mt-0.5 block">
+                      {modalDetalle.fechaDocumento ? modalDetalle.fechaDocumento.slice(0, 10) : '-'}
                     </span>
                   </div>
-                )}
 
-                {modalDetalle.numeroManifiesto && (
                   <div className="p-2.5 rounded-lg border border-border bg-card">
-                    <span className="text-muted-foreground block">N° Manifiesto</span>
-                    <span id="modalDetalleManifiesto" className="font-mono font-semibold text-foreground mt-0.5 block">
-                      {modalDetalle.numeroManifiesto}
+                    <span className="text-muted-foreground block">Almacén Asignado</span>
+                    <span id="modalDetalleAlmacen" className="font-semibold text-foreground mt-0.5 block">
+                      {modalDetalle.almacenNombre || 'No asignado'}
                     </span>
                   </div>
-                )}
 
-                <div className="p-2.5 rounded-lg border border-border bg-card">
-                  <span className="text-muted-foreground block">Fecha Ingreso Depósito</span>
-                  <span id="modalDetalleFechaIngresoDeposito" className="font-semibold text-foreground mt-0.5 block">
-                    {modalDetalle.fechaIngresoDeposito
-                      ? modalDetalle.fechaIngresoDeposito.slice(0, 10)
-                      : 'Pendiente / Sin fecha'}
-                  </span>
-                </div>
-
-                {modalDetalle.viaTransporte && (
                   <div className="p-2.5 rounded-lg border border-border bg-card">
-                    <span className="text-muted-foreground block">Vía / Doc. Transporte</span>
-                    <span id="modalDetalleTransporte" className="font-semibold text-foreground mt-0.5 block">
-                      {modalDetalle.viaTransporte}
-                      {modalDetalle.tipoDocumentoTransporte ? ` · ${modalDetalle.tipoDocumentoTransporte}` : ''}
-                      {modalDetalle.numeroDocumentoTransporte ? ` ${modalDetalle.numeroDocumentoTransporte}` : ''}
+                    <span className="text-muted-foreground block">Procedencia</span>
+                    <span id="modalDetalleProcedencia" className="font-semibold text-foreground mt-0.5 block">
+                      {modalDetalle.procedencia}
                     </span>
                   </div>
-                )}
 
-                {modalDetalle.formaEnvio && (
                   <div className="p-2.5 rounded-lg border border-border bg-card">
-                    <span className="text-muted-foreground block">Forma de Envío</span>
-                    <span id="modalDetalleFormaEnvio" className="font-semibold text-foreground mt-0.5 block">
-                      {modalDetalle.formaEnvio}
+                    <span className="text-muted-foreground block">Lugar</span>
+                    <span id="modalDetalleLugar" className="font-semibold text-foreground mt-0.5 block">
+                      {modalDetalle.lugar}
                     </span>
                   </div>
-                )}
 
-                {modalDetalle.empresaTransportista && (
-                  <div className="p-2.5 rounded-lg border border-border bg-card sm:col-span-2">
-                    <span className="text-muted-foreground block">Empresa Transportista</span>
-                    <span id="modalDetalleTransportista" className="font-semibold text-foreground mt-0.5 block">
-                      {modalDetalle.empresaTransportista}
-                    </span>
-                  </div>
-                )}
-
-                {Array.isArray(modalDetalle.placasTransporte) && modalDetalle.placasTransporte.length > 0 && (
                   <div className="p-2.5 rounded-lg border border-border bg-card">
-                    <span className="text-muted-foreground block">Placas de Transporte</span>
-                    <span id="modalDetallePlacas" className="font-mono font-semibold text-blue-600 dark:text-blue-400 mt-0.5 block">
-                      {modalDetalle.placasTransporte.join(', ')}
+                    <span className="text-muted-foreground block">Año</span>
+                    <span id="modalDetalleAnio" className="font-semibold text-foreground mt-0.5 block">
+                      {modalDetalle.anio}
                     </span>
                   </div>
-                )}
 
-                {modalDetalle.depositoFrancoRazonSocial && (
-                  <div className="p-2.5 rounded-lg border border-border bg-card sm:col-span-2">
-                    <span className="text-muted-foreground block">Depósito Franco Declarado</span>
-                    <span id="modalDetalleDepositoFranco" className="font-semibold text-foreground mt-0.5 block">
-                      {modalDetalle.depositoFrancoRazonSocial}
-                      {modalDetalle.depositoFrancoDireccion ? ` (${modalDetalle.depositoFrancoDireccion})` : ''}
-                    </span>
-                  </div>
-                )}
-
-                {(modalDetalle.valorFobTotal !== null && modalDetalle.valorFobTotal !== undefined) ||
-                (modalDetalle.valorCifTotal !== null && modalDetalle.valorCifTotal !== undefined) ? (
-                  <div className="p-2.5 rounded-lg border border-border bg-card sm:col-span-3">
-                    <span className="text-muted-foreground block">Valores Generales de Declaración (USD)</span>
-                    <div id="modalDetalleValoresEconomicos" className="mt-1 flex flex-wrap gap-4 font-mono text-xs font-semibold text-foreground">
-                      <span>FOB: {modalDetalle.valorFobTotal ?? '-'}</span>
-                      <span>Seguro: {modalDetalle.valorSeguro ?? '-'}</span>
-                      <span>Flete: {modalDetalle.valorFlete ?? '-'}</span>
-                      <span>CIF / Aduana: {modalDetalle.valorCifTotal ?? '-'}</span>
+                  {modalDetalle.clienteRuc && (
+                    <div className="p-2.5 rounded-lg border border-border bg-card">
+                      <span className="text-muted-foreground block">RUC Cliente</span>
+                      <span id="modalDetalleRuc" className="font-mono font-semibold text-foreground mt-0.5 block">
+                        {modalDetalle.clienteRuc}
+                      </span>
                     </div>
+                  )}
+
+                  {modalDetalle.numeroIngresoOperativo && (
+                    <div className="p-2.5 rounded-lg border border-border bg-card">
+                      <span className="text-muted-foreground block">N° Ingreso Operativo</span>
+                      <span id="modalDetalleIngresoOp" className="font-mono font-semibold text-foreground mt-0.5 block">
+                        {modalDetalle.numeroIngresoOperativo}
+                      </span>
+                    </div>
+                  )}
+
+                  {modalDetalle.numeroManifiesto && (
+                    <div className="p-2.5 rounded-lg border border-border bg-card">
+                      <span className="text-muted-foreground block">N° Manifiesto</span>
+                      <span id="modalDetalleManifiesto" className="font-mono font-semibold text-foreground mt-0.5 block">
+                        {modalDetalle.numeroManifiesto}
+                      </span>
+                    </div>
+                  )}
+
+                  <div className="p-2.5 rounded-lg border border-border bg-card">
+                    <span className="text-muted-foreground block">Fecha Ingreso Depósito</span>
+                    <span id="modalDetalleFechaIngresoDeposito" className="font-semibold text-foreground mt-0.5 block">
+                      {modalDetalle.fechaIngresoDeposito
+                        ? modalDetalle.fechaIngresoDeposito.slice(0, 10)
+                        : 'Pendiente / Sin fecha'}
+                    </span>
                   </div>
-                ) : null}
+
+                  {modalDetalle.viaTransporte && (
+                    <div className="p-2.5 rounded-lg border border-border bg-card">
+                      <span className="text-muted-foreground block">Vía y Doc. Transporte</span>
+                      <span id="modalDetalleTransporte" className="font-semibold text-foreground mt-0.5 block">
+                        {modalDetalle.viaTransporte}
+                        {modalDetalle.tipoDocumentoTransporte ? ` · ${modalDetalle.tipoDocumentoTransporte}` : ''}
+                        {modalDetalle.numeroDocumentoTransporte ? ` ${modalDetalle.numeroDocumentoTransporte}` : ''}
+                      </span>
+                    </div>
+                  )}
+
+                  {modalDetalle.empresaTransportista && (
+                    <div className="p-2.5 rounded-lg border border-border bg-card">
+                      <span className="text-muted-foreground block">Transportista</span>
+                      <span id="modalDetalleTransportista" className="font-semibold text-foreground mt-0.5 block">
+                        {modalDetalle.empresaTransportista}
+                      </span>
+                    </div>
+                  )}
+
+                  {Array.isArray(modalDetalle.placasTransporte) && modalDetalle.placasTransporte.length > 0 && (
+                    <div className="p-2.5 rounded-lg border border-border bg-card sm:col-span-2">
+                      <span className="text-muted-foreground block">Placas de Transporte</span>
+                      <span id="modalDetallePlacas" className="font-mono font-semibold text-blue-600 dark:text-blue-400 mt-0.5 block">
+                        {modalDetalle.placasTransporte.join(', ')}
+                      </span>
+                    </div>
+                  )}
+
+                  {modalDetalle.depositoFrancoRazonSocial && (
+                    <div className="p-2.5 rounded-lg border border-border bg-card sm:col-span-2">
+                      <span className="text-muted-foreground block">Depósito Franco Declarado</span>
+                      <span id="modalDetalleDepositoFranco" className="font-semibold text-foreground mt-0.5 block">
+                        {modalDetalle.depositoFrancoRazonSocial}
+                        {modalDetalle.depositoFrancoDireccion ? ` (${modalDetalle.depositoFrancoDireccion})` : ''}
+                      </span>
+                    </div>
+                  )}
+
+                  {((modalDetalle.valorFobTotal !== null && modalDetalle.valorFobTotal !== undefined) ||
+                    (modalDetalle.valorCifTotal !== null && modalDetalle.valorCifTotal !== undefined)) && (
+                    <div className="p-2.5 rounded-lg border border-border bg-card sm:col-span-3">
+                      <span className="text-muted-foreground block">Valores Generales de Declaración (USD)</span>
+                      <div id="modalDetalleValoresEconomicos" className="mt-1 flex flex-wrap gap-4 font-mono text-xs font-semibold text-foreground">
+                        <span>FOB: {modalDetalle.valorFobTotal ?? '-'}</span>
+                        <span>Seguro: {modalDetalle.valorSeguro ?? '-'}</span>
+                        <span>Flete: {modalDetalle.valorFlete ?? '-'}</span>
+                        <span>CIF / Aduana: {modalDetalle.valorCifTotal ?? '-'}</span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Ubicación física o motivo */}
+                {modalDetalle.estado === 'archivado_fisico' && (
+                  <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-xs">
+                    <span className="font-semibold text-emerald-800 dark:text-emerald-300 block">
+                      Ubicación Física de Custodia:
+                    </span>
+                    <p className="font-medium text-foreground mt-0.5 flex items-center gap-2">
+                      <MapPin className="w-4 h-4 text-emerald-600 shrink-0" />
+                      <span id="modalDetalleUbicacionFisica">{modalDetalle.ubicacionFisica || 'Sin ubicación específica'}</span>
+                    </p>
+                  </div>
+                )}
+
+                {modalDetalle.estado === 'pendiente' && (
+                  <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 text-xs">
+                    <span className="font-semibold text-amber-800 dark:text-amber-300 block">
+                      Motivo del Pendiente de Custodia:
+                    </span>
+                    <p className="text-foreground mt-0.5 flex items-center gap-2">
+                      <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+                      <span id="modalDetalleMotivoPendiente">{modalDetalle.motivoPendiente}</span>
+                    </p>
+                  </div>
+                )}
+
+                {modalDetalle.observaciones && (
+                  <div id="modalDetalleObservacionesCard" className="p-3 rounded-xl bg-muted/30 border border-border text-xs">
+                    <span className="font-semibold text-muted-foreground block">
+                      Observaciones / Información Complementaria:
+                    </span>
+                    <p id="modalDetalleObservaciones" className="font-medium text-foreground mt-0.5">
+                      {modalDetalle.observaciones}
+                    </p>
+                  </div>
+                )}
               </div>
 
-              {/* Ubicación física o motivo */}
-              {modalDetalle.estado === 'archivado_fisico' && (
-                <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20">
-                  <span className="text-xs font-semibold text-emerald-800 dark:text-emerald-300 block">
-                    Ubicación Física de Custodia:
-                  </span>
-                  <p className="text-sm font-medium text-foreground mt-0.5 flex items-center gap-2">
-                    <MapPin className="w-4 h-4 text-emerald-600" />
-                    <span id="modalDetalleUbicacionFisica">{modalDetalle.ubicacionFisica || 'Sin ubicación específica'}</span>
-                  </p>
-                </div>
-              )}
+              {/* BLOQUE B: DOCUMENTO DE INGRESO ORIGINAL */}
+              {(() => {
+                const docIngreso =
+                  modalDetalle.documentoIngreso ||
+                  (modalDetalle.adjuntos || []).find((a) => a.tipoAdjunto === 'ingreso') ||
+                  (modalDetalle.adjuntos || [])[0] ||
+                  null;
+                const numVersiones = docIngreso?.versiones?.length || 1;
+                const estaExpandido = docIngreso ? !!historialVersionesAbierto[docIngreso.id] : false;
 
-              {modalDetalle.estado === 'pendiente' && (
-                <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/20">
-                  <span className="text-xs font-semibold text-amber-800 dark:text-amber-300 block">
-                    Motivo del Pendiente de Custodia:
-                  </span>
-                  <p className="text-sm text-foreground mt-0.5 flex items-center gap-2">
-                    <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
-                    <span id="modalDetalleMotivoPendiente">{modalDetalle.motivoPendiente}</span>
-                  </p>
-                </div>
-              )}
+                return (
+                  <div id="bloqueDocumentoIngreso" className="space-y-3">
+                    <div className="flex items-center justify-between border-b border-border pb-1.5">
+                      <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                        B. Documento de Ingreso Original
+                      </span>
+                    </div>
 
-              {modalDetalle.observaciones && (
-                <div id="modalDetalleObservacionesCard" className="p-3.5 rounded-xl bg-muted/30 border border-border">
-                  <span className="text-xs font-semibold text-muted-foreground block">
-                    Observaciones / Información Complementaria:
-                  </span>
-                  <p id="modalDetalleObservaciones" className="text-xs font-medium text-foreground mt-0.5">
-                    {modalDetalle.observaciones}
-                  </p>
-                </div>
-              )}
-
-              {/* Documentos PDF adjuntos */}
-              <div className="space-y-2">
-                <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider block">
-                  Documentos Adjuntos Digitales
-                </span>
-                {modalDetalle.adjuntos && modalDetalle.adjuntos.length > 0 ? (
-                  <div className="space-y-2">
-                    {modalDetalle.adjuntos.map((adj) => {
-                      const numVersiones = adj.versiones?.length || 1;
-                      const estaExpandido = !!historialVersionesAbierto[adj.id];
-                      return (
-                        <div
-                          key={adj.id}
-                          className="rounded-xl border border-border bg-card overflow-hidden shadow-2xs"
-                        >
-                          <div className="p-3 flex items-center justify-between gap-3 text-xs">
-                            <div className="flex items-center gap-2.5 truncate">
-                              <FileText className="w-5 h-5 text-red-500 shrink-0" />
-                              <div className="truncate">
-                                <div className="flex items-center gap-2">
-                                  <span className="font-semibold text-foreground block truncate">
-                                    {adj.nombreArchivo}
-                                  </span>
-                                  <span className="px-1.5 py-0.2 rounded font-mono text-[10px] font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-                                    v{adj.versionArchivo} (Vigente)
-                                  </span>
-                                </div>
-                                <span className="text-[11px] text-muted-foreground block">
-                                  {adj.tamanoBytes ? `${Math.round(adj.tamanoBytes / 1024)} KB` : 'PDF'} · Subido {new Date(adj.fechaCreacion).toLocaleDateString()}
+                    {docIngreso ? (
+                      <div
+                        id="cardDocIngresoOriginal"
+                        className="rounded-xl border border-border bg-card overflow-hidden shadow-2xs"
+                      >
+                        <div className="p-3.5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
+                          <div className="flex items-center gap-3 truncate">
+                            <FileText className="w-6 h-6 text-rose-600 shrink-0" />
+                            <div className="truncate">
+                              <div className="flex items-center gap-2">
+                                <span className="font-semibold text-foreground block truncate">
+                                  {docIngreso.nombreArchivo}
+                                </span>
+                                <span className="px-1.5 py-0.2 rounded font-mono text-[10px] font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                                  v{docIngreso.versionArchivo} (Ingreso Original)
                                 </span>
                               </div>
-                            </div>
-
-                            <div className="flex items-center gap-1.5 shrink-0">
-                              {/* Ver PDF activo */}
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setPdfVisorActivo({
-                                    documentoId: adj.documentoId,
-                                    nombreArchivo: adj.nombreArchivo,
-                                    versionArchivo: adj.versionArchivo,
-                                    tamanoBytes: adj.tamanoBytes,
-                                    versiones: adj.versiones,
-                                    onNuevaVersionSubida: () => recargarExpedienteDetalle(modalDetalle.id),
-                                  })
-                                }
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold transition-colors cursor-pointer shadow-xs"
-                                title="Previsualizar PDF en visor integrado"
-                              >
-                                <Eye className="w-3.5 h-3.5" />
-                                <span>Ver PDF</span>
-                              </button>
-
-                              {/* Descargar activo */}
-                              <a
-                                href={`${process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:4000/api/v1'}/documentos/versiones/${adj.documentoId}/descargar`}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-border bg-muted/50 hover:bg-muted text-foreground font-semibold transition-colors"
-                              >
-                                <Download className="w-3.5 h-3.5" />
-                                <span className="hidden sm:inline">Descargar</span>
-                              </a>
-
-                              {/* Subir Nueva Versión */}
-                              {tienePermisoEdicionM06 && (
-                                <button
-                                  id={`btnSubirNuevaVersion-${adj.id}`}
-                                  type="button"
-                                  onClick={() => {
-                                    setModalSubirVersionDoc(adj);
-                                    setArchivoNuevaVer(null);
-                                    setMotivoNuevaVer('');
-                                  }}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold transition-colors cursor-pointer shadow-xs"
-                                  title="Subir nueva versión para este documento"
-                                >
-                                  <UploadCloud className="w-3.5 h-3.5" />
-                                  <span className="hidden sm:inline">+ Nueva Versión</span>
-                                </button>
-                              )}
-
-                              {/* Toggle Historial de Versiones */}
-                              <button
-                                id={`btnHistorialVersiones-${adj.id}`}
-                                type="button"
-                                onClick={() =>
-                                  setHistorialVersionesAbierto((prev) => ({
-                                    ...prev,
-                                    [adj.id]: !prev[adj.id],
-                                  }))
-                                }
-                                className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border border-border bg-card hover:bg-muted text-muted-foreground hover:text-foreground text-[11px] font-semibold transition-colors cursor-pointer"
-                                title="Ver historial de todas las versiones"
-                              >
-                                <History className="w-3.5 h-3.5 text-blue-500" />
-                                <span>Historial ({numVersiones})</span>
-                                {estaExpandido ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
-                              </button>
+                              <span className="text-[11px] text-muted-foreground block mt-0.5">
+                                {docIngreso.tamanoBytes ? `${Math.round(docIngreso.tamanoBytes / 1024)} KB` : 'PDF'} · Subido {new Date(docIngreso.fechaCreacion).toLocaleDateString()}
+                              </span>
                             </div>
                           </div>
 
-                          {/* Sección desplegable: Historial de versiones */}
-                          {estaExpandido && (
-                            <div className="border-t border-border bg-muted/20 px-3 py-2.5 space-y-1.5 animate-in slide-in-from-top-1">
-                              <span className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider block">
-                                Historial de Versiones Registradas
-                              </span>
-                              {adj.versiones && adj.versiones.length > 0 ? (
-                                <div className="space-y-1">
-                                  {adj.versiones.map((v) => {
-                                    const esVigente = v.numeroVersion === adj.versionArchivo;
-                                    return (
-                                      <div
-                                        key={v.id || v.numeroVersion}
-                                        className={`p-2 rounded-lg flex items-center justify-between text-xs gap-2 ${
-                                          esVigente
-                                            ? 'bg-emerald-500/5 border border-emerald-500/20'
-                                            : 'bg-card border border-border'
-                                        }`}
-                                      >
-                                        <div className="flex items-center gap-2 truncate">
-                                          <span className={`px-1.5 py-0.5 rounded font-mono font-bold text-[10px] ${
-                                            esVigente
-                                              ? 'bg-emerald-600 text-white'
-                                              : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300'
-                                          }`}>
-                                            v{v.numeroVersion}
-                                          </span>
-                                          <span className="font-medium text-foreground truncate">
-                                            {v.nombreOriginal}
-                                          </span>
-                                          <span className="text-[11px] text-muted-foreground">
-                                            ({Math.round(v.tamanoBytes / 1024)} KB)
-                                          </span>
-                                          <span className="text-[11px] text-muted-foreground hidden sm:inline">
-                                            • {new Date(v.fechaCreacion).toLocaleString()}
-                                            {v.usuarioCreacionNombre ? ` por ${v.usuarioCreacionNombre}` : ''}
-                                          </span>
-                                        </div>
+                          <div className="flex flex-wrap items-center gap-2 shrink-0">
+                            {/* Ver en Visor PDF */}
+                            <button
+                              id="btnVerPdfIngreso"
+                              type="button"
+                              onClick={() =>
+                                setPdfVisorActivo({
+                                  documentoId: docIngreso.documentoId,
+                                  nombreArchivo: docIngreso.nombreArchivo,
+                                  versionArchivo: docIngreso.versionArchivo,
+                                  tamanoBytes: docIngreso.tamanoBytes,
+                                  versiones: docIngreso.versiones,
+                                  onNuevaVersionSubida: () => recargarExpedienteDetalle(modalDetalle.id),
+                                })
+                              }
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold transition-colors cursor-pointer shadow-xs"
+                              title="Previsualizar PDF en visor integrado"
+                            >
+                              <Eye className="w-3.5 h-3.5" />
+                              <span>Ver Documento</span>
+                            </button>
 
-                                        <div className="flex items-center gap-1.5 shrink-0">
-                                          <button
-                                            type="button"
-                                            onClick={() =>
-                                              setPdfVisorActivo({
-                                                documentoId: adj.documentoId,
-                                                nombreArchivo: v.nombreOriginal,
-                                                versionArchivo: v.numeroVersion,
-                                                tamanoBytes: v.tamanoBytes,
-                                                versiones: adj.versiones,
-                                                onNuevaVersionSubida: () => recargarExpedienteDetalle(modalDetalle.id),
-                                              })
-                                            }
-                                            className="px-2 py-1 rounded bg-blue-600/10 hover:bg-blue-600/20 text-blue-600 dark:text-blue-400 font-semibold text-[11px] flex items-center gap-1 cursor-pointer"
-                                            title={`Visualizar versión ${v.numeroVersion}`}
-                                          >
-                                            <Eye className="w-3 h-3" />
-                                            <span>Ver v{v.numeroVersion}</span>
-                                          </button>
-                                          <a
-                                            href={`${process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:4000/api/v1'}/documentos/versiones/${adj.documentoId}/descargar?version=${v.numeroVersion}`}
-                                            target="_blank"
-                                            rel="noreferrer"
-                                            className="px-2 py-1 rounded border border-border bg-card hover:bg-muted text-foreground text-[11px] flex items-center gap-1 font-semibold"
-                                            title={`Descargar versión ${v.numeroVersion}`}
-                                          >
-                                            <Download className="w-3 h-3" />
-                                          </a>
-                                        </div>
-                                      </div>
-                                    );
-                                  })}
-                                </div>
-                              ) : (
-                                <p className="text-[11px] text-muted-foreground italic">
-                                  No hay versiones previas adicionales.
-                                </p>
-                              )}
-                            </div>
-                          )}
+                            {/* Descargar */}
+                            <a
+                              href={`${process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:4000/api/v1'}/documentos/versiones/${docIngreso.documentoId}/descargar`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-border bg-muted/50 hover:bg-muted text-foreground font-semibold transition-colors"
+                            >
+                              <Download className="w-3.5 h-3.5" />
+                              <span className="hidden sm:inline">Descargar</span>
+                            </a>
+
+                            {/* Subir Nueva Versión */}
+                            {tienePermisoEdicionM06 && (
+                              <button
+                                id={`btnSubirNuevaVersion-${docIngreso.id}`}
+                                type="button"
+                                onClick={() => {
+                                  setModalSubirVersionDoc(docIngreso);
+                                  setArchivoNuevaVer(null);
+                                  setMotivoNuevaVer('');
+                                }}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold transition-colors cursor-pointer shadow-xs"
+                                title="Subir nueva versión para este documento"
+                              >
+                                <UploadCloud className="w-3.5 h-3.5" />
+                                <span className="hidden sm:inline">+ Nueva Versión</span>
+                              </button>
+                            )}
+
+                            {/* Historial de Versiones */}
+                            <button
+                              id={`btnHistorialVersiones-${docIngreso.id}`}
+                              type="button"
+                              onClick={() =>
+                                setHistorialVersionesAbierto((prev) => ({
+                                  ...prev,
+                                  [docIngreso.id]: !prev[docIngreso.id],
+                                }))
+                              }
+                              className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border border-border bg-card hover:bg-muted text-muted-foreground hover:text-foreground text-[11px] font-semibold transition-colors cursor-pointer"
+                              title="Ver historial de versiones"
+                            >
+                              <History className="w-3.5 h-3.5 text-blue-500" />
+                              <span>Historial ({numVersiones})</span>
+                              {estaExpandido ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+                            </button>
+                          </div>
                         </div>
-                      );
-                    })}
+
+                        {/* Desplegable historial de versiones */}
+                        {estaExpandido && (
+                          <div className="border-t border-border bg-muted/20 px-3 py-2.5 space-y-1.5 animate-in slide-in-from-top-1">
+                            <span className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider block">
+                              Historial de Versiones Registradas
+                            </span>
+                            {docIngreso.versiones && docIngreso.versiones.length > 0 ? (
+                              <div className="space-y-1">
+                                {docIngreso.versiones.map((v) => {
+                                  const esVigente = v.numeroVersion === docIngreso.versionArchivo;
+                                  return (
+                                    <div
+                                      key={v.id || v.numeroVersion}
+                                      className={`p-2 rounded-lg flex items-center justify-between text-xs gap-2 ${
+                                        esVigente
+                                          ? 'bg-emerald-500/5 border border-emerald-500/20'
+                                          : 'bg-card border border-border'
+                                      }`}
+                                    >
+                                      <div className="flex items-center gap-2 truncate">
+                                        <span className={`px-1.5 py-0.5 rounded font-mono font-bold text-[10px] ${
+                                          esVigente ? 'bg-emerald-600 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300'
+                                        }`}>
+                                          v{v.numeroVersion}
+                                        </span>
+                                        <span className="font-medium text-foreground truncate">{v.nombreOriginal}</span>
+                                        <span className="text-[11px] text-muted-foreground">({Math.round(v.tamanoBytes / 1024)} KB)</span>
+                                      </div>
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setPdfVisorActivo({
+                                            documentoId: docIngreso.documentoId,
+                                            nombreArchivo: v.nombreOriginal,
+                                            versionArchivo: v.numeroVersion,
+                                            tamanoBytes: v.tamanoBytes,
+                                            versiones: docIngreso.versiones,
+                                            onNuevaVersionSubida: () => recargarExpedienteDetalle(modalDetalle.id),
+                                          })
+                                        }
+                                        className="px-2 py-1 rounded bg-blue-600/10 hover:bg-blue-600/20 text-blue-600 dark:text-blue-400 font-semibold text-[11px] flex items-center gap-1 cursor-pointer"
+                                      >
+                                        <Eye className="w-3 h-3" />
+                                        <span>Ver v{v.numeroVersion}</span>
+                                      </button>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            ) : null}
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      <p className="text-xs text-muted-foreground italic p-3 rounded-lg border border-border bg-muted/10">
+                        No hay documento digital PDF asociado al ingreso.
+                      </p>
+                    )}
+                  </div>
+                );
+              })()}
+
+              {/* BLOQUE C: ESTADO DE LA MERCANCÍA EN DEPÓSITO */}
+              <div id="bloqueEstadoMercancia" className="space-y-3">
+                <div className="flex items-center justify-between border-b border-border pb-1.5">
+                  <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                    C. Estado de la Mercancía en Depósito (M03)
+                  </span>
+                  <button
+                    id="btnVerEnDeposito"
+                    type="button"
+                    onClick={() => redirigirADeposito(modalDetalle)}
+                    className="inline-flex items-center gap-1.5 text-xs text-blue-600 dark:text-blue-400 font-semibold hover:underline"
+                  >
+                    <Building className="w-3.5 h-3.5" />
+                    <span>Abrir en Lienzo Operativo</span>
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                  <div className="p-3 rounded-xl border border-border bg-card">
+                    <span className="text-muted-foreground block text-[11px]">Estado Logístico</span>
+                    <span className="font-bold text-foreground block text-sm mt-0.5">
+                      {modalDetalle.estadoLogistico === 'salida_completa'
+                        ? 'Salida Completa'
+                        : modalDetalle.estadoLogistico === 'salida_parcial'
+                        ? 'Salida Parcial'
+                        : modalDetalle.estadoLogistico === 'en_deposito'
+                        ? 'En Depósito'
+                        : 'Sin Ubicación'}
+                    </span>
+                  </div>
+
+                  <div className="p-3 rounded-xl border border-border bg-card">
+                    <span className="text-muted-foreground block text-[11px]">Saldo Disponible</span>
+                    <span id="modalDetalleSaldoActual" className="font-bold text-foreground block text-sm mt-0.5 font-mono">
+                      {modalDetalle.saldoActual !== null && modalDetalle.saldoActual !== undefined
+                        ? `${modalDetalle.saldoActual} / ${modalDetalle.cantidadOriginalIngresada ?? modalDetalle.saldoActual}`
+                        : 'No registrado'}
+                    </span>
+                  </div>
+
+                  <div className="p-3 rounded-xl border border-border bg-card">
+                    <span className="text-muted-foreground block text-[11px]">Almacén y Piso</span>
+                    <span className="font-semibold text-foreground block mt-0.5 truncate">
+                      {modalDetalle.almacenNombre || 'No ubicado'} {modalDetalle.pisoNumeroUbicado ? `· Piso ${modalDetalle.pisoNumeroUbicado}` : ''}
+                    </span>
+                  </div>
+
+                  <div className="p-3 rounded-xl border border-border bg-card">
+                    <span className="text-muted-foreground block text-[11px]">Cuadrantes Asignados</span>
+                    <span className="font-semibold text-blue-600 dark:text-blue-400 block mt-0.5 font-mono truncate">
+                      {modalDetalle.cantidadCuadrantesAsignados && modalDetalle.cantidadCuadrantesAsignados > 0
+                        ? `${modalDetalle.cantidadCuadrantesAsignados} celdas active`
+                        : '0 celdas'}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* BLOQUE D: HISTORIAL DE OPERACIONES DE SALIDA */}
+              <div id="bloqueHistorialSalidas" className="space-y-3">
+                <div className="flex items-center justify-between border-b border-border pb-1.5">
+                  <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                    D. Historial de Operaciones de Salida ({modalDetalle.historialSalidas?.length || 0})
+                  </span>
+                </div>
+
+                {modalDetalle.historialSalidas && modalDetalle.historialSalidas.length > 0 ? (
+                  <div className="overflow-x-auto rounded-xl border border-border">
+                    <table id="tablaHistorialSalidas" className="w-full text-xs text-left">
+                      <thead className="bg-muted/50 text-muted-foreground font-semibold border-b border-border">
+                        <tr>
+                          <th className="py-2.5 px-3">Fecha</th>
+                          <th className="py-2.5 px-3">N° Salida / Guía</th>
+                          <th className="py-2.5 px-3 text-right">Cant. Retirada</th>
+                          <th className="py-2.5 px-3 text-right">Saldo Remanente</th>
+                          <th className="py-2.5 px-3">Celdas Liberadas</th>
+                          <th className="py-2.5 px-3">Operador</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-border">
+                        {modalDetalle.historialSalidas.map((sal, idx) => (
+                          <tr key={sal.movimientoId || idx} className="hover:bg-muted/20">
+                            <td className="py-2.5 px-3 text-muted-foreground whitespace-nowrap">
+                              {sal.fechaOperacion ? new Date(sal.fechaOperacion).toLocaleDateString() : '-'}
+                            </td>
+                            <td className="py-2.5 px-3 font-semibold font-mono text-foreground">
+                              {sal.numeroSalida}
+                            </td>
+                            <td className="py-2.5 px-3 font-bold text-rose-600 dark:text-rose-400 text-right font-mono">
+                              -{sal.cantidadRetirada}
+                            </td>
+                            <td className="py-2.5 px-3 font-bold text-foreground text-right font-mono">
+                              {sal.saldoResultante}
+                            </td>
+                            <td className="py-2.5 px-3 text-muted-foreground font-mono text-[11px]">
+                              {Array.isArray(sal.cuadrantesLiberados) && sal.cuadrantesLiberados.length > 0
+                                ? sal.cuadrantesLiberados.map((c) => c.codigo || `F${c.fila + 1}-C${c.columna + 1}`).join(', ')
+                                : 'Liberadas'}
+                            </td>
+                            <td className="py-2.5 px-3 text-muted-foreground">
+                              {sal.usuarioNombre || 'Operador'}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
                   </div>
                 ) : (
                   <p className="text-xs text-muted-foreground italic p-3 rounded-lg border border-border bg-muted/10">
-                    No hay documentos PDF adjuntos a este expediente.
+                    No se registran salidas para este ingreso (mercancía intacta en depósito).
+                  </p>
+                )}
+              </div>
+
+              {/* BLOQUE E: DOCUMENTOS DE SALIDA ASOCIADOS */}
+              <div id="bloqueDocumentosSalida" className="space-y-3">
+                <div className="flex items-center justify-between border-b border-border pb-1.5">
+                  <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                    E. Documentos PDF de Salida
+                  </span>
+                </div>
+
+                {modalDetalle.historialSalidas && modalDetalle.historialSalidas.length > 0 ? (
+                  <div className="space-y-2">
+                    {modalDetalle.historialSalidas.map((sal, idx) => (
+                      <div
+                        key={`doc-sal-${sal.movimientoId || idx}`}
+                        className="p-3 rounded-xl border border-border bg-card flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs"
+                      >
+                        <div className="flex items-center gap-2.5 truncate">
+                          <FileText className="w-5 h-5 text-amber-600 shrink-0" />
+                          <div className="truncate">
+                            <span className="font-semibold text-foreground block">
+                              Salida {sal.numeroSalida} ({sal.cantidadRetirada} unidades)
+                            </span>
+                            {sal.documentoSalida ? (
+                              <span className="text-[11px] text-muted-foreground block truncate">
+                                📄 {sal.documentoSalida.nombreArchivo} ({Math.round((sal.documentoSalida.tamanoBytes || 0) / 1024)} KB)
+                              </span>
+                            ) : (
+                              <span
+                                id={`badgeDocSalidaPendiente-${sal.movimientoId}`}
+                                className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-600 dark:text-amber-400"
+                              >
+                                ⚠️ Documento de salida pendiente de adjuntar
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0">
+                          {sal.documentoSalida ? (
+                            <>
+                              <button
+                                id={`btnVerPdfSalida-${sal.movimientoId}`}
+                                type="button"
+                                onClick={() =>
+                                  setPdfVisorActivo({
+                                    documentoId: sal.documentoSalida!.documentoId,
+                                    nombreArchivo: sal.documentoSalida!.nombreArchivo,
+                                    versionArchivo: sal.documentoSalida!.versionArchivo || 1,
+                                    tamanoBytes: sal.documentoSalida!.tamanoBytes,
+                                    versiones: sal.documentoSalida!.versiones,
+                                    onNuevaVersionSubida: () => recargarExpedienteDetalle(modalDetalle.id),
+                                  })
+                                }
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold transition-colors cursor-pointer"
+                              >
+                                <Eye className="w-3.5 h-3.5" />
+                                <span>Ver PDF Salida</span>
+                              </button>
+                              <a
+                                href={`${process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:4000/api/v1'}/documentos/versiones/${sal.documentoSalida.documentoId}/descargar`}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-border bg-muted/50 hover:bg-muted text-foreground font-semibold"
+                              >
+                                <Download className="w-3.5 h-3.5" />
+                                <span>Descargar</span>
+                              </a>
+                            </>
+                          ) : (
+                            <button
+                              id={`btnAdjuntarDocSalida-${sal.movimientoId}`}
+                              type="button"
+                              onClick={() => {
+                                setModalSalidaPosterior({
+                                  expedienteId: modalDetalle.id,
+                                  movimientoId: sal.movimientoId,
+                                  numeroSalida: sal.numeroSalida,
+                                });
+                                setNumDocSalidaPosterior(sal.numeroSalida);
+                                setArchivoSalidaPosterior(null);
+                                setObsSalidaPosterior('');
+                              }}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold transition-colors cursor-pointer shadow-xs"
+                            >
+                              <UploadCloud className="w-3.5 h-3.5" />
+                              <span>+ Adjuntar Documento de Salida</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xs text-muted-foreground italic p-3 rounded-lg border border-border bg-muted/10">
+                    No aplica (no existen operaciones de salida registradas).
                   </p>
                 )}
               </div>
@@ -2626,6 +2935,7 @@ function ContenidoControlDocumental() {
               </div>
             </div>
 
+            {/* Footer de la Ficha */}
             <div className="px-6 py-3.5 bg-muted/30 border-t border-border flex flex-wrap items-center justify-between gap-2.5 shrink-0">
               <div className="flex items-center gap-2">
                 {!tienePermisoEdicionM06 && (
@@ -2660,6 +2970,119 @@ function ContenidoControlDocumental() {
                 </button>
               </div>
             </div>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* ==================================================================== */}
+      {/* MODAL: CARGA POSTERIOR DE DOCUMENTO DE SALIDA */}
+      {/* ==================================================================== */}
+      {montado && modalSalidaPosterior && createPortal(
+        <div
+          id="modalAdjuntarDocSalida"
+          className="fixed inset-0 z-[110] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4 overflow-hidden"
+        >
+          <div className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-2xl w-full max-w-md shadow-2xl p-6 space-y-4 animate-in zoom-in-95">
+            <div className="flex items-center justify-between border-b border-border pb-3">
+              <div className="flex items-center gap-2.5 text-emerald-600 dark:text-emerald-400">
+                <UploadCloud className="w-5 h-5" />
+                <h3 className="font-bold text-slate-900 dark:text-white text-base">
+                  Adjuntar Documento de Salida
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setModalSalidaPosterior(null)}
+                className="text-muted-foreground hover:text-foreground"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleGuardarSalidaPosterior} className="space-y-3.5">
+              <p className="text-xs text-muted-foreground">
+                Vincule el documento digital PDF (Guía de Remisión o Acta de Retiro) a la salida{' '}
+                <strong className="text-foreground">{modalSalidaPosterior.numeroSalida}</strong>.
+              </p>
+
+              <div>
+                <label className="text-xs font-bold text-foreground block mb-1">
+                  Archivo PDF de Salida *
+                </label>
+                <input
+                  id="inputPdfSalidaPosterior"
+                  type="file"
+                  accept="application/pdf"
+                  required
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (!f) return;
+                    if (f.type !== 'application/pdf') {
+                      alert('Solo se admiten documentos en formato PDF (.pdf)');
+                      return;
+                    }
+                    const reader = new FileReader();
+                    reader.onload = (ev) => {
+                      const b64 = (ev.target?.result as string) || '';
+                      setArchivoSalidaPosterior({
+                        nombre: f.name,
+                        base64: b64,
+                        tamano: f.size,
+                      });
+                    };
+                    reader.readAsDataURL(f);
+                  }}
+                  className="w-full text-xs file:mr-2 file:py-1 file:px-2.5 file:rounded-md file:border-0 file:bg-blue-600 file:text-white file:text-xs cursor-pointer border border-border rounded-lg p-1.5"
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-foreground block mb-1">
+                  N° Documento / Guía de Remisión
+                </label>
+                <input
+                  id="inputNumeroDocSalidaPosterior"
+                  type="text"
+                  placeholder="Ej.: GR-001-2026"
+                  value={numDocSalidaPosterior}
+                  onChange={(e) => setNumDocSalidaPosterior(e.target.value)}
+                  className="w-full px-3 py-2 text-xs rounded-lg border border-border bg-card text-foreground"
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-foreground block mb-1">
+                  Observaciones
+                </label>
+                <textarea
+                  id="inputObsSalidaPosterior"
+                  rows={2}
+                  placeholder="Referencias de entrega o recepción..."
+                  value={obsSalidaPosterior}
+                  onChange={(e) => setObsSalidaPosterior(e.target.value)}
+                  className="w-full px-3 py-2 text-xs rounded-lg border border-border bg-card text-foreground"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
+                <button
+                  type="button"
+                  onClick={() => setModalSalidaPosterior(null)}
+                  className="px-3.5 py-1.5 text-xs font-semibold rounded-lg border border-border hover:bg-muted text-foreground"
+                >
+                  Cancelar
+                </button>
+                <button
+                  id="btnConfirmarAdjuntoSalidaPosterior"
+                  type="submit"
+                  disabled={subiendoSalidaPosterior || !archivoSalidaPosterior}
+                  className="px-4 py-1.5 text-xs font-bold rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white disabled:opacity-50 transition-colors"
+                >
+                  {subiendoSalidaPosterior ? 'Subiendo...' : 'Guardar y Vincular'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>,
         document.body

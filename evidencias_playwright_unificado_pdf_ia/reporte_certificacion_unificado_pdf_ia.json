@@ -1,5 +1,5 @@
 {
-  "fechaEjecucion": "2026-11-08T08:39:24Z",
+  "fechaEjecucion": "2026-11-09T07:52:24Z",
   "totalEscenarios": 20,
   "aprobados": 20,
   "fallidos": 0,
@@ -15,7 +15,7 @@
       "codigo": "GRP-A01",
       "descripcion": "Alta manual de expediente en M06 con todos los campos generales",
       "estado": "APROBADO",
-      "detalle": "Expediente TEST-PW-MAN-27103/26 creado sin requerir PDF ni IA"
+      "detalle": "Expediente TEST-PW-MAN-10695/26 creado sin requerir PDF ni IA"
     },
     {
       "codigo": "GRP-A02",
@@ -87,7 +87,7 @@
       "codigo": "GRP-B05",
       "descripcion": "Confirmación y guardado de expediente asistido por PDF + conservación del PDF original adjunto",
       "estado": "APROBADO",
-      "detalle": "Expediente 000748/25-26-PW27103 guardado con PDF original 000748_25_26.pdf adjunto (v1) y sin almacén/cuadrantes preasignados"
+      "detalle": "Expediente 000748/25-26-PW10695 guardado con PDF original 000748_25_26.pdf adjunto (v1) y sin almacén/cuadrantes preasignados"
     },
     {
       "codigo": "GRP-D01",
@@ -99,7 +99,7 @@
       "codigo": "GRP-D02",
       "descripcion": "Asignación física en M03 (almacén, piso, cuadrantes de estiba y bultos manuales)",
       "estado": "APROBADO",
-      "detalle": "✓ Ingreso 000748/25-26-PW27103 guardado exitosamente (25 BULTOS; 2 cuadrantes en A - Almacén de 240 m²)."
+      "detalle": "✓ Ingreso 000748/25-26-PW10695 guardado exitosamente (25 BULTOS; 2 cuadrantes en A - Almacén de 240 m²)."
     },
     {
       "codigo": "GRP-D03",

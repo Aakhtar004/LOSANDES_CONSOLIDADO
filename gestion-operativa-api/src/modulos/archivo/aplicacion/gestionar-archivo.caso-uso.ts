@@ -151,6 +151,15 @@ export class GestionarArchivoCasoUso {
     return this.repositorio.adjuntarDocumentoPdf(contexto, expedienteId, dto);
   }
 
+  async adjuntarDocumentoSalida(
+    contexto: ContextoUsuario,
+    expedienteId: string,
+    movimientoId: string,
+    dto: any,
+  ) {
+    return this.repositorio.adjuntarDocumentoSalida(contexto, expedienteId, movimientoId, dto);
+  }
+
   async exportarExpedientesDocumentalesCsv(
     contexto: ContextoUsuario,
     filtros: any,
