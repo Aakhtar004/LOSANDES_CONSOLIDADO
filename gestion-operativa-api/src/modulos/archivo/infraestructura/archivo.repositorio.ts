@@ -699,6 +699,7 @@ export class ArchivoRepositorio {
       fechaDesde?: string;
       fechaHasta?: string;
       busqueda?: string;
+      estadoLogistico?: string;
       pagina?: number;
       limite?: number;
     },
@@ -756,15 +757,92 @@ export class ArchivoRepositorio {
 
       const whereClause = condiciones.join(' AND ');
 
-      // KPIs y total general calculados sobre los filtros de la tabla
+      // Filtro de Estado Logístico / Mercancía (determinado antes de paginación)
+      let filtroLogisticoSql = '';
+      if (filtros.estadoLogistico === 'salida_completa') {
+        filtroLogisticoSql = `WHERE "estadoLogistico" = 'salida_completa'`;
+      } else if (filtros.estadoLogistico === 'salida_parcial') {
+        filtroLogisticoSql = `WHERE "estadoLogistico" = 'salida_parcial'`;
+      } else if (filtros.estadoLogistico === 'en_deposito') {
+        filtroLogisticoSql = `WHERE "estadoLogistico" = 'en_deposito'`;
+      } else if (filtros.estadoLogistico === 'sin_ubicacion') {
+        filtroLogisticoSql = `WHERE "estadoLogistico" = 'sin_ubicacion'`;
+      } else if (filtros.estadoLogistico === 'todos') {
+        filtroLogisticoSql = '';
+      } else {
+        // Por defecto 'activos': oculta los que ya tienen salida completa
+        filtroLogisticoSql = `WHERE "estadoLogistico" != 'salida_completa'`;
+      }
+
+      // KPIs y total general calculados con la lógica exacta de estado logístico
       const sqlKpis = `
+        WITH base_expedientes AS (
+          SELECT
+            ed.id,
+            ed.estado,
+            ed.movimiento_operativo_id,
+            COALESCE((
+              SELECT COUNT(*)::int
+              FROM operacion.asignaciones_cuadrantes_inventario aci
+              WHERE (aci.movimiento_id = ed.movimiento_operativo_id OR aci.expediente_documental_id = ed.id)
+                AND aci.estado = 'activo'
+            ), 0) AS "cantidadCuadrantesAsignados",
+            (
+              SELECT COALESCE(SUM(asi_calc.cantidad), 0)::numeric
+              FROM operacion.asientos_inventario asi_calc
+              WHERE asi_calc.organizacion_id = ed.organizacion_id
+                AND asi_calc.partida_mercancia_id = (
+                  SELECT asi_p.partida_mercancia_id
+                  FROM operacion.asientos_inventario asi_p
+                  JOIN operacion.movimientos_inventario m_p ON m_p.id = asi_p.movimiento_id
+                  WHERE (m_p.id = ed.movimiento_operativo_id OR m_p.expediente_documental_id = ed.id)
+                    AND m_p.tipo = 'ingreso'
+                  LIMIT 1
+                )
+            ) AS "saldoActual",
+            (
+              SELECT COUNT(DISTINCT ms_cont.id)::int
+              FROM operacion.movimientos_inventario ms_cont
+              WHERE ms_cont.organizacion_id = ed.organizacion_id
+                AND ms_cont.tipo = 'salida'
+                AND ms_cont.motivo NOT ILIKE '%anulad%'
+                AND (
+                  ms_cont.expediente_documental_id = ed.id
+                  OR ms_cont.id IN (
+                    SELECT asi_s.movimiento_id FROM operacion.asientos_inventario asi_s
+                    WHERE asi_s.partida_mercancia_id = (
+                      SELECT asi_pm.partida_mercancia_id FROM operacion.asientos_inventario asi_pm
+                      JOIN operacion.movimientos_inventario m_pm ON m_pm.id = asi_pm.movimiento_id
+                      WHERE (m_pm.id = ed.movimiento_operativo_id OR m_pm.expediente_documental_id = ed.id)
+                        AND m_pm.tipo = 'ingreso' LIMIT 1
+                    ) AND asi_s.cantidad < 0
+                  )
+                )
+            ) AS "conteoSalidas"
+          FROM operacion.expedientes_documentales ed
+          WHERE ${whereClause}
+        ),
+        con_estado AS (
+          SELECT
+            be.*,
+            CASE
+              WHEN (be."cantidadCuadrantesAsignados" > 0 OR be.movimiento_operativo_id IS NOT NULL) THEN
+                CASE
+                  WHEN be."conteoSalidas" > 0 AND be."saldoActual" IS NOT NULL AND be."saldoActual" <= 0 THEN 'salida_completa'
+                  WHEN be."conteoSalidas" > 0 AND be."saldoActual" IS NOT NULL AND be."saldoActual" > 0 THEN 'salida_parcial'
+                  ELSE 'en_deposito'
+                END
+              ELSE 'sin_ubicacion'
+            END AS "estadoLogistico"
+          FROM base_expedientes be
+        )
         SELECT
           COUNT(*)::int AS "total",
-          COUNT(*) FILTER (WHERE ed.estado = 'archivado_fisico')::int AS "archivados",
-          COUNT(*) FILTER (WHERE ed.estado = 'pendiente')::int AS "pendientes",
-          COUNT(*) FILTER (WHERE ed.estado = 'traspaso')::int AS "traspasos"
-        FROM operacion.expedientes_documentales ed
-        WHERE ${whereClause}
+          COUNT(*) FILTER (WHERE estado = 'archivado_fisico')::int AS "archivados",
+          COUNT(*) FILTER (WHERE estado = 'pendiente')::int AS "pendientes",
+          COUNT(*) FILTER (WHERE estado = 'traspaso')::int AS "traspasos"
+        FROM con_estado
+        ${filtroLogisticoSql}
       `;
       const resKpis = await cliente.query(sqlKpis, params);
       const kpis = resKpis.rows[0] || { total: 0, archivados: 0, pendientes: 0, traspasos: 0 };
@@ -774,195 +852,197 @@ export class ArchivoRepositorio {
       const offset = (pagina - 1) * limite;
 
       const sqlItems = `
-        SELECT
-          ed.id,
-          ed.organizacion_id AS "organizacionId",
-          ed.informacion_general_id AS "informacionGeneralId",
-          ed.tipo_movimiento AS "tipoMovimiento",
-          ed.numero_documento AS "numeroDocumento",
-          COALESCE(ed.numero_ingreso_operativo, ed.numero_documento) AS "numeroIngresoOperativo",
-          ed.numero_manifiesto AS "numeroManifiesto",
-          ed.anio,
-          ed.cliente_id AS "clienteId",
-          ed.cliente_nombre AS "clienteNombre",
-          ed.cliente_ruc AS "clienteRuc",
-          ed.procedencia,
-          ed.lugar,
-          ed.via_transporte AS "viaTransporte",
-          ed.tipo_documento_transporte AS "tipoDocumentoTransporte",
-          ed.numero_documento_transporte AS "numeroDocumentoTransporte",
-          ed.forma_envio AS "formaEnvio",
-          ed.empresa_transportista AS "empresaTransportista",
-          COALESCE(ed.placas_transporte, '[]'::jsonb) AS "placasTransporte",
-          ed.deposito_franco_razon_social AS "depositoFrancoRazonSocial",
-          ed.deposito_franco_direccion AS "depositoFrancoDireccion",
-          ed.valor_fob_total AS "valorFobTotal",
-          ed.valor_seguro AS "valorSeguro",
-          ed.valor_flete AS "valorFlete",
-          ed.valor_cif_total AS "valorCifTotal",
-          ed.descripcion_general_mercancia AS "descripcionGeneralMercancia",
-          ed.origen_registro AS "origenRegistro",
-          ed.procesamiento_pdf_id AS "procesamientoPdfId",
-          ed.almacen_id AS "almacenId",
-          COALESCE(alm.nombre, (
-            SELECT alm_ub.nombre
-            FROM operacion.asignaciones_cuadrantes_inventario aci_alm
-            JOIN operacion.almacenes alm_ub ON alm_ub.id = aci_alm.almacen_id
-            WHERE (aci_alm.movimiento_id = ed.movimiento_operativo_id OR aci_alm.expediente_documental_id = ed.id)
-              AND aci_alm.estado = 'activo'
-            LIMIT 1
-          )) AS "almacenNombre",
-          ed.movimiento_operativo_id AS "movimientoOperativoId",
-          ed.fecha_documento AS "fechaDocumento",
-          ed.fecha_ingreso_deposito AS "fechaIngresoDeposito",
-          ed.numero_parte AS "numeroParte",
-          ed.total_partes AS "totalPartes",
-          (LPAD(ed.numero_parte::text, 2, '0') || '/' || LPAD(ed.total_partes::text, 2, '0')) AS "parteFormateada",
-          ed.estado,
-          ed.motivo_pendiente AS "motivoPendiente",
-          ed.ubicacion_fisica AS "ubicacionFisica",
-          COALESCE((
-            SELECT COUNT(*)::int
-            FROM operacion.asignaciones_cuadrantes_inventario aci
-            WHERE (aci.movimiento_id = ed.movimiento_operativo_id OR aci.expediente_documental_id = ed.id)
-              AND aci.estado = 'activo'
-          ), 0) AS "cantidadCuadrantesAsignados",
-          (
-            SELECT json_agg(aci.codigo_cuadrante)
-            FROM operacion.asignaciones_cuadrantes_inventario aci
-            WHERE (aci.movimiento_id = ed.movimiento_operativo_id OR aci.expediente_documental_id = ed.id)
-              AND aci.estado = 'activo'
-          ) AS "cuadrantesAsignados",
-          (
-            SELECT aci.almacen_id
-            FROM operacion.asignaciones_cuadrantes_inventario aci
-            WHERE (aci.movimiento_id = ed.movimiento_operativo_id OR aci.expediente_documental_id = ed.id)
-              AND aci.estado = 'activo'
-            LIMIT 1
-          ) AS "almacenIdUbicado",
-          (
-            SELECT ne.piso_numero
-            FROM operacion.asignaciones_cuadrantes_inventario aci
-            JOIN operacion.niveles_edificio ne ON ne.id = aci.nivel_edificio_id
-            WHERE (aci.movimiento_id = ed.movimiento_operativo_id OR aci.expediente_documental_id = ed.id)
-              AND aci.estado = 'activo'
-            LIMIT 1
-          ) AS "pisoNumeroUbicado",
-          (
-            SELECT aci.nivel_edificio_id
-            FROM operacion.asignaciones_cuadrantes_inventario aci
-            WHERE (aci.movimiento_id = ed.movimiento_operativo_id OR aci.expediente_documental_id = ed.id)
-              AND aci.estado = 'activo'
-            LIMIT 1
-          ) AS "nivelEdificioIdUbicado",
-          (
-            SELECT COALESCE(SUM(asi_calc.cantidad), 0)::numeric
-            FROM operacion.asientos_inventario asi_calc
-            WHERE asi_calc.organizacion_id = ed.organizacion_id
-              AND asi_calc.partida_mercancia_id = (
-                SELECT asi_p.partida_mercancia_id
-                FROM operacion.asientos_inventario asi_p
-                JOIN operacion.movimientos_inventario m_p ON m_p.id = asi_p.movimiento_id
-                WHERE (m_p.id = ed.movimiento_operativo_id OR m_p.expediente_documental_id = ed.id)
-                  AND m_p.tipo = 'ingreso'
-                LIMIT 1
-              )
-          ) AS "saldoActual",
-          (
-            SELECT asi_orig.cantidad::numeric
-            FROM operacion.asientos_inventario asi_orig
-            JOIN operacion.movimientos_inventario m_orig ON m_orig.id = asi_orig.movimiento_id
-            WHERE (m_orig.id = ed.movimiento_operativo_id OR m_orig.expediente_documental_id = ed.id)
-              AND m_orig.tipo = 'ingreso'
-            LIMIT 1
-          ) AS "cantidadOriginal",
-          (
-            SELECT COUNT(*)::int
-            FROM operacion.movimientos_inventario ms_cont
-            WHERE ms_cont.organizacion_id = ed.organizacion_id
-              AND ms_cont.tipo = 'salida'
-              AND (
-                ms_cont.expediente_documental_id = ed.id
-                OR ms_cont.id IN (
-                  SELECT asi_s.movimiento_id FROM operacion.asientos_inventario asi_s
-                  WHERE asi_s.partida_mercancia_id = (
-                    SELECT asi_pm.partida_mercancia_id FROM operacion.asientos_inventario asi_pm
-                    JOIN operacion.movimientos_inventario m_pm ON m_pm.id = asi_pm.movimiento_id
-                    WHERE (m_pm.id = ed.movimiento_operativo_id OR m_pm.expediente_documental_id = ed.id)
-                      AND m_pm.tipo = 'ingreso' LIMIT 1
-                  ) AND asi_s.cantidad < 0
+        WITH base_expedientes AS (
+          SELECT
+            ed.id,
+            ed.organizacion_id AS "organizacionId",
+            ed.informacion_general_id AS "informacionGeneralId",
+            ed.tipo_movimiento AS "tipoMovimiento",
+            ed.numero_documento AS "numeroDocumento",
+            COALESCE(ed.numero_ingreso_operativo, ed.numero_documento) AS "numeroIngresoOperativo",
+            ed.numero_manifiesto AS "numeroManifiesto",
+            ed.anio,
+            ed.cliente_id AS "clienteId",
+            ed.cliente_nombre AS "clienteNombre",
+            ed.cliente_ruc AS "clienteRuc",
+            ed.procedencia,
+            ed.lugar,
+            ed.via_transporte AS "viaTransporte",
+            ed.tipo_documento_transporte AS "tipoDocumentoTransporte",
+            ed.numero_documento_transporte AS "numeroDocumentoTransporte",
+            ed.forma_envio AS "formaEnvio",
+            ed.empresa_transportista AS "empresaTransportista",
+            COALESCE(ed.placas_transporte, '[]'::jsonb) AS "placasTransporte",
+            ed.deposito_franco_razon_social AS "depositoFrancoRazonSocial",
+            ed.deposito_franco_direccion AS "depositoFrancoDireccion",
+            ed.valor_fob_total AS "valorFobTotal",
+            ed.valor_seguro AS "valorSeguro",
+            ed.valor_flete AS "valorFlete",
+            ed.valor_cif_total AS "valorCifTotal",
+            ed.descripcion_general_mercancia AS "descripcionGeneralMercancia",
+            ed.origen_registro AS "origenRegistro",
+            ed.procesamiento_pdf_id AS "procesamientoPdfId",
+            ed.almacen_id AS "almacenId",
+            COALESCE(alm.nombre, (
+              SELECT alm_ub.nombre
+              FROM operacion.asignaciones_cuadrantes_inventario aci_alm
+              JOIN operacion.almacenes alm_ub ON alm_ub.id = aci_alm.almacen_id
+              WHERE (aci_alm.movimiento_id = ed.movimiento_operativo_id OR aci_alm.expediente_documental_id = ed.id)
+                AND aci_alm.estado = 'activo'
+              LIMIT 1
+            )) AS "almacenNombre",
+            ed.movimiento_operativo_id AS "movimientoOperativoId",
+            ed.fecha_documento AS "fechaDocumento",
+            ed.fecha_ingreso_deposito AS "fechaIngresoDeposito",
+            ed.numero_parte AS "numeroParte",
+            ed.total_partes AS "totalPartes",
+            (LPAD(ed.numero_parte::text, 2, '0') || '/' || LPAD(ed.total_partes::text, 2, '0')) AS "parteFormateada",
+            ed.estado,
+            ed.motivo_pendiente AS "motivoPendiente",
+            ed.ubicacion_fisica AS "ubicacionFisica",
+            COALESCE((
+              SELECT COUNT(*)::int
+              FROM operacion.asignaciones_cuadrantes_inventario aci
+              WHERE (aci.movimiento_id = ed.movimiento_operativo_id OR aci.expediente_documental_id = ed.id)
+                AND aci.estado = 'activo'
+            ), 0) AS "cantidadCuadrantesAsignados",
+            (
+              SELECT json_agg(aci.codigo_cuadrante)
+              FROM operacion.asignaciones_cuadrantes_inventario aci
+              WHERE (aci.movimiento_id = ed.movimiento_operativo_id OR aci.expediente_documental_id = ed.id)
+                AND aci.estado = 'activo'
+            ) AS "cuadrantesAsignados",
+            (
+              SELECT aci.almacen_id
+              FROM operacion.asignaciones_cuadrantes_inventario aci
+              WHERE (aci.movimiento_id = ed.movimiento_operativo_id OR aci.expediente_documental_id = ed.id)
+                AND aci.estado = 'activo'
+              LIMIT 1
+            ) AS "almacenIdUbicado",
+            (
+              SELECT ne.piso_numero
+              FROM operacion.asignaciones_cuadrantes_inventario aci
+              JOIN operacion.niveles_edificio ne ON ne.id = aci.nivel_edificio_id
+              WHERE (aci.movimiento_id = ed.movimiento_operativo_id OR aci.expediente_documental_id = ed.id)
+                AND aci.estado = 'activo'
+              LIMIT 1
+            ) AS "pisoNumeroUbicado",
+            (
+              SELECT aci.nivel_edificio_id
+              FROM operacion.asignaciones_cuadrantes_inventario aci
+              WHERE (aci.movimiento_id = ed.movimiento_operativo_id OR aci.expediente_documental_id = ed.id)
+                AND aci.estado = 'activo'
+              LIMIT 1
+            ) AS "nivelEdificioIdUbicado",
+            (
+              SELECT COALESCE(SUM(asi_calc.cantidad), 0)::numeric
+              FROM operacion.asientos_inventario asi_calc
+              WHERE asi_calc.organizacion_id = ed.organizacion_id
+                AND asi_calc.partida_mercancia_id = (
+                  SELECT asi_p.partida_mercancia_id
+                  FROM operacion.asientos_inventario asi_p
+                  JOIN operacion.movimientos_inventario m_p ON m_p.id = asi_p.movimiento_id
+                  WHERE (m_p.id = ed.movimiento_operativo_id OR m_p.expediente_documental_id = ed.id)
+                    AND m_p.tipo = 'ingreso'
+                  LIMIT 1
                 )
-              )
-          ) AS "conteoSalidas",
-          ed.fecha_archivo_fisico AS "fechaArchivoFisico",
-          ed.observaciones,
-          ed.version_fila AS "versionFila",
-          ed.fecha_creacion AS "fechaCreacion",
-          u.nombre_completo AS "usuarioCreacionNombre",
-          (
-            SELECT json_agg(json_build_object(
-              'id', adj.id,
-              'documentoId', adj.documento_id,
-              'nombreArchivo', adj.nombre_archivo,
-              'tamanoBytes', adj.tamano_bytes,
-              'tipoMime', adj.tipo_mime,
-              'versionArchivo', adj.version_archivo,
-              'tipoAdjunto', adj.tipo_adjunto,
-              'movimientoId', adj.movimiento_id,
-              'numeroDocumentoSalida', adj.numero_documento_salida,
-              'fechaDocumentoSalida', adj.fecha_documento_salida,
-              'observaciones', adj.observaciones,
-              'fechaCreacion', adj.fecha_creacion,
-              'versiones', (
-                SELECT COALESCE(json_agg(json_build_object(
-                  'id', v.id,
-                  'numeroVersion', v.numero_version,
-                  'nombreOriginal', v.nombre_original,
-                  'tamanoBytes', v.tamano_bytes,
-                  'tipoMime', v.tipo_mime,
-                  'fechaCreacion', v.fecha_creacion,
-                  'usuarioCreacionNombre', uv.nombre_completo
-                ) ORDER BY v.numero_version DESC), '[]'::json)
-                FROM operacion.versiones_documentos v
-                LEFT JOIN seguridad.usuarios uv ON uv.id = v.usuario_creacion_id
-                WHERE v.documento_id = adj.documento_id
-              )
-            ))
-            FROM operacion.adjuntos_expedientes_documentales adj
-            WHERE adj.expediente_id = ed.id
-          ) AS "adjuntos"
-        FROM operacion.expedientes_documentales ed
-        LEFT JOIN operacion.almacenes alm ON alm.id = ed.almacen_id
-        LEFT JOIN seguridad.usuarios u ON u.id = ed.usuario_creacion_id
-        WHERE ${whereClause}
-        ORDER BY ed.fecha_documento DESC, ed.fecha_creacion DESC
+            ) AS "saldoActual",
+            (
+              SELECT asi_orig.cantidad::numeric
+              FROM operacion.asientos_inventario asi_orig
+              JOIN operacion.movimientos_inventario m_orig ON m_orig.id = asi_orig.movimiento_id
+              WHERE (m_orig.id = ed.movimiento_operativo_id OR m_orig.expediente_documental_id = ed.id)
+                AND m_orig.tipo = 'ingreso'
+              LIMIT 1
+            ) AS "cantidadOriginal",
+            (
+              SELECT COUNT(DISTINCT ms_cont.id)::int
+              FROM operacion.movimientos_inventario ms_cont
+              WHERE ms_cont.organizacion_id = ed.organizacion_id
+                AND ms_cont.tipo = 'salida'
+                AND ms_cont.motivo NOT ILIKE '%anulad%'
+                AND (
+                  ms_cont.expediente_documental_id = ed.id
+                  OR ms_cont.id IN (
+                    SELECT asi_s.movimiento_id FROM operacion.asientos_inventario asi_s
+                    WHERE asi_s.partida_mercancia_id = (
+                      SELECT asi_pm.partida_mercancia_id FROM operacion.asientos_inventario asi_pm
+                      JOIN operacion.movimientos_inventario m_pm ON m_pm.id = asi_pm.movimiento_id
+                      WHERE (m_pm.id = ed.movimiento_operativo_id OR m_pm.expediente_documental_id = ed.id)
+                        AND m_pm.tipo = 'ingreso' LIMIT 1
+                    ) AND asi_s.cantidad < 0
+                  )
+                )
+            ) AS "conteoSalidas",
+            ed.fecha_archivo_fisico AS "fechaArchivoFisico",
+            ed.observaciones,
+            ed.version_fila AS "versionFila",
+            ed.fecha_creacion AS "fechaCreacion",
+            u.nombre_completo AS "usuarioCreacionNombre",
+            (
+              SELECT json_agg(json_build_object(
+                'id', adj.id,
+                'documentoId', adj.documento_id,
+                'nombreArchivo', adj.nombre_archivo,
+                'tamanoBytes', adj.tamano_bytes,
+                'tipoMime', adj.tipo_mime,
+                'versionArchivo', adj.version_archivo,
+                'tipoAdjunto', adj.tipo_adjunto,
+                'movimientoId', adj.movimiento_id,
+                'numeroDocumentoSalida', adj.numero_documento_salida,
+                'fechaDocumentoSalida', adj.fecha_documento_salida,
+                'observaciones', adj.observaciones,
+                'fechaCreacion', adj.fecha_creacion,
+                'versiones', (
+                  SELECT COALESCE(json_agg(json_build_object(
+                    'id', v.id,
+                    'numeroVersion', v.numero_version,
+                    'nombreOriginal', v.nombre_original,
+                    'tamanoBytes', v.tamano_bytes,
+                    'tipoMime', v.tipo_mime,
+                    'fechaCreacion', v.fecha_creacion,
+                    'usuarioCreacionNombre', uv.nombre_completo
+                  ) ORDER BY v.numero_version DESC), '[]'::json)
+                  FROM operacion.versiones_documentos v
+                  LEFT JOIN seguridad.usuarios uv ON uv.id = v.usuario_creacion_id
+                  WHERE v.documento_id = adj.documento_id
+                )
+              ))
+              FROM operacion.adjuntos_expedientes_documentales adj
+              WHERE adj.expediente_id = ed.id
+            ) AS "adjuntos"
+          FROM operacion.expedientes_documentales ed
+          LEFT JOIN operacion.almacenes alm ON alm.id = ed.almacen_id
+          LEFT JOIN seguridad.usuarios u ON u.id = ed.usuario_creacion_id
+          WHERE ${whereClause}
+        ),
+        con_estado AS (
+          SELECT
+            be.*,
+            CASE
+              WHEN (be."cantidadCuadrantesAsignados" > 0 OR be."movimientoOperativoId" IS NOT NULL) THEN
+                CASE
+                  WHEN be."conteoSalidas" > 0 AND be."saldoActual" IS NOT NULL AND be."saldoActual" <= 0 THEN 'salida_completa'
+                  WHEN be."conteoSalidas" > 0 AND be."saldoActual" IS NOT NULL AND be."saldoActual" > 0 THEN 'salida_parcial'
+                  ELSE 'en_deposito'
+                END
+              ELSE 'sin_ubicacion'
+            END AS "estadoLogistico"
+          FROM base_expedientes be
+        )
+        SELECT *
+        FROM con_estado
+        ${filtroLogisticoSql}
+        ORDER BY "fechaDocumento" DESC, "fechaCreacion" DESC
         LIMIT $${pIdx++} OFFSET $${pIdx++}
       `;
       const resItems = await cliente.query(sqlItems, [...params, limite, offset]);
 
-      const itemsConEstado = resItems.rows.map((row: any) => {
-        const saldo = row.saldoActual !== null && row.saldoActual !== undefined ? Number(row.saldoActual) : null;
-        const salidas = Number(row.conteoSalidas || 0);
-        const tieneCuadrantes = Number(row.cantidadCuadrantesAsignados || 0) > 0 || Boolean(row.movimientoOperativoId);
-
-        let estadoLogistico: 'sin_ubicacion' | 'en_deposito' | 'salida_parcial' | 'salida_completa' = 'sin_ubicacion';
-        if (tieneCuadrantes) {
-          if (salidas > 0 && saldo !== null && saldo <= 0) {
-            estadoLogistico = 'salida_completa';
-          } else if (salidas > 0 && saldo !== null && saldo > 0) {
-            estadoLogistico = 'salida_parcial';
-          } else {
-            estadoLogistico = 'en_deposito';
-          }
-        }
-
-        return {
-          ...row,
-          saldoActual: saldo,
-          cantidadOriginal: row.cantidadOriginal !== null && row.cantidadOriginal !== undefined ? Number(row.cantidadOriginal) : null,
-          estadoLogistico,
-        };
-      });
+      const itemsConEstado = resItems.rows.map((row: any) => ({
+        ...row,
+        saldoActual: row.saldoActual !== null && row.saldoActual !== undefined ? Number(row.saldoActual) : null,
+        cantidadOriginal: row.cantidadOriginal !== null && row.cantidadOriginal !== undefined ? Number(row.cantidadOriginal) : null,
+      }));
 
       return {
         items: itemsConEstado,

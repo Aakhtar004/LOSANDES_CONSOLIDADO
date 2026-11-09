@@ -422,3 +422,27 @@
       - `tests_playwright_verificacion_final.py`: **31/31 escenarios aprobados**.
       - **Total: 89/89 escenarios y pasos aprobados en ejecución real (0 omitidos, 0 fallidos, 0 bloqueados).**
       - Verificación estricta de 0 tarjetas KPI en M06 mantenida en todas las suites.
+21. **Ciclo Completo de Ingresos, Salidas Parciales/Totales con PDF y Regularización Posterior (`HAL-061` / `HAL-062`, 09/11/2026):**
+    - Registro canónico unificado M03–M06 en `operacion.informacion_general_ingresos` (Migración 14).
+    - Extracción estructurada desde PDF con PyMuPDF (`fitz`), exclusión taxativa de ítems comerciales y consolidación de placas.
+    - Cifrado autenticado AES-256-GCM para API keys de IA multiproveedor y visor modal integrado.
+    - Salidas parciales y totales sucesivas con cálculo de saldo remanente independiente por declaración y adjuntos PDF de salida vinculados (Migración 15).
+    - Regularización posterior de salidas sin guía desde la Ficha M06 (`#modalAdjuntarDocSalida`) sin alterar saldos ni duplicar movimientos.
+    - Validación Playwright: `tests_playwright_ciclo_completo_ingreso_salida_pdf.py` (**16/16 escenarios aprobados**).
+
+22. **Iconografía Dinámica de Ingresos y Salidas (Flujo) y Filtrado por Estado Logístico en M06 (`HAL-063`, 09/11/2026):**
+    - **Representación Visual Minimalista (Columna 1 "Flujo"):**
+      - Sustitución definitiva de badges textuales planos (`INGRESO`/`SALIDA`) por iconografía minimalista de Lucide Icons:
+      - **Caso A (Ingreso sin salidas):** Solo flecha verde hacia abajo (`ArrowDown`, `#16a34a`, tooltip: "Ingreso de mercancía", `data-testid="icono-ingreso"`).
+      - **Caso B (Ingreso con salida parcial):** Flecha verde hacia abajo (`ArrowDown`, `#16a34a`) y flecha naranja hacia arriba (`ArrowUp`, `#f59e0b`) mostradas simultáneamente (`data-testid="icono-salida-parcial"`, tooltips: "Ingreso de mercancía" y "Salida parcial"). Permanece visible por defecto.
+      - **Caso C (Ingreso con salida completa):** Exclusivamente flecha roja hacia arriba (`ArrowUp`, `#dc2626`, tooltip: "Salida completa", `data-testid="icono-salida-completa"`). La flecha verde desaparece por completo. Oculto por defecto en la vista inicial de M06.
+    - **Filtrado por Estado Logístico y Desacople Documental:**
+      - Incorporación del selector `<select id="filtroEstadoLogistico" data-testid="filtro-estado-logistico">` con opciones: `activos` (predeterminado), `en_deposito`, `salida_parcial`, `salida_completa`, `sin_ubicacion`, `todos`.
+      - Exclusión automática de expedientes con salida completa en la vista predeterminada (`activos`), sin eliminarlos de PostgreSQL ni mutar su estado de custodia documental (`archivado_fisico`).
+      - Backend NestJS con CTE en PostgreSQL (`archivo.repositorio.ts`) que clasifica el estado logístico antes de `LIMIT`/`OFFSET` y del cálculo de totales, eliminando discrepancias de paginación o páginas vacías.
+      - Botón `#btnLimpiarFiltros` adaptado para restablecer el selector a `'activos'`.
+      - Exportación CSV sincronizada con el estado logístico filtrado.
+    - **Certificación Automatizada Playwright:**
+      - Suite `tests_playwright_m06_iconografia_filtros.py`: **14/14 escenarios aprobados al 100% (Exit Code 0)**, cubriendo `GRP-ICO01` a `GRP-REG01`.
+      - Suite de no regresión `tests_playwright_ciclo_completo_ingreso_salida_pdf.py`: **16/16 escenarios aprobados (Exit Code 0)**.
+      - Cumplimiento estricto de reglas irreversibles: **0 tarjetas KPI en M06** y preservación íntegra de roles, credenciales y los 4 almacenes reales.

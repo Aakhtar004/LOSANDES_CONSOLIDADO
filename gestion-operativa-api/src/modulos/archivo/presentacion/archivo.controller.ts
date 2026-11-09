@@ -159,6 +159,7 @@ export class ArchivoController {
     @Query('fechaDesde') fechaDesde?: string,
     @Query('fechaHasta') fechaHasta?: string,
     @Query('busqueda') busqueda?: string,
+    @Query('estadoLogistico') estadoLogistico?: string,
     @Query('pagina') pagina?: string,
     @Query('limite') limite?: string,
   ) {
@@ -173,6 +174,7 @@ export class ArchivoController {
       fechaDesde,
       fechaHasta,
       busqueda,
+      estadoLogistico,
       pagina: pagina ? parseInt(pagina, 10) : 1,
       limite: limite ? parseInt(limite, 10) : 25,
     });
@@ -202,6 +204,7 @@ export class ArchivoController {
     @Query('fechaDesde') fechaDesde?: string,
     @Query('fechaHasta') fechaHasta?: string,
     @Query('busqueda') busqueda?: string,
+    @Query('estadoLogistico') estadoLogistico?: string,
   ) {
     const contexto: ContextoUsuario = req.usuario;
     const csvContent = await this.casoUso.exportarExpedientesDocumentalesCsv(contexto, {
@@ -214,6 +217,7 @@ export class ArchivoController {
       fechaDesde,
       fechaHasta,
       busqueda,
+      estadoLogistico,
     });
 
     const timestamp = new Date().toISOString().slice(0, 10);

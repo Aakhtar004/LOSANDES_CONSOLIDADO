@@ -1,7 +1,7 @@
 # Resumen de Traspaso y Continuidad Operativa (HANDOFF)
 
 **Proyecto:** Sistema de Gestión Operativa — Los Andes de América
-**Versión:** 1.5 (Ciclo Integral de Ingresos, Salidas Parciales/Totales con PDF, Estados Logísticos Sincronizados y Regularización Posterior en M06 - HAL-062)
+**Versión:** 1.6 (Ajuste Definitivo M06: Iconografía Dinámica de Ingresos y Salidas + Filtrado por Estado Logístico - HAL-063)
 **Fecha de actualización:** 9 de noviembre de 2026
 **Rama activa:** `feature/m03-m06-ingresos-unificados-pdf-ia-v01`
 **Último commit local confirmado:** `fae88ce` (`feat(m03-m06-ia): implementar registro unificado de ingresos, extraccion PDF estructurada e IA multiproveedor cifrada (HAL-061)`)
@@ -12,6 +12,21 @@
 ## 0. Resumen Ejecutivo de Continuidad Inmediata (Estado Vigente al 08/11/2026)
 
 ### 0.1 Ficha de Control de Sesión (Secciones 10, 16 y 17)
+- **Última tarea ejecutada (HAL-063):** Ajuste Definitivo M06 — Iconografía Dinámica de Ingresos y Salidas + Filtrado por Estado Logístico y Desacople Documental:
+  1. **Iconografía Dinámica Minimalista en Columna 1 ("Flujo"):**
+     - Sustitución de etiquetas de texto plano (`INGRESO` / `SALIDA`) por iconografía minimalista de Lucide Icons en `archivo-documental/page.tsx`:
+     - **Caso A (Ingreso sin salidas):** Renderiza únicamente flecha verde hacia abajo (`ArrowDown`, `#16a34a`, tooltip: "Ingreso de mercancía", `data-testid="icono-ingreso"`). El expediente permanece visible en la tabla principal.
+     - **Caso B (Ingreso con salida parcial):** Renderiza simultáneamente flecha verde hacia abajo (`ArrowDown`, `#16a34a`) y flecha naranja hacia arriba (`ArrowUp`, `#f59e0b`) (`data-testid="icono-salida-parcial"`, tooltips: "Ingreso de mercancía" y "Salida parcial"). El expediente permanece visible por defecto dado que aún existe saldo físico pendiente de salida.
+     - **Caso C (Ingreso con salida completa):** Renderiza exclusivamente flecha roja hacia arriba (`ArrowUp`, `#dc2626`, tooltip: "Salida completa", `data-testid="icono-salida-completa"`). La flecha verde desaparece por completo. El expediente con salida completa queda oculto de forma automática en el listado predeterminado de M06 sin mutar su custodia documental en PostgreSQL (`archivado_fisico`) ni eliminar registros.
+  2. **Filtrado por Estado Logístico y Desacople Documental:**
+     - Implementación del selector `<select id="filtroEstadoLogistico" data-testid="filtro-estado-logistico">` en la barra de filtros de M06 con las opciones: `activos` (predeterminado), `en_deposito`, `salida_parcial`, `salida_completa`, `sin_ubicacion`, `todos`.
+     - Clasificación y filtrado en backend NestJS (`archivo.repositorio.ts`) mediante CTE en PostgreSQL (`con_estado`) evaluado previo al cálculo de totales y paginación (`LIMIT`/`OFFSET`), eliminando descuadres de paginación o páginas vacías.
+     - Soporte de parámetro `estadoLogistico` en endpoints de consulta (`/api/v1/archivo/expedientes-documentales`) y exportación CSV.
+     - Botón `#btnLimpiarFiltros` adaptado para restablecer `#filtroEstadoLogistico` a `'activos'`.
+  3. **Certificación Automatizada Playwright y Regresión (100% Green):**
+     - Suite `tests_playwright_m06_iconografia_filtros.py`: **14/14 escenarios aprobados al 100% (Exit Code 0)**, validando `GRP-ICO01` a `GRP-REG01`.
+     - Suite `tests_playwright_ciclo_completo_ingreso_salida_pdf.py`: **16/16 escenarios aprobados al 100% (Exit Code 0)**.
+     - Reglas permanentes: **0 tarjetas KPI en M06** y conservación íntegra de PostgreSQL y los 4 almacenes reales.
 - **Última tarea ejecutada:** Implementación integral del requerimiento funcional `PLAN_M03_M06_REGISTRO_UNIFICADO_PDF_IA_V01.md` (`HAL-061`) sobre la rama aislada `feature/m03-m06-ingresos-unificados-pdf-ia-v01`:
   1. **Aislamiento de Git y Protección de Datos (Fase 0):** Creación de la rama `feature/m03-m06-ingresos-unificados-pdf-ia-v01` a partir de `feature/m03-multi-almacen-cuadrantes-pisos-v05` (`e583e52`), inclusión de `000748_25_26*.pdf` en `.gitignore` para no publicar el PDF de referencia en Git, y preservación íntegra de los 14 expedientes residuales de prueba (`TEST-PW-P01-6...`), cuentas, roles, permisos y 4 almacenes reales (`A`, `B`, `C`, `D`).
   2. **Modelo Canónico y Migración 14 de PostgreSQL (Fases 1 a 4):** Creación y aplicación de `20261108030000_14_registro_unificado_ingresos_pdf_ia.sql` (registrada en `manifiesto.json`) con:

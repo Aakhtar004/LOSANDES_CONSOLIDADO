@@ -37,6 +37,8 @@ import {
   UploadCloud,
   ChevronDown,
   ChevronUp,
+  ArrowDown,
+  ArrowUp,
 } from 'lucide-react';
 
 // ============================================================================
@@ -205,6 +207,7 @@ function ContenidoControlDocumental() {
   const [busqueda, setBusqueda] = useState('');
   const [filtroTipo, setFiltroTipo] = useState<string>('');
   const [filtroEstado, setFiltroEstado] = useState<string>('');
+  const [filtroEstadoLogistico, setFiltroEstadoLogistico] = useState<string>('activos');
   const [filtroAlmacen, setFiltroAlmacen] = useState<string>('');
   const [filtroAnio, setFiltroAnio] = useState<string>(new Date().getFullYear().toString());
   const [filtroFechaDesde, setFiltroFechaDesde] = useState<string>('');
@@ -332,6 +335,7 @@ function ContenidoControlDocumental() {
       if (busqueda.trim()) params.append('busqueda', busqueda.trim());
       if (filtroTipo) params.append('tipoMovimiento', filtroTipo);
       if (filtroEstado) params.append('estado', filtroEstado);
+      if (filtroEstadoLogistico) params.append('estadoLogistico', filtroEstadoLogistico);
       if (filtroAlmacen) params.append('almacenId', filtroAlmacen);
       if (filtroAnio) params.append('anio', filtroAnio);
       if (filtroFechaDesde) params.append('fechaDesde', filtroFechaDesde);
@@ -359,6 +363,7 @@ function ContenidoControlDocumental() {
     busqueda,
     filtroTipo,
     filtroEstado,
+    filtroEstadoLogistico,
     filtroAlmacen,
     filtroAnio,
     filtroFechaDesde,
@@ -928,6 +933,7 @@ const handleCrearExpediente = async (e: React.FormEvent) => {
     if (busqueda.trim()) params.append('busqueda', busqueda.trim());
     if (filtroTipo) params.append('tipoMovimiento', filtroTipo);
     if (filtroEstado) params.append('estado', filtroEstado);
+    if (filtroEstadoLogistico) params.append('estadoLogistico', filtroEstadoLogistico);
     if (filtroAlmacen) params.append('almacenId', filtroAlmacen);
     if (filtroAnio) params.append('anio', filtroAnio);
     if (filtroFechaDesde) params.append('fechaDesde', filtroFechaDesde);
@@ -1062,19 +1068,25 @@ const handleCrearExpediente = async (e: React.FormEvent) => {
             />
           </div>
 
-          {/* Tipo de movimiento */}
+          {/* Estado Logístico / Mercancía */}
           <div>
             <select
-              value={filtroTipo}
+              id="filtroEstadoLogistico"
+              data-testid="filtro-estado-logistico"
+              value={filtroEstadoLogistico}
               onChange={(e) => {
-                setFiltroTipo(e.target.value);
+                setFiltroEstadoLogistico(e.target.value);
                 setPagina(1);
               }}
-              className="w-full px-3 py-2 text-sm rounded-lg border border-border bg-background focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 text-foreground"
+              className="w-full px-3 py-2 text-sm rounded-lg border border-border bg-background focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 text-foreground font-medium"
+              title="Filtro de estado de mercancía"
             >
-              <option value="">Tipo de Movimiento (Todos)</option>
-              <option value="ingreso">Solo Ingresos</option>
-              <option value="salida">Solo Salidas</option>
+              <option value="activos">Mercancía: Activos (sin salida completa)</option>
+              <option value="en_deposito">Mercancía: En depósito (sin salidas)</option>
+              <option value="salida_parcial">Mercancía: Salidas parciales</option>
+              <option value="salida_completa">Mercancía: Salidas completas</option>
+              <option value="sin_ubicacion">Mercancía: Sin ubicación</option>
+              <option value="todos">Mercancía: Todos los registros</option>
             </select>
           </div>
 
@@ -1115,12 +1127,32 @@ const handleCrearExpediente = async (e: React.FormEvent) => {
           </div>
         </div>
 
-        {/* Fila secundaria de filtros (fechas y año) */}
+        {/* Fila secundaria de filtros (fechas, tipo y año) */}
         <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-border/60 text-xs">
           <div className="flex flex-wrap items-center gap-3">
             <div className="flex items-center gap-1.5">
+              <span className="text-muted-foreground font-medium">Movimiento:</span>
+              <select
+                id="filtroTipo"
+                data-testid="filtro-tipo"
+                value={filtroTipo}
+                onChange={(e) => {
+                  setFiltroTipo(e.target.value);
+                  setPagina(1);
+                }}
+                className="px-2 py-1 text-xs rounded border border-border bg-background text-foreground"
+              >
+                <option value="">Todos</option>
+                <option value="ingreso">Solo Ingresos</option>
+                <option value="salida">Solo Salidas</option>
+              </select>
+            </div>
+            <div className="flex items-center gap-1.5">
               <span className="text-muted-foreground font-medium">Año:</span>
               <input
+                id="filtroAnio"
+                data-testid="filtro-anio"
+  
                 type="number"
                 value={filtroAnio}
                 onChange={(e) => {
@@ -1158,12 +1190,15 @@ const handleCrearExpediente = async (e: React.FormEvent) => {
             </div>
           </div>
 
-          {(busqueda || filtroTipo || filtroEstado || filtroAlmacen || filtroFechaDesde || filtroFechaHasta) && (
+          {(busqueda || filtroTipo || filtroEstado || (filtroEstadoLogistico && filtroEstadoLogistico !== 'activos') || filtroAlmacen || filtroFechaDesde || filtroFechaHasta) && (
             <button
+              id="btnLimpiarFiltros"
+              data-testid="btn-limpiar-filtros"
               onClick={() => {
                 setBusqueda('');
                 setFiltroTipo('');
                 setFiltroEstado('');
+                setFiltroEstadoLogistico('activos');
                 setFiltroAlmacen('');
                 setFiltroFechaDesde('');
                 setFiltroFechaHasta('');
@@ -1186,7 +1221,7 @@ const handleCrearExpediente = async (e: React.FormEvent) => {
           <table className="w-full text-left text-sm">
             <thead className="bg-muted/50 border-b border-border text-xs uppercase tracking-wider text-muted-foreground font-semibold">
               <tr>
-                <th className="py-3 px-4">Tipo</th>
+                <th className="py-3 px-3 text-center w-14" title="Flujo de mercancía">Flujo</th>
                 <th className="py-3 px-4">N° Documento</th>
                 <th className="py-3 px-4">Cliente / Empresa</th>
                 <th className="py-3 px-4 hidden md:table-cell">Procedencia / Lugar</th>
@@ -1228,17 +1263,44 @@ const handleCrearExpediente = async (e: React.FormEvent) => {
               ) : (
                 expedientes.map((exp) => (
                   <tr key={exp.id} className="hover:bg-muted/30 transition-colors">
-                    {/* Tipo */}
-                    <td className="py-3 px-4">
-                      <span
-                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold uppercase tracking-wider ${
-                          exp.tipoMovimiento === 'ingreso'
-                            ? 'bg-blue-500/10 text-blue-700 dark:text-blue-400 border border-blue-500/20'
-                            : 'bg-orange-500/10 text-orange-700 dark:text-orange-400 border border-orange-500/20'
-                        }`}
-                      >
-                        {exp.tipoMovimiento === 'ingreso' ? 'Ingreso' : 'Salida'}
-                      </span>
+                    {/* Flujo / Iconografía Dinámica */}
+                    <td className="py-3 px-3 text-center whitespace-nowrap">
+                      {exp.estadoLogistico === 'salida_completa' ? (
+                        <div
+                          className="inline-flex items-center justify-center p-1.5 rounded-md bg-red-500/10 dark:bg-red-950/30 border border-red-500/20 text-[#dc2626]"
+                          title="Salida completa"
+                          aria-label="Salida completa"
+                          role="img"
+                          data-testid="icono-salida-completa"
+                        >
+                          <ArrowUp className="w-4 h-4 text-[#dc2626]" strokeWidth={2.5} />
+                        </div>
+                      ) : exp.estadoLogistico === 'salida_parcial' ? (
+                        <div
+                          className="inline-flex items-center justify-center gap-1 p-1 rounded-md bg-amber-500/10 dark:bg-amber-950/30 border border-amber-500/20"
+                          title="Ingreso de mercancía / Salida parcial"
+                          aria-label="Ingreso de mercancía con salida parcial"
+                          role="img"
+                          data-testid="icono-salida-parcial"
+                        >
+                          <span title="Ingreso de mercancía" aria-label="Ingreso de mercancía">
+                            <ArrowDown className="w-3.5 h-3.5 text-[#16a34a]" strokeWidth={2.5} />
+                          </span>
+                          <span title="Salida parcial" aria-label="Salida parcial">
+                            <ArrowUp className="w-3.5 h-3.5 text-[#f59e0b]" strokeWidth={2.5} />
+                          </span>
+                        </div>
+                      ) : (
+                        <div
+                          className="inline-flex items-center justify-center p-1.5 rounded-md bg-emerald-500/10 dark:bg-emerald-950/30 border border-emerald-500/20 text-[#16a34a]"
+                          title="Ingreso de mercancía"
+                          aria-label="Ingreso de mercancía"
+                          role="img"
+                          data-testid="icono-ingreso"
+                        >
+                          <ArrowDown className="w-4 h-4 text-[#16a34a]" strokeWidth={2.5} />
+                        </div>
+                      )}
                     </td>
 
                     {/* N° Documento */}

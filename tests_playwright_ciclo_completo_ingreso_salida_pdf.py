@@ -474,10 +474,16 @@ def test_suite_ciclo_completo():
             page.locator("input[placeholder*='Buscar por N° documento']").fill(NUM_EXP_A)
             page.wait_for_timeout(1000)
 
+            # En vista 'activos' (predeterminada), el expediente con salida completa está oculto (HAL-063)
+            assert page.locator("tr", has_text=NUM_EXP_A).count() == 0, "Expediente con salida completa debe estar oculto en vista predeterminada de M06"
+            # Cambiar a filtro 'salida_completa' para localizarlo con su flecha roja
+            page.select_option("#filtroEstadoLogistico", value="salida_completa")
+            page.wait_for_timeout(1000)
+
             fila_m06_post2 = page.locator("tr", has_text=NUM_EXP_A).first
-            assert "completa" in fila_m06_post2.inner_text().lower(), f"Se esperaba 'Salida completa' en M06: {fila_m06_post2.inner_text()}"
+            expect(fila_m06_post2.locator("[data-testid='icono-salida-completa']")).to_be_visible()
             assert "archivado" in fila_m06_post2.inner_text().lower(), f"Se esperaba 'Archivado' en M06: {fila_m06_post2.inner_text()}"  # Desacople COR-08
-            resultados.append(("GRP-C03", "Salida 2 (70 u) con PDF: saldo 0 y estado 'Salida completa' con desacople COR-08", "PASS"))
+            resultados.append(("GRP-C03", "Salida 2 (70 u) con PDF: saldo 0, flecha roja exclusiva y estado 'Salida completa' con desacople COR-08", "PASS"))
 
             # C04: Verificar en Ficha M06: Ambos PDFs en Bloque E, PDF Ingreso intacto
             fila_m06_post2.locator("button[id^='btnVerFicha-']").click()
@@ -501,6 +507,10 @@ def test_suite_ciclo_completo():
 
             page.screenshot(path=os.path.join(EVIDENCE_DIR, "C04_ficha_dos_salidas_completas.png"))
             page.click("#btnCerrarModalDetalle")
+            page.wait_for_timeout(800)
+            # Restaurar filtro a 'activos' para crear y visualizar nuevos expedientes
+            page.select_option("#filtroEstadoLogistico", value="activos")
+            page.wait_for_timeout(800)
             resultados.append(("GRP-C04", "Conservación de PDF original + 2 PDFs de salida en Bloque E", "PASS"))
 
             # =================================================================
