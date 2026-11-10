@@ -1,8 +1,8 @@
 # Estado de Implementación
 
-**Última actualización:** 9 de noviembre de 2026
-**Rama activa:** `feature/m03-m06-ingresos-unificados-pdf-ia-v01` (creada desde `feature/m03-multi-almacen-cuadrantes-pisos-v05` `e583e52`)
-**Fase actual:** **REGISTRO UNIFICADO DE INFORMACIÓN GENERAL DE INGRESOS (M03 ↔ M06), EXTRACCIÓN AUTOMÁTICA DESDE PDF E INTELIGENCIA ARTIFICIAL MULTIPROVEEDOR (HAL-061): VALIDADO AL 100% CON PLAYWRIGHT (20/20 EN SUITE UNIFICADA PDF/IA + 89/89 EN SUITES DE REGRESIÓN)**
+**Última actualización:** 10 de noviembre de 2026
+**Rama activa:** `feature/m03-cad-complejo-unico-v01` (creada desde `feature/m03-m06-ingresos-unificados-pdf-ia-v01` `8ba8c34`)
+**Fase actual:** **IMPLEMENTACIÓN Y CERTIFICACIÓN CAD DEL COMPLEJO ÚNICO LOS ANDES DE AMÉRICA (59 × 71 m = 4.189 m², ZONIFICACIÓN INTERNA, 2 PISOS, 4 PUERTAS, PASILLOS Y CREACIÓN INTEGRAL PLAYWRIGHT — HAL-064): VALIDADO AL 100% CON PLAYWRIGHT (33/33 EN SUITE CAD COMPLEJO ÚNICO + 30/30 EN SUITES DE REGRESIÓN M06 ICONOGRAFÍA Y CICLO COMPLETO PDF)**
 
 ---
 
@@ -21,6 +21,7 @@
 | **M02 — Asistencia Laboral (Web)** | **Validado** | Horarios, asignaciones, excepciones, marcación manual web, prevención de doble jornada abierta y correcciones auditadas. | Validado en `tests_playwright_reconstruccion_maestra.py` (`M02-01`). Marcación biométrica móvil pertenece a fase futura `gestion-operativa-movil`. |
 | **M03 — Gestión Multi-Almacén, Pisos y Autoajuste** | **Validado** | Selector global sin rebote (`HAL-031`), 4 almacenes reales (`ALM-LOA-A`, `ALM-LOA-B`, `ALM-LOA-C` con 2 pisos, `ALM-LOA-D`, `HAL-056`), exclusión verificada de `SC` y `OF`, capa fantasma `n-1` y autoajuste bidimensional sin scrollbars (`72ab3fa`). | Validado en `tests_playwright_cuatro_almacenes_m03_m06.py` (35/35) y `tests_playwright_verificacion_final.py` (31/31). |
 | **M03 — Diseñador CAD & Reglas de Estiba (RN-01..RN-10)** | **Validado** | Selección Rectángulo/Pincel/Pan, cotas geométricas exactas (`12,75 m`) vs cuadrantes completos (`0,50 × 0,50 m`), segundo piso parcial `C-2A` (`184,875 m²`) y `C-2B` (`159,375 m²`) en Almacén C (`C-P01`..`C-P12`), validación `estiba` (`HAL-053`) y protección `RN-08`. | Validado en `tests_playwright_cuatro_almacenes_m03_m06.py` (`35/35`), `tests_playwright_estiba_reglas.py` (`18/18`) y `tests_playwright_verificacion_final.py` (`31/31`). |
+| **M03 — Complejo Único CAD 59 × 71 m (ALM-LOA-COMPLEJO)** | **Validado** | Almacén general unificado (`59 × 71 m = 4.189 m²`, 118 × 142 celdas), 2 pisos, 21 zonas activas (Galpón C, Galpón B, Almacén D, Almacén A, Sector Central SC, Oficinas OF, 4 puertas de 5m, carriles de camión y plataformas superiores C-2A y C-2B), 0 almacenes subsidiarios, persistencia F5 y cumplimiento estricto RN-01. | Validado en `tests_playwright_cad_complejo_unico_los_andes.py` (33/33, 100% UI, exit code 0) con capturas de evidencia de Piso 1 y Piso 2. |
 | **M03 — Sincronización de Alias en Liberación CAD (`72ab3fa`)** | **Validado** | `sincronizarGruposPorPiso` en `page.tsx`, limpieza de zonas huérfanas en `almacenes.repositorio.ts` y selección/liberación con ratón real sin `window.__m03`. | Validado en `tests_playwright_verificacion_final.py` (`CAD-01`..`CAD-05`, `07_cad_zona_creada.png`, `08_cad_zona_liberada.png`, persistencia tras F5). |
 | **M03 — Ocupación Permanente vs. Localización GPS (P0-01)** | **Validado** | Capa física ámbar `#efb151` desacoplada del pulso azul GPS, contorno de zona 4px `#1d4ed8`, badge de zona, auto-zoom y persistencia tras F5. | Validado en `tests_playwright_verificacion_final.py` (`GPS-01`..`GPS-03`, `10_gps_auto_zoom_enfocado.png`, `11_gps_persistencia_f5.png`) y `tests_playwright_persistencia_gps.py`. |
 | **M03 — Salidas Parciales/Totales & Mapa Dual (P0-02 / COR-02)** | **Validado** | Modal dual `#mapaInteractivoSalida`, 3 vistas (`Contexto del Almacén`, `Sólo Lote`, `Plano Completo` con `pointer-events` desbloqueados `HAL-055`), validación negativa (`SAL-04`), salida parcial/total y desacople documental (`COR-08`). | Validado en `tests_playwright_verificacion_final.py` (`SAL-01`..`SAL-06`, `12_modal_salida_contexto_almacen.png`, `13_salida_lienzo_principal.png`). |
@@ -446,3 +447,23 @@
       - Suite `tests_playwright_m06_iconografia_filtros.py`: **14/14 escenarios aprobados al 100% (Exit Code 0)**, cubriendo `GRP-ICO01` a `GRP-REG01`.
       - Suite de no regresión `tests_playwright_ciclo_completo_ingreso_salida_pdf.py`: **16/16 escenarios aprobados (Exit Code 0)**.
       - Cumplimiento estricto de reglas irreversibles: **0 tarjetas KPI en M06** y preservación íntegra de roles, credenciales y los 4 almacenes reales.
+
+23. **Complejo Único General Los Andes de América (59 × 71 m = 4.189 m²), Zonificación Interna, 2 Pisos y Automatización Playwright (`HAL-064`, 10/11/2026):**
+    - **Registro Único de Almacén (`almacen_id` único):** Creación del almacén general representativo de todo el complejo físico (`ALM-LOA-COMPLEJO` — "COMPLEJO GENERAL LOS ANDES DE AMÉRICA", 59.00 × 71.00 m = 4.189.00 m², resolución 0.5m = 118 columnas × 142 filas = 16.756 celdas por piso). Prohibición estricta de crear almacenes separados para A, B, C, D, SC, OF, C-2A o C-2B.
+    - **Zonificación Interna Piso 1 (19 zonas funcionales):**
+      - Galpón C: Bahía izquierda (Cols 1..26, Rows 1..70, estiba) y bahía derecha (Cols 35..59, Rows 1..70, estiba) separadas por pasillo central longitudinal de 4m (Cols 27..34, Rows 1..70, tipo pasillo, no almacenable).
+      - Galpón B: Bahía izquierda (Cols 60..84, Rows 1..70, estiba) y bahía derecha (Cols 93..118, Rows 1..70, estiba) separadas por pasillo central longitudinal de 4m (Cols 85..92, Rows 1..70, tipo pasillo, no almacenable).
+      - Almacén D: Cols 1..20, Rows 71..142 (10 × 36 m = 360 m², estiba).
+      - Almacén A: Cols 99..118, Rows 71..118 (10 × 24 m = 240 m², estiba).
+      - Oficinas OF: Cols 99..118, Rows 119..142 (10 × 12 m = 120 m², servicios, no almacenable).
+      - Puertas de 5m (tipo rampa): Internas (C ↔ SC y B ↔ SC en Y=35m) y externas (SC-C y SC-B en frontis sur Y=71m).
+      - Sector Central SC: Carriles de camión de 5m (Línea C y Línea B, tipo maniobra), franja de maniobra horizontal (Cols 35..83, Rows 72..85), área de estiba central principal (Cols 39..79, Rows 86..134, 20.5 × 24.5 m = 502.25 m², estiba) y patios laterales de maniobra/circulación (Cols 21..24 y 94..98).
+    - **Piso 2 (Mezanine / Elevación 4.5m):**
+      - Plataforma C-2A: Cols 1..26, Rows 1..29 (13 × 14.5 m = 188.5 m², estiba).
+      - Plataforma C-2B: Cols 34..59, Rows 1..25 (13 × 12.5 m = 162.5 m², estiba).
+      - Vacío estructural / pasillo central: 4m de ancho abierto sin piso ni estiba (Cols 27..33).
+    - **Reglas de Negocio Verificadas:** RN-01 validada con Playwright (admisión exclusiva en cuadrantes de estiba; rechazo automático en pasillos, oficinas, carriles y puertas), persistencia F5 en PostgreSQL 17, navegación bidireccional entre pisos y preservación intacta de almacenes históricos.
+    - **Certificación Automatizada Playwright (Exit Code 0):**
+      - `tests_playwright_cad_complejo_unico_los_andes.py`: **33/33 escenarios aprobados al 100% (Exit Code 0)**.
+      - Capturas generadas: `evidencia_cad_complejo_los_andes_piso1.png` y `evidencia_cad_complejo_los_andes_piso2.png`.
+      - Suites de regresión: `tests_playwright_m06_iconografia_filtros.py` (**14/14**) y `tests_playwright_ciclo_completo_ingreso_salida_pdf.py` (**16/16**).

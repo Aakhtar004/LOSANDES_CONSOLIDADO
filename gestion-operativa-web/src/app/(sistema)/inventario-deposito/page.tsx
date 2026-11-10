@@ -2745,8 +2745,8 @@ function ContenidoInventarioDeposito() {
       setAlmErrorValidacion('Debes ingresar nombre y código del almacén.');
       return;
     }
-    if (almAncho < 5 || almLargo < 5 || almAncho > 40 || almLargo > 40) {
-      setAlmErrorValidacion('Las dimensiones deben estar entre 5 y 40 metros.');
+    if (almAncho < 5 || almLargo < 5 || almAncho > 150 || almLargo > 150) {
+      setAlmErrorValidacion('Las dimensiones deben estar entre 5 y 150 metros.');
       return;
     }
 
@@ -2857,16 +2857,31 @@ function ContenidoInventarioDeposito() {
   // DEFINIR FUNCIÓN DEL GRUPO CAD (MODAL GRUPO)
   // ============================================================================
 
-  const abrirModalCrearGrupoCad = () => {
-    if (celdasSeleccionadasCad.size === 0) {
-      showToast('Primero selecciona uno o más cuadrantes en el plano.', 'error');
-      return;
+  const abrirModalCrearGrupoCad = (tipoArg?: TipoFuncionCelda | React.MouseEvent) => {
+    const tipoPredeterminado = typeof tipoArg === 'string' ? tipoArg : undefined;
+    let minR = 0;
+    let maxR = Math.min(ROWS - 1, 9);
+    let minC = 0;
+    let maxC = Math.min(COLS - 1, 9);
+
+    if (celdasSeleccionadasCad.size > 0) {
+      const coords = [...celdasSeleccionadasCad].map((ci) => [Math.floor(ci / COLS), ci % COLS]);
+      minR = Math.min(...coords.map((x) => x[0]));
+      maxR = Math.max(...coords.map((x) => x[0]));
+      minC = Math.min(...coords.map((x) => x[1]));
+      maxC = Math.max(...coords.map((x) => x[1]));
+    } else {
+      const nuevasCeldas = new Set<number>();
+      for (let r = minR; r <= maxR; r++) {
+        for (let c = minC; c <= maxC; c++) {
+          const idx = r * COLS + c;
+          if (!mapeoGruposPorCelda[idx] && almacenActivo && geo.cellAllowed(idx, almacenActivo, nivelActivo, COLS)) {
+            nuevasCeldas.add(idx);
+          }
+        }
+      }
+      setCeldasSeleccionadasCad(nuevasCeldas);
     }
-    const coords = [...celdasSeleccionadasCad].map((ci) => [Math.floor(ci / COLS), ci % COLS]);
-    const minR = Math.min(...coords.map((x) => x[0]));
-    const maxR = Math.max(...coords.map((x) => x[0]));
-    const minC = Math.min(...coords.map((x) => x[1]));
-    const maxC = Math.max(...coords.map((x) => x[1]));
     setGrupoFilaInicio(String(minR + 1));
     setGrupoFilaFin(String(maxR + 1));
     setGrupoColInicio(String(minC + 1));
@@ -2874,8 +2889,16 @@ function ContenidoInventarioDeposito() {
     setGrupoAnchoGeom(String(Number(((maxC - minC + 1) * METERS).toFixed(2))));
     setGrupoLargoGeom(String(Number(((maxR - minR + 1) * METERS).toFixed(2))));
     setModoModalGrupo('create');
-    setGrupoNombre('Zona de estiba ' + (gruposNivelActual.length + 1));
-    setGrupoTipo('estiba');
+    setGrupoNombre(
+      (tipoPredeterminado === 'pasillo'
+        ? 'Pasillo '
+        : tipoPredeterminado === 'rampa'
+          ? 'Puerta '
+          : tipoPredeterminado === 'maniobra'
+            ? 'Maniobra '
+            : 'Zona ') + (gruposNivelActual.length + 1),
+    );
+    setGrupoTipo(tipoPredeterminado || 'estiba');
     setGrupoNotas('');
     setModalGrupoAbierto(true);
   };
@@ -2993,12 +3016,37 @@ function ContenidoInventarioDeposito() {
     guardarHistorialCad();
 
     let nuevosGrupos: Record<string, GrupoCadV05[]> = { ...gruposPorPiso };
-    const celdasBase =
+    let celdasBase =
       modoModalGrupo === 'create'
         ? [...celdasSeleccionadasCad].sort((a, b) => a - b)
         : celdasSeleccionadasCad.size > 0
           ? [...celdasSeleccionadasCad].sort((a, b) => a - b)
           : (gruposNivelActual.find((x) => x.id === grupoActivoId)?.cells || []);
+
+    if (celdasBase.length === 0 && grupoFilaInicio && grupoFilaFin && grupoColInicio && grupoColFin) {
+      const r0 = Math.max(0, Math.min(ROWS - 1, (parseInt(grupoFilaInicio, 10) || 1) - 1));
+      const r1 = Math.max(0, Math.min(ROWS - 1, (parseInt(grupoFilaFin, 10) || 1) - 1));
+      const c0 = Math.max(0, Math.min(COLS - 1, (parseInt(grupoColInicio, 10) || 1) - 1));
+      const c1 = Math.max(0, Math.min(COLS - 1, (parseInt(grupoColFin, 10) || 1) - 1));
+      const minR = Math.min(r0, r1);
+      const maxR = Math.max(r0, r1);
+      const minC = Math.min(c0, c1);
+      const maxC = Math.max(c0, c1);
+      const celdasRango: number[] = [];
+      for (let r = minR; r <= maxR; r++) {
+        for (let c = minC; c <= maxC; c++) {
+          const idx = r * COLS + c;
+          const propietario = mapeoGruposPorCelda[idx];
+          const libreOPertenece = !propietario || (modoModalGrupo === 'edit' && propietario.id === grupoActivoId);
+          if (libreOPertenece && almacenActivo && geo.cellAllowed(idx, almacenActivo, nivelActivo, COLS)) {
+            celdasRango.push(idx);
+          }
+        }
+      }
+      if (celdasRango.length > 0) {
+        celdasBase = celdasRango.sort((a, b) => a - b);
+      }
+    }
 
     const coords = celdasBase.map((ci) => [Math.floor(ci / COLS), ci % COLS]);
     const minR = coords.length ? Math.min(...coords.map((x) => x[0])) : 0;
@@ -3479,6 +3527,7 @@ function ContenidoInventarioDeposito() {
             <label htmlFor="warehousePicker">▣ Almacén:</label>
             <select
               id="warehousePicker"
+              data-testid="warehouseSelect"
               aria-label="Elegir almacén activo"
               value={almacenActivoId}
               onChange={(e) => cambiarAlmacenActivo(e.target.value, true)}
@@ -4865,6 +4914,14 @@ function ContenidoInventarioDeposito() {
                 ✋ Mover vista
               </button>
               <button
+                className="tool primary"
+                id="btnNuevaZonaCad"
+                title="Definir área por coordenadas métricas o selección"
+                onClick={() => abrirModalCrearGrupoCad()}
+              >
+                ＋ Definir área
+              </button>
+              <button
                 className="tool"
                 id="clearSelect"
                 title="Descartar selección actual"
@@ -4924,12 +4981,8 @@ function ContenidoInventarioDeposito() {
                     className="type-key"
                     title={`Selecciona cuadrantes para asignar ${t.title}`}
                     onClick={() => {
-                      if (celdasSeleccionadasCad.size === 0) {
-                        showToast('Primero selecciona los cuadrantes que tendrán esta función.');
-                        return;
-                      }
                       setGrupoTipo(key);
-                      abrirModalCrearGrupoCad();
+                      abrirModalCrearGrupoCad(key);
                     }}
                   >
                     <span className="swatch" style={{ background: t.light, color: t.text }}>
@@ -5046,6 +5099,7 @@ function ContenidoInventarioDeposito() {
                   aria-label="Nivel del almacén"
                   className="field-select"
                   id="levelSelect"
+                  data-testid="v5LevelSelect"
                   value={nivelActivo}
                   onChange={(e) => {
                     setNivelActivo(e.target.value);
@@ -5302,7 +5356,7 @@ function ContenidoInventarioDeposito() {
                   className="btn primary btn-wide"
                   id="createBtn"
                   type="button"
-                  onClick={abrirModalCrearGrupoCad}
+                  onClick={() => abrirModalCrearGrupoCad()}
                 >
                   ＋ Definir función del grupo
                 </button>
@@ -5644,13 +5698,13 @@ function ContenidoInventarioDeposito() {
               <div className="warehouse-form-grid">
                 <div className="v4-field">
                   <label htmlFor="warehouseWidth">
-                    <span>Ancho en metros (5 a 40 m) *</span>
+                    <span>Ancho en metros (5 a 150 m) *</span>
                   </label>
                   <input
                     id="warehouseWidth"
                     type="number"
                     min="5"
-                    max="40"
+                    max="150"
                     step="0.5"
                     required
                     value={almAncho}
@@ -5660,13 +5714,13 @@ function ContenidoInventarioDeposito() {
 
                 <div className="v4-field">
                   <label htmlFor="warehouseLength">
-                    <span>Largo en metros (5 a 40 m) *</span>
+                    <span>Largo en metros (5 a 150 m) *</span>
                   </label>
                   <input
                     id="warehouseLength"
                     type="number"
                     min="5"
-                    max="40"
+                    max="150"
                     step="0.5"
                     required
                     value={almLargo}
@@ -5979,7 +6033,7 @@ function ContenidoInventarioDeposito() {
                     type="number"
                     step="0.01"
                     min="0.5"
-                    max={almacenActivo?.width || 40}
+                    max={almacenActivo?.width || 150}
                     value={grupoAnchoGeom}
                     onChange={(e) => setGrupoAnchoGeom(e.target.value)}
                   />
@@ -5991,7 +6045,7 @@ function ContenidoInventarioDeposito() {
                     type="number"
                     step="0.01"
                     min="0.5"
-                    max={almacenActivo?.length || 40}
+                    max={almacenActivo?.length || 150}
                     value={grupoLargoGeom}
                     onChange={(e) => setGrupoLargoGeom(e.target.value)}
                   />

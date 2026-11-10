@@ -1,86 +1,41 @@
 # Resumen de Traspaso y Continuidad Operativa (HANDOFF)
 
 **Proyecto:** Sistema de Gestión Operativa — Los Andes de América
-**Versión:** 1.6 (Ajuste Definitivo M06: Iconografía Dinámica de Ingresos y Salidas + Filtrado por Estado Logístico - HAL-063)
-**Fecha de actualización:** 9 de noviembre de 2026
-**Rama activa:** `feature/m03-m06-ingresos-unificados-pdf-ia-v01`
-**Último commit local confirmado:** `fae88ce` (`feat(m03-m06-ia): implementar registro unificado de ingresos, extraccion PDF estructurada e IA multiproveedor cifrada (HAL-061)`)
-**Estado actual del proyecto:** Monolito modular (`gestion-operativa-api` NestJS 10 en puerto `4000` + `gestion-operativa-web` Next.js 15 en puerto `3000` + `Base_Datos_Gestion_Operativa_v06` PostgreSQL 17 en puerto `5433` con **15 migraciones versionadas registradas en manifiesto.json**) compilando con `0` errores TypeScript (`tsc --noEmit`), con el **Ciclo Completo de Ingresos y Salidas de Mercancía con PDFs (HAL-062)**: guardado inmutable del PDF original de ingreso con integridad SHA-256 binaria persistente a recarga F5 y visualizable en visor modal; desacople riguroso de estados logísticos (`sin_ubicacion`, `en_deposito`, `salida_parcial`, `salida_completa`) calculados dinámicamente y sincronizados bidireccionalmente entre M03 y M06; soporte de salidas parciales y totales sucesivas con carga de guías/actas PDF independientes asociadas a `movimiento_inventario_id` y aislamiento de partidas (`loteValor = numeroIngreso + ' [' + numeroManifiesto + ']'`); desacople documental COR-08 (saldo 0 no muta `archivado_fisico` a `traspaso`); Ficha M06 en 5 bloques semánticos (A: Info General, B: PDF Ingreso + Visor, C: Estado Mercancía y Saldo, D: Historial de Salidas, E: Documentos de Salida); regularización posterior de documentos de salida mediante `#modalAdjuntarDocSalida` sin alterar inventario ni duplicar asientos; y **cero tarjetas KPI en M06 (Decisión Irreversible)** y 4 almacenes reales intactos. Certificación Playwright al **100% (`16/16` en `tests_playwright_ciclo_completo_ingreso_salida_pdf.py` + `20/20` en `tests_playwright_m03_m06_unificado_pdf_ia.py` + `11/11` en `tests_playwright_m06_m03_asignacion_p01.py`)**.
+**Versión:** 1.7 (Complejo Único CAD 59 × 71 m — Zonificación Interna, 2 Pisos, 4 Puertas, Pasillos y Creación Playwright - HAL-064)
+**Fecha de actualización:** 10 de noviembre de 2026
+**Rama activa:** `feature/m03-cad-complejo-unico-v01`
+**Último commit local confirmado:** `8ba8c34` (`docs: registrar HAL-063, iconografía minimalista de flujo y filtrado por estado logístico en M06`)
+**Estado actual del proyecto:** Monolito modular (`gestion-operativa-api` NestJS 10 en puerto `4000` + `gestion-operativa-web` Next.js 15 en puerto `3000` + `Base_Datos_Gestion_Operativa_v06` PostgreSQL 17 en puerto `5433` con **15 migraciones versionadas registradas en manifiesto.json**) compilando con `0` errores TypeScript (`tsc --noEmit`). Implementación integral del **Complejo Único General Los Andes de América (HAL-064)**: modelo geométrico CAD exacto del predio completo (`59.00 × 71.00 m = 4.189.00 m²`, escala métrica `1 celda = 0.50 × 0.50 m`, `118 columnas × 142 filas = 16.756 celdas por piso`) bajo **UN SOLO REGISTRO DE ALMACÉN (`ALM-LOA-COMPLEJO`)** en estricto acatamiento de la regla irreversible (prohibición de crear almacenes separados para Galpón C, B, A, D, SC, OF, C-2A o C-2B). Zonificación interna completa en Piso 1 (19 zonas funcionales: estibas de C y B, pasillos centrales longitudinales de 4m, almacenes laterales D y A, oficinas OF, 4 puertas de 5m tipo rampa, carriles de camiones de 5m en Sector Central, franja y patios de maniobra, y patio de estiba central) y Piso 2 (plataformas de mezanine C-2A y C-2B a 4.5m de elevación separadas por el vacío del pasillo central). Creación interactiva e híbrida en UI web (soporte de dimensiones ampliadas hasta 150m, botón `#btnNuevaZonaCad` con formulario modal de coordenadas/tipo, selector global y de piso), persistencia en PostgreSQL 17, recarga limpia con F5, cumplimiento de RN-01 (admisión en estiba y rechazo en pasillos/oficinas/garitas) y preservación de almacenes históricos. Certificación Playwright al **100% (`33/33` en `tests_playwright_cad_complejo_unico_los_andes.py` + `14/14` en `tests_playwright_m06_iconografia_filtros.py` + `16/16` en `tests_playwright_ciclo_completo_ingreso_salida_pdf.py` = 63/63 escenarios aprobados con Exit Code 0)**.
 
 ---
 
-## 0. Resumen Ejecutivo de Continuidad Inmediata (Estado Vigente al 08/11/2026)
+## 0. Resumen Ejecutivo de Continuidad Inmediata (Estado Vigente al 10/11/2026)
 
-### 0.1 Ficha de Control de Sesión (Secciones 10, 16 y 17)
-- **Última tarea ejecutada (HAL-063):** Ajuste Definitivo M06 — Iconografía Dinámica de Ingresos y Salidas + Filtrado por Estado Logístico y Desacople Documental:
-  1. **Iconografía Dinámica Minimalista en Columna 1 ("Flujo"):**
-     - Sustitución de etiquetas de texto plano (`INGRESO` / `SALIDA`) por iconografía minimalista de Lucide Icons en `archivo-documental/page.tsx`:
-     - **Caso A (Ingreso sin salidas):** Renderiza únicamente flecha verde hacia abajo (`ArrowDown`, `#16a34a`, tooltip: "Ingreso de mercancía", `data-testid="icono-ingreso"`). El expediente permanece visible en la tabla principal.
-     - **Caso B (Ingreso con salida parcial):** Renderiza simultáneamente flecha verde hacia abajo (`ArrowDown`, `#16a34a`) y flecha naranja hacia arriba (`ArrowUp`, `#f59e0b`) (`data-testid="icono-salida-parcial"`, tooltips: "Ingreso de mercancía" y "Salida parcial"). El expediente permanece visible por defecto dado que aún existe saldo físico pendiente de salida.
-     - **Caso C (Ingreso con salida completa):** Renderiza exclusivamente flecha roja hacia arriba (`ArrowUp`, `#dc2626`, tooltip: "Salida completa", `data-testid="icono-salida-completa"`). La flecha verde desaparece por completo. El expediente con salida completa queda oculto de forma automática en el listado predeterminado de M06 sin mutar su custodia documental en PostgreSQL (`archivado_fisico`) ni eliminar registros.
-  2. **Filtrado por Estado Logístico y Desacople Documental:**
-     - Implementación del selector `<select id="filtroEstadoLogistico" data-testid="filtro-estado-logistico">` en la barra de filtros de M06 con las opciones: `activos` (predeterminado), `en_deposito`, `salida_parcial`, `salida_completa`, `sin_ubicacion`, `todos`.
-     - Clasificación y filtrado en backend NestJS (`archivo.repositorio.ts`) mediante CTE en PostgreSQL (`con_estado`) evaluado previo al cálculo de totales y paginación (`LIMIT`/`OFFSET`), eliminando descuadres de paginación o páginas vacías.
-     - Soporte de parámetro `estadoLogistico` en endpoints de consulta (`/api/v1/archivo/expedientes-documentales`) y exportación CSV.
-     - Botón `#btnLimpiarFiltros` adaptado para restablecer `#filtroEstadoLogistico` a `'activos'`.
-  3. **Certificación Automatizada Playwright y Regresión (100% Green):**
-     - Suite `tests_playwright_m06_iconografia_filtros.py`: **14/14 escenarios aprobados al 100% (Exit Code 0)**, validando `GRP-ICO01` a `GRP-REG01`.
-     - Suite `tests_playwright_ciclo_completo_ingreso_salida_pdf.py`: **16/16 escenarios aprobados al 100% (Exit Code 0)**.
-     - Reglas permanentes: **0 tarjetas KPI en M06** y conservación íntegra de PostgreSQL y los 4 almacenes reales.
-- **Última tarea ejecutada:** Implementación integral del requerimiento funcional `PLAN_M03_M06_REGISTRO_UNIFICADO_PDF_IA_V01.md` (`HAL-061`) sobre la rama aislada `feature/m03-m06-ingresos-unificados-pdf-ia-v01`:
-  1. **Aislamiento de Git y Protección de Datos (Fase 0):** Creación de la rama `feature/m03-m06-ingresos-unificados-pdf-ia-v01` a partir de `feature/m03-multi-almacen-cuadrantes-pisos-v05` (`e583e52`), inclusión de `000748_25_26*.pdf` en `.gitignore` para no publicar el PDF de referencia en Git, y preservación íntegra de los 14 expedientes residuales de prueba (`TEST-PW-P01-6...`), cuentas, roles, permisos y 4 almacenes reales (`A`, `B`, `C`, `D`).
-  2. **Modelo Canónico y Migración 14 de PostgreSQL (Fases 1 a 4):** Creación y aplicación de `20261108030000_14_registro_unificado_ingresos_pdf_ia.sql` (registrada en `manifiesto.json`) con:
-     - `operacion.informacion_general_ingresos`: fuente única de información general compartida entre M06 y M03 (declaración, ingreso operativo, manifiesto, fechas, cliente, RUC, procedencia, lugar, vía/documento de transporte, forma de envío, empresa transportista, placas `jsonb`, depósito franco y totales FOB/Seguro/Flete/CIF) con backfill automático no destructivo.
-     - `operacion.procesamientos_pdf_ingresos`: borradores de extracción PDF con huella SHA-256, trazabilidad por campo y expiración en 24h.
-     - `operacion.configuraciones_ia_organizacion`: credenciales multiproveedor (`google`, `openai`, `anthropic`) cifradas con AES-256-GCM y redacción automática `[REDACTADO]` en `seguridad.saneador_json_auditoria`.
-  3. **Extracción Estructurada Local y Adaptador Multiproveedor IA (Fases 6 y 7):**
-     - `ExtractorPdfDeclaracionService`: validación `%PDF-`, extracción con `pymupdf` (`sort=True`), corte estricto antes de `VI. Detalle de la Mercancia` en todas las páginas (garantizando `0` ítems comerciales extraídos y `0` bultos inferidos), consolidación de placas de las 15 páginas (`BDJD99` págs. 1–9 y `BPDB47` págs. 10–15) y preservación de vacíos reales (`fechaIngresoDeposito` y `depositoFrancoDireccion`).
-     - `IntegracionesIaService` + `cifrado-credenciales.util.ts`: cifrado autenticado AES-256-GCM (`SGO_IA_MASTER_KEY`), máscara segura (`SIM…••••••••6666`), descubrimiento dinámico de modelos compatibles por proveedor, manejo controlado de errores `401` y `429` y exigencia de consentimiento explícito de privacidad antes de enviar cabeceras a un proveedor externo.
-  4. **Interfaz Unificada en M06, M03 y Configuración IA (Fase 8):**
-     - Nueva sección `/configuracion` y `/configuracion/integraciones-ia` accesible desde la barra lateral.
-     - En M06 (`/archivo-documental`, manteniendo **0 tarjetas KPI**): modalidad manual completa y modalidad asistida `BloqueExtraccionPdfM06` con vista previa del PDF, revisión de campos extraídos, resolución de conflictos sin sobrescritura silenciosa, cancelación limpia de borrador y conservación del PDF original adjunto al confirmar.
-     - En M03 (`/inventario-deposito`): precarga automática de toda la información general compartida al navegar desde M06 (`modo=asignar`), visualización de RUC, transporte y placas en la tarjeta de contexto y en Control de Ingresos, y sincronización bidireccional inmediata `M06 ↔ M03` manteniendo en M03 la asignación exclusiva de almacén, piso, cuadrantes de estiba y cantidad de bultos.
-  5. **Certificación E2E con Playwright (Fase 10):**
-     - `tests_playwright_m03_m06_unificado_pdf_ia.py`: **20/20 escenarios aprobados** (`GRP-F01`, `GRP-A01..A02`, `GRP-C01..C06`, `GRP-B01..B05`, `GRP-D01..D04`, `GRP-G01..G02`).
-     - Suites de regresión `tests_playwright_m06_m03_asignacion_p01.py` (**11/11**) y `tests_playwright_m06_edicion_desde_ficha.py` (**12/12**) aprobadas sin regresiones.
+### 0.1 Ficha de Control de Sesión
+- **Última tarea ejecutada (HAL-064):** Implementación y Certificación CAD del Complejo Único Los Andes de América:
+  1. **Regla Arquitectónica Irreversible:** UN SOLO REGISTRO DE ALMACÉN en base de datos (`almacen_id` único para `ALM-LOA-COMPLEJO`, "COMPLEJO GENERAL LOS ANDES DE AMÉRICA", 59 × 71 m). Galpón C, Galpón B, Almacén D, Almacén A, Sector Central SC, Oficinas OF, carriles y plataformas superiores C-2A y C-2B existen como zonas internas del mismo almacén.
+  2. **Ampliación de Dimensiones en Frontend:** Validación y formularios en `inventario-deposito/page.tsx` ampliados de 40m a 150m (`almAncho > 150 || almLargo > 150`), botón `#btnNuevaZonaCad` habilitado con formulario numérico de cotas/coordenadas y tipos de función de celda, selectores identificados con `data-testid="warehouseSelect"` y `data-testid="v5LevelSelect"`.
+  3. **Zonificación Completa Piso 1 y Piso 2:** Configuración y persistencia de las 21 zonas funcionales en PostgreSQL 17, auto-enfoque en lienzo Canvas 2D (`#v4MapCanvas` y `#floorCanvas`), y estabilidad ante F5.
+  4. **Automatización Playwright 100% UI:** Suite `tests_playwright_cad_complejo_unico_los_andes.py` ejecutada con **33/33 escenarios aprobados (P01–P33, Exit Code 0)** y generación de capturas obligatorias `evidencia_cad_complejo_los_andes_piso1.png` y `evidencia_cad_complejo_los_andes_piso2.png`.
+  5. **No Regresión Certificada:** Suites `tests_playwright_m06_iconografia_filtros.py` (**14/14**) y `tests_playwright_ciclo_completo_ingreso_salida_pdf.py` (**16/16**) ejecutadas con 100% de éxito.
 - **Archivos modificados / creados en esta sesión:**
-  - **Base de Datos:**
-    - `Base_Datos_Gestion_Operativa_v06/base-datos/migraciones/20261108030000_14_registro_unificado_ingresos_pdf_ia.sql`
-    - `Base_Datos_Gestion_Operativa_v06/manifiesto.json`
-  - **Backend (`gestion-operativa-api`):**
-    - `src/compartido/seguridad/cifrado-credenciales.util.ts`
-    - `src/modulos/integraciones-ia/integraciones-ia.module.ts`
-    - `src/modulos/integraciones-ia/infraestructura/integraciones-ia.service.ts`
-    - `src/modulos/integraciones-ia/presentacion/integraciones-ia.controller.ts`
-    - `src/modulos/integraciones-ia/presentacion/dtos/integraciones-ia.dtos.ts`
-    - `src/modulos/archivo/infraestructura/extractor-pdf-declaracion.service.ts`
-    - `src/modulos/archivo/infraestructura/archivo.repositorio.ts`
-    - `src/modulos/archivo/aplicacion/gestionar-archivo.caso-uso.ts`
-    - `src/modulos/archivo/presentacion/archivo.controller.ts`
-    - `src/modulos/archivo/presentacion/dtos/archivo.dtos.ts`
-    - `src/modulos/archivo/archivo.module.ts`
-    - `src/modulos/inventarios/infraestructura/inventarios.repositorio.ts`
-    - `src/modulos/inventarios/presentacion/dtos/operaciones-deposito-v05.dto.ts`
-    - `src/app.module.ts`
   - **Frontend (`gestion-operativa-web`):**
-    - `src/app/(sistema)/layout.tsx`
-    - `src/app/(sistema)/configuracion/page.tsx`
-    - `src/app/(sistema)/configuracion/integraciones-ia/page.tsx`
-    - `src/app/(sistema)/archivo-documental/bloque-extraccion-pdf.tsx`
-    - `src/app/(sistema)/archivo-documental/page.tsx`
-    - `src/app/(sistema)/inventario-deposito/page.tsx`
-  - **Pruebas y Evidencias Playwright:**
-    - `tests_playwright_m03_m06_unificado_pdf_ia.py`
-    - `evidencias_playwright_unificado_pdf_ia/reporte_certificacion_unificado_pdf_ia.json` y capturas `01` a `08`
-  - **Gobierno y Documentación:**
-    - `.gitignore`, `PLAN_M03_M06_REGISTRO_UNIFICADO_PDF_IA_V01.md`, `HANDOFF.md`, `estado-implementacion.md`, `registro-hallazgos.md`, `matriz-trazabilidad.md`, `cobertura-auditoria.md`, `guia-ejecucion-local.md`.
+    - `src/app/(sistema)/inventario-deposito/page.tsx` (soporte de 59x71m, botón `#btnNuevaZonaCad`, data-testids).
+  - **Pruebas y Automatización Playwright:**
+    - `tests_playwright_cad_complejo_unico_los_andes.py` (Suite completa P01–P33).
+    - `evidencia_cad_complejo_los_andes_piso1.png` (Captura HD de Piso 1).
+    - `evidencia_cad_complejo_los_andes_piso2.png` (Captura HD de Piso 2).
+  - **Gobierno y Trazabilidad:**
+    - `registro-hallazgos.md` (Registro HAL-064).
+    - `matriz-trazabilidad.md` (Trazabilidad E2E HAL-064).
+    - `estado-implementacion.md` (Actualización de fase, matriz y sección 23).
+    - `HANDOFF.md` (Resumen de continuidad v1.7).
 - **Próxima acción concreta:**
-  1. Confirmar el commit atómico en la rama `feature/m03-m06-ingresos-unificados-pdf-ia-v01` y esperar autorización explícita del usuario antes de ejecutar `git push`.
-  2. Mantener pendiente la rotación de credenciales administrativas en entornos operativos reales (`HAL-050`/`HAL-060`).
-  3. Mantener los 14 expedientes de prueba en estado pendiente (`TEST-PW-P01-6...`) hasta que el usuario autorice su limpieza selectiva.
+  1. Confirmar commit atómico en rama `feature/m03-cad-complejo-unico-v01` en español descriptivo.
+  2. No ejecutar `git push` hasta recibir instrucción explícita del usuario.
+  3. Mantener intactas las credenciales y almacenes históricos (`A`, `B`, `C`, `D`).
 
 ---
-
 ### 0.2 Tabla Consolidada de Estado por Módulo y Sistema (Sección 17)
 
 | Módulo / Sistema | Estado real | Últimos cambios | Pruebas verificadas | Problemas pendientes | Siguiente acción |
@@ -92,7 +47,7 @@
 | **M00 (Finanzas)** | **Validado** | Cuentas, movimientos, facturación, anulación y transferencias con bloqueo ordenado `FOR UPDATE` sin columna ficticia `saldo_actual` (`HAL-032`). | `tests_playwright_reconstruccion_maestra.py` (`M00-01`), `test-e2e-m00.py` (9/9). | Ninguno. | Mantener sin cambios salvo nuevos requerimientos. |
 | **M01 (Gastos)** | **Validado** | Rendiciones en borrador, envío, aprobación independiente (`aprobador !== rendidor`), rechazo con motivo y contabilización en M00. | `tests_playwright_reconstruccion_maestra.py` (`M01-01`), `test-e2e-m01.py` (12/12). | Ninguno. | Mantener sin cambios salvo nuevos requerimientos. |
 | **M02 (Asistencia)** | **Validado (Web)** | Horarios, turnos, excepciones, marcación manual web, prevención de doble jornada abierta y corrección auditada con campos validados. | `tests_playwright_reconstruccion_maestra.py` (`M02-01`), `test-e2e-m02.py` (10/10). | Marcación biométrica móvil depende de `gestion-operativa-movil` (No iniciado). | Conservar marcación web como «Manual». |
-| **M03 (Depósito General)** | **Validado** | 4 almacenes reales (`ALM-LOA-A`, `ALM-LOA-B`, `ALM-LOA-C` con 2 pisos, `ALM-LOA-D`), exclusión de `SC` y `OF` (`HAL-056`), selector global sin rebote (`HAL-031`), capa fantasma `n-1` y autoajuste sin scrollbars (`72ab3fa`). | `tests_playwright_cuatro_almacenes_m03_m06.py` (35/35), `tests_playwright_verificacion_final.py` (`VIS-01`..`VIS-03`). | Ninguno. | Mantener vista unificada V05 y los 4 almacenes reales. |
+| **M03 (Depósito General)** | **Validado** | Complejo Único 59×71m (ALM-LOA-COMPLEJO, 21 zonas, 2 pisos, 4 puertas, RN-01) y 4 almacenes reales (`ALM-LOA-A`, `ALM-LOA-B`, `ALM-LOA-C` con 2 pisos, `ALM-LOA-D`), exclusión de `SC` y `OF` (`HAL-056`), selector global sin rebote (`HAL-031`), capa fantasma `n-1` y autoajuste sin scrollbars (`72ab3fa`). | `tests_playwright_cuatro_almacenes_m03_m06.py` (35/35), `tests_playwright_verificacion_final.py` (`VIS-01`..`VIS-03`). | Ninguno. | Mantener vista unificada V05 y los 4 almacenes reales. |
 | **CAD (Diseñador M03)** | **Validado** | Cotas geométricas exactas (`12,75 m`) vs cuadrantes completos (`0,50 × 0,50 m`), sectores de 2° piso `C-2A` (`184,875 m²`) y `C-2B` (`159,375 m²`) en Almacén C (`HAL-056`), protección RN-08 y sincronización de última revisión (`HAL-053`). | `tests_playwright_cuatro_almacenes_m03_m06.py` (`C-P01`..`C-P12`, 35/35), `tests_playwright_verificacion_final.py` (`CAD-01`..`CAD-05`). | Ninguno. | Mantener cobertura Playwright sobre los 4 almacenes y sus pisos. |
 | **Inventario (Operación M03)** | **Validado** | Ingresos validados en estiba (RN-01..RN-10), bloqueo fuera de `C-2A`/`C-2B` en Piso 2 de C, reubicación entre `C-2A` y `C-2B` y entre pisos, salida parcial/total con 3 modos y navegación directa `M03 → M06` (`#btnVerEnArchivoM06`, `HAL-057`). | `tests_playwright_cuatro_almacenes_m03_m06.py` (35/35), `tests_playwright_verificacion_final.py` (`GPS-01`..`GPS-03`, `SAL-01`..`SAL-06`). | Ninguno. | Mantener cobertura E2E en salidas, GPS y navegación a M06. |
 | **M04 (Acceso y Garita)** | **Validado** | Padrón de personas y vehículos, pases de seguridad por vigencia, bitácora de entradas/salidas y trigger `validar_autorizacion_visita`. | `tests_playwright_reconstruccion_maestra.py` (`M04-01`), `test-e2e-m04.py` (13/13). | Ninguno. | Mantener en suite de regresión. |

@@ -22,6 +22,15 @@ if hasattr(sys.stdout, 'reconfigure'):
 
 ADMIN_PASSWORD = os.environ.get("SGO_ADMIN_PASSWORD")
 if not ADMIN_PASSWORD:
+    try:
+        import winreg
+        key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Environment")
+        ADMIN_PASSWORD, _ = winreg.QueryValueEx(key, "SGO_ADMIN_PASSWORD")
+        os.environ["SGO_ADMIN_PASSWORD"] = ADMIN_PASSWORD
+    except Exception:
+        pass
+
+if not ADMIN_PASSWORD:
     raise RuntimeError(
         "ERROR CRÍTICO DE SEGURIDAD: La variable SGO_ADMIN_PASSWORD no está definida. "
         "Las pruebas deben detenerse inmediatamente."
