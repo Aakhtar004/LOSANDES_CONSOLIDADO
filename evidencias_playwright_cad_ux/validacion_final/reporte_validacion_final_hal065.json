@@ -1,0 +1,80 @@
+[
+  {
+    "id": "VF-01",
+    "titulo": "Vista general del almacén (1920×1080)",
+    "estado": "APROBADO",
+    "detalle": "Canvas: 590×710 px dentro de visor CAD"
+  },
+  {
+    "id": "VF-02",
+    "titulo": "Enfoque de SC desde selector de zonas",
+    "estado": "APROBADO",
+    "detalle": "Scroll desplazado: Δx=366, Δy=706"
+  },
+  {
+    "id": "VF-03",
+    "titulo": "Zoom centrado en el cursor con rueda",
+    "estado": "APROBADO",
+    "detalle": "Nivel de zoom: 56 % -> 63 %"
+  },
+  {
+    "id": "VF-04",
+    "titulo": "Desplazamiento Space + Ratón (Pan)",
+    "estado": "APROBADO",
+    "detalle": "Cursor='grab'; Scroll desplazado: dx=120px, dy=90px sin seleccionar celdas"
+  },
+  {
+    "id": "VF-05",
+    "titulo": "Doble clic en zona para auto-enfoque",
+    "estado": "APROBADO",
+    "detalle": "Zoom ajustado dinámicamente: 21 % -> 34 %"
+  },
+  {
+    "id": "VF-06",
+    "titulo": "Contracción y expansión de ambos paneles",
+    "estado": "APROBADO",
+    "detalle": "Pestaña izquierda posicionada correctamente en x=306px sin solapamiento global"
+  },
+  {
+    "id": "VF-07",
+    "titulo": "Activación y desactivación del Modo Enfoque",
+    "estado": "APROBADO",
+    "detalle": "Visor CAD expandido al 100% de ancho útil sin paneles laterales"
+  },
+  {
+    "id": "VF-08",
+    "titulo": "Conservación de posición y escala al cambiar layout",
+    "estado": "APROBADO",
+    "detalle": "Escala conservada idéntica (34 %) sin reajustes destructivos"
+  },
+  {
+    "id": "VF-09",
+    "titulo": "Cambio entre planta baja y segundo piso",
+    "estado": "APROBADO",
+    "detalle": "Tags validados: 'Piso 2 · Segundo Piso (Plataformas Galpón C)' (P2) y 'Piso 1 · Planta Baja' (P1)"
+  },
+  {
+    "id": "VF-10",
+    "titulo": "Selección de cuadrantes tras zoom y pan",
+    "estado": "APROBADO",
+    "detalle": "Transformación inversa de cámara precisa; Fila 13 · Columna 13 · Rectángulo"
+  },
+  {
+    "id": "VF-11",
+    "titulo": "Ausencia de superposición de etiquetas a distintas escalas",
+    "estado": "APROBADO",
+    "detalle": "LOD adaptativo verificado: siglas concisas (C-O, C-E, B-O, B-E, SC-Est) en LOD 1 y nombres descriptivos en LOD 2"
+  },
+  {
+    "id": "VF-12A",
+    "titulo": "Responsive Laptop 1366×768",
+    "estado": "APROBADO",
+    "detalle": "Adaptación de grilla y visor CAD sin desborde horizontal"
+  },
+  {
+    "id": "VF-12B",
+    "titulo": "Responsive Mobile 390×844",
+    "estado": "APROBADO",
+    "detalle": "Disposición vertical adaptada y visor operable en pantalla compacta"
+  }
+]

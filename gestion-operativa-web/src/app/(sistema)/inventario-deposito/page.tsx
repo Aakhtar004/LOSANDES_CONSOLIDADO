@@ -2295,23 +2295,38 @@ function ContenidoInventarioDeposito() {
       // Nivel de Detalle 1: Vista general lejana (sz < 10)
       if (sz < 10 && !esActivo && !esEnfocado) {
         if (g.cells.length >= 350) {
-          const sigla = g.name.includes('Galpón C')
-            ? 'C'
-            : g.name.includes('Galpón B')
-              ? 'B'
-              : g.name.includes('Almacén A')
-                ? 'A'
-                : g.name.includes('Almacén D')
-                  ? 'D'
-                  : g.name.includes('Sector Central') || g.name.includes('SC')
-                    ? 'SC'
-                    : g.name.includes('Oficinas')
-                      ? 'OF'
-                      : g.name.includes('C-2A')
-                        ? 'C-2A'
-                        : g.name.includes('C-2B')
-                          ? 'C-2B'
-                          : g.name.slice(0, 4);
+          const sigla =
+            g.name.includes('Galpón C') || g.name.includes('Estiba C')
+              ? g.name.includes('Izquierda')
+                ? 'C-O'
+                : g.name.includes('Derecha')
+                  ? 'C-E'
+                  : 'C'
+              : g.name.includes('Galpón B') || g.name.includes('Estiba B')
+                ? g.name.includes('Izquierda')
+                  ? 'B-O'
+                  : g.name.includes('Derecha')
+                    ? 'B-E'
+                    : 'B'
+                : g.name.includes('Almacén A') || g.name.includes('Almacenamiento A')
+                  ? 'A'
+                  : g.name.includes('Almacén D') || g.name.includes('Almacenamiento D')
+                    ? 'D'
+                    : g.name.includes('Sector Central') || g.name.includes('SC')
+                      ? g.name.includes('Estiba')
+                        ? 'SC-Est'
+                        : g.name.includes('Maniobra')
+                          ? 'SC-Man'
+                          : 'SC'
+                      : g.name.includes('Oficinas')
+                        ? 'OF'
+                        : g.name.includes('C-2A')
+                          ? 'C-2A'
+                          : g.name.includes('C-2B')
+                            ? 'C-2B'
+                            : g.name.length <= 5
+                              ? g.name
+                              : g.name.split(/[\s-]+/).map((w) => w[0]).filter(Boolean).slice(0, 4).join('').toUpperCase();
 
           const cx = ((minc + maxc + 1) / 2) * sz;
           const cy = ((minr + maxr + 1) / 2) * sz;
@@ -2329,8 +2344,10 @@ function ContenidoInventarioDeposito() {
       // Nivel de Detalle 2 y 3: Vista intermedia y cercana
       let textoEtiqueta = g.name;
       if (sz < 20 && !esActivo && !esEnfocado) {
-        if (g.name.includes('Bahía Izquierda')) textoEtiqueta = 'Estiba Izq';
-        else if (g.name.includes('Bahía Derecha')) textoEtiqueta = 'Estiba Der';
+        if (g.name.includes('Bahía Izquierda') && (g.name.includes('C') || g.name.includes('Galpón C'))) textoEtiqueta = 'Estiba C-Izq';
+        else if (g.name.includes('Bahía Derecha') && (g.name.includes('C') || g.name.includes('Galpón C'))) textoEtiqueta = 'Estiba C-Der';
+        else if (g.name.includes('Bahía Izquierda') && (g.name.includes('B') || g.name.includes('Galpón B'))) textoEtiqueta = 'Estiba B-Izq';
+        else if (g.name.includes('Bahía Derecha') && (g.name.includes('B') || g.name.includes('Galpón B'))) textoEtiqueta = 'Estiba B-Der';
         else if (g.name.includes('Pasillo Central Galpón C')) textoEtiqueta = 'Pasillo C (4m)';
         else if (g.name.includes('Pasillo Central Galpón B')) textoEtiqueta = 'Pasillo B (4m)';
         else if (g.name.includes('Carril Camiones C')) textoEtiqueta = 'Vía Camión C';
@@ -4146,12 +4163,15 @@ function ContenidoInventarioDeposito() {
 
             <div className="v5-floor-bar">
               <span className="v5-floor-tag" id="v5OpFloor">
-                Piso{' '}
-                {almacenActivo?.floors.find((f) => String(f.id) === String(nivelActivo))?.pisoNumero ||
-                  (!isNaN(Number(nivelActivo)) ? Number(nivelActivo) : 1)}{' '}
-                ·{' '}
-                {almacenActivo?.floors.find((f) => String(f.id) === String(nivelActivo))?.name ||
-                  'Planta baja'}
+                {(() => {
+                  const pNum =
+                    almacenActivo?.floors.find((f) => String(f.id) === String(nivelActivo))?.pisoNumero ||
+                    (!isNaN(Number(nivelActivo)) ? Number(nivelActivo) : 1);
+                  const pName =
+                    almacenActivo?.floors.find((f) => String(f.id) === String(nivelActivo))?.name ||
+                    (pNum === 1 ? 'Planta baja' : `Segundo piso`);
+                  return `Piso ${pNum} · ${pName}`;
+                })()}
               </span>
               <label>
                 <input
@@ -5620,12 +5640,15 @@ function ContenidoInventarioDeposito() {
 
             <div className="v5-floor-bar">
               <span className="v5-floor-tag" id="v5CadFloor">
-                Piso{' '}
-                {almacenActivo?.floors.find((f) => String(f.id) === String(nivelActivo))?.pisoNumero ||
-                  (!isNaN(Number(nivelActivo)) ? Number(nivelActivo) : 1)}{' '}
-                ·{' '}
-                {almacenActivo?.floors.find((f) => String(f.id) === String(nivelActivo))?.name ||
-                  'Planta baja'}
+                {(() => {
+                  const pNum =
+                    almacenActivo?.floors.find((f) => String(f.id) === String(nivelActivo))?.pisoNumero ||
+                    (!isNaN(Number(nivelActivo)) ? Number(nivelActivo) : 1);
+                  const pName =
+                    almacenActivo?.floors.find((f) => String(f.id) === String(nivelActivo))?.name ||
+                    (pNum === 1 ? 'Planta baja' : `Segundo piso`);
+                  return `Piso ${pNum} · ${pName}`;
+                })()}
               </span>
               <label>
                 <input
@@ -8268,6 +8291,7 @@ function ContenidoInventarioDeposito() {
 
         /* Pestaña 3 Diseñador CAD Estilos */
         .main-shell {
+          position: relative;
           padding: 18px;
           display: grid;
           grid-template-columns: 246px minmax(390px, 1fr) 310px;
@@ -8312,27 +8336,32 @@ function ContenidoInventarioDeposito() {
           border-color: #374151;
         }
         .floating-panel-toggle {
-          position: fixed;
-          top: 48%;
+          position: absolute;
+          top: 24px;
           z-index: 45;
           background: #1e3a8a;
           color: #ffffff;
           border: 1px solid #3b82f6;
           border-radius: 6px;
-          padding: 8px 6px;
+          padding: 8px 10px;
           font-size: 11px;
           font-weight: 750;
           cursor: pointer;
           box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2);
           display: flex;
           align-items: center;
-          gap: 4px;
+          gap: 6px;
+          transition: background 0.15s, transform 0.15s;
+        }
+        .floating-panel-toggle:hover {
+          background: #1d4ed8;
+          transform: translateY(-1px);
         }
         .floating-panel-toggle.left {
-          left: 6px;
+          left: 18px;
         }
         .floating-panel-toggle.right {
-          right: 6px;
+          right: 18px;
         }
         .cad-minimap {
           position: absolute;

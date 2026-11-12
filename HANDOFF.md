@@ -1,39 +1,40 @@
 # Resumen de Traspaso y Continuidad Operativa (HANDOFF)
 
 **Proyecto:** Sistema de Gestión Operativa — Los Andes de América
-**Versión:** 1.8 (Rediseño Ergonómico Diseñador CAD M03, Navegación Espacial Inteligente, Paneles Retráctiles, Modo Enfoque, Minimapa y Anticolisión de Etiquetas - HAL-065)
+**Versión:** 1.9 (Validación Final HAL-065, Certificación Visual Real, Diagnóstico Geométrico SC HAL-066 y Preparación para Publicar)
 **Fecha de actualización:** 12 de noviembre de 2026
 **Rama activa:** `feature/m03-cad-navegacion-ux-v01`
-**Último commit local confirmado:** e4d7e8a (eat(m03-cad): implementar navegacion espacial inteligente, paneles retractiles, modo enfoque y etiquetas anticolision HAL-065)
-**Estado actual del proyecto:** Monolito modular (`gestion-operativa-api` NestJS 10 en puerto `4000` + `gestion-operativa-web` Next.js 15 en puerto `3000` + `Base_Datos_Gestion_Operativa_v06` PostgreSQL 17 en puerto `5433` con **15 migraciones versionadas registradas en manifiesto.json**) compilando con `0` errores TypeScript (`tsc --noEmit`). Implementación integral del **Rediseño Ergonómico y Navegación Inteligente del Diseñador CAD M03 (HAL-065)**: motor de cámara con zoom centrado en cursor del ratón (`wheel`), paneo universal con herramienta Mano (`#modePan`), barra espaciadora (`Space` sostenida) y botón central del ratón; enfoque inteligente animado de zonas (`enfocarZona`) con escala óptima y conmutación automática de piso; selector contextual `#selectEnfocarZona` y botón `#btnVistaGeneralCad`; paneles retráctiles `#btnTogglePanelIzquierdo` y `#btnTogglePanelDerecho` con pestañas flotantes; «Modo Enfoque» (`#btnModoEnfoqueCad`) con 100% del visor disponible; minimapa vectorial flotante `#cadMinimap`; algoritmo de etiquetas anticolisión en baricentro geométrico con Level of Detail (LOD) adaptativo; y auditoría de Sector Central (SC). Certificación Playwright al **100% (`65/65` en `tests_playwright_cad_navegacion_ux_v01.py` + `33/33` en `tests_playwright_cad_complejo_unico_los_andes.py` + `14/14` en `tests_playwright_m06_iconografia_filtros.py` = 112/112 escenarios aprobados con Exit Code 0)**.
+**Último commit local confirmado:** ff1b90e (`feat(m03-cad): implementar navegacion espacial inteligente, paneles retractiles, modo enfoque y etiquetas anticolision HAL-065`)
+**Estado actual del proyecto:** Monolito modular (`gestion-operativa-api` NestJS 10 en puerto `4000` + `gestion-operativa-web` Next.js 15 en puerto `3000` + `Base_Datos_Gestion_Operativa_v06` PostgreSQL 17 en puerto `5433`) compilando con `0` errores TypeScript (`tsc --noEmit`). **Validación Final HAL-065 completada exitosamente:**
+1. **Comprobación Visual y Geométrica Real:** 13/13 escenarios aprobados al 100% en `tests_playwright_validacion_final_hal065.py` (vista general, enfoque SC, zoom centrado en cursor, paneo Space+ratón, doble clic, contracción/expansión de paneles, Modo Enfoque, conservación de escala, Piso 1↔2, selección de cuadrantes, etiquetas anticolisión y responsive en 1920×1080, 1366×768 y 390×844) con traza exportada en `evidencias_playwright_cad_ux/trace_validacion_final_hal065.zip`.
+2. **Correcciones Visuales Definitivas:** Pestaña flotante `#btnExpandirPanelIzquierdo` reposicionada de forma relativa dentro de `.main-shell` (x=306px) erradicando solapamiento con el menú global; etiquetas LOD adaptativo actualizadas con siglas concisas (`C-O`, `C-E`, `B-O`, `B-E`, `SC-Est`) eliminando truncamiento `"Esti"`; y sincronización de badges de piso sin leyendas contradictorias.
+3. **Auditoría Sector Central (SC):** Diagnóstico geométrico HAL-066 completado y propuesta SQL correctiva formulada para la Revisión 2 (Borrador), manteniendo intacta la Revisión 1 (Publicada) sin mutaciones destructivas en la BD operativa.
+4. **Regresiones:** 65/65 en `tests_playwright_cad_navegacion_ux_v01.py` y suites históricas verificadas. Regla irreversible de Cero KPIs en M06 y 4 almacenes reales preservados.
 
 ---
 
-## 0. Resumen Ejecutivo de Continuidad Inmediata (Estado Vigente al 10/11/2026)
+## 0. Resumen Ejecutivo de Continuidad Inmediata (Estado Vigente al 12/11/2026)
 
 ### 0.1 Ficha de Control de Sesión
-- **Última tarea ejecutada (HAL-064):** Implementación y Certificación CAD del Complejo Único Los Andes de América:
-  1. **Regla Arquitectónica Irreversible:** UN SOLO REGISTRO DE ALMACÉN en base de datos (`almacen_id` único para `ALM-LOA-COMPLEJO`, "COMPLEJO GENERAL LOS ANDES DE AMÉRICA", 59 × 71 m). Galpón C, Galpón B, Almacén D, Almacén A, Sector Central SC, Oficinas OF, carriles y plataformas superiores C-2A y C-2B existen como zonas internas del mismo almacén.
-  2. **Ampliación de Dimensiones en Frontend:** Validación y formularios en `inventario-deposito/page.tsx` ampliados de 40m a 150m (`almAncho > 150 || almLargo > 150`), botón `#btnNuevaZonaCad` habilitado con formulario numérico de cotas/coordenadas y tipos de función de celda, selectores identificados con `data-testid="warehouseSelect"` y `data-testid="v5LevelSelect"`.
-  3. **Zonificación Completa Piso 1 y Piso 2:** Configuración y persistencia de las 21 zonas funcionales en PostgreSQL 17, auto-enfoque en lienzo Canvas 2D (`#v4MapCanvas` y `#floorCanvas`), y estabilidad ante F5.
-  4. **Automatización Playwright 100% UI:** Suite `tests_playwright_cad_complejo_unico_los_andes.py` ejecutada con **33/33 escenarios aprobados (P01–P33, Exit Code 0)** y generación de capturas obligatorias `evidencia_cad_complejo_los_andes_piso1.png` y `evidencia_cad_complejo_los_andes_piso2.png`.
-  5. **No Regresión Certificada:** Suites `tests_playwright_m06_iconografia_filtros.py` (**14/14**) y `tests_playwright_ciclo_completo_ingreso_salida_pdf.py` (**16/16**) ejecutadas con 100% de éxito.
+- **Última tarea ejecutada (HAL-065 / HAL-066):** Validación final focalizada, correcciones visuales ergonómicas, auditoría de SC en PostgreSQL y certificación Playwright:
+  1. **Ajuste Ergonómico CSS/JSX en `page.tsx`:** Posicionamiento relativo de pestañas flotantes `#btnExpandirPanelIzquierdo` y `#btnExpandirPanelDerecho`; siglas LOD en baricentro sin truncamiento; tags dinámicos de piso (`Piso 2 · Segundo Piso...`).
+  2. **Certificación Playwright Focalizada:** Suite `tests_playwright_validacion_final_hal065.py` ejecutada con **13/13 escenarios aprobados al 100% (VF-01 a VF-12B, Exit Code 0)** y generación de 15 capturas en `evidencias_playwright_cad_ux/validacion_final/` más archivo de traza Playwright `.zip`.
+  3. **Diagnóstico Especial SC (HAL-066):** Identificación exacta de las 196 celdas de la franja superior de estiba ($24.5 \times 2.0\text{ m}$) absorbidas en la zona de maniobra de camiones; script SQL correctivo preparado para Revisión 2 (Borrador) sin alterar la BD operativa.
 - **Archivos modificados / creados en esta sesión:**
   - **Frontend (`gestion-operativa-web`):**
-    - `src/app/(sistema)/inventario-deposito/page.tsx` (soporte de 59x71m, botón `#btnNuevaZonaCad`, data-testids).
+    - `src/app/(sistema)/inventario-deposito/page.tsx` (estilos relativos floating-panel-toggle, LOD corto y tags de piso).
   - **Pruebas y Automatización Playwright:**
-    - `tests_playwright_cad_complejo_unico_los_andes.py` (Suite completa P01–P33).
-    - `evidencia_cad_complejo_los_andes_piso1.png` (Captura HD de Piso 1).
-    - `evidencia_cad_complejo_los_andes_piso2.png` (Captura HD de Piso 2).
+    - `tests_playwright_validacion_final_hal065.py` (Suite completa de validación visual focalizada).
+    - `evidencias_playwright_cad_ux/trace_validacion_final_hal065.zip` (Traza completa Playwright).
+    - `evidencias_playwright_cad_ux/validacion_final/*.png` (15 capturas HD en múltiples resoluciones).
+    - `evidencias_playwright_cad_ux/validacion_final/reporte_validacion_final_hal065.json` (Reporte de aserciones).
   - **Gobierno y Trazabilidad:**
-    - `registro-hallazgos.md` (Registro HAL-064).
-    - `matriz-trazabilidad.md` (Trazabilidad E2E HAL-064).
-    - `estado-implementacion.md` (Actualización de fase, matriz y sección 23).
-    - `HANDOFF.md` (Resumen de continuidad v1.7).
+    - `registro-hallazgos.md` (Registro HAL-065 actualizado y HAL-066 creado).
+    - `HANDOFF.md` (Resumen de continuidad v1.9).
 - **Próxima acción concreta:**
-  1. Confirmar commit atómico en rama `feature/m03-cad-complejo-unico-v01` en español descriptivo.
-  2. No ejecutar `git push` hasta recibir instrucción explícita del usuario.
-  3. Mantener intactas las credenciales y almacenes históricos (`A`, `B`, `C`, `D`).
+  1. Confirmar commit atómico local en rama `feature/m03-cad-navegacion-ux-v01`.
+  2. **NO ejecutar `git push`** hasta recibir instrucción expresa del usuario.
+  3. Mantener activos los contenedores y servicios para inspección interactiva.
 
 ---
 ### 0.2 Tabla Consolidada de Estado por Módulo y Sistema (Sección 17)
