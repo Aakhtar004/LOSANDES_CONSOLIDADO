@@ -88,6 +88,7 @@ def iniciar_sesion(page):
     page.fill("input[type='password']", ADMIN_PASSWORD)
     page.click("button[type='submit']")
     page.wait_for_url(lambda u: "/iniciar-sesion" not in u, timeout=25000)
+    page.wait_for_timeout(1000)
 
 def seleccionar_almacen_por_codigo(page, codigo):
     page.wait_for_selector("#warehousePicker", timeout=15000)

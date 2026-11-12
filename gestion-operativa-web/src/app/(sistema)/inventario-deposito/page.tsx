@@ -459,6 +459,14 @@ function ContenidoInventarioDeposito() {
   const [etiquetaCoordenada, setEtiquetaCoordenada] = useState<string>(
     'Cuadrante: — · Herramienta: Rectángulo',
   );
+  // Estados de ergonomía, navegación y cámara CAD (HAL-065)
+  const [panelIzquierdoColapsado, setPanelIzquierdoColapsado] = useState<boolean>(false);
+  const [panelDerechoColapsado, setPanelDerechoColapsado] = useState<boolean>(false);
+  const [modoEnfoqueCad, setModoEnfoqueCad] = useState<boolean>(false);
+  const [zonaEnfocadaTemporal, setZonaEnfocadaTemporal] = useState<string | null>(null);
+  const [minimapaVisible, setMinimapaVisible] = useState<boolean>(true);
+  const [espacioPresionado, setEspacioPresionado] = useState<boolean>(false);
+  const [scrollViewportTick, setScrollViewportTick] = useState<number>(0);
   const [historialCad, setHistorialCad] = useState<string[]>([]);
   const [futuroCad, setFuturoCad] = useState<string[]>([]);
   const [snapshotGrupos, setSnapshotGrupos] = useState<string>('');
@@ -1518,6 +1526,178 @@ function ContenidoInventarioDeposito() {
     };
   }, [tabActiva, calcularAjusteVistaOperativa, calcularAjusteVistaCad]);
 
+  // ============================================================================
+  // NAVEGACIÓN ESPACIAL INTELIGENTE Y ENFOQUE DE ZONAS (HAL-065)
+  // ============================================================================
+  const enfocarZona = useCallback(
+    (zonaId: string, opciones?: { padding?: number; resaltar?: boolean }) => {
+      if (!almacenActivo) return;
+
+      if (zonaId === 'fit' || zonaId === 'vista-general') {
+        calcularAjusteVistaCad(true);
+        return;
+      }
+
+      // Buscar la zona en todos los pisos
+      let zonaEncontrada: GrupoCadV05 | undefined;
+      let pisoEncontrado: string | number = nivelActivo;
+
+      for (const [pisoKey, grupos] of Object.entries(gruposPorPiso)) {
+        const found = grupos.find(
+          (g) =>
+            g.id === zonaId ||
+            g.name.toLowerCase() === zonaId.toLowerCase() ||
+            g.name.toLowerCase().includes(zonaId.toLowerCase()),
+        );
+        if (found) {
+          zonaEncontrada = found;
+          pisoEncontrado = pisoKey;
+          break;
+        }
+      }
+
+      if (!zonaEncontrada || !zonaEncontrada.cells.length) {
+        showToast('La zona solicitada no contiene cuadrantes configurados.');
+        return;
+      }
+
+      // Cambiar de piso si está en otro nivel
+      if (String(pisoEncontrado) !== String(nivelActivo)) {
+        setNivelActivo(pisoEncontrado);
+      }
+
+      const coords = zonaEncontrada.cells.map((ci) => [Math.floor(ci / COLS), ci % COLS]);
+      const minR = Math.min(...coords.map((c) => c[0]));
+      const maxR = Math.max(...coords.map((c) => c[0]));
+      const minC = Math.min(...coords.map((c) => c[1]));
+      const maxC = Math.max(...coords.map((c) => c[1]));
+
+      const cellWidth = Math.max(1, maxC - minC + 1);
+      const cellHeight = Math.max(1, maxR - minR + 1);
+
+      const el = scrollViewportRef.current;
+      if (!el) return;
+
+      const viewW = el.clientWidth || 800;
+      const viewH = el.clientHeight || 600;
+
+      // Calcular celda óptima para ocupar ~60-70% del viewport
+      const padding = opciones?.padding ?? 0.32;
+      const usableW = Math.max(100, viewW * (1 - padding));
+      const usableH = Math.max(100, viewH * (1 - padding));
+
+      const optSzX = usableW / cellWidth;
+      const optSzY = usableH / cellHeight;
+      const optSz = Math.max(5, Math.min(45, Math.min(optSzX, optSzY)));
+
+      const targetZoom = Number((optSz / CELDA_BASE_CAD).toFixed(3));
+      const clampedZoom = Math.max(0.2, Math.min(2.5, targetZoom));
+
+      setModoAutoZoomCad(false);
+      modoAutoZoomCadRef.current = false;
+      setZoomCad(clampedZoom);
+
+      // Calcular centro métrico
+      const sz = Math.max(2, Math.round(CELDA_BASE_CAD * clampedZoom));
+      const zoneCenterX = ((minC + maxC + 1) / 2) * sz + 34;
+      const zoneCenterY = ((minR + maxR + 1) / 2) * sz + 34;
+
+      const scrollTargetX = Math.max(0, zoneCenterX - viewW / 2);
+      const scrollTargetY = Math.max(0, zoneCenterY - viewH / 2);
+
+      const prefersReducedMotion =
+        typeof window !== 'undefined' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const behavior = prefersReducedMotion ? 'auto' : 'smooth';
+
+      setTimeout(() => {
+        if (el) {
+          el.scrollTo({ left: scrollTargetX, top: scrollTargetY, behavior });
+        }
+      }, 60);
+
+      setGrupoActivoId(zonaEncontrada.id);
+      setCeldasSeleccionadasCad(new Set());
+      setZonaEnfocadaTemporal(zonaEncontrada.id);
+
+      setTimeout(() => {
+        setZonaEnfocadaTemporal(null);
+      }, 1800);
+    },
+    [almacenActivo, gruposPorPiso, nivelActivo, COLS, calcularAjusteVistaCad, showToast],
+  );
+
+  // Escuchador de teclado para barra espaciadora (Herramienta Mano temporal)
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (tabActiva !== 'cad') return;
+      const targetTag = (e.target as HTMLElement)?.tagName?.toLowerCase();
+      if (targetTag === 'input' || targetTag === 'textarea' || targetTag === 'select') return;
+
+      if (e.code === 'Space' && !e.repeat) {
+        e.preventDefault();
+        setEspacioPresionado(true);
+      }
+    };
+
+    const handleKeyUp = (e: KeyboardEvent) => {
+      if (e.code === 'Space') {
+        setEspacioPresionado(false);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('keyup', handleKeyUp);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('keyup', handleKeyUp);
+    };
+  }, [tabActiva]);
+
+  // Zoom fluido con rueda del ratón centrado en el cursor (HAL-065)
+  useEffect(() => {
+    const el = scrollViewportRef.current;
+    if (!el || tabActiva !== 'cad') return;
+
+    const handleWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const canvas = canvasFloorRef.current;
+      if (!canvas) return;
+
+      const rect = canvas.getBoundingClientRect();
+      const mouseCanvasX = e.clientX - rect.left;
+      const mouseCanvasY = e.clientY - rect.top;
+
+      const zoomIn = e.deltaY < 0;
+      const deltaFactor = zoomIn ? 1.12 : 0.89;
+
+      setZoomCad((prevZoom) => {
+        const nextZoom = Math.max(0.15, Math.min(2.8, Number((prevZoom * deltaFactor).toFixed(3))));
+        if (nextZoom === prevZoom) return prevZoom;
+
+        setModoAutoZoomCad(false);
+        modoAutoZoomCadRef.current = false;
+
+        const ratio = nextZoom / prevZoom;
+        const newScrollLeft = el.scrollLeft + mouseCanvasX * (ratio - 1);
+        const newScrollTop = el.scrollTop + mouseCanvasY * (ratio - 1);
+
+        requestAnimationFrame(() => {
+          el.scrollLeft = Math.max(0, newScrollLeft);
+          el.scrollTop = Math.max(0, newScrollTop);
+          setScrollViewportTick((t) => t + 1);
+        });
+
+        return nextZoom;
+      });
+    };
+
+    el.addEventListener('wheel', handleWheel, { passive: false });
+    return () => {
+      el.removeEventListener('wheel', handleWheel);
+    };
+  }, [tabActiva]);
+
   // Al cambiar almacén, nivel, terminar de cargar o actualizar dimensiones de cuadrícula
   useEffect(() => {
     if (cargando) return;
@@ -1767,7 +1947,7 @@ function ContenidoInventarioDeposito() {
 
   // Conversión precisa y calibrada de coordenadas del puntero a índice lineal de cuadrante
   const obtenerIndiceDesdePuntero = useCallback(
-    (canvas: HTMLCanvasElement, e: React.PointerEvent<HTMLCanvasElement>, clamped: boolean = false) => {
+    (canvas: HTMLCanvasElement, e: React.PointerEvent<HTMLCanvasElement> | React.MouseEvent<HTMLCanvasElement>, clamped: boolean = false) => {
       const rect = canvas.getBoundingClientRect();
       if (!rect.width || !rect.height) return null;
 
@@ -2085,32 +2265,162 @@ function ContenidoInventarioDeposito() {
       ctx.restore();
     }
 
-    // 5. Nombres de zonas
-    for (const g of gruposNivelActual) {
-      if (capasOcultas.has(g.id) || g.cells.length < 9 || sz < 18) continue;
+    // 5. Nombres de zonas con anticolisión, centrado geométrico y LOD adaptativo (HAL-065)
+    const cajasEtiquetasOcupadas: { x: number; y: number; w: number; h: number }[] = [];
+
+    // Priorizar zona activa, zonas enfocadas y zonas de estiba
+    const gruposParaEtiquetas = [...gruposNivelActual].sort((a, b) => {
+      if (a.id === grupoActivoId || a.id === zonaEnfocadaTemporal) return -1;
+      if (b.id === grupoActivoId || b.id === zonaEnfocadaTemporal) return 1;
+      if (a.type === 'estiba' && b.type !== 'estiba') return -1;
+      if (a.type !== 'estiba' && b.type === 'estiba') return 1;
+      return b.cells.length - a.cells.length;
+    });
+
+    for (const g of gruposParaEtiquetas) {
+      if (capasOcultas.has(g.id) || !g.cells.length) continue;
+
+      const esActivo = g.id === grupoActivoId;
+      const esEnfocado = g.id === zonaEnfocadaTemporal;
+
       const coords = g.cells.map((ci) => [Math.floor(ci / COLS), ci % COLS]);
       const minr = Math.min(...coords.map((x) => x[0]));
+      const maxr = Math.max(...coords.map((x) => x[0]));
       const minc = Math.min(...coords.map((x) => x[1]));
-      let label = g.name;
-      const availableWidth = Math.min(195, (COLS - minc) * sz - 12);
-      ctx.font = `700 ${Math.max(10, Math.min(12, sz * 0.5))}px Inter,system-ui,sans-serif`;
-      let raw = ctx.measureText(label).width;
-      while (raw > availableWidth - 15 && label.length > 7) {
-        label = label.slice(0, -2);
-        raw = ctx.measureText(label + '…').width;
-      }
-      if (label !== g.name) label += '…';
-      const wd = raw + 17;
-      const ht = 21;
-      const x = minc * sz + 7;
-      const y = minr * sz + 7;
+      const maxc = Math.max(...coords.map((x) => x[1]));
 
-      ctx.fillStyle = TYPES[g.type]?.color || '#2b68eb';
+      const anchoCeldas = maxc - minc + 1;
+      const largoCeldas = maxr - minr + 1;
+
+      // Nivel de Detalle 1: Vista general lejana (sz < 10)
+      if (sz < 10 && !esActivo && !esEnfocado) {
+        if (g.cells.length >= 350) {
+          const sigla = g.name.includes('Galpón C')
+            ? 'C'
+            : g.name.includes('Galpón B')
+              ? 'B'
+              : g.name.includes('Almacén A')
+                ? 'A'
+                : g.name.includes('Almacén D')
+                  ? 'D'
+                  : g.name.includes('Sector Central') || g.name.includes('SC')
+                    ? 'SC'
+                    : g.name.includes('Oficinas')
+                      ? 'OF'
+                      : g.name.includes('C-2A')
+                        ? 'C-2A'
+                        : g.name.includes('C-2B')
+                          ? 'C-2B'
+                          : g.name.slice(0, 4);
+
+          const cx = ((minc + maxc + 1) / 2) * sz;
+          const cy = ((minr + maxr + 1) / 2) * sz;
+          ctx.save();
+          ctx.font = `800 ${Math.max(13, Math.min(24, Math.round(sz * 2.2)))}px Inter,system-ui,sans-serif`;
+          ctx.fillStyle = 'rgba(25, 56, 74, 0.40)';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(sigla, cx, cy);
+          ctx.restore();
+        }
+        continue;
+      }
+
+      // Nivel de Detalle 2 y 3: Vista intermedia y cercana
+      let textoEtiqueta = g.name;
+      if (sz < 20 && !esActivo && !esEnfocado) {
+        if (g.name.includes('Bahía Izquierda')) textoEtiqueta = 'Estiba Izq';
+        else if (g.name.includes('Bahía Derecha')) textoEtiqueta = 'Estiba Der';
+        else if (g.name.includes('Pasillo Central Galpón C')) textoEtiqueta = 'Pasillo C (4m)';
+        else if (g.name.includes('Pasillo Central Galpón B')) textoEtiqueta = 'Pasillo B (4m)';
+        else if (g.name.includes('Carril Camiones C')) textoEtiqueta = 'Vía Camión C';
+        else if (g.name.includes('Carril Camiones B')) textoEtiqueta = 'Vía Camión B';
+        else if (g.name.includes('Franja Maniobra y Giros')) textoEtiqueta = 'Maniobra SC';
+        else if (g.name.includes('Zona Estiba Principal')) textoEtiqueta = 'Estiba Central SC';
+        else if (g.name.includes('Patio Circulación Lateral')) textoEtiqueta = 'Circulación SC';
+        else if (g.name.includes('Patio Maniobra Este')) textoEtiqueta = 'Maniobra Este';
+        else if (g.name.includes('Zona Almacenamiento D')) textoEtiqueta = 'Almacén D';
+        else if (g.name.includes('Zona Almacenamiento A')) textoEtiqueta = 'Almacén A';
+        else if (g.name.includes('Oficinas Administrativas')) textoEtiqueta = 'Oficinas OF';
+        else if (g.name.includes('Plataforma C-2A')) textoEtiqueta = 'C-2A (Piso 2)';
+        else if (g.name.includes('Plataforma C-2B')) textoEtiqueta = 'C-2B (Piso 2)';
+        else if (textoEtiqueta.length > 20) textoEtiqueta = textoEtiqueta.slice(0, 18) + '…';
+      }
+
+      const fontSize = Math.max(9, Math.min(13, Math.round(sz * 0.52)));
+      ctx.font = `700 ${fontSize}px Inter,system-ui,sans-serif`;
+      const textMetrics = ctx.measureText(textoEtiqueta);
+      const textW = textMetrics.width;
+      const boxW = textW + 16;
+      const boxH = fontSize + 10;
+
+      // Centrado geométrico inicial
+      let posX = ((minc + maxc + 1) / 2) * sz - boxW / 2;
+      let posY = ((minr + maxr + 1) / 2) * sz - boxH / 2;
+
+      // Para pasillos o vías verticales alargadas, posicionar en un tercio para mayor visibilidad
+      if (largoCeldas > anchoCeldas * 2.2) {
+        posY = (minr + Math.min(18, Math.floor(largoCeldas * 0.35))) * sz;
+      }
+
+      // Confinar dentro del rectángulo exterior de la zona
+      posX = Math.max(minc * sz + 3, Math.min((maxc + 1) * sz - boxW - 3, posX));
+      posY = Math.max(minr * sz + 3, Math.min((maxr + 1) * sz - boxH - 3, posY));
+
+      // Algoritmo anticolisión estricto
+      const colisiona = (x: number, y: number, w: number, h: number) => {
+        return cajasEtiquetasOcupadas.some(
+          (c) => !(x + w + 4 < c.x || x > c.x + c.w + 4 || y + h + 4 < c.y || y > c.y + c.h + 4),
+        );
+      };
+
+      if (colisiona(posX, posY, boxW, boxH)) {
+        let resuelto = false;
+        const desplazamientosY = [
+          posY + boxH + 6,
+          posY - boxH - 6,
+          posY + (boxH + 6) * 2,
+          posY - (boxH + 6) * 2,
+        ];
+        for (const testY of desplazamientosY) {
+          if (testY >= minr * sz + 3 && testY + boxH <= (maxr + 1) * sz - 3) {
+            if (!colisiona(posX, testY, boxW, boxH)) {
+              posY = testY;
+              resuelto = true;
+              break;
+            }
+          }
+        }
+        if (!resuelto && !esActivo && !esEnfocado) {
+          // Si no cabe sin colisionar y no es la zona prioritaria, se omite el rótulo
+          continue;
+        }
+      }
+
+      cajasEtiquetasOcupadas.push({ x: posX, y: posY, w: boxW, h: boxH });
+
+      // Renderizado de la etiqueta
+      ctx.save();
+      const colorTipo = TYPES[g.type]?.color || '#2b68eb';
+      if (esActivo || esEnfocado) {
+        ctx.shadowColor = 'rgba(37, 99, 235, 0.45)';
+        ctx.shadowBlur = 8;
+      }
+
+      ctx.fillStyle = esActivo ? '#1d4ed8' : colorTipo;
       ctx.beginPath();
-      ctx.roundRect(x, y, wd, ht, 5);
+      ctx.roundRect(posX, posY, boxW, boxH, 5);
       ctx.fill();
-      ctx.fillStyle = '#fff';
-      ctx.fillText(label, x + 8, y + 14.5);
+
+      ctx.strokeStyle = esActivo ? '#ffffff' : 'rgba(255,255,255,0.85)';
+      ctx.lineWidth = esActivo ? 1.5 : 0.8;
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = 'left';
+      ctx.fillText(textoEtiqueta, posX + 8, posY + boxH / 2);
+      ctx.restore();
     }
 
     // 6. Grupo activo seleccionado resaltado con línea discontinua
@@ -2229,9 +2539,16 @@ function ContenidoInventarioDeposito() {
   );
 
   const manejarPointerDownCad = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (e.button !== 0 || !canvasFloorRef.current || !scrollViewportRef.current || !almacenActivo) return;
+    if (!canvasFloorRef.current || !scrollViewportRef.current || !almacenActivo) return;
+
+    // Detectar botón central o barra espaciadora para forzar paneo fluido (HAL-065)
+    const esBotonMedio = e.button === 1;
+    const esPanForzado = esBotonMedio || espacioPresionado || modoHerramienta === 'pan';
+
+    if (e.button !== 0 && !esBotonMedio) return;
+
     const hit = obtenerIndiceDesdePuntero(canvasFloorRef.current, e);
-    if (modoHerramienta !== 'pan' && (hit === null || !geo.cellAllowed(hit, almacenActivo, nivelActivo, COLS))) {
+    if (!esPanForzado && (hit === null || !geo.cellAllowed(hit, almacenActivo, nivelActivo, COLS))) {
       return;
     }
 
@@ -2241,7 +2558,7 @@ function ContenidoInventarioDeposito() {
     const base = new Set(e.shiftKey ? celdasSeleccionadasCad : []);
 
     arrastreCadRef.current = {
-      mode: modoHerramienta,
+      mode: esPanForzado ? 'pan' : modoHerramienta,
       start: hit,
       end: hit,
       preview: new Set(base),
@@ -2254,7 +2571,7 @@ function ContenidoInventarioDeposito() {
       moved: false,
     };
 
-    if (modoHerramienta !== 'pan' && hit !== null) {
+    if (!esPanForzado && hit !== null) {
       if (grupoActivoId) setGrupoActivoId(null);
       if (!mapeoGruposPorCelda[hit] && geo.cellAllowed(hit, almacenActivo, nivelActivo, COLS)) {
         arrastreCadRef.current.preview.add(hit);
@@ -2273,11 +2590,12 @@ function ContenidoInventarioDeposito() {
       const r = Math.floor(hit / COLS);
       const c = hit % COLS;
       setEtiquetaCoordenada(
-        `Fila ${r + 1} · Columna ${c + 1} · ${modoHerramienta === 'rect'
-          ? 'Rectángulo'
-          : modoHerramienta === 'brush'
-            ? 'Pincel'
-            : 'Mover vista'
+        `Fila ${r + 1} · Columna ${c + 1} · ${
+          espacioPresionado || modoHerramienta === 'pan'
+            ? 'Mano (Desplazar)'
+            : modoHerramienta === 'rect'
+              ? 'Rectángulo'
+              : 'Pincel'
         }`,
       );
     }
@@ -2289,6 +2607,7 @@ function ContenidoInventarioDeposito() {
     if (d.mode === 'pan' && scrollViewportRef.current) {
       scrollViewportRef.current.scrollLeft = d.scrollLeft + (d.startX - e.clientX);
       scrollViewportRef.current.scrollTop = d.scrollTop + (d.startY - e.clientY);
+      setScrollViewportTick((t) => t + 1);
       return;
     }
 
@@ -2332,8 +2651,7 @@ function ContenidoInventarioDeposito() {
     renderLienzoCad();
   };
 
-  // Atajos de teclado en Diseñador CAD (Ctrl+Z deshacer, Ctrl+Y rehacer, Esc limpiar)
-  // Hook para simulación de pruebas y testing automatizado
+  // Atajos de teclado en Diseñador CAD y API de Testing (HAL-065)
   useEffect(() => {
     if (typeof window !== 'undefined') {
       (window as any).__m03 = {
@@ -2356,9 +2674,26 @@ function ContenidoInventarioDeposito() {
         },
         getCeldasCad: () => Array.from(celdasSeleccionadasCad),
         getCeldasOp: () => Array.from(celdasSeleccionadasOp),
+        enfocarZona: (id: string, opts?: any) => enfocarZona(id, opts),
+        getZoomCad: () => zoomCad,
+        getModoEnfoque: () => modoEnfoqueCad,
+        getPanelesColapsados: () => ({ izq: panelIzquierdoColapsado, der: panelDerechoColapsado }),
+        getGruposCad: () => gruposNivelActual,
       };
     }
-  }, [celdasSeleccionadasCad, celdasSeleccionadasOp, mapeoGruposPorCelda, renderLienzoCad, renderLienzoOperativo]);
+  }, [
+    celdasSeleccionadasCad,
+    celdasSeleccionadasOp,
+    mapeoGruposPorCelda,
+    renderLienzoCad,
+    renderLienzoOperativo,
+    enfocarZona,
+    zoomCad,
+    modoEnfoqueCad,
+    panelIzquierdoColapsado,
+    panelDerechoColapsado,
+    gruposNivelActual,
+  ]);
 
   // Deshacer / Rehacer CAD
   const guardarHistorialCad = useCallback(() => {
@@ -2973,6 +3308,11 @@ function ContenidoInventarioDeposito() {
       },
       getCeldasCad: () => Array.from(celdasSeleccionadasCad),
       getCeldasOp: () => Array.from(celdasSeleccionadasOp),
+      enfocarZona: (id: string, opts?: any) => enfocarZona(id, opts),
+      getZoomCad: () => zoomCad,
+      getModoEnfoque: () => modoEnfoqueCad,
+      getPanelesColapsados: () => ({ izq: panelIzquierdoColapsado, der: panelDerechoColapsado }),
+      getGruposCad: () => gruposNivelActual,
     };
   }
 
@@ -4873,15 +5213,63 @@ function ContenidoInventarioDeposito() {
       <div
         aria-label="Diseñador CAD por cuadrantes V2"
         aria-labelledby="tabCAD"
-        className={`main-shell work-pane ${tabActiva === 'cad' ? 'active' : ''}`}
+        className={`main-shell work-pane ${tabActiva === 'cad' ? 'active' : ''} ${
+          panelIzquierdoColapsado ? 'panel-izq-colapsado' : ''
+        } ${panelDerechoColapsado ? 'panel-der-colapsado' : ''} ${
+          modoEnfoqueCad ? 'modo-enfoque' : ''
+        }`}
         id="cadView"
         role="tabpanel"
       >
+        {/* BOTÓN FLOTANTE PARA EXPANDIR PANEL IZQUIERDO */}
+        {panelIzquierdoColapsado && (
+          <button
+            type="button"
+            id="btnExpandirPanelIzquierdo"
+            data-testid="btnExpandirPanelIzquierdo"
+            className="floating-panel-toggle left"
+            title="Mostrar herramientas del plano"
+            onClick={() => {
+              setPanelIzquierdoColapsado(false);
+              setModoEnfoqueCad(false);
+            }}
+          >
+            ▶ Herramientas
+          </button>
+        )}
+
+        {/* BOTÓN FLOTANTE PARA EXPANDIR INSPECTOR DERECHO */}
+        {panelDerechoColapsado && (
+          <button
+            type="button"
+            id="btnExpandirPanelDerecho"
+            data-testid="btnExpandirPanelDerecho"
+            className="floating-panel-toggle right"
+            title="Mostrar inspector de propiedades"
+            onClick={() => {
+              setPanelDerechoColapsado(false);
+              setModoEnfoqueCad(false);
+            }}
+          >
+            ◀ Inspector
+          </button>
+        )}
+
         {/* BARRA LATERAL CAD */}
-        <aside className="sidebar">
+        <aside className={`sidebar ${panelIzquierdoColapsado ? 'colapsada' : ''}`}>
           <section className="card pad">
             <div className="panel-head">
               <span className="head-icon">⌗</span> Herramientas del plano
+              <button
+                type="button"
+                id="btnTogglePanelIzquierdo"
+                data-testid="btnTogglePanelIzquierdo"
+                className="panel-collapse-btn"
+                title="Ocultar panel de herramientas"
+                onClick={() => setPanelIzquierdoColapsado(true)}
+              >
+                ◀ Ocultar
+              </button>
             </div>
             <p className="subtle" style={{ margin: '9px 0 0' }}>
               Selecciona los cuadrantes del terreno. Luego define el uso del área seleccionada.
@@ -5165,6 +5553,68 @@ function ContenidoInventarioDeposito() {
                 >
                   Ajustar
                 </button>
+
+                {/* SELECTOR CONTEXTUAL IR A ZONA (HAL-065) */}
+                <select
+                  aria-label="Ir a zona"
+                  className="field-select"
+                  id="selectEnfocarZona"
+                  data-testid="selectEnfocarZona"
+                  value={grupoActivoId || ''}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (!val) return;
+                    if (val === 'fit') {
+                      calcularAjusteVistaCad(true);
+                    } else {
+                      enfocarZona(val);
+                    }
+                  }}
+                >
+                  <option value="">🎯 Ir a zona...</option>
+                  <option value="fit">🌐 Vista general (Ajustar)</option>
+                  {gruposNivelActual.length > 0 && (
+                    <optgroup label="Zonas del nivel actual">
+                      {gruposNivelActual.map((g) => (
+                        <option key={`opt-zone-${g.id}`} value={g.id}>
+                          {g.name} ({TYPES[g.type]?.title})
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                </select>
+
+                <button
+                  type="button"
+                  className="btn"
+                  id="btnVistaGeneralCad"
+                  data-testid="btnVistaGeneralCad"
+                  title="Encuadre completo del complejo"
+                  onClick={() => calcularAjusteVistaCad(true)}
+                >
+                  🌐 Vista general
+                </button>
+
+                <button
+                  type="button"
+                  className={`btn ${modoEnfoqueCad ? 'primary active' : ''}`}
+                  id="btnModoEnfoqueCad"
+                  data-testid="btnModoEnfoqueCad"
+                  title={modoEnfoqueCad ? 'Salir de Modo Enfoque' : 'Modo Enfoque (Ampliar visor CAD)'}
+                  onClick={() => {
+                    const nuevo = !modoEnfoqueCad;
+                    setModoEnfoqueCad(nuevo);
+                    if (nuevo) {
+                      setPanelIzquierdoColapsado(true);
+                      setPanelDerechoColapsado(true);
+                    } else {
+                      setPanelIzquierdoColapsado(false);
+                      setPanelDerechoColapsado(false);
+                    }
+                  }}
+                >
+                  {modoEnfoqueCad ? '⛶ Salir de enfoque' : '⛶ Modo Enfoque'}
+                </button>
               </div>
             </div>
 
@@ -5231,13 +5681,115 @@ function ContenidoInventarioDeposito() {
                     ref={canvasFloorRef}
                     role="img"
                     aria-label="Plano interactivo compuesto por cuadrados. Arrastra para seleccionar celdas"
+                    style={{
+                      cursor:
+                        espacioPresionado || modoHerramienta === 'pan'
+                          ? 'grab'
+                          : modoHerramienta === 'brush'
+                            ? 'crosshair'
+                            : 'default',
+                    }}
                     onPointerDown={manejarPointerDownCad}
                     onPointerMove={manejarPointerMoveCad}
                     onPointerUp={manejarPointerUpCad}
                     onPointerCancel={manejarPointerUpCad}
+                    onDoubleClick={(e) => {
+                      if (!canvasFloorRef.current || !almacenActivo) return;
+                      const hit = obtenerIndiceDesdePuntero(canvasFloorRef.current, e);
+                      if (hit !== null && mapeoGruposPorCelda[hit]) {
+                        enfocarZona(mapeoGruposPorCelda[hit].id);
+                      }
+                    }}
                   />
                 </div>
               </div>
+
+              {/* MINIMAPA COMPACTO FLOTANTE DE NAVEGACIÓN (HAL-065) */}
+              {minimapaVisible && (
+                <div id="cadMinimap" data-testid="cadMinimap" className="cad-minimap" aria-label="Minimapa de navegación">
+                  <div className="cad-minimap-header">
+                    <span>Minimapa</span>
+                    <button
+                      type="button"
+                      id="btnToggleMinimap"
+                      data-testid="btnToggleMinimap"
+                      className="minimap-close-btn"
+                      title="Ocultar minimapa"
+                      onClick={() => setMinimapaVisible(false)}
+                    >
+                      ✕
+                    </button>
+                  </div>
+                  <svg
+                    viewBox={`0 0 ${COLS} ${ROWS}`}
+                    className="cad-minimap-svg"
+                    onClick={(e) => {
+                      const rect = e.currentTarget.getBoundingClientRect();
+                      const clickXRatio = (e.clientX - rect.left) / rect.width;
+                      const clickYRatio = (e.clientY - rect.top) / rect.height;
+                      const el = scrollViewportRef.current;
+                      const canvas = canvasFloorRef.current;
+                      if (!el || !canvas) return;
+                      const targetX = clickXRatio * canvas.width + 34 - el.clientWidth / 2;
+                      const targetY = clickYRatio * canvas.height + 34 - el.clientHeight / 2;
+                      el.scrollTo({ left: Math.max(0, targetX), top: Math.max(0, targetY), behavior: 'smooth' });
+                    }}
+                  >
+                    <rect x="0" y="0" width={COLS} height={ROWS} fill="#f1f5f9" stroke="#94a3b8" strokeWidth="0.8" />
+                    {gruposNivelActual.map((g) => {
+                      if (!g.cells.length) return null;
+                      const coords = g.cells.map((ci) => [Math.floor(ci / COLS), ci % COLS]);
+                      const minr = Math.min(...coords.map((x) => x[0]));
+                      const maxr = Math.max(...coords.map((x) => x[0]));
+                      const minc = Math.min(...coords.map((x) => x[1]));
+                      const maxc = Math.max(...coords.map((x) => x[1]));
+                      return (
+                        <rect
+                          key={`mini-${g.id}`}
+                          x={minc}
+                          y={minr}
+                          width={maxc - minc + 1}
+                          height={maxr - minr + 1}
+                          fill={TYPES[g.type]?.color || '#94a3b8'}
+                          opacity={g.id === grupoActivoId ? 0.95 : 0.60}
+                        />
+                      );
+                    })}
+                    {(() => {
+                      const el = scrollViewportRef.current;
+                      const canvas = canvasFloorRef.current;
+                      if (!el || !canvas || canvas.width === 0 || canvas.height === 0) return null;
+                      const camX = Math.max(0, (el.scrollLeft - 34) / canvas.width) * COLS;
+                      const camY = Math.max(0, (el.scrollTop - 34) / canvas.height) * ROWS;
+                      const camW = Math.min(COLS, (el.clientWidth / canvas.width) * COLS);
+                      const camH = Math.min(ROWS, (el.clientHeight / canvas.height) * ROWS);
+                      return (
+                        <rect
+                          x={camX}
+                          y={camY}
+                          width={Math.max(4, camW)}
+                          height={Math.max(4, camH)}
+                          fill="rgba(37, 99, 235, 0.2)"
+                          stroke="#2563eb"
+                          strokeWidth="1.2"
+                        />
+                      );
+                    })()}
+                  </svg>
+                </div>
+              )}
+              {!minimapaVisible && (
+                <button
+                  type="button"
+                  id="btnToggleMinimap"
+                  data-testid="btnToggleMinimap"
+                  className="btn-show-minimap"
+                  title="Mostrar minimapa"
+                  onClick={() => setMinimapaVisible(true)}
+                >
+                  🗺 Minimapa
+                </button>
+              )}
             </div>
 
             <div className="viewport-footer">
@@ -5309,10 +5861,20 @@ function ContenidoInventarioDeposito() {
         </section>
 
         {/* INSPECTOR LATERAL CAD */}
-        <aside className="inspector">
+        <aside className={`inspector ${panelDerechoColapsado ? 'colapsada' : ''}`}>
           <section className="card pad">
             <div className="line-title">
               <h3>Propiedades del área</h3>
+              <button
+                type="button"
+                id="btnTogglePanelDerecho"
+                data-testid="btnTogglePanelDerecho"
+                className="panel-collapse-btn"
+                title="Ocultar inspector"
+                onClick={() => setPanelDerechoColapsado(true)}
+              >
+                Ocultar ▶
+              </button>
               <span className="pill" id="inspectorMode">
                 {grupoActivoId
                   ? 'Grupo definido'
@@ -5461,6 +6023,16 @@ function ContenidoInventarioDeposito() {
                           </button>
                           <button
                             className="btn btn-wide"
+                            id="btnCentrarZonaEnPlano"
+                            data-testid="btnCentrarZonaEnPlano"
+                            style={{ marginTop: '8px', color: '#16a34a', borderColor: '#86efac' }}
+                            type="button"
+                            onClick={() => enfocarZona(g.id)}
+                          >
+                            🎯 Centrar en plano
+                          </button>
+                          <button
+                            className="btn btn-wide"
                             id="editGeometryBtn"
                             style={{ marginTop: '8px', color: '#0284c7', borderColor: '#38bdf8' }}
                             type="button"
@@ -5533,6 +6105,19 @@ function ContenidoInventarioDeposito() {
                       <span>
                         {area.cells.length} celdas · {typ.title}
                       </span>
+                    </button>
+                    <button
+                      type="button"
+                      id={`btnEnfocarZona-${area.id}`}
+                      data-testid={`btnEnfocarZona-${area.id}`}
+                      className="layer-target-btn"
+                      title="Enfocar zona en el plano"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        enfocarZona(area.id);
+                      }}
+                    >
+                      🎯
                     </button>
                     <button
                       type="button"
@@ -7692,6 +8277,131 @@ function ContenidoInventarioDeposito() {
           max-width: 1920px;
           width: 100%;
           margin: 0 auto;
+          transition: grid-template-columns 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .main-shell.panel-izq-colapsado {
+          grid-template-columns: 0px minmax(390px, 1fr) 310px !important;
+        }
+        .main-shell.panel-der-colapsado {
+          grid-template-columns: 246px minmax(390px, 1fr) 0px !important;
+        }
+        .main-shell.panel-izq-colapsado.panel-der-colapsado,
+        .main-shell.modo-enfoque {
+          grid-template-columns: 1fr !important;
+        }
+        .sidebar.colapsada,
+        .inspector.colapsada {
+          display: none !important;
+        }
+        .panel-collapse-btn {
+          border: 1px solid #d1d5db;
+          background: var(--surface);
+          border-radius: 6px;
+          cursor: pointer;
+          font-size: 11px;
+          font-weight: 600;
+          padding: 3px 7px;
+          color: var(--secondary);
+          margin-left: auto;
+          transition: background 0.15s;
+        }
+        .panel-collapse-btn:hover {
+          background: #e2e8f0;
+        }
+        .dark .panel-collapse-btn {
+          border-color: #374151;
+        }
+        .floating-panel-toggle {
+          position: fixed;
+          top: 48%;
+          z-index: 45;
+          background: #1e3a8a;
+          color: #ffffff;
+          border: 1px solid #3b82f6;
+          border-radius: 6px;
+          padding: 8px 6px;
+          font-size: 11px;
+          font-weight: 750;
+          cursor: pointer;
+          box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2);
+          display: flex;
+          align-items: center;
+          gap: 4px;
+        }
+        .floating-panel-toggle.left {
+          left: 6px;
+        }
+        .floating-panel-toggle.right {
+          right: 6px;
+        }
+        .cad-minimap {
+          position: absolute;
+          bottom: 24px;
+          right: 24px;
+          width: 140px;
+          background: var(--surface);
+          border: 1px solid var(--line);
+          border-radius: 10px;
+          box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+          padding: 8px;
+          z-index: 35;
+          user-select: none;
+        }
+        .cad-minimap-header {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          font-size: 11px;
+          font-weight: 750;
+          margin-bottom: 6px;
+          color: var(--secondary);
+        }
+        .minimap-close-btn {
+          border: none;
+          background: transparent;
+          cursor: pointer;
+          font-size: 11px;
+          color: var(--secondary);
+        }
+        .cad-minimap-svg {
+          width: 100%;
+          height: 140px;
+          border-radius: 6px;
+          cursor: pointer;
+          display: block;
+          background: #f8fafc;
+        }
+        .dark .cad-minimap-svg {
+          background: #0f172a;
+        }
+        .btn-show-minimap {
+          position: absolute;
+          bottom: 24px;
+          right: 24px;
+          background: var(--surface);
+          border: 1px solid var(--line);
+          border-radius: 8px;
+          padding: 6px 10px;
+          font-size: 11px;
+          font-weight: 700;
+          color: var(--secondary);
+          cursor: pointer;
+          z-index: 35;
+          box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+        }
+        .layer-target-btn {
+          border: none;
+          background: transparent;
+          cursor: pointer;
+          padding: 4px 6px;
+          border-radius: 6px;
+          font-size: 13px;
+          opacity: 0.7;
+          transition: opacity 0.15s;
+        }
+        .layer-target-btn:hover {
+          opacity: 1;
+          background: rgba(37, 99, 235, 0.1);
         }
         .sidebar,
         .inspector {

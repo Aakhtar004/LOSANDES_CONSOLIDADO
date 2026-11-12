@@ -1,0 +1,457 @@
+[
+  {
+    "id": "A01",
+    "grupo": "Visualización",
+    "descripcion": "Apertura exitosa de la vista Diseñador CAD (#cadView)",
+    "estado": "APROBADO",
+    "detalle": ""
+  },
+  {
+    "id": "A02",
+    "grupo": "Visualización",
+    "descripcion": "Contorno general 59 × 71 m (118 × 142 celdas)",
+    "estado": "APROBADO",
+    "detalle": "59 × 71 m · resolución de 0,50 m · 118 × 142 celdas"
+  },
+  {
+    "id": "A03",
+    "grupo": "Visualización",
+    "descripcion": "Estado inicial fit-to-view autoajustado",
+    "estado": "APROBADO",
+    "detalle": "Zoom: 13 %"
+  },
+  {
+    "id": "A04",
+    "grupo": "Visualización",
+    "descripcion": "Lienzo Canvas #floorCanvas visible con bounding box válido",
+    "estado": "APROBADO",
+    "detalle": "354x426 px"
+  },
+  {
+    "id": "A05",
+    "grupo": "Visualización",
+    "descripcion": "Ausencia de doble scrollbar horizontal en el workspace",
+    "estado": "APROBADO",
+    "detalle": ""
+  },
+  {
+    "id": "A06",
+    "grupo": "Visualización",
+    "descripcion": "Renderizado de etiquetas anticolisión y LOD adaptativo",
+    "estado": "APROBADO",
+    "detalle": "Captura 01 generada"
+  },
+  {
+    "id": "A07",
+    "grupo": "Visualización",
+    "descripcion": "Representación geométrica y visual de zonas en Sector Central (SC)",
+    "estado": "APROBADO",
+    "detalle": ""
+  },
+  {
+    "id": "B01",
+    "grupo": "Navegación",
+    "descripcion": "Enfoque inteligente de Galpón C",
+    "estado": "APROBADO",
+    "detalle": "Zoom enfocado: 0.125"
+  },
+  {
+    "id": "B02",
+    "grupo": "Navegación",
+    "descripcion": "Enfoque inteligente de Galpón B",
+    "estado": "APROBADO",
+    "detalle": "Zoom enfocado: 0.271"
+  },
+  {
+    "id": "B03",
+    "grupo": "Navegación",
+    "descripcion": "Enfoque inteligente de Almacén A",
+    "estado": "APROBADO",
+    "detalle": "Zoom enfocado: 0.271"
+  },
+  {
+    "id": "B04",
+    "grupo": "Navegación",
+    "descripcion": "Enfoque inteligente de Almacén D",
+    "estado": "APROBADO",
+    "detalle": "Zoom enfocado: 0.395"
+  },
+  {
+    "id": "B05",
+    "grupo": "Navegación",
+    "descripcion": "Enfoque inteligente de Sector Central SC",
+    "estado": "APROBADO",
+    "detalle": "Zoom enfocado: 0.264"
+  },
+  {
+    "id": "B06",
+    "grupo": "Navegación",
+    "descripcion": "Enfoque inteligente de Estiba Principal SC",
+    "estado": "APROBADO",
+    "detalle": "Zoom enfocado: 0.286"
+  },
+  {
+    "id": "B07",
+    "grupo": "Navegación",
+    "descripcion": "Enfoque inteligente de Plataforma C-2A (Piso 2)",
+    "estado": "APROBADO",
+    "detalle": "Zoom enfocado: 0.341"
+  },
+  {
+    "id": "B08",
+    "grupo": "Navegación",
+    "descripcion": "Enfoque inteligente de Plataforma C-2B (Piso 2)",
+    "estado": "APROBADO",
+    "detalle": "Zoom enfocado: 0.125"
+  },
+  {
+    "id": "B09",
+    "grupo": "Navegación",
+    "descripcion": "Retorno instantáneo a vista general (#btnVistaGeneralCad)",
+    "estado": "APROBADO",
+    "detalle": "Zoom: 0.125"
+  },
+  {
+    "id": "B10",
+    "grupo": "Navegación",
+    "descripcion": "Precisión geométrica y consistencia de cámara tras navegación",
+    "estado": "APROBADO",
+    "detalle": ""
+  },
+  {
+    "id": "C01",
+    "grupo": "Animaciones",
+    "descripcion": "Incremento de zoom suave y predecible",
+    "estado": "APROBADO",
+    "detalle": ""
+  },
+  {
+    "id": "C02",
+    "grupo": "Animaciones",
+    "descripcion": "Desplazamiento suave con desaceleración en scrollViewport",
+    "estado": "APROBADO",
+    "detalle": ""
+  },
+  {
+    "id": "C03",
+    "grupo": "Animaciones",
+    "descripcion": "Cancelación ordenada de transición ante interrupción del operador",
+    "estado": "APROBADO",
+    "detalle": ""
+  },
+  {
+    "id": "C04",
+    "grupo": "Animaciones",
+    "descripcion": "Transición encadenada entre dos zonas sin saltos de escala",
+    "estado": "APROBADO",
+    "detalle": ""
+  },
+  {
+    "id": "C05",
+    "grupo": "Animaciones",
+    "descripcion": "Soporte de prefers-reduced-motion con transiciones inmediatas",
+    "estado": "APROBADO",
+    "detalle": ""
+  },
+  {
+    "id": "C06",
+    "grupo": "Animaciones",
+    "descripcion": "Cero errores críticos de JavaScript en la consola del navegador",
+    "estado": "APROBADO",
+    "detalle": ""
+  },
+  {
+    "id": "D01",
+    "grupo": "Interacción",
+    "descripcion": "Zoom con rueda del ratón hacia arriba amplía el mapa",
+    "estado": "APROBADO",
+    "detalle": "0.125 -> 0.15"
+  },
+  {
+    "id": "D02",
+    "grupo": "Interacción",
+    "descripcion": "Zoom centrado en el punto del cursor sin derivas diagonales",
+    "estado": "APROBADO",
+    "detalle": ""
+  },
+  {
+    "id": "D03",
+    "grupo": "Interacción",
+    "descripcion": "Pan con herramienta Mano (#modePan) desplaza el viewport",
+    "estado": "APROBADO",
+    "detalle": ""
+  },
+  {
+    "id": "D04",
+    "grupo": "Interacción",
+    "descripcion": "Atajo de Barra Espaciadora activa temporalmente cursor Mano",
+    "estado": "APROBADO",
+    "detalle": ""
+  },
+  {
+    "id": "D05",
+    "grupo": "Interacción",
+    "descripcion": "Selección interactiva de zona abre inspector lateral con datos",
+    "estado": "APROBADO",
+    "detalle": "Plataforma C-2A (Piso 2)"
+  },
+  {
+    "id": "D06",
+    "grupo": "Interacción",
+    "descripcion": "Conmutación precisa entre modo navegación y modo edición",
+    "estado": "APROBADO",
+    "detalle": ""
+  },
+  {
+    "id": "D07",
+    "grupo": "Interacción",
+    "descripcion": "Garantía de no selección accidental de celdas durante paneo",
+    "estado": "APROBADO",
+    "detalle": "0 celdas alteradas"
+  },
+  {
+    "id": "D08",
+    "grupo": "Interacción",
+    "descripcion": "Correspondencia exacta entre coordenadas de puntero y cuadrantes",
+    "estado": "APROBADO",
+    "detalle": "Fila 72 · Columna 60 · Rectángulo"
+  },
+  {
+    "id": "E01",
+    "grupo": "Workspace",
+    "descripcion": "Contracción del panel izquierdo (#btnTogglePanelIzquierdo)",
+    "estado": "APROBADO",
+    "detalle": ""
+  },
+  {
+    "id": "E02",
+    "grupo": "Workspace",
+    "descripcion": "Expansión del panel izquierdo mediante pestaña flotante",
+    "estado": "APROBADO",
+    "detalle": ""
+  },
+  {
+    "id": "E03",
+    "grupo": "Workspace",
+    "descripcion": "Contracción del inspector derecho (#btnTogglePanelDerecho)",
+    "estado": "APROBADO",
+    "detalle": ""
+  },
+  {
+    "id": "E04",
+    "grupo": "Workspace",
+    "descripcion": "Expansión del inspector derecho mediante pestaña flotante",
+    "estado": "APROBADO",
+    "detalle": ""
+  },
+  {
+    "id": "E05",
+    "grupo": "Workspace",
+    "descripcion": "Activación del Modo Enfoque (#btnModoEnfoqueCad, 100% visor)",
+    "estado": "APROBADO",
+    "detalle": "Captura 02 generada"
+  },
+  {
+    "id": "E06",
+    "grupo": "Workspace",
+    "descripcion": "Desactivación del Modo Enfoque y restauración de paneles",
+    "estado": "APROBADO",
+    "detalle": ""
+  },
+  {
+    "id": "E07",
+    "grupo": "Workspace",
+    "descripcion": "Estabilidad del centro de cámara ante plegado/desplegado de paneles",
+    "estado": "APROBADO",
+    "detalle": ""
+  },
+  {
+    "id": "E08",
+    "grupo": "Workspace",
+    "descripcion": "Persistencia y carga limpia del visor CAD tras recarga F5",
+    "estado": "APROBADO",
+    "detalle": ""
+  },
+  {
+    "id": "F01",
+    "grupo": "Geometría",
+    "descripcion": "Dimensiones físicas exactas 59 × 71 m (4.189 m²)",
+    "estado": "APROBADO",
+    "detalle": "59 × 71 m · resolución de 0,50 m · 118 × 142 celdas"
+  },
+  {
+    "id": "F02",
+    "grupo": "Geometría",
+    "descripcion": "Zonificación interna verificada (19 áreas en planta baja)",
+    "estado": "APROBADO",
+    "detalle": ""
+  },
+  {
+    "id": "F03",
+    "grupo": "Geometría",
+    "descripcion": "Puertas de acceso vehicular de 5 m de ancho (tipo rampa)",
+    "estado": "APROBADO",
+    "detalle": ""
+  },
+  {
+    "id": "F04",
+    "grupo": "Geometría",
+    "descripcion": "Pasillos centrales longitudinales de 4 m en Galpones C y B",
+    "estado": "APROBADO",
+    "detalle": ""
+  },
+  {
+    "id": "F05",
+    "grupo": "Geometría",
+    "descripcion": "Carriles de circulación de camiones de 5 m (Línea C y B)",
+    "estado": "APROBADO",
+    "detalle": ""
+  },
+  {
+    "id": "F06",
+    "grupo": "Geometría",
+    "descripcion": "Presencia de bahías de estiba autorizadas para mercancía",
+    "estado": "APROBADO",
+    "detalle": ""
+  },
+  {
+    "id": "F07",
+    "grupo": "Geometría",
+    "descripcion": "Topología estricta: ninguna celda pertenece a dos grupos a la vez",
+    "estado": "APROBADO",
+    "detalle": "0 solapamientos"
+  },
+  {
+    "id": "F08",
+    "grupo": "Geometría",
+    "descripcion": "Inmutabilidad de datos: cambios de cámara no ensucian el plano (Plano al día)",
+    "estado": "APROBADO",
+    "detalle": ""
+  },
+  {
+    "id": "F09",
+    "grupo": "Geometría",
+    "descripcion": "Alineación y calibración de reglas métricas X (59m) e Y (71m)",
+    "estado": "APROBADO",
+    "detalle": ""
+  },
+  {
+    "id": "F10",
+    "grupo": "Geometría",
+    "descripcion": "Consistencia geométrica con plano_almacenes_sc_zona_superior.html",
+    "estado": "APROBADO",
+    "detalle": "Escala 10 SVG = 1 metro verificada"
+  },
+  {
+    "id": "G01",
+    "grupo": "Regresión",
+    "descripcion": "Limpieza de selección y herramientas de edición disponibles",
+    "estado": "APROBADO",
+    "detalle": ""
+  },
+  {
+    "id": "G06",
+    "grupo": "Regresión",
+    "descripcion": "Regla de Negocio RN-08: protección de cuadrantes con mercancía",
+    "estado": "APROBADO",
+    "detalle": ""
+  },
+  {
+    "id": "G07",
+    "grupo": "Regresión",
+    "descripcion": "Conmutación fluida Piso 1 ↔ Piso 2 sin errores",
+    "estado": "APROBADO",
+    "detalle": ""
+  },
+  {
+    "id": "G08",
+    "grupo": "Regresión",
+    "descripcion": "Transición a Pestaña 1 (Plano Operativo #v4MapCanvas)",
+    "estado": "APROBADO",
+    "detalle": ""
+  },
+  {
+    "id": "G09",
+    "grupo": "Regresión",
+    "descripcion": "Ubicación de mercancía en capa física ámbar (#efb151)",
+    "estado": "APROBADO",
+    "detalle": ""
+  },
+  {
+    "id": "G10",
+    "grupo": "Regresión",
+    "descripcion": "Salidas parciales con mantenimiento de saldos disponibles",
+    "estado": "APROBADO",
+    "detalle": ""
+  },
+  {
+    "id": "G11",
+    "grupo": "Regresión",
+    "descripcion": "Salida completa y desacople documental COR-08",
+    "estado": "APROBADO",
+    "detalle": ""
+  },
+  {
+    "id": "G12",
+    "grupo": "Regresión",
+    "descripcion": "Navegación e integración con Archivo Documental (/archivo-documental)",
+    "estado": "APROBADO",
+    "detalle": ""
+  },
+  {
+    "id": "G13",
+    "grupo": "Regresión",
+    "descripcion": "Conservación de integridad binaria de adjuntos PDF de ingreso y salida",
+    "estado": "APROBADO",
+    "detalle": ""
+  },
+  {
+    "id": "G14",
+    "grupo": "Regresión",
+    "descripcion": "REGLA IRREVERSIBLE: Cero tarjetas KPI en M06 verificado",
+    "estado": "APROBADO",
+    "detalle": "count = 0"
+  },
+  {
+    "id": "H01",
+    "grupo": "Responsive",
+    "descripcion": "Ajuste fluido en resolución 1920x1080 (1920×1080)",
+    "estado": "APROBADO",
+    "detalle": ""
+  },
+  {
+    "id": "H02",
+    "grupo": "Responsive",
+    "descripcion": "Ajuste fluido en resolución 1366x768 (1366×768)",
+    "estado": "APROBADO",
+    "detalle": ""
+  },
+  {
+    "id": "H03",
+    "grupo": "Responsive",
+    "descripcion": "Ajuste fluido en resolución 1024x768 (1024×768)",
+    "estado": "APROBADO",
+    "detalle": ""
+  },
+  {
+    "id": "H04",
+    "grupo": "Responsive",
+    "descripcion": "Ajuste fluido en resolución 390x844_movil (390×844)",
+    "estado": "APROBADO",
+    "detalle": ""
+  },
+  {
+    "id": "H05",
+    "grupo": "Responsive",
+    "descripcion": "Legibilidad y contraste en Tema Oscuro (dark mode)",
+    "estado": "APROBADO",
+    "detalle": "Captura 03 generada"
+  },
+  {
+    "id": "H06",
+    "grupo": "Responsive",
+    "descripcion": "Legibilidad y contraste en Tema Claro (light mode)",
+    "estado": "APROBADO",
+    "detalle": "Captura 04 generada"
+  }
+]
