@@ -56,3 +56,6 @@ Base_Datos_Gestion_Operativa_v06/backups/
 000748_25_26*.pdf
 
 evidencias_playwright_ciclo_completo_pdf/*.pdf
+
+# Evidencias locales de pruebas Playwright HAL-067 (capturas y reportes locales)
+evidencias_playwright_m03_paridad/

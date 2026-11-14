@@ -1,8 +1,8 @@
 # Estado de Implementación
 
-**Última actualización:** 12 de noviembre de 2026
-**Rama activa:** `feature/m03-cad-navegacion-ux-v01` (creada desde `feature/m03-cad-complejo-unico-v01` `5d35f35`)
-**Fase actual:** **REDISEÑO ERGONÓMICO DEL DISEÑADOR CAD M03, NAVEGACIÓN ESPACIAL INTELIGENTE, PANELES RETRÁCTILES, MODO ENFOQUE, MINIMAPA Y CORRECCIÓN DE ETIQUETAS (HAL-065): VALIDADO AL 100% CON PLAYWRIGHT (65/65 EN SUITE CAD UX + 33/33 EN COMPLEJO ÚNICO + 14/14 EN M06 ICONOGRAFÍA)**
+**Última actualización:** 14 de noviembre de 2026
+**Rama activa:** `feature/m03-paridad-mapas-correcciones-v01` (creada desde `408e3ca`, continuidad sobre HAL-065 `ff1b90e`)
+**Fase actual:** **PARIDAD TOTAL PLANO OPERATIVO / CAD, CERO DUPLICACIÓN ENTRE PISOS Y CERTIFICACIÓN OPERATIVA DE FRANJA SUPERIOR DE ESTIBA SC (`HAL-067`): VALIDADO AL 100% CON PLAYWRIGHT (`67/67` EN `tests_playwright_m03_paridad_integral.py` + `tsc --noEmit` EXIT 0)**
 
 ---
 
@@ -23,6 +23,7 @@
 | **M03 — Diseñador CAD & Reglas de Estiba (RN-01..RN-10)** | **Validado** | Selección Rectángulo/Pincel/Pan, cotas geométricas exactas (`12,75 m`) vs cuadrantes completos (`0,50 × 0,50 m`), segundo piso parcial `C-2A` (`184,875 m²`) y `C-2B` (`159,375 m²`) en Almacén C (`C-P01`..`C-P12`), validación `estiba` (`HAL-053`) y protección `RN-08`. | Validado en `tests_playwright_cuatro_almacenes_m03_m06.py` (`35/35`), `tests_playwright_estiba_reglas.py` (`18/18`) y `tests_playwright_verificacion_final.py` (`31/31`). |
 | **M03 — Complejo Único CAD 59 × 71 m (ALM-LOA-COMPLEJO)** | **Validado** | Almacén general unificado (`59 × 71 m = 4.189 m²`, 118 × 142 celdas), 2 pisos, 21 zonas activas (Galpón C, Galpón B, Almacén D, Almacén A, Sector Central SC, Oficinas OF, 4 puertas de 5m, carriles de camión y plataformas superiores C-2A y C-2B), 0 almacenes subsidiarios, persistencia F5 y cumplimiento estricto RN-01. | Validado en `tests_playwright_cad_complejo_unico_los_andes.py` (33/33, 100% UI, exit code 0) con capturas de evidencia de Piso 1 y Piso 2. |
 | **M03 — Rediseño Ergonómico CAD, Navegación Inteligente y Modo Enfoque (HAL-065)** | **Validado** | Zoom centrado en cursor del ratón (wheel), paneo con herramienta Mano / barra espaciadora / botón central, enfoque animado suave (enfocarZona) con escala óptima y conmutación de piso, paneles laterales retráctiles, Modo Enfoque (100% visor), minimapa vectorial interactivo con ventana de cámara, algoritmo anticolisión de etiquetas en baricentro geométrico con LOD adaptativo y auditoría SC. | Validado al 100% en `tests_playwright_cad_navegacion_ux_v01.py` (65/65 aprobados, exit code 0) con 4 capturas en `evidencias_playwright_cad_ux/`. |
+| **M03 — Paridad `1. Plano & Cuadrantes` ↔ CAD, Pisos sin Duplicación y Estiba Superior SC (HAL-067)** | **Validado** | Paridad completa en `#v4MapCanvas` (autoajuste `1920/1366/1024/390`, `wheel` centrado en cursor con `ResizeObserver` en `[tabActiva, cargando, almacenActivoId]`, `Space`/botón central/Mano sin selecciones accidentales, `#v4SelectEnfocarZona`, `#v4VistaGeneral`, `#v4Minimap`, panel colapsable y `#btnModoEnfoqueOp`), puente `window.__m03` sincronizado, `0` duplicaciones en 10 ciclos `P1 ↔ P2` (`20` P1 / `2` P2), preservación de coordenadas continuas (`X=17.25, Y=35.0, 24.5×2.2 m = 53.9 m²`, `196` celdas) al editar CAD, desbloqueo de `?modo=asignar` tras registro y recuperación operativa real de `Franja Superior de Estiba SC` en `ALM-LOA-COMPLEJO`. | Validado al 100% en `tests_playwright_m03_paridad_integral.py` (**67/67 checks APROBADOS**, `A01–E12`, `0` errores consola), capturas `01`–`10` verificadas y `0` celdas activas PW residuales en PostgreSQL. |
 | **M03 — Sincronización de Alias en Liberación CAD (`72ab3fa`)** | **Validado** | `sincronizarGruposPorPiso` en `page.tsx`, limpieza de zonas huérfanas en `almacenes.repositorio.ts` y selección/liberación con ratón real sin `window.__m03`. | Validado en `tests_playwright_verificacion_final.py` (`CAD-01`..`CAD-05`, `07_cad_zona_creada.png`, `08_cad_zona_liberada.png`, persistencia tras F5). |
 | **M03 — Ocupación Permanente vs. Localización GPS (P0-01)** | **Validado** | Capa física ámbar `#efb151` desacoplada del pulso azul GPS, contorno de zona 4px `#1d4ed8`, badge de zona, auto-zoom y persistencia tras F5. | Validado en `tests_playwright_verificacion_final.py` (`GPS-01`..`GPS-03`, `10_gps_auto_zoom_enfocado.png`, `11_gps_persistencia_f5.png`) y `tests_playwright_persistencia_gps.py`. |
 | **M03 — Salidas Parciales/Totales & Mapa Dual (P0-02 / COR-02)** | **Validado** | Modal dual `#mapaInteractivoSalida`, 3 vistas (`Contexto del Almacén`, `Sólo Lote`, `Plano Completo` con `pointer-events` desbloqueados `HAL-055`), validación negativa (`SAL-04`), salida parcial/total y desacople documental (`COR-08`). | Validado en `tests_playwright_verificacion_final.py` (`SAL-01`..`SAL-06`, `12_modal_salida_contexto_almacen.png`, `13_salida_lienzo_principal.png`). |
@@ -468,3 +469,20 @@
       - `tests_playwright_cad_complejo_unico_los_andes.py`: **33/33 escenarios aprobados al 100% (Exit Code 0)**.
       - Capturas generadas: `evidencia_cad_complejo_los_andes_piso1.png` y `evidencia_cad_complejo_los_andes_piso2.png`.
       - Suites de regresión: `tests_playwright_m06_iconografia_filtros.py` (**14/14**) y `tests_playwright_ciclo_completo_ingreso_salida_pdf.py` (**16/16**).
+
+
+24. **Paridad Operativa Plano & Cuadrantes ↔ Diseñador CAD, Cero Duplicación Entre Pisos y Recuperación de Estiba Superior SC (`HAL-067`, 14/11/2026):**
+    - **Paridad de Navegación y UX en `1. Plano & Cuadrantes` (`#v4MapCanvas`):**
+      - Autoajuste bidimensional inicial en `1920×1080` (`ratioH=0.93`) y `1366×768` (`ratioH=0.92`).
+      - Corrección en `inventario-deposito/page.tsx` de las dependencias `[tabActiva, cargando, almacenActivoId]` en `ResizeObserver` y `handleWheel` más doble `requestAnimationFrame` para zoom centrado en cursor (`drift=0.03` celdas).
+      - Paneo sin mutación de selección con `Space` (`e.preventDefault()` en `keydown` y `keyup`), botón central y herramienta Mano (`#v4ToolPan`).
+      - Enfoque contextual (`#v4SelectEnfocarZona`), botón `#v4VistaGeneral`, minimapa `#v4Minimap` sincronizado, panel de registro colapsable (`#btnTogglePanelRegistroOp`) y Modo Enfoque (`#btnModoEnfoqueOp`) conservando formulario y celdas seleccionadas.
+    - **Eliminación de Duplicación Entre Pisos y Fidelidad Geométrica CAD:**
+      - `10` ciclos consecutivos `Piso 1 ↔ Piso 2` verificados sin duplicación de nodos/IDs/celdas en CAD y en Operativo (`20` zonas P1 / `2` zonas P2 invariantes).
+      - Preservación de coordenadas continuas `xInicioM`/`yInicioM` en `guardarGrupoModalCad` al editar propiedades sin alterar celdas (evitando redondeo `17.25, 35.0 → 17, 35.5`).
+      - Puente `window.__m03` sincronizado en render y limpieza de `?modo=asignar` tras `manejarSubmitIngreso` (`router.replace` + `enAsignacionActiva`) para abrir `.v4-context-card` sobre celdas ocupadas ámbar.
+    - **Recuperación Operativa y Certificación de `Franja Superior de Estiba SC`:**
+      - Zona operativa independiente en `ALM-LOA-COMPLEJO`: `tipo='estiba'`, `X=17.25..41.75 m`, `Y=35.00..37.20 m`, dimensiones `24,50 × 2,20 m` (`53,90 m²` geométricos, `196` cuadrantes completos de `0,50 m`), independiente de `Franja Maniobra y Giros SC` (`490` celdas) y carriles C/B (`700` celdas c/u) con `0` celdas solapadas y `0` celdas activas PW residuales en PostgreSQL.
+    - **Certificación Playwright y Compilación:**
+      - `npx tsc --noEmit` en `gestion-operativa-web`: exit code `0`.
+      - `tests_playwright_m03_paridad_integral.py`: **67/67 comprobaciones APROBADAS** (`A01–A19`, `B01–B12`, `C01–C12`, `D01–D12`, `E01–E12`, `0` errores de consola), verificando ciclo completo `M06 ↔ M03` (`TEST-PW-HAL067-82253`), ámbar `RGB=214,167,99`, tarjeta GPS, salida parcial/total con PDFs, iconografía Lucide de flujo M06, `0` tarjetas KPI en M06, responsive `1920..390`, tema oscuro/claro, foco por teclado y `prefers-reduced-motion: reduce`.

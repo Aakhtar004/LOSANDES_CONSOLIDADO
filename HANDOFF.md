@@ -1,40 +1,40 @@
 # Resumen de Traspaso y Continuidad Operativa (HANDOFF)
 
 **Proyecto:** Sistema de Gestión Operativa — Los Andes de América
-**Versión:** 1.9 (Validación Final HAL-065, Certificación Visual Real, Diagnóstico Geométrico SC HAL-066 y Preparación para Publicar)
-**Fecha de actualización:** 12 de noviembre de 2026
-**Rama activa:** `feature/m03-cad-navegacion-ux-v01`
-**Último commit local confirmado:** ff1b90e (`feat(m03-cad): implementar navegacion espacial inteligente, paneles retractiles, modo enfoque y etiquetas anticolision HAL-065`)
-**Estado actual del proyecto:** Monolito modular (`gestion-operativa-api` NestJS 10 en puerto `4000` + `gestion-operativa-web` Next.js 15 en puerto `3000` + `Base_Datos_Gestion_Operativa_v06` PostgreSQL 17 en puerto `5433`) compilando con `0` errores TypeScript (`tsc --noEmit`). **Validación Final HAL-065 completada exitosamente:**
-1. **Comprobación Visual y Geométrica Real:** 13/13 escenarios aprobados al 100% en `tests_playwright_validacion_final_hal065.py` (vista general, enfoque SC, zoom centrado en cursor, paneo Space+ratón, doble clic, contracción/expansión de paneles, Modo Enfoque, conservación de escala, Piso 1↔2, selección de cuadrantes, etiquetas anticolisión y responsive en 1920×1080, 1366×768 y 390×844) con traza exportada en `evidencias_playwright_cad_ux/trace_validacion_final_hal065.zip`.
-2. **Correcciones Visuales Definitivas:** Pestaña flotante `#btnExpandirPanelIzquierdo` reposicionada de forma relativa dentro de `.main-shell` (x=306px) erradicando solapamiento con el menú global; etiquetas LOD adaptativo actualizadas con siglas concisas (`C-O`, `C-E`, `B-O`, `B-E`, `SC-Est`) eliminando truncamiento `"Esti"`; y sincronización de badges de piso sin leyendas contradictorias.
-3. **Auditoría Sector Central (SC):** Diagnóstico geométrico HAL-066 completado y propuesta SQL correctiva formulada para la Revisión 2 (Borrador), manteniendo intacta la Revisión 1 (Publicada) sin mutaciones destructivas en la BD operativa.
-4. **Regresiones:** 65/65 en `tests_playwright_cad_navegacion_ux_v01.py` y suites históricas verificadas. Regla irreversible de Cero KPIs en M06 y 4 almacenes reales preservados.
+**Versión:** 2.0 (HAL-067: Paridad Total `1. Plano & Cuadrantes` ↔ `3. Diseñador CAD`, Cero Duplicación Entre Pisos y Certificación Operativa de `Franja Superior de Estiba SC`)
+**Fecha de actualización:** 14 de noviembre de 2026
+**Rama activa:** `feature/m03-paridad-mapas-correcciones-v01`
+**Último commit base:** `408e3ca` (siguiente commit local atómico HAL-067 por confirmar sin `git push`)
+**Estado actual del proyecto:** Monolito modular (`gestion-operativa-api` NestJS 10 en puerto `4000` + `gestion-operativa-web` Next.js 15 en puerto `3000` + `Base_Datos_Gestion_Operativa_v06` PostgreSQL 17 en puerto `5433`) compilando con `0` errores TypeScript (`npx tsc --noEmit` en `gestion-operativa-web` exit `0`). **Certificación Integral HAL-067 completada al 100% (`67/67` checks APROBADOS, exit code `0`, `0` errores de consola):**
+1. **Paridad de Navegación y UX en `1. Plano & Cuadrantes` (`#v4MapCanvas`, Grupo A01–A19):** Autoajuste inicial en `1920×1080` (`ratioH=0.93`) y `1366×768` (`ratioH=0.92`), zoom con rueda centrado en cursor (corregida dependencia `[tabActiva, cargando, almacenActivoId]` en `ResizeObserver` y `handleWheel` + doble `rAF`, `drift=0.03` celdas), paneo con `Space` (`e.preventDefault()` en `keyup` y `keydown`) / botón central / herramienta Mano con `0` selecciones accidentales, `#v4SelectEnfocarZona`, `#v4VistaGeneral`, `#v4Minimap`, panel de registro colapsable (`#btnTogglePanelRegistroOp`) y Modo Enfoque (`#btnModoEnfoqueOp`) conservando formulario y selección, rechazo de selección fuera de estiba (Carril Camiones C y Franja Maniobra y Giros SC) y paridad tras `F5`.
+2. **Diseñador CAD, 10 Ciclos Entre Pisos y Cero Duplicación (Grupo B01–B12):** Zoom preservado entre pisos y pestañas, `0` duplicados por ID/nombre/celdas en 10 ciclos consecutivos `P1 ↔ P2` tanto en `#floorCanvas` como en `#v4MapCanvas` (`20` zonas P1 / `2` zonas P2 invariantes), anticolisión de etiquetas, `#cadMinimap`, `#btnModoEnfoqueCad`, persistencia en PostgreSQL (`#exportBtn`) preservando coordenadas continuas `xInicioM/yInicioM` en `guardarGrupoModalCad` al editar propiedades sin alterar celdas, selección precisa `pad=0` y cancelación limpia de temporizadores de enfoque.
+3. **Recuperación Geométrica y Operativa de `Franja Superior de Estiba SC` (Grupo C01–C12):** Reconciliación no destructiva en `ALM-LOA-COMPLEJO` (última revisión guardada `numero_revision = 4` con `20` zonas P1 y `2` zonas P2): `Franja Superior de Estiba SC` (`tipo='estiba'`, `X=17.25..41.75 m`, `Y=35.00..37.20 m`, `24,50 × 2,20 m = 53,90 m²`, `196` cuadrantes de `0,50 m`), independiente de `Franja Maniobra y Giros SC` (`490` celdas) y carriles C/B (`700` celdas c/u) con `0` celdas solapadas; visible/enfocable en CAD y Plano & Cuadrantes, persiste tras `F5` y permite estiba real.
+4. **Ciclo Real M06 ↔ M03 en SC, Responsive y Accesibilidad (Grupos D01–D12 y E01–E12):** Corregido desbloqueo post-registro desde `?modo=asignar` en `manejarSubmitIngreso` (`router.replace` + compuerta `enAsignacionActiva`) para abrir `.v4-context-card` al pulsar celda ocupada ámbar; ciclo completo `TEST-PW-HAL067-82253` (`100` BULTOS en SC → ámbar `RGB=214,167,99` + tarjeta GPS → `#btnVerEnArchivoM06` → salida parcial `40` BULTOS con PDF e iconografía dual M06 verde+naranja → salida total con segundo PDF → flecha roja única M06 en filtro `'salida_completa'`, oculta en `'activos'`, `0` tarjetas KPI, custodia `'Archivado'` intacta COR-08, `PDF (3)` y `0` celdas activas en PostgreSQL tras `F5`). Responsive validado en `1920×1080`, `1366×768`, `1024×768` y `390×844` (overflow `0`), tema oscuro/claro, foco por teclado y `prefers-reduced-motion: reduce`.
 
 ---
 
-## 0. Resumen Ejecutivo de Continuidad Inmediata (Estado Vigente al 12/11/2026)
+## 0. Resumen Ejecutivo de Continuidad Inmediata (Estado Vigente al 14/11/2026)
 
 ### 0.1 Ficha de Control de Sesión
-- **Última tarea ejecutada (HAL-065 / HAL-066):** Validación final focalizada, correcciones visuales ergonómicas, auditoría de SC en PostgreSQL y certificación Playwright:
-  1. **Ajuste Ergonómico CSS/JSX en `page.tsx`:** Posicionamiento relativo de pestañas flotantes `#btnExpandirPanelIzquierdo` y `#btnExpandirPanelDerecho`; siglas LOD en baricentro sin truncamiento; tags dinámicos de piso (`Piso 2 · Segundo Piso...`).
-  2. **Certificación Playwright Focalizada:** Suite `tests_playwright_validacion_final_hal065.py` ejecutada con **13/13 escenarios aprobados al 100% (VF-01 a VF-12B, Exit Code 0)** y generación de 15 capturas en `evidencias_playwright_cad_ux/validacion_final/` más archivo de traza Playwright `.zip`.
-  3. **Diagnóstico Especial SC (HAL-066):** Identificación exacta de las 196 celdas de la franja superior de estiba ($24.5 \times 2.0\text{ m}$) absorbidas en la zona de maniobra de camiones; script SQL correctivo preparado para Revisión 2 (Borrador) sin alterar la BD operativa.
+- **Última tarea ejecutada (`HAL-067`):** Corrección integral de paridad entre `1. Plano & Cuadrantes` y `3. Diseñador CAD & Medidas`, cero duplicación en transiciones `P1 ↔ P2`, recuperación operativa de `Franja Superior de Estiba SC` y certificación Playwright 67/67:
+  1. **Correcciones Frontend (`gestion-operativa-web/src/app/(sistema)/inventario-deposito/page.tsx`):** Paridad de navegación e interacciones en `#v4MapCanvas` (`wheel`, `ResizeObserver`, `Space`, minimapa, panel colapsable, Modo Enfoque, enfoque contextual `#v4SelectEnfocarZona`); sincronización de puente `window.__m03` en render; preservación de `xInicioM`/`yInicioM` continuos en `guardarGrupoModalCad`; limpieza de `?modo=asignar` tras registro exitoso en `manejarSubmitIngreso` y bloqueo condicional `enAsignacionActiva`.
+  2. **Reconciliación Sector Central SC en PostgreSQL (`ALM-LOA-COMPLEJO`):** Creación operativa de `Franja Superior de Estiba SC` (`24,50 × 2,20 m = 53,90 m²`, `196` celdas) desacoplada de `Franja Maniobra y Giros SC` (`490` celdas), verificada con `0` solapamientos y `0` celdas activas residuales tras pruebas.
+  3. **Suite E2E Playwright (`tests_playwright_m03_paridad_integral.py`):** **67/67 comprobaciones APROBADAS** en Chromium real (`A01–E12`, `0` errores de consola), reporte JSON en `evidencias_playwright_m03_paridad/reporte_paridad_hal067.json` (ignorado en `.gitignore`) y 10 capturas visuales inspeccionadas.
 - **Archivos modificados / creados en esta sesión:**
   - **Frontend (`gestion-operativa-web`):**
-    - `src/app/(sistema)/inventario-deposito/page.tsx` (estilos relativos floating-panel-toggle, LOD corto y tags de piso).
-  - **Pruebas y Automatización Playwright:**
-    - `tests_playwright_validacion_final_hal065.py` (Suite completa de validación visual focalizada).
-    - `evidencias_playwright_cad_ux/trace_validacion_final_hal065.zip` (Traza completa Playwright).
-    - `evidencias_playwright_cad_ux/validacion_final/*.png` (15 capturas HD en múltiples resoluciones).
-    - `evidencias_playwright_cad_ux/validacion_final/reporte_validacion_final_hal065.json` (Reporte de aserciones).
+    - `src/app/(sistema)/inventario-deposito/page.tsx`
+  - **Pruebas Playwright & Configuración:**
+    - `tests_playwright_m03_paridad_integral.py`
+    - `.gitignore` (exclusión de `evidencias_playwright_m03_paridad/`)
   - **Gobierno y Trazabilidad:**
-    - `registro-hallazgos.md` (Registro HAL-065 actualizado y HAL-066 creado).
-    - `HANDOFF.md` (Resumen de continuidad v1.9).
+    - `registro-hallazgos.md` (`HAL-067`)
+    - `estado-implementacion.md` (estado `Validado` HAL-067 + sección 24)
+    - `matriz-trazabilidad.md` (trazabilidad `HAL-067`)
+    - `HANDOFF.md` (resumen v2.0)
 - **Próxima acción concreta:**
-  1. Confirmar commit atómico local en rama `feature/m03-cad-navegacion-ux-v01`.
+  1. Verificar commit local atómico en rama `feature/m03-paridad-mapas-correcciones-v01`.
   2. **NO ejecutar `git push`** hasta recibir instrucción expresa del usuario.
-  3. Mantener activos los contenedores y servicios para inspección interactiva.
+  3. Servicios locales activos (`PostgreSQL 5433`, `API 4000`, `Web 3000`) listos para inspección interactiva del usuario.
 
 ---
 ### 0.2 Tabla Consolidada de Estado por Módulo y Sistema (Sección 17)
@@ -59,8 +59,8 @@
 | **Auditoría** | **Validado** | Captura transaccional en 69 tablas con diffs JSONB (`valores_anteriores`/`valores_posteriores`), redacción de secretos y pantalla `/auditoria` con exportación CSV. | `tests_playwright_reconstruccion_maestra.py` (`TRV-01`), `test-e2e-lay01.py`. | Ninguno. | Actualizar `cobertura-auditoria.md` si se crean tablas nuevas. |
 | **UX V06 & Responsive (`P59`–`P65`)** | **Validado** | Barra lateral inteligente con logo `LA`, botón `☰` y pin `⚐` (`#btnFijarSidebar`), auto-colapso al desfijar (`HAL-054`), cajón móvil (`< 768px`) y cero desbordamiento en `P59` (`1920x1080`) a `P65` (`360x800`). | `tests_playwright_verificacion_final.py` (`SB-01`..`SB-04`, `P59`..`P65`). | Ninguno. | Conservar contención responsive en nuevas pantallas. |
 | **PostgreSQL** | **Validado** | PostgreSQL 17 (puerto `5433`), 13 migraciones conciliadas en `manifiesto.json`, 4 almacenes reales (`ALM-LOA-A`, `ALM-LOA-B`, `ALM-LOA-C`, `ALM-LOA-D`) verificados con 0 registros huérfanos (`BD-01`..`BD-05`). | `tests_playwright_cuatro_almacenes_m03_m06.py` (35/35), `tests_playwright_verificacion_final.py` (31/31). | 14 registros de prueba pendientes (`TEST-PW-P01-6...`) pendientes de limpieza selectiva. | Respetar prohibición de `down -v` o limpiezas no autorizadas. |
-| **Playwright** | **Validado** | 13 suites Playwright (`tests_playwright_*.py`) parametrizadas con `SGO_ADMIN_PASSWORD`; `tests_playwright_cuatro_almacenes_m03_m06.py` (35/35) y `tests_playwright_verificacion_final.py` (31/31) certificadas al 100%. | `cuatro_almacenes_m03_m06` (35/35), `verificacion_final` (31/31), `estiba_reglas` (18/18), `persistencia_gps` (10/10), `reconstruccion_maestra` (23/23). | Ninguno. | Ejecutar suites ante cambios en M03, M06 o Shell. |
-| **Documentación y trazabilidad** | **Validado** | Política permanente en `AGENTS.md` y `.agents/rules/continuidad-documentacion.md`; metadatos, estados, hallazgos y tablas reconciliados al 03/11/2026 (`HAL-051` a `HAL-057`). | Verificación cruzada y `git diff --check` (0 errores). | Ninguno. | Aplicar el ciclo obligatorio en cada modificación futura. |
+| **Playwright** | **Validado** | Suites Playwright (`tests_playwright_*.py`) parametrizadas con `SGO_ADMIN_PASSWORD`; certificación integral HAL-067 en `tests_playwright_m03_paridad_integral.py` (**67/67**, `A01–E12`, `0` errores consola). | `tests_playwright_m03_paridad_integral.py` (67/67), `tests_playwright_validacion_final_hal065.py` (13/13), `tests_playwright_cad_navegacion_ux_v01.py` (65/65), `cuatro_almacenes_m03_m06` (35/35). | Ninguno. | Ejecutar suites ante cambios en M03, M06 o Shell. |
+| **Documentación y trazabilidad** | **Validado** | Política permanente en `AGENTS.md` y `.agents/rules/continuidad-documentacion.md`; metadatos, estados, hallazgos (`HAL-067`) y tablas reconciliados al 14/11/2026. | Verificación cruzada, escaneo de secretos y `git diff --check`. | Ninguno. | Aplicar el ciclo obligatorio en cada modificación futura. |
 
 ---
 

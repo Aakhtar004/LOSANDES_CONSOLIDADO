@@ -384,6 +384,270 @@ const geo = {
 };
 
 // ============================================================================
+// NORMALIZACIÓN CANÓNICA DE GRUPOS POR PISO (HAL-067)
+// ============================================================================
+// Cada piso puede venir persistido bajo varias claves alias (número de piso y UUID del nivel).
+// Si las listas divergen (p. ej. un grupo duplicado/solapado en una sola clave), el mapa mostraba
+// zonas distintas según la clave que se leyera. Esta función produce UNA lista canónica por piso:
+//   1. une alias en orden de prioridad (número de piso primero, luego UUID),
+//   2. descarta grupos con id repetido o con nombre repetido en el mismo piso,
+//   3. garantiza que una celda pertenezca a un solo grupo,
+//   4. asigna la misma lista (misma referencia) a todas las claves alias.
+// No modifica la base de datos: solo normaliza la vista en memoria.
+function normalizarGruposPorPisoCanonico(
+  cargados: Record<string, GrupoCadV05[]>,
+  floors: { id: string | number; pisoNumero?: number }[] | undefined,
+): { grupos: Record<string, GrupoCadV05[]>; descartados: string[] } {
+  const resultado: Record<string, GrupoCadV05[]> = { ...cargados };
+  const descartados: string[] = [];
+  for (const fl of floors || []) {
+    const uuidKey = String(fl.id);
+    const numKey = String(fl.pisoNumero);
+    const candidatos = [...(cargados[numKey] || []), ...(cargados[uuidKey] || [])];
+    const idsVistos = new Set<string>();
+    const nombresVistos = new Set<string>();
+    const celdasReclamadas = new Set<number>();
+    const lista: GrupoCadV05[] = [];
+    for (const g of candidatos) {
+      const nombreNorm = String(g.name || '').trim().toLowerCase();
+      if (idsVistos.has(String(g.id)) || (nombreNorm && nombresVistos.has(nombreNorm))) {
+        descartados.push(`${g.name} (${g.id})`);
+        continue;
+      }
+      idsVistos.add(String(g.id));
+      if (nombreNorm) nombresVistos.add(nombreNorm);
+      const celdasLibres = g.cells.filter((c) => !celdasReclamadas.has(c));
+      if (celdasLibres.length === 0) {
+        descartados.push(`${g.name} (${g.id}) sin celdas propias`);
+        continue;
+      }
+      celdasLibres.forEach((c) => celdasReclamadas.add(c));
+      lista.push(celdasLibres.length === g.cells.length ? g : { ...g, cells: celdasLibres });
+    }
+    resultado[uuidKey] = lista;
+    resultado[numKey] = lista;
+  }
+  return { grupos: resultado, descartados };
+}
+
+// ============================================================================
+// ETIQUETADO COMPARTIDO DE ZONAS (HAL-067): anticolisión, centrado geométrico y LOD adaptativo
+// Usado por el Diseñador CAD (#floorCanvas) y por Plano & Cuadrantes (#v4MapCanvas).
+// ============================================================================
+function dibujarEtiquetasZonas(
+  ctx: CanvasRenderingContext2D,
+  grupos: GrupoCadV05[],
+  opts: { sz: number; cols: number; activoId?: string | null; enfocadoId?: string | null; ocultas?: Set<string> },
+) {
+    const { sz, cols } = opts;
+    const ocultas = opts.ocultas ?? new Set<string>();
+    const cajasEtiquetasOcupadas: { x: number; y: number; w: number; h: number }[] = [];
+
+    // Priorizar zona activa, zonas enfocadas y zonas de estiba
+    const gruposParaEtiquetas = [...grupos].sort((a, b) => {
+      if (a.id === opts.activoId || a.id === opts.enfocadoId) return -1;
+      if (b.id === opts.activoId || b.id === opts.enfocadoId) return 1;
+      if (a.type === 'estiba' && b.type !== 'estiba') return -1;
+      if (a.type !== 'estiba' && b.type === 'estiba') return 1;
+      return b.cells.length - a.cells.length;
+    });
+
+    for (const g of gruposParaEtiquetas) {
+      if (ocultas.has(g.id) || !g.cells.length) continue;
+
+      const esActivo = g.id === opts.activoId;
+      const esEnfocado = g.id === opts.enfocadoId;
+
+      const coords = g.cells.map((ci) => [Math.floor(ci / cols), ci % cols]);
+      const minr = Math.min(...coords.map((x) => x[0]));
+      const maxr = Math.max(...coords.map((x) => x[0]));
+      const minc = Math.min(...coords.map((x) => x[1]));
+      const maxc = Math.max(...coords.map((x) => x[1]));
+
+      const anchoCeldas = maxc - minc + 1;
+      const largoCeldas = maxr - minr + 1;
+
+      // Nivel de Detalle 1: Vista general lejana (sz < 10)
+      if (sz < 10 && !esActivo && !esEnfocado) {
+        if (g.cells.length >= 180) {
+          const sigla =
+            g.name.includes('Franja Superior')
+              ? 'SC-Sup'
+              : g.name.includes('Galpón C') || g.name.includes('Estiba C')
+                ? g.name.includes('Izquierda')
+                  ? 'C-O'
+                  : g.name.includes('Derecha')
+                    ? 'C-E'
+                    : 'C'
+                : g.name.includes('Galpón B') || g.name.includes('Estiba B')
+                  ? g.name.includes('Izquierda')
+                    ? 'B-O'
+                    : g.name.includes('Derecha')
+                      ? 'B-E'
+                      : 'B'
+                  : g.name.includes('Almacén A') || g.name.includes('Almacenamiento A')
+                    ? 'A'
+                    : g.name.includes('Almacén D') || g.name.includes('Almacenamiento D')
+                      ? 'D'
+                      : g.name.includes('Sector Central') || g.name.includes('SC')
+                        ? g.name.includes('Estiba')
+                          ? 'SC-Est'
+                          : g.name.includes('Maniobra')
+                            ? 'SC-Man'
+                            : 'SC'
+                        : g.name.includes('Oficinas')
+                          ? 'OF'
+                          : g.name.includes('C-2A')
+                            ? 'C-2A'
+                            : g.name.includes('C-2B')
+                              ? 'C-2B'
+                              : g.name.length <= 5
+                                ? g.name
+                                : g.name.split(/[\s-]+/).map((w) => w[0]).filter(Boolean).slice(0, 4).join('').toUpperCase();
+
+          const lodFontPx = g.name.includes('Franja Superior')
+            ? Math.max(9, Math.min(13, Math.round(sz * 1.45)))
+            : Math.max(12, Math.min(22, Math.round(sz * 2.1)));
+          const cx = ((minc + maxc + 1) / 2) * sz;
+          const cy = ((minr + maxr + 1) / 2) * sz;
+
+          ctx.save();
+          ctx.font = `800 ${lodFontPx}px Inter,system-ui,sans-serif`;
+          const lodW = ctx.measureText(sigla).width + 6;
+          const lodH = lodFontPx + 4;
+          const bx = cx - lodW / 2;
+          const by = cy - lodH / 2;
+          const colisionLod1 = cajasEtiquetasOcupadas.some(
+            (c) => !(bx + lodW + 2 < c.x || bx > c.x + c.w + 2 || by + lodH + 2 < c.y || by > c.y + c.h + 2),
+          );
+          if (!colisionLod1) {
+            cajasEtiquetasOcupadas.push({ x: bx, y: by, w: lodW, h: lodH });
+            ctx.fillStyle = g.name.includes('Franja Superior') ? 'rgba(20, 83, 45, 0.72)' : 'rgba(25, 56, 74, 0.44)';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(sigla, cx, cy);
+          }
+          ctx.restore();
+        }
+        continue;
+      }
+
+      // Nivel de Detalle 2 y 3: Vista intermedia y cercana
+      let textoEtiqueta = g.name;
+      if (sz < 20 && !esActivo && !esEnfocado) {
+        if (g.name.includes('Bahía Izquierda') && (g.name.includes('C') || g.name.includes('Galpón C'))) textoEtiqueta = 'Estiba C-Izq';
+        else if (g.name.includes('Bahía Derecha') && (g.name.includes('C') || g.name.includes('Galpón C'))) textoEtiqueta = 'Estiba C-Der';
+        else if (g.name.includes('Bahía Izquierda') && (g.name.includes('B') || g.name.includes('Galpón B'))) textoEtiqueta = 'Estiba B-Izq';
+        else if (g.name.includes('Bahía Derecha') && (g.name.includes('B') || g.name.includes('Galpón B'))) textoEtiqueta = 'Estiba B-Der';
+        else if (g.name.includes('Franja Superior')) textoEtiqueta = 'Estiba Sup. SC';
+        else if (g.name.includes('Pasillo Central Galpón C')) textoEtiqueta = 'Pasillo C (4m)';
+        else if (g.name.includes('Pasillo Central Galpón B')) textoEtiqueta = 'Pasillo B (4m)';
+        else if (g.name.includes('Carril Camiones C')) textoEtiqueta = 'Vía Camión C';
+        else if (g.name.includes('Carril Camiones B')) textoEtiqueta = 'Vía Camión B';
+        else if (g.name.includes('Franja Maniobra y Giros')) textoEtiqueta = 'Maniobra SC';
+        else if (g.name.includes('Zona Estiba Principal')) textoEtiqueta = 'Estiba Central SC';
+        else if (g.name.includes('Patio Circulación Lateral')) textoEtiqueta = 'Circulación SC';
+        else if (g.name.includes('Patio Maniobra Este')) textoEtiqueta = 'Maniobra Este';
+        else if (g.name.includes('Zona Almacenamiento D')) textoEtiqueta = 'Almacén D';
+        else if (g.name.includes('Zona Almacenamiento A')) textoEtiqueta = 'Almacén A';
+        else if (g.name.includes('Oficinas Administrativas')) textoEtiqueta = 'Oficinas OF';
+        else if (g.name.includes('Plataforma C-2A')) textoEtiqueta = 'C-2A (Piso 2)';
+        else if (g.name.includes('Plataforma C-2B')) textoEtiqueta = 'C-2B (Piso 2)';
+        else if (textoEtiqueta.length > 20) textoEtiqueta = textoEtiqueta.slice(0, 18) + '…';
+      }
+
+      const fontSize = Math.max(9, Math.min(13, Math.round(sz * 0.52)));
+      ctx.font = `700 ${fontSize}px Inter,system-ui,sans-serif`;
+      const textMetrics = ctx.measureText(textoEtiqueta);
+      const textW = textMetrics.width;
+      const boxW = textW + 16;
+      const boxH = fontSize + 10;
+
+      // Omitir rótulos en zonas diminutas (como puertas de 1 celda de alto) salvo si están activas/enfocadas
+      if (!esActivo && !esEnfocado && (anchoCeldas * sz < boxW + 4 || largoCeldas * sz < boxH + 2)) {
+        continue;
+      }
+
+      // Centrado geométrico inicial
+      let posX = ((minc + maxc + 1) / 2) * sz - boxW / 2;
+      let posY = ((minr + maxr + 1) / 2) * sz - boxH / 2;
+
+      // Para pasillos o vías verticales alargadas, posicionar en un tercio para mayor visibilidad
+      if (largoCeldas > anchoCeldas * 2.2) {
+        posY = (minr + Math.min(18, Math.floor(largoCeldas * 0.35))) * sz;
+      }
+
+      // Confinar dentro del rectángulo exterior de la zona cuando la caja cabe
+      const limMinX = minc * sz + 3;
+      const limMaxX = (maxc + 1) * sz - boxW - 3;
+      const limMinY = minr * sz + 3;
+      const limMaxY = (maxr + 1) * sz - boxH - 3;
+      if (limMaxX >= limMinX) {
+        posX = Math.max(limMinX, Math.min(limMaxX, posX));
+      }
+      if (limMaxY >= limMinY) {
+        posY = Math.max(limMinY, Math.min(limMaxY, posY));
+      }
+
+      // Algoritmo anticolisión estricto
+      const colisiona = (x: number, y: number, w: number, h: number) => {
+        return cajasEtiquetasOcupadas.some(
+          (c) => !(x + w + 4 < c.x || x > c.x + c.w + 4 || y + h + 4 < c.y || y > c.y + c.h + 4),
+        );
+      };
+
+      if (colisiona(posX, posY, boxW, boxH)) {
+        let resuelto = false;
+        const desplazamientosY = [
+          posY + boxH + 6,
+          posY - boxH - 6,
+          posY + (boxH + 6) * 2,
+          posY - (boxH + 6) * 2,
+        ];
+        for (const testY of desplazamientosY) {
+          if (testY >= minr * sz + 3 && testY + boxH <= (maxr + 1) * sz - 3) {
+            if (!colisiona(posX, testY, boxW, boxH)) {
+              posY = testY;
+              resuelto = true;
+              break;
+            }
+          }
+        }
+        if (!resuelto && !esActivo && !esEnfocado) {
+          // Si no cabe sin colisionar y no es la zona prioritaria, se omite el rótulo
+          continue;
+        }
+      }
+
+      cajasEtiquetasOcupadas.push({ x: posX, y: posY, w: boxW, h: boxH });
+
+      // Renderizado de la etiqueta
+      ctx.save();
+      const colorTipo = TYPES[g.type]?.color || '#2b68eb';
+      if (esActivo || esEnfocado) {
+        ctx.shadowColor = 'rgba(37, 99, 235, 0.45)';
+        ctx.shadowBlur = 8;
+      }
+
+      ctx.fillStyle = esActivo ? '#1d4ed8' : colorTipo;
+      ctx.beginPath();
+      ctx.roundRect(posX, posY, boxW, boxH, 5);
+      ctx.fill();
+
+      ctx.strokeStyle = esActivo ? '#ffffff' : 'rgba(255,255,255,0.85)';
+      ctx.lineWidth = esActivo ? 1.5 : 0.8;
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = 'left';
+      ctx.fillText(textoEtiqueta, posX + 8, posY + boxH / 2);
+      ctx.restore();
+    }
+
+}
+
+// ============================================================================
 // FUNCIONES AUXILIARES
 // ============================================================================
 
@@ -488,6 +752,14 @@ function ContenidoInventarioDeposito() {
     'Sin registro reciente. Selecciona cuadrantes y registra el ingreso.',
   );
   const [estadoRegTipo, setEstadoRegTipo] = useState<'neutral' | 'ok' | 'error'>('neutral');
+  // Paridad ergonómica y de cámara en Plano & Cuadrantes (HAL-067)
+  const [panelRegistroOpColapsado, setPanelRegistroOpColapsado] = useState<boolean>(false);
+  const [modoEnfoqueOp, setModoEnfoqueOp] = useState<boolean>(false);
+  const [minimapaOpVisible, setMinimapaOpVisible] = useState<boolean>(true);
+  const [scrollMapTick, setScrollMapTick] = useState<number>(0);
+  const zonaEnfocadaTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const enfoqueScrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const ultimoAlmacenAutoFitRef = useRef<string>('');
 
   // Formulario Pestaña 1
   const [formDoc, setFormDoc] = useState('');
@@ -623,12 +895,12 @@ function ContenidoInventarioDeposito() {
   const CELDA_BASE_CAD = 24;
 
   const getCellSizeOp = useCallback(
-    () => Math.max(2, Math.round(CELDA_BASE_OP * zoomOp)),
+    () => Math.max(2, Number((CELDA_BASE_OP * zoomOp).toFixed(2))),
     [zoomOp],
   );
 
   const getCellSizeCad = useCallback(
-    () => Math.max(2, Math.round(CELDA_BASE_CAD * zoomCad)),
+    () => Math.max(2, Number((CELDA_BASE_CAD * zoomCad).toFixed(2))),
     [zoomCad],
   );
 
@@ -721,18 +993,38 @@ function ContenidoInventarioDeposito() {
     const floorObj = almacenActivo.floors.find(
       (f) => String(f.id) === String(nivelActivo) || String(f.pisoNumero) === String(nivelActivo),
     );
-    const claves = [String(nivelActivo)];
+    // HAL-067: lectura canónica por piso (una sola lista, sin duplicados ni solapes entre alias UUID/número)
     if (floorObj) {
-      claves.push(String(floorObj.id));
-      claves.push(String(floorObj.pisoNumero));
-    }
-    for (const k of claves) {
-      if (gruposPorPiso[k] !== undefined) {
-        return gruposPorPiso[k];
+      const bruto: Record<string, GrupoCadV05[]> = {};
+      for (const k of [String(floorObj.pisoNumero), String(floorObj.id)]) {
+        if (gruposPorPiso[k] !== undefined) bruto[k] = gruposPorPiso[k];
+      }
+      if (Object.keys(bruto).length > 0) {
+        return normalizarGruposPorPisoCanonico(bruto, [floorObj]).grupos[String(floorObj.pisoNumero)] || [];
       }
     }
-    return [];
+    return gruposPorPiso[String(nivelActivo)] ?? [];
   }, [almacenActivo, gruposPorPiso, nivelActivo]);
+
+  const zonasPorPisoOrdenadas = useMemo(() => {
+    return (almacenActivo?.floors || [])
+      .map((f, idx) => {
+        const pKey = String(f.pisoNumero ?? idx + 1);
+        const brutoPiso: Record<string, GrupoCadV05[]> = {};
+        if (gruposPorPiso[pKey] !== undefined) brutoPiso[pKey] = gruposPorPiso[pKey];
+        if (gruposPorPiso[String(f.id)] !== undefined) brutoPiso[String(f.id)] = gruposPorPiso[String(f.id)];
+        const zonas =
+          Object.keys(brutoPiso).length > 0
+            ? normalizarGruposPorPisoCanonico(brutoPiso, [f]).grupos[pKey] || []
+            : [];
+        return {
+          key: String(f.id),
+          label: `Piso ${f.pisoNumero || idx + 1} · ${f.name}`,
+          zonas,
+        };
+      })
+      .filter((item) => item.zonas.length > 0);
+  }, [almacenActivo, gruposPorPiso]);
 
   const mapeoGruposPorCelda = useMemo(() => {
     const map: (GrupoCadV05 | null)[] = new Array(TOTAL).fill(null);
@@ -1120,15 +1412,12 @@ function ContenidoInventarioDeposito() {
         // 1. Grupos CAD por piso normalizados en todas las claves de piso (UUID y número)
         const loadedGroups = cuadRes?.groups || { '1': [], '2': [] };
         const targetAlm = almacenesRef.current.find((a) => a.id === almId) || almacenes.find((a) => a.id === almId);
-        const gruposNormalizados: Record<string, GrupoCadV05[]> = { ...loadedGroups };
-        if (targetAlm?.floors) {
-          for (const fl of targetAlm.floors) {
-            const uuidKey = String(fl.id);
-            const numKey = String(fl.pisoNumero);
-            const lista = loadedGroups[uuidKey] || loadedGroups[numKey] || [];
-            gruposNormalizados[uuidKey] = lista;
-            gruposNormalizados[numKey] = lista;
-          }
+        const { grupos: gruposNormalizados, descartados: gruposDescartados } = normalizarGruposPorPisoCanonico(
+          loadedGroups,
+          targetAlm?.floors,
+        );
+        if (gruposDescartados.length > 0) {
+          console.warn('M03 HAL-067: grupos duplicados/solapados ignorados en la vista:', gruposDescartados);
         }
         setGruposPorPiso(gruposNormalizados);
         setSnapshotGrupos(JSON.stringify(gruposNormalizados));
@@ -1435,18 +1724,18 @@ function ContenidoInventarioDeposito() {
       const hContenedor = el.clientHeight;
       if (wContenedor <= 0 || hContenedor <= 0) return;
 
-      // Padding interior de .v4-scroll (48px) + margen interno PAD_OP (32px) + buffer de seguridad anti-scrollbars (24px)
-      const deduccionTotalW = 48 + PAD_OP * 2 + 24;
-      const deduccionTotalH = 48 + PAD_OP * 2 + 24;
+      // Padding interior de .v4-scroll (24px) + margen interno PAD_OP (32px) + margen mínimo de seguridad (8px)
+      const deduccionTotalW = 24 + PAD_OP * 2 + 8;
+      const deduccionTotalH = 24 + PAD_OP * 2 + 8;
       const espacioCuadriculaW = Math.max(40, wContenedor - deduccionTotalW);
       const espacioCuadriculaH = Math.max(40, hContenedor - deduccionTotalH);
 
-      // Máximo tamaño de celda para que todo el almacén quepa completo en el viewport visible
+      // Máximo tamaño de celda con paso de 0,25 px para aprovechamiento óptimo sin recortes
       const maxCeldaX = espacioCuadriculaW / COLS;
       const maxCeldaY = espacioCuadriculaH / ROWS;
       const celdaOptima = Math.min(maxCeldaX, maxCeldaY);
 
-      const celdaFinal = Math.max(2, Math.floor(celdaOptima));
+      const celdaFinal = Math.max(2, Math.floor(celdaOptima * 4) / 4);
       const nuevoZoom = Number((celdaFinal / CELDA_BASE_OP).toFixed(4));
 
       if (forzarModoAuto) {
@@ -1455,7 +1744,7 @@ function ContenidoInventarioDeposito() {
       }
 
       setZoomOp((actual) => {
-        if (Math.abs(actual - nuevoZoom) < 0.005) return actual;
+        if (Math.abs(actual - nuevoZoom) < 0.004) return actual;
         return nuevoZoom;
       });
     },
@@ -1473,9 +1762,9 @@ function ContenidoInventarioDeposito() {
       const hContenedor = el.clientHeight;
       if (wContenedor <= 0 || hContenedor <= 0) return;
 
-      // .stage padding (68px) + reglas métricas rulerX/Y (76px) + buffer anti-scrollbars (24px)
-      const deduccionW = 68 + 48 + 24; // 140px
-      const deduccionH = 68 + 28 + 24; // 120px
+      // .stage padding (48px) + reglas métricas rulerX/Y + buffer anti-scrollbars
+      const deduccionW = 48 + 48 + 12;
+      const deduccionH = 48 + 28 + 12;
 
       const espacioCuadriculaW = Math.max(40, wContenedor - deduccionW);
       const espacioCuadriculaH = Math.max(40, hContenedor - deduccionH);
@@ -1484,7 +1773,7 @@ function ContenidoInventarioDeposito() {
       const maxCeldaY = espacioCuadriculaH / ROWS;
       const celdaOptima = Math.min(maxCeldaX, maxCeldaY);
 
-      const celdaFinal = Math.max(2, Math.floor(celdaOptima));
+      const celdaFinal = Math.max(2, Math.floor(celdaOptima * 4) / 4);
       const nuevoZoom = Number((celdaFinal / CELDA_BASE_CAD).toFixed(4));
 
       if (forzarModoAuto) {
@@ -1493,12 +1782,54 @@ function ContenidoInventarioDeposito() {
       }
 
       setZoomCad((actual) => {
-        if (Math.abs(actual - nuevoZoom) < 0.005) return actual;
+        if (Math.abs(actual - nuevoZoom) < 0.004) return actual;
         return nuevoZoom;
       });
     },
     [almacenActivo, COLS, ROWS],
   );
+
+  const preservarCentroTrasCambioLayoutOp = useCallback((fnCambio: () => void) => {
+    const el = scrollMapRef.current;
+    const prevManual = Boolean(el && !modoAutoZoomOpRef.current && el.scrollWidth > 0 && el.scrollHeight > 0);
+    const centerRatioX = el && el.scrollWidth > 0 ? (el.scrollLeft + el.clientWidth / 2) / el.scrollWidth : 0.5;
+    const centerRatioY = el && el.scrollHeight > 0 ? (el.scrollTop + el.clientHeight / 2) / el.scrollHeight : 0.5;
+
+    fnCambio();
+
+    setTimeout(() => {
+      const elPost = scrollMapRef.current;
+      if (!elPost) return;
+      if (prevManual) {
+        elPost.scrollLeft = Math.max(0, centerRatioX * elPost.scrollWidth - elPost.clientWidth / 2);
+        elPost.scrollTop = Math.max(0, centerRatioY * elPost.scrollHeight - elPost.clientHeight / 2);
+        setScrollMapTick((t) => t + 1);
+      } else {
+        calcularAjusteVistaOperativa(false);
+      }
+    }, 80);
+  }, [calcularAjusteVistaOperativa]);
+
+  const togglePanelRegistroOp = useCallback(() => {
+    preservarCentroTrasCambioLayoutOp(() => {
+      if (modoEnfoqueOp) {
+        setModoEnfoqueOp(false);
+        setPanelRegistroOpColapsado(false);
+      } else {
+        setPanelRegistroOpColapsado((prev) => !prev);
+      }
+    });
+  }, [modoEnfoqueOp, preservarCentroTrasCambioLayoutOp]);
+
+  const toggleModoEnfoqueOp = useCallback(() => {
+    preservarCentroTrasCambioLayoutOp(() => {
+      setModoEnfoqueOp((prev) => {
+        const next = !prev;
+        setPanelRegistroOpColapsado(next);
+        return next;
+      });
+    });
+  }, [preservarCentroTrasCambioLayoutOp]);
 
   // ResizeObserver para ajuste reactivo ante cambios de tamaño de ventana o barra lateral
   useEffect(() => {
@@ -1524,23 +1855,23 @@ function ContenidoInventarioDeposito() {
       clearTimeout(timer);
       observer.disconnect();
     };
-  }, [tabActiva, calcularAjusteVistaOperativa, calcularAjusteVistaCad]);
+  }, [tabActiva, cargando, almacenActivoId, calcularAjusteVistaOperativa, calcularAjusteVistaCad]);
 
   // ============================================================================
-  // NAVEGACIÓN ESPACIAL INTELIGENTE Y ENFOQUE DE ZONAS (HAL-065)
+  // NAVEGACIÓN ESPACIAL INTELIGENTE Y ENFOQUE DE ZONAS COMPARTIDO (HAL-065 / HAL-067)
   // ============================================================================
-  const enfocarZona = useCallback(
-    (zonaId: string, opciones?: { padding?: number; resaltar?: boolean }) => {
-      if (!almacenActivo) return;
-
-      if (zonaId === 'fit' || zonaId === 'vista-general') {
-        calcularAjusteVistaCad(true);
-        return;
+  const resolverZonaEnTodosLosPisos = useCallback(
+    (zonaId: string): { zona: GrupoCadV05; pisoKey: string | number } | null => {
+      // Priorizar el nivel activo actual antes de buscar en otros pisos
+      const encontradaActual = gruposNivelActual.find(
+        (g) =>
+          g.id === zonaId ||
+          g.name.toLowerCase() === zonaId.toLowerCase() ||
+          g.name.toLowerCase().includes(zonaId.toLowerCase()),
+      );
+      if (encontradaActual) {
+        return { zona: encontradaActual, pisoKey: nivelActivo };
       }
-
-      // Buscar la zona en todos los pisos
-      let zonaEncontrada: GrupoCadV05 | undefined;
-      let pisoEncontrado: string | number = nivelActivo;
 
       for (const [pisoKey, grupos] of Object.entries(gruposPorPiso)) {
         const found = grupos.find(
@@ -1550,39 +1881,41 @@ function ContenidoInventarioDeposito() {
             g.name.toLowerCase().includes(zonaId.toLowerCase()),
         );
         if (found) {
-          zonaEncontrada = found;
-          pisoEncontrado = pisoKey;
-          break;
+          const floorMatch = almacenActivo?.floors.find(
+            (f) => String(f.id) === String(pisoKey) || String(f.pisoNumero) === String(pisoKey),
+          );
+          return { zona: found, pisoKey: floorMatch?.id ?? pisoKey };
         }
       }
+      return null;
+    },
+    [almacenActivo, gruposNivelActual, gruposPorPiso, nivelActivo],
+  );
 
-      if (!zonaEncontrada || !zonaEncontrada.cells.length) {
-        showToast('La zona solicitada no contiene cuadrantes configurados.');
-        return;
+  const calcularCamaraParaZona = useCallback(
+    (
+      cells: number[],
+      viewW: number,
+      viewH: number,
+      baseCell: number,
+      offsetPad: number,
+      padding: number,
+      minZoom: number,
+      maxZoom: number,
+    ) => {
+      let minR = Infinity, maxR = -Infinity, minC = Infinity, maxC = -Infinity;
+      for (const ci of cells) {
+        const r = Math.floor(ci / COLS);
+        const c = ci % COLS;
+        if (r < minR) minR = r;
+        if (r > maxR) maxR = r;
+        if (c < minC) minC = c;
+        if (c > maxC) maxC = c;
       }
-
-      // Cambiar de piso si está en otro nivel
-      if (String(pisoEncontrado) !== String(nivelActivo)) {
-        setNivelActivo(pisoEncontrado);
-      }
-
-      const coords = zonaEncontrada.cells.map((ci) => [Math.floor(ci / COLS), ci % COLS]);
-      const minR = Math.min(...coords.map((c) => c[0]));
-      const maxR = Math.max(...coords.map((c) => c[0]));
-      const minC = Math.min(...coords.map((c) => c[1]));
-      const maxC = Math.max(...coords.map((c) => c[1]));
 
       const cellWidth = Math.max(1, maxC - minC + 1);
       const cellHeight = Math.max(1, maxR - minR + 1);
 
-      const el = scrollViewportRef.current;
-      if (!el) return;
-
-      const viewW = el.clientWidth || 800;
-      const viewH = el.clientHeight || 600;
-
-      // Calcular celda óptima para ocupar ~60-70% del viewport
-      const padding = opciones?.padding ?? 0.32;
       const usableW = Math.max(100, viewW * (1 - padding));
       const usableH = Math.max(100, viewH * (1 - padding));
 
@@ -1590,47 +1923,192 @@ function ContenidoInventarioDeposito() {
       const optSzY = usableH / cellHeight;
       const optSz = Math.max(5, Math.min(45, Math.min(optSzX, optSzY)));
 
-      const targetZoom = Number((optSz / CELDA_BASE_CAD).toFixed(3));
-      const clampedZoom = Math.max(0.2, Math.min(2.5, targetZoom));
+      const targetZoom = Number((optSz / baseCell).toFixed(3));
+      const clampedZoom = Math.max(minZoom, Math.min(maxZoom, targetZoom));
+      const sz = Math.max(2, Number((baseCell * clampedZoom).toFixed(2)));
+
+      const zoneCenterX = ((minC + maxC + 1) / 2) * sz + offsetPad;
+      const zoneCenterY = ((minR + maxR + 1) / 2) * sz + offsetPad;
+
+      return {
+        clampedZoom,
+        sz,
+        scrollTargetX: Math.max(0, zoneCenterX - viewW / 2),
+        scrollTargetY: Math.max(0, zoneCenterY - viewH / 2),
+      };
+    },
+    [COLS],
+  );
+
+  const marcarEnfoqueTemporal = useCallback((zonaId: string) => {
+    if (zonaEnfocadaTimerRef.current) {
+      clearTimeout(zonaEnfocadaTimerRef.current);
+      zonaEnfocadaTimerRef.current = null;
+    }
+    setZonaEnfocadaTemporal(zonaId);
+    zonaEnfocadaTimerRef.current = setTimeout(() => {
+      setZonaEnfocadaTemporal(null);
+      zonaEnfocadaTimerRef.current = null;
+    }, 1800);
+  }, []);
+
+  const enfocarZona = useCallback(
+    (zonaId: string, opciones?: { padding?: number; resaltar?: boolean }) => {
+      if (!almacenActivo) return;
+
+      if (zonaId === 'fit' || zonaId === 'vista-general') {
+        calcularAjusteVistaCad(true);
+        if (scrollViewportRef.current) {
+          scrollViewportRef.current.scrollTo({ left: 0, top: 0, behavior: 'auto' });
+          setScrollViewportTick((t) => t + 1);
+        }
+        return;
+      }
+
+      const encontrada = resolverZonaEnTodosLosPisos(zonaId);
+      if (!encontrada || !encontrada.zona.cells.length) {
+        showToast('La zona solicitada no contiene cuadrantes configurados.');
+        return;
+      }
+
+      const { zona: zonaEncontrada, pisoKey: pisoEncontrado } = encontrada;
+      if (String(pisoEncontrado) !== String(nivelActivo)) {
+        setNivelActivo(String(pisoEncontrado));
+      }
+
+      const el = scrollViewportRef.current;
+      if (!el) return;
+
+      const viewW = el.clientWidth || 800;
+      const viewH = el.clientHeight || 600;
+      const { clampedZoom, scrollTargetX, scrollTargetY } = calcularCamaraParaZona(
+        zonaEncontrada.cells,
+        viewW,
+        viewH,
+        CELDA_BASE_CAD,
+        34,
+        opciones?.padding ?? 0.32,
+        0.2,
+        2.5,
+      );
 
       setModoAutoZoomCad(false);
       modoAutoZoomCadRef.current = false;
       setZoomCad(clampedZoom);
-
-      // Calcular centro métrico
-      const sz = Math.max(2, Math.round(CELDA_BASE_CAD * clampedZoom));
-      const zoneCenterX = ((minC + maxC + 1) / 2) * sz + 34;
-      const zoneCenterY = ((minR + maxR + 1) / 2) * sz + 34;
-
-      const scrollTargetX = Math.max(0, zoneCenterX - viewW / 2);
-      const scrollTargetY = Math.max(0, zoneCenterY - viewH / 2);
 
       const prefersReducedMotion =
         typeof window !== 'undefined' &&
         window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       const behavior = prefersReducedMotion ? 'auto' : 'smooth';
 
-      setTimeout(() => {
-        if (el) {
-          el.scrollTo({ left: scrollTargetX, top: scrollTargetY, behavior });
+      if (enfoqueScrollTimerRef.current) clearTimeout(enfoqueScrollTimerRef.current);
+      enfoqueScrollTimerRef.current = setTimeout(() => {
+        if (scrollViewportRef.current) {
+          scrollViewportRef.current.scrollTo({ left: scrollTargetX, top: scrollTargetY, behavior });
+          setScrollViewportTick((t) => t + 1);
         }
       }, 60);
 
       setGrupoActivoId(zonaEncontrada.id);
       setCeldasSeleccionadasCad(new Set());
-      setZonaEnfocadaTemporal(zonaEncontrada.id);
-
-      setTimeout(() => {
-        setZonaEnfocadaTemporal(null);
-      }, 1800);
+      marcarEnfoqueTemporal(zonaEncontrada.id);
     },
-    [almacenActivo, gruposPorPiso, nivelActivo, COLS, calcularAjusteVistaCad, showToast],
+    [
+      almacenActivo,
+      nivelActivo,
+      resolverZonaEnTodosLosPisos,
+      calcularCamaraParaZona,
+      calcularAjusteVistaCad,
+      showToast,
+      marcarEnfoqueTemporal,
+    ],
   );
 
-  // Escuchador de teclado para barra espaciadora (Herramienta Mano temporal)
+  const enfocarZonaOperativa = useCallback(
+    (zonaId: string, opciones?: { padding?: number }) => {
+      if (!almacenActivo) return;
+
+      if (zonaId === 'fit' || zonaId === 'vista-general') {
+        calcularAjusteVistaOperativa(true);
+        if (scrollMapRef.current) {
+          scrollMapRef.current.scrollTo({ left: 0, top: 0, behavior: 'auto' });
+          setScrollMapTick((t) => t + 1);
+        }
+        setPistaOp('Vista general completa del almacén restaurada.');
+        return;
+      }
+
+      const encontrada = resolverZonaEnTodosLosPisos(zonaId);
+      if (!encontrada || !encontrada.zona.cells.length) {
+        showToast('La zona solicitada no contiene cuadrantes configurados.');
+        return;
+      }
+
+      const { zona: zonaEncontrada, pisoKey: pisoEncontrado } = encontrada;
+      if (String(pisoEncontrado) !== String(nivelActivo)) {
+        setNivelActivo(String(pisoEncontrado));
+        setCeldasSeleccionadasOp(new Set());
+      }
+
+      const el = scrollMapRef.current;
+      if (!el) return;
+
+      const viewW = el.clientWidth || 800;
+      const viewH = el.clientHeight || 600;
+      const { clampedZoom, scrollTargetX, scrollTargetY } = calcularCamaraParaZona(
+        zonaEncontrada.cells,
+        viewW,
+        viewH,
+        CELDA_BASE_OP,
+        PAD_OP,
+        opciones?.padding ?? 0.30,
+        0.25,
+        2.5,
+      );
+
+      setModoAutoZoomOp(false);
+      modoAutoZoomOpRef.current = false;
+      setZoomOp(clampedZoom);
+      setModoHerramientaOp('select');
+
+      if (zonaEncontrada.type === 'estiba' && celdasSeleccionadasOp.size === 0) {
+        setZonaSeleccionadaId(zonaEncontrada.id);
+      }
+
+      const prefersReducedMotion =
+        typeof window !== 'undefined' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const behavior = prefersReducedMotion ? 'auto' : 'smooth';
+
+      if (enfoqueScrollTimerRef.current) clearTimeout(enfoqueScrollTimerRef.current);
+      enfoqueScrollTimerRef.current = setTimeout(() => {
+        if (scrollMapRef.current) {
+          scrollMapRef.current.scrollTo({ left: scrollTargetX, top: scrollTargetY, behavior });
+          setScrollMapTick((t) => t + 1);
+        }
+      }, 60);
+
+      marcarEnfoqueTemporal(zonaEncontrada.id);
+      setPistaOp(
+        `Zona enfocada: ${zonaEncontrada.name} (${TYPES[zonaEncontrada.type]?.title || zonaEncontrada.type}).`,
+      );
+    },
+    [
+      almacenActivo,
+      nivelActivo,
+      celdasSeleccionadasOp.size,
+      resolverZonaEnTodosLosPisos,
+      calcularCamaraParaZona,
+      calcularAjusteVistaOperativa,
+      showToast,
+      marcarEnfoqueTemporal,
+    ],
+  );
+
+  // Escuchador de teclado para barra espaciadora (Herramienta Mano temporal en CAD y Plano & Cuadrantes)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (tabActiva !== 'cad') return;
+      if (tabActiva !== 'cad' && tabActiva !== 'visualizacion') return;
       const targetTag = (e.target as HTMLElement)?.tagName?.toLowerCase();
       if (targetTag === 'input' || targetTag === 'textarea' || targetTag === 'select') return;
 
@@ -1642,6 +2120,10 @@ function ContenidoInventarioDeposito() {
 
     const handleKeyUp = (e: KeyboardEvent) => {
       if (e.code === 'Space') {
+        const targetTag = (e.target as HTMLElement)?.tagName?.toLowerCase();
+        if (targetTag !== 'input' && targetTag !== 'textarea' && targetTag !== 'select') {
+          e.preventDefault();
+        }
         setEspacioPresionado(false);
       }
     };
@@ -1654,14 +2136,17 @@ function ContenidoInventarioDeposito() {
     };
   }, [tabActiva]);
 
-  // Zoom fluido con rueda del ratón centrado en el cursor (HAL-065)
+  // Zoom fluido con rueda del ratón centrado en el cursor en Diseñador CAD (#viewport) y Plano & Cuadrantes (#v4MapScroll)
   useEffect(() => {
-    const el = scrollViewportRef.current;
-    if (!el || tabActiva !== 'cad') return;
+    if (tabActiva !== 'cad' && tabActiva !== 'visualizacion') return;
+
+    const esCad = tabActiva === 'cad';
+    const el = esCad ? scrollViewportRef.current : scrollMapRef.current;
+    if (!el) return;
 
     const handleWheel = (e: WheelEvent) => {
       e.preventDefault();
-      const canvas = canvasFloorRef.current;
+      const canvas = esCad ? canvasFloorRef.current : canvasMapRef.current;
       if (!canvas) return;
 
       const rect = canvas.getBoundingClientRect();
@@ -1670,22 +2155,35 @@ function ContenidoInventarioDeposito() {
 
       const zoomIn = e.deltaY < 0;
       const deltaFactor = zoomIn ? 1.12 : 0.89;
+      const setZoom = esCad ? setZoomCad : setZoomOp;
+      const maxZ = esCad ? 2.8 : 2.5;
+      const pad = esCad ? 0 : PAD_OP;
 
-      setZoomCad((prevZoom) => {
-        const nextZoom = Math.max(0.15, Math.min(2.8, Number((prevZoom * deltaFactor).toFixed(3))));
+      setZoom((prevZoom) => {
+        const nextZoom = Math.max(0.15, Math.min(maxZ, Number((prevZoom * deltaFactor).toFixed(3))));
         if (nextZoom === prevZoom) return prevZoom;
 
-        setModoAutoZoomCad(false);
-        modoAutoZoomCadRef.current = false;
+        if (esCad) {
+          setModoAutoZoomCad(false);
+          modoAutoZoomCadRef.current = false;
+        } else {
+          setModoAutoZoomOp(false);
+          modoAutoZoomOpRef.current = false;
+        }
 
         const ratio = nextZoom / prevZoom;
-        const newScrollLeft = el.scrollLeft + mouseCanvasX * (ratio - 1);
-        const newScrollTop = el.scrollTop + mouseCanvasY * (ratio - 1);
+        const mouseGridX = Math.max(0, mouseCanvasX - pad);
+        const mouseGridY = Math.max(0, mouseCanvasY - pad);
+        const newScrollLeft = el.scrollLeft + mouseGridX * (ratio - 1);
+        const newScrollTop = el.scrollTop + mouseGridY * (ratio - 1);
 
         requestAnimationFrame(() => {
-          el.scrollLeft = Math.max(0, newScrollLeft);
-          el.scrollTop = Math.max(0, newScrollTop);
-          setScrollViewportTick((t) => t + 1);
+          requestAnimationFrame(() => {
+            el.scrollLeft = Math.max(0, newScrollLeft);
+            el.scrollTop = Math.max(0, newScrollTop);
+            if (esCad) setScrollViewportTick((t) => t + 1);
+            else setScrollMapTick((t) => t + 1);
+          });
         });
 
         return nextZoom;
@@ -1696,11 +2194,14 @@ function ContenidoInventarioDeposito() {
     return () => {
       el.removeEventListener('wheel', handleWheel);
     };
-  }, [tabActiva]);
+  }, [tabActiva, cargando, almacenActivoId]);
 
-  // Al cambiar almacén, nivel, terminar de cargar o actualizar dimensiones de cuadrícula
+  // Al cambiar almacén o terminar de cargar: reiniciar auto-ajuste bidimensional (conservando zoom al alternar pisos)
   useEffect(() => {
-    if (cargando) return;
+    if (cargando || !almacenActivoId) return;
+    if (ultimoAlmacenAutoFitRef.current === almacenActivoId) return;
+    ultimoAlmacenAutoFitRef.current = almacenActivoId;
+
     setModoAutoZoomOp(true);
     modoAutoZoomOpRef.current = true;
     setModoAutoZoomCad(true);
@@ -1720,15 +2221,26 @@ function ContenidoInventarioDeposito() {
       clearTimeout(timer1);
       clearTimeout(timer2);
     };
-  }, [cargando, almacenActivoId, nivelActivo, COLS, ROWS, calcularAjusteVistaOperativa, calcularAjusteVistaCad]);
+  }, [cargando, almacenActivoId, COLS, ROWS, calcularAjusteVistaOperativa, calcularAjusteVistaCad]);
 
-  // Al alternar pestañas, asegurar recálculo inmediato cuando el contenedor se hace visible
+  // Al alternar pestañas: cancelar temporizadores residuales de animación y adaptar solo si está en modo auto-fit
   useEffect(() => {
+    if (zonaEnfocadaTimerRef.current) {
+      clearTimeout(zonaEnfocadaTimerRef.current);
+      zonaEnfocadaTimerRef.current = null;
+    }
+    if (enfoqueScrollTimerRef.current) {
+      clearTimeout(enfoqueScrollTimerRef.current);
+      enfoqueScrollTimerRef.current = null;
+    }
+    setZonaEnfocadaTemporal(null);
+    setEspacioPresionado(false);
+
     const timer = setTimeout(() => {
       if (tabActiva === 'visualizacion') {
-        calcularAjusteVistaOperativa(true);
+        calcularAjusteVistaOperativa(false);
       } else if (tabActiva === 'cad') {
-        calcularAjusteVistaCad(true);
+        calcularAjusteVistaCad(false);
       }
     }, 60);
     return () => clearTimeout(timer);
@@ -1842,7 +2354,10 @@ function ContenidoInventarioDeposito() {
       const c = i % COLS;
       const x = c * size;
       const y = r * size;
-      const esZonaEnfocada = Boolean(datosBalizaGps?.zona && datosBalizaGps.zona.id === group.id);
+      const esZonaEnfocada = Boolean(
+        (datosBalizaGps?.zona && datosBalizaGps.zona.id === group.id) ||
+        zonaEnfocadaTemporal === group.id,
+      );
       const color = esZonaEnfocada ? '#1d4ed8' : (TYPES[group.type]?.color || '#607085');
 
       ctx.strokeStyle = color;
@@ -1882,35 +2397,13 @@ function ContenidoInventarioDeposito() {
       ctx.restore();
     }
 
-    // 5. Etiquetas de zonas con fondo de color y texto (con soporte para vistas alejadas y zona enfocada)
-    for (const zone of gruposNivelActual) {
-      if (!zone.cells.length) continue;
-      const esZonaEnfocada = Boolean(datosBalizaGps?.zona && datosBalizaGps.zona.id === zone.id);
-      if (size < 9 && !esZonaEnfocada) continue;
-
-      const minCell = Math.min(...zone.cells);
-      const r = Math.floor(minCell / COLS);
-      const c = minCell % COLS;
-      let text = esZonaEnfocada ? `📍 ZONA: ${zone.name} (${zone.cells.length} celdas · ${zone.type})` : zone.name;
-      ctx.font = esZonaEnfocada ? 'bold 12px system-ui' : 'bold 11px system-ui';
-      while (ctx.measureText(text).width > Math.min(260, (COLS - c) * size) - 22 && text.length > 6) {
-        text = text.slice(0, -2) + '…';
-      }
-      const wd = Math.min(280, ctx.measureText(text).width + (esZonaEnfocada ? 26 : 17));
-      ctx.fillStyle = esZonaEnfocada ? '#1e40af' : (TYPES[zone.type]?.color || '#607085');
-      ctx.beginPath();
-      ctx.roundRect(c * size + 4, r * size + 3, wd, esZonaEnfocada ? 23 : 19, 5);
-      ctx.fill();
-      if (esZonaEnfocada) {
-        ctx.strokeStyle = '#93c5fd';
-        ctx.lineWidth = 2;
-        ctx.stroke();
-      }
-      ctx.fillStyle = '#fff';
-      ctx.textAlign = 'left';
-      ctx.fillText(text, c * size + 10, r * size + (esZonaEnfocada ? 16 : 15));
-    }
-
+    // 5. Etiquetas compartidas con el CAD (HAL-067): sin rótulos en la primera celda ni colisiones
+    dibujarEtiquetasZonas(ctx, gruposNivelActual, {
+      sz: size,
+      cols: COLS,
+      activoId: zonaSeleccionadaId,
+      enfocadoId: zonaEnfocadaTemporal ?? datosBalizaGps?.zona?.id ?? null,
+    });
     ctx.restore();
 
     // 6. Perímetro exterior negro con sombra nítida
@@ -1937,6 +2430,9 @@ function ContenidoInventarioDeposito() {
     modoSalidaLienzoPrincipal,
     celdasSeleccionadasSalida,
     esSalidaTotal,
+    zonaSeleccionadaId,
+    zonaEnfocadaTemporal,
+    getCellSizeOp,
   ]);
 
   useEffect(() => {
@@ -2023,7 +2519,10 @@ function ContenidoInventarioDeposito() {
 
       if (ocupante) {
         // Si el usuario está activamente en modo asignación o con formulario precargado, no desmontar el formulario
-        if (searchParams?.get('modo') === 'asignar' || formIngreso.trim() || expedienteSeleccionado) {
+        const enAsignacionActiva =
+          Boolean(formIngreso.trim() || expedienteSeleccionado) ||
+          (searchParams?.get('modo') === 'asignar' && Boolean(formDoc.trim()));
+        if (enAsignacionActiva) {
           setPistaOp(
             `El cuadrante ${labels(cell)} está ocupado por ${ocupante.number} (${ocupante.client}). Selecciona cuadrantes libres para asignar.`,
           );
@@ -2069,9 +2568,14 @@ function ContenidoInventarioDeposito() {
   );
 
   const manejarPointerDownOp = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (e.button !== 0 || !canvasMapRef.current) return;
+    if (!canvasMapRef.current) return;
 
-    if (modoHerramientaOp === 'pan') {
+    const esBotonMedio = e.button === 1;
+    const esPanForzado = modoHerramientaOp === 'pan' || espacioPresionado || esBotonMedio;
+    if (e.button !== 0 && !esBotonMedio) return;
+
+    if (esPanForzado) {
+      e.preventDefault();
       const scrollEl = scrollMapRef.current;
       if (scrollEl) {
         arrastreOpPanRef.current = {
@@ -2117,14 +2621,17 @@ function ContenidoInventarioDeposito() {
 
     if (!modoReubicacion) {
       const ocupante = mapaOcupacionNivel.get(id);
+      const enAsignacionActiva =
+        Boolean(formIngreso.trim() || expedienteSeleccionado) ||
+        (searchParams?.get('modo') === 'asignar' && Boolean(formDoc.trim()));
       if (ocupante) {
-        if (searchParams?.get('modo') === 'asignar' || formIngreso.trim() || expedienteSeleccionado) {
+        if (enAsignacionActiva) {
           setPistaOp(`El cuadrante ${labels(id)} está ocupado por ${ocupante.number}. Selecciona cuadrantes libres para asignar.`);
           return;
         }
         setIngresoEnfocadoId(ocupante.id);
       } else {
-        if (searchParams?.get('modo') !== 'asignar') {
+        if (!enAsignacionActiva) {
           cerrarEnfoqueGps(false);
         } else {
           setIngresoEnfocadoId(null);
@@ -2135,14 +2642,16 @@ function ContenidoInventarioDeposito() {
   };
 
   const manejarPointerMoveOp = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (modoHerramientaOp === 'pan') {
-      if (!arrastreOpPanRef.current || !scrollMapRef.current) return;
+    if (arrastreOpPanRef.current && scrollMapRef.current) {
       const dx = e.clientX - arrastreOpPanRef.current.startX;
       const dy = e.clientY - arrastreOpPanRef.current.startY;
       scrollMapRef.current.scrollLeft = arrastreOpPanRef.current.scrollLeft - dx;
       scrollMapRef.current.scrollTop = arrastreOpPanRef.current.scrollTop - dy;
+      setScrollMapTick((t) => t + 1);
       return;
     }
+
+    if (modoHerramientaOp === 'pan' || espacioPresionado) return;
 
     if (!arrastreOpRef.current || !canvasMapRef.current) return;
     const id = obtenerIndiceDesdePuntero(canvasMapRef.current, e);
@@ -2265,180 +2774,14 @@ function ContenidoInventarioDeposito() {
       ctx.restore();
     }
 
-    // 5. Nombres de zonas con anticolisión, centrado geométrico y LOD adaptativo (HAL-065)
-    const cajasEtiquetasOcupadas: { x: number; y: number; w: number; h: number }[] = [];
-
-    // Priorizar zona activa, zonas enfocadas y zonas de estiba
-    const gruposParaEtiquetas = [...gruposNivelActual].sort((a, b) => {
-      if (a.id === grupoActivoId || a.id === zonaEnfocadaTemporal) return -1;
-      if (b.id === grupoActivoId || b.id === zonaEnfocadaTemporal) return 1;
-      if (a.type === 'estiba' && b.type !== 'estiba') return -1;
-      if (a.type !== 'estiba' && b.type === 'estiba') return 1;
-      return b.cells.length - a.cells.length;
+    // 5. Etiquetas compartidas (misma estrategia anticolisión que el plano operativo, HAL-067)
+    dibujarEtiquetasZonas(ctx, gruposNivelActual, {
+      sz,
+      cols: COLS,
+      activoId: grupoActivoId,
+      enfocadoId: zonaEnfocadaTemporal,
+      ocultas: capasOcultas,
     });
-
-    for (const g of gruposParaEtiquetas) {
-      if (capasOcultas.has(g.id) || !g.cells.length) continue;
-
-      const esActivo = g.id === grupoActivoId;
-      const esEnfocado = g.id === zonaEnfocadaTemporal;
-
-      const coords = g.cells.map((ci) => [Math.floor(ci / COLS), ci % COLS]);
-      const minr = Math.min(...coords.map((x) => x[0]));
-      const maxr = Math.max(...coords.map((x) => x[0]));
-      const minc = Math.min(...coords.map((x) => x[1]));
-      const maxc = Math.max(...coords.map((x) => x[1]));
-
-      const anchoCeldas = maxc - minc + 1;
-      const largoCeldas = maxr - minr + 1;
-
-      // Nivel de Detalle 1: Vista general lejana (sz < 10)
-      if (sz < 10 && !esActivo && !esEnfocado) {
-        if (g.cells.length >= 350) {
-          const sigla =
-            g.name.includes('Galpón C') || g.name.includes('Estiba C')
-              ? g.name.includes('Izquierda')
-                ? 'C-O'
-                : g.name.includes('Derecha')
-                  ? 'C-E'
-                  : 'C'
-              : g.name.includes('Galpón B') || g.name.includes('Estiba B')
-                ? g.name.includes('Izquierda')
-                  ? 'B-O'
-                  : g.name.includes('Derecha')
-                    ? 'B-E'
-                    : 'B'
-                : g.name.includes('Almacén A') || g.name.includes('Almacenamiento A')
-                  ? 'A'
-                  : g.name.includes('Almacén D') || g.name.includes('Almacenamiento D')
-                    ? 'D'
-                    : g.name.includes('Sector Central') || g.name.includes('SC')
-                      ? g.name.includes('Estiba')
-                        ? 'SC-Est'
-                        : g.name.includes('Maniobra')
-                          ? 'SC-Man'
-                          : 'SC'
-                      : g.name.includes('Oficinas')
-                        ? 'OF'
-                        : g.name.includes('C-2A')
-                          ? 'C-2A'
-                          : g.name.includes('C-2B')
-                            ? 'C-2B'
-                            : g.name.length <= 5
-                              ? g.name
-                              : g.name.split(/[\s-]+/).map((w) => w[0]).filter(Boolean).slice(0, 4).join('').toUpperCase();
-
-          const cx = ((minc + maxc + 1) / 2) * sz;
-          const cy = ((minr + maxr + 1) / 2) * sz;
-          ctx.save();
-          ctx.font = `800 ${Math.max(13, Math.min(24, Math.round(sz * 2.2)))}px Inter,system-ui,sans-serif`;
-          ctx.fillStyle = 'rgba(25, 56, 74, 0.40)';
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.fillText(sigla, cx, cy);
-          ctx.restore();
-        }
-        continue;
-      }
-
-      // Nivel de Detalle 2 y 3: Vista intermedia y cercana
-      let textoEtiqueta = g.name;
-      if (sz < 20 && !esActivo && !esEnfocado) {
-        if (g.name.includes('Bahía Izquierda') && (g.name.includes('C') || g.name.includes('Galpón C'))) textoEtiqueta = 'Estiba C-Izq';
-        else if (g.name.includes('Bahía Derecha') && (g.name.includes('C') || g.name.includes('Galpón C'))) textoEtiqueta = 'Estiba C-Der';
-        else if (g.name.includes('Bahía Izquierda') && (g.name.includes('B') || g.name.includes('Galpón B'))) textoEtiqueta = 'Estiba B-Izq';
-        else if (g.name.includes('Bahía Derecha') && (g.name.includes('B') || g.name.includes('Galpón B'))) textoEtiqueta = 'Estiba B-Der';
-        else if (g.name.includes('Pasillo Central Galpón C')) textoEtiqueta = 'Pasillo C (4m)';
-        else if (g.name.includes('Pasillo Central Galpón B')) textoEtiqueta = 'Pasillo B (4m)';
-        else if (g.name.includes('Carril Camiones C')) textoEtiqueta = 'Vía Camión C';
-        else if (g.name.includes('Carril Camiones B')) textoEtiqueta = 'Vía Camión B';
-        else if (g.name.includes('Franja Maniobra y Giros')) textoEtiqueta = 'Maniobra SC';
-        else if (g.name.includes('Zona Estiba Principal')) textoEtiqueta = 'Estiba Central SC';
-        else if (g.name.includes('Patio Circulación Lateral')) textoEtiqueta = 'Circulación SC';
-        else if (g.name.includes('Patio Maniobra Este')) textoEtiqueta = 'Maniobra Este';
-        else if (g.name.includes('Zona Almacenamiento D')) textoEtiqueta = 'Almacén D';
-        else if (g.name.includes('Zona Almacenamiento A')) textoEtiqueta = 'Almacén A';
-        else if (g.name.includes('Oficinas Administrativas')) textoEtiqueta = 'Oficinas OF';
-        else if (g.name.includes('Plataforma C-2A')) textoEtiqueta = 'C-2A (Piso 2)';
-        else if (g.name.includes('Plataforma C-2B')) textoEtiqueta = 'C-2B (Piso 2)';
-        else if (textoEtiqueta.length > 20) textoEtiqueta = textoEtiqueta.slice(0, 18) + '…';
-      }
-
-      const fontSize = Math.max(9, Math.min(13, Math.round(sz * 0.52)));
-      ctx.font = `700 ${fontSize}px Inter,system-ui,sans-serif`;
-      const textMetrics = ctx.measureText(textoEtiqueta);
-      const textW = textMetrics.width;
-      const boxW = textW + 16;
-      const boxH = fontSize + 10;
-
-      // Centrado geométrico inicial
-      let posX = ((minc + maxc + 1) / 2) * sz - boxW / 2;
-      let posY = ((minr + maxr + 1) / 2) * sz - boxH / 2;
-
-      // Para pasillos o vías verticales alargadas, posicionar en un tercio para mayor visibilidad
-      if (largoCeldas > anchoCeldas * 2.2) {
-        posY = (minr + Math.min(18, Math.floor(largoCeldas * 0.35))) * sz;
-      }
-
-      // Confinar dentro del rectángulo exterior de la zona
-      posX = Math.max(minc * sz + 3, Math.min((maxc + 1) * sz - boxW - 3, posX));
-      posY = Math.max(minr * sz + 3, Math.min((maxr + 1) * sz - boxH - 3, posY));
-
-      // Algoritmo anticolisión estricto
-      const colisiona = (x: number, y: number, w: number, h: number) => {
-        return cajasEtiquetasOcupadas.some(
-          (c) => !(x + w + 4 < c.x || x > c.x + c.w + 4 || y + h + 4 < c.y || y > c.y + c.h + 4),
-        );
-      };
-
-      if (colisiona(posX, posY, boxW, boxH)) {
-        let resuelto = false;
-        const desplazamientosY = [
-          posY + boxH + 6,
-          posY - boxH - 6,
-          posY + (boxH + 6) * 2,
-          posY - (boxH + 6) * 2,
-        ];
-        for (const testY of desplazamientosY) {
-          if (testY >= minr * sz + 3 && testY + boxH <= (maxr + 1) * sz - 3) {
-            if (!colisiona(posX, testY, boxW, boxH)) {
-              posY = testY;
-              resuelto = true;
-              break;
-            }
-          }
-        }
-        if (!resuelto && !esActivo && !esEnfocado) {
-          // Si no cabe sin colisionar y no es la zona prioritaria, se omite el rótulo
-          continue;
-        }
-      }
-
-      cajasEtiquetasOcupadas.push({ x: posX, y: posY, w: boxW, h: boxH });
-
-      // Renderizado de la etiqueta
-      ctx.save();
-      const colorTipo = TYPES[g.type]?.color || '#2b68eb';
-      if (esActivo || esEnfocado) {
-        ctx.shadowColor = 'rgba(37, 99, 235, 0.45)';
-        ctx.shadowBlur = 8;
-      }
-
-      ctx.fillStyle = esActivo ? '#1d4ed8' : colorTipo;
-      ctx.beginPath();
-      ctx.roundRect(posX, posY, boxW, boxH, 5);
-      ctx.fill();
-
-      ctx.strokeStyle = esActivo ? '#ffffff' : 'rgba(255,255,255,0.85)';
-      ctx.lineWidth = esActivo ? 1.5 : 0.8;
-      ctx.stroke();
-
-      ctx.fillStyle = '#ffffff';
-      ctx.textBaseline = 'middle';
-      ctx.textAlign = 'left';
-      ctx.fillText(textoEtiqueta, posX + 8, posY + boxH / 2);
-      ctx.restore();
-    }
 
     // 6. Grupo activo seleccionado resaltado con línea discontinua
     if (grupoActivoId) {
@@ -2692,10 +3035,15 @@ function ContenidoInventarioDeposito() {
         getCeldasCad: () => Array.from(celdasSeleccionadasCad),
         getCeldasOp: () => Array.from(celdasSeleccionadasOp),
         enfocarZona: (id: string, opts?: any) => enfocarZona(id, opts),
+        enfocarZonaOp: (id: string, opts?: any) => enfocarZonaOperativa(id, opts),
         getZoomCad: () => zoomCad,
+        getZoomOp: () => zoomOp,
         getModoEnfoque: () => modoEnfoqueCad,
+        getModoEnfoqueOp: () => modoEnfoqueOp,
         getPanelesColapsados: () => ({ izq: panelIzquierdoColapsado, der: panelDerechoColapsado }),
+        getPanelRegistroColapsado: () => panelRegistroOpColapsado,
         getGruposCad: () => gruposNivelActual,
+        getGruposOp: () => gruposNivelActual,
       };
     }
   }, [
@@ -2705,10 +3053,14 @@ function ContenidoInventarioDeposito() {
     renderLienzoCad,
     renderLienzoOperativo,
     enfocarZona,
+    enfocarZonaOperativa,
     zoomCad,
+    zoomOp,
     modoEnfoqueCad,
+    modoEnfoqueOp,
     panelIzquierdoColapsado,
     panelDerechoColapsado,
+    panelRegistroOpColapsado,
     gruposNivelActual,
   ]);
 
@@ -2940,6 +3292,9 @@ function ContenidoInventarioDeposito() {
       setExpedienteSeleccionado(null);
       setFormDoc('');
       setIdempotenciaActiva(generarUuidV4());
+      if (searchParams?.get('modo') === 'asignar') {
+        router.replace(almacenActivoId ? `/inventario-deposito?almacenId=${encodeURIComponent(almacenActivoId)}` : '/inventario-deposito');
+      }
       if (almacenActivoId) cargarDatosAlmacenActivo(almacenActivoId);
     } catch (err: any) {
       console.error('Error registrando ingreso:', err);
@@ -3326,10 +3681,15 @@ function ContenidoInventarioDeposito() {
       getCeldasCad: () => Array.from(celdasSeleccionadasCad),
       getCeldasOp: () => Array.from(celdasSeleccionadasOp),
       enfocarZona: (id: string, opts?: any) => enfocarZona(id, opts),
+      enfocarZonaOp: (id: string, opts?: any) => enfocarZonaOperativa(id, opts),
       getZoomCad: () => zoomCad,
+      getZoomOp: () => zoomOp,
       getModoEnfoque: () => modoEnfoqueCad,
+      getModoEnfoqueOp: () => modoEnfoqueOp,
       getPanelesColapsados: () => ({ izq: panelIzquierdoColapsado, der: panelDerechoColapsado }),
+      getPanelRegistroColapsado: () => panelRegistroOpColapsado,
       getGruposCad: () => gruposNivelActual,
+      getGruposOp: () => gruposNivelActual,
     };
   }
 
@@ -3442,22 +3802,27 @@ function ContenidoInventarioDeposito() {
       setGrupoActivoId(nuevo.id);
       setCeldasSeleccionadasCad(new Set());
     } else if (modoModalGrupo === 'edit' && grupoActivoId) {
-      const nuevosGruposDelNivel = gruposNivelActual.map((g) =>
-        g.id === grupoActivoId
-          ? {
-              ...g,
-              name,
-              type: grupoTipo,
-              cells: celdasBase,
-              notes: grupoNotas.trim(),
-              xInicioM: xIniM,
-              yInicioM: yIniM,
-              anchoGeometricoM: anchoG,
-              largoGeometricoM: largoG,
-              superficieGeometricaM2: supGeom,
-            }
-          : g,
-      );
+      const nuevosGruposDelNivel = gruposNivelActual.map((g) => {
+        if (g.id !== grupoActivoId) return g;
+        const celdasSortedPrev = [...(g.cells || [])].sort((a, b) => a - b);
+        const mismasCeldas =
+          celdasSortedPrev.length === celdasBase.length &&
+          celdasSortedPrev.every((v, i) => v === celdasBase[i]);
+        return {
+          ...g,
+          name,
+          type: grupoTipo,
+          cells: celdasBase,
+          notes: grupoNotas.trim(),
+          xInicioM:
+            mismasCeldas && typeof g.xInicioM === 'number' ? g.xInicioM : xIniM,
+          yInicioM:
+            mismasCeldas && typeof g.yInicioM === 'number' ? g.yInicioM : yIniM,
+          anchoGeometricoM: anchoG,
+          largoGeometricoM: largoG,
+          superficieGeometricaM2: supGeom,
+        };
+      });
       nuevosGrupos = sincronizarGruposPorPiso(gruposPorPiso, nivelActivo, nuevosGruposDelNivel);
       setGruposPorPiso(nuevosGrupos);
       setCeldasSeleccionadasCad(new Set());
@@ -4005,7 +4370,7 @@ function ContenidoInventarioDeposito() {
             <small>
               {modoReubicacion
                 ? `Modo Reubicación: Selecciona nuevos cuadrantes libres de estiba para ${ingresoParaTraslado?.number || 'la mercancía'}.`
-                : searchParams?.get('modo') === 'asignar'
+                : searchParams?.get('modo') === 'asignar' && Boolean(formIngreso.trim() || expedienteSeleccionado)
                 ? `Modo Asignación: Selecciona cuadrantes libres de estiba para el expediente ${formIngreso || ''}.`
                 : ingresoEnfocadoId
                 ? `Localización GPS activa: Visualizando cuadrantes ocupados por el ingreso seleccionado.`
@@ -4142,13 +4507,73 @@ function ContenidoInventarioDeposito() {
             >
               Ajustar
             </button>
+
+            {/* SELECTOR CONTEXTUAL IR A ZONA EN PLANO & CUADRANTES (HAL-067) */}
+            <select
+              aria-label="Ir a zona en plano operativo"
+              className="field-select"
+              id="v4SelectEnfocarZona"
+              data-testid="v4SelectEnfocarZona"
+              value={zonaSeleccionadaId || ''}
+              onChange={(e) => {
+                const val = e.target.value;
+                if (!val) return;
+                enfocarZonaOperativa(val);
+              }}
+            >
+              <option value="">🎯 Ir a zona...</option>
+              <option value="vista-general">🌐 Vista general (Ajustar)</option>
+              {zonasPorPisoOrdenadas.map((bloque) => (
+                <optgroup key={`v4-opt-fl-${bloque.key}`} label={bloque.label}>
+                  {bloque.zonas.map((g) => (
+                    <option key={`v4-opt-zone-${g.id}`} value={g.id}>
+                      {g.name} ({TYPES[g.type]?.title})
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+
+            <button
+              type="button"
+              className="btn"
+              id="v4VistaGeneral"
+              data-testid="v4VistaGeneral"
+              title="Restaurar vista general completa"
+              onClick={() => enfocarZonaOperativa('vista-general')}
+            >
+              🌐 Vista general
+            </button>
+
+            <button
+              type="button"
+              className={`btn ${modoEnfoqueOp ? 'primary' : ''}`}
+              id="btnModoEnfoqueOp"
+              data-testid="btnModoEnfoqueOp"
+              title={modoEnfoqueOp ? 'Salir del Modo Enfoque' : 'Modo Enfoque (Ampliar plano)'}
+              onClick={toggleModoEnfoqueOp}
+            >
+              {modoEnfoqueOp ? '⛶ Salir de enfoque' : '⛶ Modo enfoque'}
+            </button>
+
+            <button
+              type="button"
+              className="btn"
+              id="btnTogglePanelRegistroOp"
+              data-testid="btnTogglePanelRegistroOp"
+              title={panelRegistroOpColapsado || modoEnfoqueOp ? 'Mostrar panel lateral de registro' : 'Ocultar panel lateral de registro'}
+              onClick={togglePanelRegistroOp}
+            >
+              {panelRegistroOpColapsado || modoEnfoqueOp ? '◀ Mostrar registro' : 'Ocultar registro ▶'}
+            </button>
+
             <button className="btn" id="v4GoCAD" onClick={() => setTabActiva('cad')}>
               Diseñador CAD
             </button>
           </div>
         </div>
 
-        <div className="v4-work-layout">
+        <div className={`v4-work-layout ${panelRegistroOpColapsado || modoEnfoqueOp ? 'panel-registro-colapsado' : ''}`}>
           {/* LIENZO OPERATIVO DE CUADRANTES */}
           <div className="v4-main-map card">
             <div className="v4-map-title">
@@ -4265,90 +4690,256 @@ function ContenidoInventarioDeposito() {
               </div>
             )}
 
-            <div className="v4-scroll" id="v4MapScroll" ref={scrollMapRef}>
+            <div className="v4-map-viewport-wrap">
+              {(panelRegistroOpColapsado || modoEnfoqueOp) && (
+                <button
+                  type="button"
+                  id="btnExpandirPanelRegistroOp"
+                  data-testid="btnExpandirPanelRegistroOp"
+                  className="floating-panel-toggle right"
+                  title="Mostrar panel de registro"
+                  onClick={togglePanelRegistroOp}
+                >
+                  ◀ Registro{celdasSeleccionadasOp.size > 0 ? ` (${celdasSeleccionadasOp.size})` : ''}
+                </button>
+              )}
+
               <div
-                className="relative inline-block flex-shrink-0 m-auto"
-                style={{
-                  width: COLS * getCellSizeOp() + PAD_OP * 2,
-                  height: ROWS * getCellSizeOp() + PAD_OP * 2,
-                }}
+                className="v4-scroll"
+                id="v4MapScroll"
+                ref={scrollMapRef}
+                onScroll={() => setScrollMapTick((t) => t + 1)}
               >
-                <canvas
-                  id="v4MapCanvas"
-                  ref={canvasMapRef}
-                  tabIndex={0}
+                <div
+                  className="relative inline-block flex-shrink-0 m-auto"
                   style={{
-                    cursor: modoHerramientaOp === 'pan' ? 'grab' : 'crosshair',
+                    width: COLS * getCellSizeOp() + PAD_OP * 2,
+                    height: ROWS * getCellSizeOp() + PAD_OP * 2,
                   }}
-                  onPointerDown={manejarPointerDownOp}
-                  onPointerMove={manejarPointerMoveOp}
-                  onPointerUp={manejarPointerUpOp}
-                  onPointerCancel={manejarPointerUpOp}
-                />
+                >
+                  <canvas
+                    id="v4MapCanvas"
+                    ref={canvasMapRef}
+                    tabIndex={0}
+                    style={{
+                      cursor:
+                        arrastreOpPanRef.current
+                          ? 'grabbing'
+                          : modoHerramientaOp === 'pan' || espacioPresionado
+                            ? 'grab'
+                            : 'crosshair',
+                    }}
+                    onPointerDown={manejarPointerDownOp}
+                    onPointerMove={manejarPointerMoveOp}
+                    onPointerUp={manejarPointerUpOp}
+                    onPointerCancel={manejarPointerUpOp}
+                    onDoubleClick={(e) => {
+                      if (!canvasMapRef.current || !almacenActivo || modoSalidaLienzoPrincipal) return;
+                      const hit = obtenerIndiceDesdePuntero(canvasMapRef.current, e);
+                      if (hit === null) return;
+                      if (mapaOcupacionNivel.get(hit)) return;
+                      const zonaHit = mapeoGruposPorCelda[hit];
+                      if (zonaHit) {
+                        enfocarZonaOperativa(zonaHit.id);
+                      }
+                    }}
+                  />
 
-                {/* OVERLAY DE BALIZA GPS Y ANIMACIÓN PARPADEANTE / PULSO */}
-                {datosBalizaGps && (
-                  <div className="absolute inset-0 pointer-events-none z-20">
-                    {/* Celdas parpadeantes con efecto de respiración */}
-                    {datosBalizaGps.coords.map((coord, idx) => (
+                  {/* OVERLAY DE BALIZA GPS Y ANIMACIÓN PARPADEANTE / PULSO */}
+                  {datosBalizaGps && (
+                    <div className="absolute inset-0 pointer-events-none z-20">
+                      {/* Celdas parpadeantes con efecto de respiración */}
+                      {datosBalizaGps.coords.map((coord, idx) => (
+                        <div
+                          key={`pulse-coord-${coord.fila}-${coord.columna}-${idx}`}
+                          className="absolute animacion-respiracion-mercancia rounded-[2px] pointer-events-none border-2 border-blue-600 bg-blue-500/35 shadow-lg"
+                          style={{
+                            position: 'absolute',
+                            left: coord.columna * datosBalizaGps.sz + PAD_OP,
+                            top: coord.fila * datosBalizaGps.sz + PAD_OP,
+                            width: datosBalizaGps.sz,
+                            height: datosBalizaGps.sz,
+                          }}
+                        />
+                      ))}
+
+                      {/* PIN / BALIZA GPS FLOTANTE CON ONDAS DE SONAR */}
                       <div
-                        key={`pulse-coord-${coord.fila}-${coord.columna}-${idx}`}
-                        className="absolute animacion-respiracion-mercancia rounded-[2px] pointer-events-none border-2 border-blue-600 bg-blue-500/35 shadow-lg"
+                        className="absolute z-30 -translate-x-1/2 -translate-y-[calc(100%+6px)] flex flex-col items-center select-none pointer-events-none"
                         style={{
-                          position: 'absolute',
-                          left: coord.columna * datosBalizaGps.sz + PAD_OP,
-                          top: coord.fila * datosBalizaGps.sz + PAD_OP,
-                          width: datosBalizaGps.sz,
-                          height: datosBalizaGps.sz,
+                          left: datosBalizaGps.beaconX,
+                          top: datosBalizaGps.beaconY,
                         }}
-                      />
-                    ))}
-
-                    {/* PIN / BALIZA GPS FLOTANTE CON ONDAS DE SONAR */}
-                    <div
-                      className="absolute z-30 -translate-x-1/2 -translate-y-[calc(100%+6px)] flex flex-col items-center select-none pointer-events-none"
-                      style={{
-                        left: datosBalizaGps.beaconX,
-                        top: datosBalizaGps.beaconY,
-                      }}
-                      title={`Ubicación GPS: Ingreso ${datosBalizaGps.ingreso.number} · ${datosBalizaGps.ingreso.product}`}
-                      onClick={(e) => {
-                        if (modoSalidaLienzoPrincipal) return;
-                        e.stopPropagation();
-                        setPistaOp(
-                          `📍 Localización fijada: Ingreso ${datosBalizaGps.ingreso.number} (${datosBalizaGps.ingreso.product}) · ${datosBalizaGps.coords.length} celdas`,
-                        );
-                      }}
-                    >
-                      {/* Badge con N° de Ingreso, Zona y Producto */}
-                      <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-900/95 dark:bg-slate-800/95 text-white text-[11px] font-bold shadow-2xl border-2 border-blue-400 backdrop-blur-sm whitespace-nowrap mb-1 animate-bounce duration-1000">
-                        <span className="flex h-2 w-2 relative">
-                          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"></span>
-                          <span className="relative inline-flex rounded-full h-2 w-2 bg-blue-500"></span>
-                        </span>
-                        <span>📍 Ingreso {datosBalizaGps.ingreso.number}</span>
-                        {datosBalizaGps.zona && (
-                          <span className="px-2 py-0.5 rounded bg-blue-600 text-[10px] text-white font-bold border border-blue-400/60 shadow-xs">
-                            Zona: {datosBalizaGps.zona.name}
+                        title={`Ubicación GPS: Ingreso ${datosBalizaGps.ingreso.number} · ${datosBalizaGps.ingreso.product}`}
+                        onClick={(e) => {
+                          if (modoSalidaLienzoPrincipal) return;
+                          e.stopPropagation();
+                          setPistaOp(
+                            `📍 Localización fijada: Ingreso ${datosBalizaGps.ingreso.number} (${datosBalizaGps.ingreso.product}) · ${datosBalizaGps.coords.length} celdas`,
+                          );
+                        }}
+                      >
+                        {/* Badge con N° de Ingreso, Zona y Producto */}
+                        <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-900/95 dark:bg-slate-800/95 text-white text-[11px] font-bold shadow-2xl border-2 border-blue-400 backdrop-blur-sm whitespace-nowrap mb-1 animate-bounce duration-1000">
+                          <span className="flex h-2 w-2 relative">
+                            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"></span>
+                            <span className="relative inline-flex rounded-full h-2 w-2 bg-blue-500"></span>
                           </span>
-                        )}
-                        <span className="text-[10px] text-blue-300 font-medium">({datosBalizaGps.coords.length} celdas)</span>
-                      </div>
-
-                      {/* Icono de GPS / Baliza con ondas concéntricas */}
-                      <div className="relative flex items-center justify-center pointer-events-none">
-                        <div className="absolute w-8 h-8 rounded-full bg-blue-500/40 animate-ping pointer-events-none"></div>
-                        <div className="absolute w-12 h-12 rounded-full bg-blue-500/20 animate-pulse pointer-events-none"></div>
-                        <div className="relative z-10 p-1.5 rounded-full bg-blue-600 text-white shadow-lg ring-2 ring-white">
-                          <MapPin className="w-4 h-4 fill-white stroke-blue-700" />
+                          <span>📍 Ingreso {datosBalizaGps.ingreso.number}</span>
+                          {datosBalizaGps.zona && (
+                            <span className="px-2 py-0.5 rounded bg-blue-600 text-[10px] text-white font-bold border border-blue-400/60 shadow-xs">
+                              Zona: {datosBalizaGps.zona.name}
+                            </span>
+                          )}
+                          <span className="text-[10px] text-blue-300 font-medium">({datosBalizaGps.coords.length} celdas)</span>
                         </div>
-                        {/* Triángulo inferior del pin */}
-                        <div className="w-0 h-0 border-l-[5px] border-l-transparent border-r-[5px] border-r-transparent border-t-[7px] border-t-blue-600 -mt-[1px]"></div>
+
+                        {/* Icono de GPS / Baliza con ondas concéntricas */}
+                        <div className="relative flex items-center justify-center pointer-events-none">
+                          <div className="absolute w-8 h-8 rounded-full bg-blue-500/40 animate-ping pointer-events-none"></div>
+                          <div className="absolute w-12 h-12 rounded-full bg-blue-500/20 animate-pulse pointer-events-none"></div>
+                          <div className="relative z-10 p-1.5 rounded-full bg-blue-600 text-white shadow-lg ring-2 ring-white">
+                            <MapPin className="w-4 h-4 fill-white stroke-blue-700" />
+                          </div>
+                          {/* Triángulo inferior del pin */}
+                          <div className="w-0 h-0 border-l-[5px] border-l-transparent border-r-[5px] border-r-transparent border-t-[7px] border-t-blue-600 -mt-[1px]"></div>
+                        </div>
                       </div>
                     </div>
-                  </div>
-                )}
+                  )}
+                </div>
               </div>
+
+              {/* MINIMAPA FLOTANTE SINCRONIZADO EN PLANO & CUADRANTES (HAL-067) */}
+              {minimapaOpVisible ? (
+                <div
+                  id="v4Minimap"
+                  data-testid="v4Minimap"
+                  className="cad-minimap"
+                  aria-label="Minimapa operativo de navegación"
+                >
+                  <div className="cad-minimap-header">
+                    <span>Minimapa</span>
+                    <button
+                      type="button"
+                      id="btnCloseMinimapOp"
+                      data-testid="btnCloseMinimapOp"
+                      className="minimap-close-btn"
+                      title="Ocultar minimapa"
+                      onClick={() => setMinimapaOpVisible(false)}
+                    >
+                      ✕
+                    </button>
+                  </div>
+                  <svg
+                    id="v4MinimapSvg"
+                    data-testid="v4MinimapSvg"
+                    viewBox={`0 0 ${COLS} ${ROWS}`}
+                    className="cad-minimap-svg"
+                    onClick={(e) => {
+                      const rect = e.currentTarget.getBoundingClientRect();
+                      const clickXRatio = (e.clientX - rect.left) / rect.width;
+                      const clickYRatio = (e.clientY - rect.top) / rect.height;
+                      const el = scrollMapRef.current;
+                      const canvas = canvasMapRef.current;
+                      if (!el || !canvas) return;
+                      const gridW = Math.max(1, canvas.width - PAD_OP * 2);
+                      const gridH = Math.max(1, canvas.height - PAD_OP * 2);
+                      const targetX = clickXRatio * gridW + PAD_OP - el.clientWidth / 2;
+                      const targetY = clickYRatio * gridH + PAD_OP - el.clientHeight / 2;
+                      const prefersReduced =
+                        typeof window !== 'undefined' &&
+                        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                      el.scrollTo({
+                        left: Math.max(0, targetX),
+                        top: Math.max(0, targetY),
+                        behavior: prefersReduced ? 'auto' : 'smooth',
+                      });
+                      setScrollMapTick((t) => t + 1);
+                    }}
+                  >
+                    <rect x="0" y="0" width={COLS} height={ROWS} fill="#f1f5f9" stroke="#94a3b8" strokeWidth="0.8" />
+                    {gruposNivelActual.map((g) => {
+                      if (!g.cells.length) return null;
+                      let minr = Infinity, maxr = -Infinity, minc = Infinity, maxc = -Infinity;
+                      for (const ci of g.cells) {
+                        const r = Math.floor(ci / COLS);
+                        const c = ci % COLS;
+                        if (r < minr) minr = r;
+                        if (r > maxr) maxr = r;
+                        if (c < minc) minc = c;
+                        if (c > maxc) maxc = c;
+                      }
+                      return (
+                        <rect
+                          key={`v4-mini-${g.id}`}
+                          x={minc}
+                          y={minr}
+                          width={maxc - minc + 1}
+                          height={maxr - minr + 1}
+                          fill={TYPES[g.type]?.color || '#94a3b8'}
+                          opacity={g.id === zonaSeleccionadaId || g.id === zonaEnfocadaTemporal ? 0.95 : 0.60}
+                        />
+                      );
+                    })}
+                    {Array.from(mapaOcupacionNivel.keys()).map((ci) => (
+                      <rect
+                        key={`v4-mini-occ-${ci}`}
+                        x={ci % COLS}
+                        y={Math.floor(ci / COLS)}
+                        width={1}
+                        height={1}
+                        fill="#efb151"
+                      />
+                    ))}
+                    {Array.from(celdasSeleccionadasOp).map((ci) => (
+                      <rect
+                        key={`v4-mini-sel-${ci}`}
+                        x={ci % COLS}
+                        y={Math.floor(ci / COLS)}
+                        width={1}
+                        height={1}
+                        fill="#2467e9"
+                      />
+                    ))}
+                    {(() => {
+                      void scrollMapTick;
+                      const el = scrollMapRef.current;
+                      const canvas = canvasMapRef.current;
+                      if (!el || !canvas || canvas.width <= PAD_OP * 2 || canvas.height <= PAD_OP * 2) return null;
+                      const gridW = canvas.width - PAD_OP * 2;
+                      const gridH = canvas.height - PAD_OP * 2;
+                      const camX = Math.max(0, Math.min(COLS - 4, ((el.scrollLeft - PAD_OP) / gridW) * COLS));
+                      const camY = Math.max(0, Math.min(ROWS - 4, ((el.scrollTop - PAD_OP) / gridH) * ROWS));
+                      const camW = Math.min(COLS, (el.clientWidth / gridW) * COLS);
+                      const camH = Math.min(ROWS, (el.clientHeight / gridH) * ROWS);
+                      return (
+                        <rect
+                          id="v4MinimapViewport"
+                          x={camX}
+                          y={camY}
+                          width={Math.max(4, camW)}
+                          height={Math.max(4, camH)}
+                          fill="rgba(37, 99, 235, 0.2)"
+                          stroke="#2563eb"
+                          strokeWidth="1.2"
+                        />
+                      );
+                    })()}
+                  </svg>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  id="btnToggleMinimapOp"
+                  data-testid="btnToggleMinimapOp"
+                  className="btn-show-minimap"
+                  title="Mostrar minimapa"
+                  onClick={() => setMinimapaOpVisible(true)}
+                >
+                  🗺 Minimapa
+                </button>
+              )}
             </div>
 
             <div className="v4-legend">
@@ -4379,7 +4970,7 @@ function ContenidoInventarioDeposito() {
           </div>
 
           {/* PANEL LATERAL DE REGISTRO / FICHA CONTEXTUAL (W-04 & W-08) */}
-          <aside className="v4-intake-panel card">
+          <aside className={`v4-intake-panel card ${panelRegistroOpColapsado || modoEnfoqueOp ? 'colapsada' : ''}`}>
             {modoReubicacion && ingresoParaTraslado ? (
               <div className="v4-context-card" style={{ padding: '6px 2px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start', borderBottom: '1px solid #e2e8f0', paddingBottom: '10px' }}>
@@ -4652,7 +5243,18 @@ function ContenidoInventarioDeposito() {
                     <h2>Asignación de mercancía a cuadrantes</h2>
                     <small>Selecciona los espacios en el mapa y registra el ingreso.</small>
                   </div>
-                  <span className="v4-mode-pill">REGISTRO</span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <button
+                      type="button"
+                      id="btnOcultarAsideRegistroOp"
+                      className="panel-collapse-btn"
+                      title="Ocultar panel de registro"
+                      onClick={togglePanelRegistroOp}
+                    >
+                      Ocultar ▶
+                    </button>
+                    <span className="v4-mode-pill">REGISTRO</span>
+                  </div>
                 </div>
 
                 <div
@@ -5593,15 +6195,15 @@ function ContenidoInventarioDeposito() {
                 >
                   <option value="">🎯 Ir a zona...</option>
                   <option value="fit">🌐 Vista general (Ajustar)</option>
-                  {gruposNivelActual.length > 0 && (
-                    <optgroup label="Zonas del nivel actual">
-                      {gruposNivelActual.map((g) => (
+                  {zonasPorPisoOrdenadas.map((bloque) => (
+                    <optgroup key={`cad-opt-fl-${bloque.key}`} label={bloque.label}>
+                      {bloque.zonas.map((g) => (
                         <option key={`opt-zone-${g.id}`} value={g.id}>
                           {g.name} ({TYPES[g.type]?.title})
                         </option>
                       ))}
                     </optgroup>
-                  )}
+                  ))}
                 </select>
 
                 <button
@@ -5688,7 +6290,12 @@ function ContenidoInventarioDeposito() {
             </div>
 
             {/* LIENZO CAD CON REGLAS MÉTRICAS */}
-            <div className="viewport-scroll" id="viewport" ref={scrollViewportRef}>
+            <div
+              className="viewport-scroll"
+              id="viewport"
+              ref={scrollViewportRef}
+              onScroll={() => setScrollViewportTick((t) => t + 1)}
+            >
               <div className="stage">
                 <div className="floor-border">
                   <div className="rulerX">
@@ -7803,6 +8410,7 @@ function ContenidoInventarioDeposito() {
           padding: 9px;
           color: var(--ink);
           font: inherit;
+          max-width: 100%;
         }
         .dark .v4-map-controls select {
           border-color: #334155;
@@ -7822,6 +8430,17 @@ function ContenidoInventarioDeposito() {
           grid-template-columns: minmax(0, 1fr) 385px;
           gap: 14px;
           align-items: start;
+          transition: grid-template-columns 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .v4-work-layout.panel-registro-colapsado {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .v4-intake-panel.colapsada {
+          display: none !important;
+        }
+        .v4-map-viewport-wrap {
+          position: relative;
+          width: 100%;
         }
         .v4-main-map {
           padding: 14px;
@@ -7892,7 +8511,7 @@ function ContenidoInventarioDeposito() {
           height: calc(100vh - 230px);
           max-height: 840px;
           touch-action: pan-x pan-y;
-          padding: 24px;
+          padding: 12px;
           display: flex;
           align-items: flex-start;
           justify-content: flex-start;
@@ -9300,6 +9919,24 @@ function ContenidoInventarioDeposito() {
           .v4-fields {
             grid-template-columns: 1fr;
           }
+          .v4-scroll,
+          .viewport-scroll {
+            min-height: 360px;
+            height: 60vh;
+            padding: 8px;
+          }
+          .stage {
+            padding: 24px 18px;
+          }
+          .cad-minimap {
+            width: 108px;
+            bottom: 10px;
+            right: 10px;
+            padding: 6px;
+          }
+          .cad-minimap-svg {
+            height: 98px;
+          }
           .workflow-tab {
             font-size: 11px;
             padding: 11px 8px;
@@ -9308,6 +9945,18 @@ function ContenidoInventarioDeposito() {
             display: flex;
             flex-direction: column;
             padding: 9px;
+          }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .main-shell,
+          .v4-work-layout,
+          .floating-panel-toggle,
+          .animacion-respiracion-mercancia,
+          .animate-bounce,
+          .animate-ping,
+          .animate-pulse {
+            animation: none !important;
+            transition: none !important;
           }
         }
       `}</style>
