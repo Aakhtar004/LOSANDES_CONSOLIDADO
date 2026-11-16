@@ -24,6 +24,8 @@ import {
   Calendar,
   Building,
   AlertCircle,
+  AlertTriangle,
+  Info,
   CheckCircle2,
   X,
   Upload,
@@ -177,6 +179,7 @@ function ContenidoControlDocumental() {
   const { usuario, organizacionActiva } = useAutenticacion();
   const [montado, setMontado] = useState(false);
   const ultimoExpedienteUrlAbiertoRef = useRef<string | null>(null);
+  const fetchExpedientesSeqRef = useRef(0);
 
   const tienePermisoEdicionM06 = useMemo(() => {
     const rolesActivos = usuario?.roles || organizacionActiva?.roles || [];
@@ -198,6 +201,58 @@ function ContenidoControlDocumental() {
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [mensajeExito, setMensajeExito] = useState<string | null>(null);
+
+  // Sistema de notificaciones Toast portal M06 (z-index 9999 + persistencia entre rutas)
+  const [toastsM06, setToastsM06] = useState<
+    { id: number; mensaje: string; tipo: 'success' | 'error' | 'info' }[]
+  >([]);
+  const toastM06SeqRef = useRef(0);
+  const toastM06DedupRef = useRef<{ clave: string; ts: number }>({ clave: '', ts: 0 });
+
+  const cerrarToastM06 = useCallback((id: number) => {
+    setToastsM06((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  const mostrarToastM06 = useCallback(
+    (mensaje: string, tipo: 'success' | 'error' | 'info' = 'info', duracionMs = 4800) => {
+      const texto = String(mensaje || '').trim();
+      if (!texto) return;
+      const ahora = Date.now();
+      const clave = `${tipo}:${texto}`;
+      if (toastM06DedupRef.current.clave === clave && ahora - toastM06DedupRef.current.ts < 1500) {
+        return;
+      }
+      toastM06DedupRef.current = { clave, ts: ahora };
+      toastM06SeqRef.current += 1;
+      const id = toastM06SeqRef.current;
+      setToastsM06((prev) => [...prev.slice(-3), { id, mensaje: texto, tipo }]);
+      window.setTimeout(() => {
+        setToastsM06((prev) => prev.filter((t) => t.id !== id));
+      }, duracionMs);
+    },
+    [],
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const raw = window.sessionStorage.getItem('sgo_pending_toast');
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as {
+        mensaje?: string;
+        tipo?: 'success' | 'error' | 'info';
+        ruta?: string;
+      };
+      if (!parsed?.ruta || parsed.ruta === '/archivo-documental') {
+        window.sessionStorage.removeItem('sgo_pending_toast');
+        if (parsed?.mensaje) {
+          mostrarToastM06(parsed.mensaje, parsed.tipo || 'info');
+        }
+      }
+    } catch {
+      // Ignorar payload inválido
+    }
+  }, [mostrarToastM06]);
 
   // Catálogos auxiliares reales
   const [almacenes, setAlmacenes] = useState<AlmacenRef[]>([]);
@@ -327,6 +382,7 @@ function ContenidoControlDocumental() {
   }, [formAlmacenId]);
 
   const cargarExpedientes = useCallback(async () => {
+    const seq = ++fetchExpedientesSeqRef.current;
     setCargando(true);
     if (!searchParams?.get('expedienteId') && !searchParams?.get('sinExpediente')) {
       setError(null);
@@ -351,14 +407,18 @@ function ContenidoControlDocumental() {
         limite: number;
       }>(`/archivo/expedientes-documentales?${params.toString()}`);
 
+      if (seq !== fetchExpedientesSeqRef.current) return;
       if (res) {
         setExpedientes(res.items || []);
         setTotalItems(res.total || 0);
       }
     } catch (err: any) {
+      if (seq !== fetchExpedientesSeqRef.current) return;
       setError(err?.message || 'Error al consultar expedientes documentales');
     } finally {
-      setCargando(false);
+      if (seq === fetchExpedientesSeqRef.current) {
+        setCargando(false);
+      }
     }
   }, [
     busqueda,
@@ -489,7 +549,9 @@ function ContenidoControlDocumental() {
         tipoMime: 'application/pdf',
       });
 
-      setMensajeExito(`Nueva versión de ${archivoNuevaVer.nombre} guardada exitosamente.`);
+      const msgVerOk = `Nueva versión de ${archivoNuevaVer.nombre} guardada exitosamente.`;
+      setMensajeExito(msgVerOk);
+      mostrarToastM06(msgVerOk, 'success');
       setModalSubirVersionDoc(null);
       setArchivoNuevaVer(null);
       setMotivoNuevaVer('');
@@ -501,7 +563,9 @@ function ContenidoControlDocumental() {
       }
     } catch (err: any) {
       console.error('Error subiendo nueva versión:', err);
-      alert(err?.message || 'Error al guardar la nueva versión');
+      const msgVerErr = err?.message || 'Error al guardar la nueva versión';
+      setError(msgVerErr);
+      mostrarToastM06(msgVerErr, 'error');
     } finally {
       setSubiendoNuevaVer(false);
     }
@@ -521,12 +585,16 @@ function ContenidoControlDocumental() {
     if (!file) return;
 
     if (file.type !== 'application/pdf') {
-      alert('Solo se admiten documentos en formato PDF (.pdf)');
+      const msg = 'Solo se admiten documentos en formato PDF (.pdf)';
+      setError(msg);
+      mostrarToastM06(msg, 'error');
       return;
     }
 
     if (file.size > 20 * 1024 * 1024) {
-      alert('El archivo no debe exceder 20 MB');
+      const msg = 'El archivo no debe exceder 20 MB';
+      setError(msg);
+      mostrarToastM06(msg, 'error');
       return;
     }
 
@@ -542,11 +610,13 @@ function ContenidoControlDocumental() {
     reader.readAsDataURL(file);
   };
 
-  // Guardar nuevo expediente
-    const handleGuardarSalidaPosterior = async (e: React.FormEvent) => {
+  // Guardar documento adjunto para salida posterior
+  const handleGuardarSalidaPosterior = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!modalSalidaPosterior || !archivoSalidaPosterior) {
-      alert('Debe seleccionar un archivo PDF para adjuntar a la salida.');
+      const msg = 'Debe seleccionar un archivo PDF para adjuntar a la salida.';
+      setError(msg);
+      mostrarToastM06(msg, 'error');
       return;
     }
     setSubiendoSalidaPosterior(true);
@@ -561,7 +631,9 @@ function ContenidoControlDocumental() {
           observaciones: obsSalidaPosterior.trim() || undefined,
         },
       );
-      setMensajeExito('Documento de salida vinculado exitosamente a la operación.');
+      const msgOk = 'Documento de salida vinculado exitosamente a la operación.';
+      setMensajeExito(msgOk);
+      mostrarToastM06(msgOk, 'success');
       setModalSalidaPosterior(null);
       setArchivoSalidaPosterior(null);
       setNumDocSalidaPosterior('');
@@ -570,28 +642,39 @@ function ContenidoControlDocumental() {
         await recargarExpedienteDetalle(modalDetalle.id);
       }
     } catch (err: any) {
-      alert(`Error al adjuntar documento de salida: ${err?.message || 'Error del servidor'}`);
+      const msgErr = `Error al adjuntar documento de salida: ${err?.message || 'Error del servidor'}`;
+      setError(msgErr);
+      mostrarToastM06(msgErr, 'error');
     } finally {
       setSubiendoSalidaPosterior(false);
     }
   };
 
-const handleCrearExpediente = async (e: React.FormEvent) => {
+  // Guardar nuevo expediente (IMG6: creación restringida a Ingreso)
+  const handleCrearExpediente = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formNumero.trim()) {
-      alert('El número de documento es obligatorio (ej. 0501/26)');
+      const msg = 'El número de documento es obligatorio (ej. 0501/26)';
+      setError(msg);
+      mostrarToastM06(msg, 'error');
       return;
     }
     if (!formClienteNombre.trim()) {
-      alert('El nombre del cliente o empresa es obligatorio');
+      const msg = 'El nombre del cliente o empresa es obligatorio';
+      setError(msg);
+      mostrarToastM06(msg, 'error');
       return;
     }
     if (formEstado === 'pendiente' && !formMotivoPendiente.trim()) {
-      alert('Debe especificar obligatoriamente el motivo por el cual la documentación está pendiente');
+      const msg = 'Debe especificar obligatoriamente el motivo por el cual la documentación está pendiente';
+      setError(msg);
+      mostrarToastM06(msg, 'error');
       return;
     }
     if (formParte > formTotalPartes) {
-      alert('El número de parte no puede ser superior al total de partes');
+      const msg = 'El número de parte no puede ser superior al total de partes';
+      setError(msg);
+      mostrarToastM06(msg, 'error');
       return;
     }
 
@@ -600,7 +683,7 @@ const handleCrearExpediente = async (e: React.FormEvent) => {
     try {
       const listaPlacas = parsearPlacasTexto(formPlacasTransporteTexto);
       await ClienteApi.post('/archivo/expedientes-documentales', {
-        tipoMovimiento: formTipo,
+        tipoMovimiento: 'ingreso',
         numeroDocumento: formNumero.trim(),
         numeroIngresoOperativo: formNumeroIngresoOp.trim() || formNumero.trim(),
         numeroManifiesto: formNumeroManifiesto.trim() || undefined,
@@ -637,12 +720,16 @@ const handleCrearExpediente = async (e: React.FormEvent) => {
         archivoBase64: archivoPdf ? archivoPdf.base64 : undefined,
       });
 
-      setMensajeExito(`Expediente ${formNumero} registrado exitosamente`);
+      const msgOk = `Expediente ${formNumero} registrado exitosamente`;
+      await cargarExpedientes();
+      setMensajeExito(msgOk);
+      mostrarToastM06(msgOk, 'success');
       setModalNuevo(false);
       resetearFormulario();
-      cargarExpedientes();
     } catch (err: any) {
-      alert(`Error al registrar expediente: ${err?.message || 'Error del servidor'}`);
+      const msgErr = `Error al registrar expediente: ${err?.message || 'Error del servidor'}`;
+      setError(msgErr);
+      mostrarToastM06(msgErr, 'error');
     } finally {
       setSubiendoPdf(false);
     }
@@ -654,19 +741,27 @@ const handleCrearExpediente = async (e: React.FormEvent) => {
     if (!modalEditar) return;
 
     if (!formNumero.trim()) {
-      alert('El número de documento es obligatorio (ej. 0501/26)');
+      const msg = 'El número de documento es obligatorio (ej. 0501/26)';
+      setError(msg);
+      mostrarToastM06(msg, 'error');
       return;
     }
     if (!formClienteNombre.trim()) {
-      alert('El nombre del cliente o empresa es obligatorio');
+      const msg = 'El nombre del cliente o empresa es obligatorio';
+      setError(msg);
+      mostrarToastM06(msg, 'error');
       return;
     }
     if (formEstado === 'pendiente' && !formMotivoPendiente.trim()) {
-      alert('El motivo es obligatorio cuando el estado es pendiente');
+      const msg = 'El motivo es obligatorio cuando el estado es pendiente';
+      setError(msg);
+      mostrarToastM06(msg, 'error');
       return;
     }
     if (formParte > formTotalPartes) {
-      alert('El número de parte no puede ser superior al total de partes');
+      const msg = 'El número de parte no puede ser superior al total de partes';
+      setError(msg);
+      mostrarToastM06(msg, 'error');
       return;
     }
 
@@ -718,7 +813,9 @@ const handleCrearExpediente = async (e: React.FormEvent) => {
         });
       }
 
-      setMensajeExito(`Expediente ${formNumero} actualizado correctamente`);
+      const msgOk = `Expediente ${formNumero} actualizado correctamente`;
+      setMensajeExito(msgOk);
+      mostrarToastM06(msgOk, 'success');
       setModalConfirmarDescartar(false);
       setModalEditar(null);
       setVolverAFichaTrasEdicion(null);
@@ -731,7 +828,9 @@ const handleCrearExpediente = async (e: React.FormEvent) => {
         await abrirFichaCompletaExpediente(idEditado);
       }
     } catch (err: any) {
-      alert(`Error al actualizar expediente: ${err?.message || 'Error del servidor'}`);
+      const msgErr = `Error al actualizar expediente: ${err?.message || 'Error del servidor'}`;
+      setError(msgErr);
+      mostrarToastM06(msgErr, 'error');
     } finally {
       setSubiendoPdf(false);
     }
@@ -741,11 +840,16 @@ const handleCrearExpediente = async (e: React.FormEvent) => {
   const handleConfirmarEliminar = async () => {
     if (!modalEliminar) return;
     if ((modalEliminar.cantidadCuadrantesAsignados ?? 0) > 0) {
-      alert('No se puede eliminar el expediente porque tiene mercancía física activa en el depósito (M03). Registre la salida de la mercancía antes de eliminar.');
+      const msg =
+        'No se puede eliminar el expediente porque tiene mercancía física activa en el depósito (M03). Registre la salida de la mercancía antes de eliminar.';
+      setError(msg);
+      mostrarToastM06(msg, 'error');
       return;
     }
     if (!motivoEliminacion.trim()) {
-      alert('Debe ingresar obligatoriamente un motivo para la eliminación');
+      const msg = 'Debe ingresar obligatoriamente un motivo para la eliminación';
+      setError(msg);
+      mostrarToastM06(msg, 'error');
       return;
     }
 
@@ -753,18 +857,24 @@ const handleCrearExpediente = async (e: React.FormEvent) => {
       await ClienteApi.delete(`/archivo/expedientes-documentales/${modalEliminar.id}`, {
         motivoEliminacion: motivoEliminacion.trim(),
       });
-      setMensajeExito(`Expediente ${modalEliminar.numero} eliminado lógicamente`);
+      const msgOk = `Expediente ${modalEliminar.numero} eliminado lógicamente`;
+      setMensajeExito(msgOk);
+      mostrarToastM06(msgOk, 'success');
       setModalEliminar(null);
       setMotivoEliminacion('');
       cargarExpedientes();
     } catch (err: any) {
-      alert(`Error al eliminar: ${err?.message || 'Error del servidor'}`);
+      const msgErr = `Error al eliminar: ${err?.message || 'Error del servidor'}`;
+      setError(msgErr);
+      mostrarToastM06(msgErr, 'error');
     }
   };
 
   const abrirEdicion = (exp: ExpedienteDocumental, desdeFicha = false) => {
     if (!tienePermisoEdicionM06) {
-      setError('No cuenta con permisos para editar expedientes en Archivo Documental (M06).');
+      const msg = 'No cuenta con permisos para editar expedientes en Archivo Documental (M06).';
+      setError(msg);
+      mostrarToastM06(msg, 'error');
       return;
     }
     setVolverAFichaTrasEdicion(desdeFicha ? exp : null);
@@ -943,11 +1053,13 @@ const handleCrearExpediente = async (e: React.FormEvent) => {
     window.open(`/api/v1/archivo/expedientes-documentales/exportar?${params.toString()}`, '_blank');
   };
 
-  // Redirección directa al mapa del depósito con datos vinculados completos (COR-12)
+  // Redirección directa al mapa del depósito con protección histórica post-Salida Completa (IMG7 / COR-12)
   const redirigirADeposito = (exp: ExpedienteDocumental) => {
     const params = new URLSearchParams();
     const almacenDestino = exp.almacenIdUbicado || exp.almacenId;
+    const esSalidaCompleta = exp.estadoLogistico === 'salida_completa';
 
+    let mensajePendiente = '';
     if (estaUbicadoEnDeposito(exp)) {
       if (almacenDestino) params.append('almacenId', almacenDestino);
       if (exp.pisoNumeroUbicado !== undefined && exp.pisoNumeroUbicado !== null) {
@@ -957,8 +1069,21 @@ const handleCrearExpediente = async (e: React.FormEvent) => {
       if (exp.clienteNombre) params.append('cliente', exp.clienteNombre);
       if (exp.movimientoOperativoId) params.append('movimientoId', exp.movimientoOperativoId);
       if (exp.id) params.append('expedienteId', exp.id);
+      mensajePendiente = `Mostrando ubicación del ingreso ${exp.numeroDocumento} en el plano operativo.`;
+    } else if (esSalidaCompleta) {
+      // IMG7: Salida Completa abre modo histórico en solo lectura (prohibido reasignar/reubicar/dar nueva salida)
+      params.append('modo', 'historico');
+      if (almacenDestino) params.append('almacenId', almacenDestino);
+      if (exp.pisoNumeroUbicado !== undefined && exp.pisoNumeroUbicado !== null) {
+        params.append('piso', exp.pisoNumeroUbicado.toString());
+      }
+      params.append('ingreso', exp.numeroDocumento);
+      if (exp.clienteNombre) params.append('cliente', exp.clienteNombre);
+      if (exp.movimientoOperativoId) params.append('movimientoId', exp.movimientoOperativoId);
+      if (exp.id) params.append('expedienteId', exp.id);
+      mensajePendiente = `Consulta histórica de ${exp.numeroDocumento}: mercancía ya retirada completamente (solo lectura).`;
     } else {
-      // COR-12: Si no tiene ubicación física, abrir M03 en modo asignar para elegir almacén, piso y cuadrantes
+      // COR-12: Sin ubicación física vigente -> abrir M03 en modo asignar
       params.append('modo', 'asignar');
       if (almacenDestino) params.append('almacenId', almacenDestino);
       if (exp.id) params.append('expedienteId', exp.id);
@@ -967,6 +1092,22 @@ const handleCrearExpediente = async (e: React.FormEvent) => {
       if (exp.procedencia) params.append('producto', exp.procedencia);
       if (exp.pisoNumeroUbicado !== undefined && exp.pisoNumeroUbicado !== null) {
         params.append('piso', exp.pisoNumeroUbicado.toString());
+      }
+      mensajePendiente = `Selecciona las celdas de estiba para asignar ${exp.numeroDocumento} en el depósito.`;
+    }
+
+    if (typeof window !== 'undefined' && mensajePendiente) {
+      try {
+        window.sessionStorage.setItem(
+          'sgo_pending_toast',
+          JSON.stringify({
+            ruta: '/inventario-deposito',
+            tipo: 'info',
+            mensaje: mensajePendiente,
+          }),
+        );
+      } catch {
+        // Ignorar errores de sessionStorage
       }
     }
 
@@ -1463,7 +1604,7 @@ const handleCrearExpediente = async (e: React.FormEvent) => {
                     {/* Acciones */}
                     <td className="py-2.5 px-2 text-right whitespace-nowrap">
                       <div className="flex items-center justify-end gap-1">
-                        {/* Redirección al mapa de depósito con detección de zona/afiliación (COR-12) */}
+                        {/* Redirección al mapa de depósito con detección de zona/histórico (IMG7 / COR-12) */}
                         {estaUbicadoEnDeposito(exp) ? (
                           <button
                             type="button"
@@ -1472,6 +1613,15 @@ const handleCrearExpediente = async (e: React.FormEvent) => {
                             title={`Ver ubicación en el plano de depósito (${exp.cantidadCuadrantesAsignados || 1} cuadrante(s) asignado(s))`}
                           >
                             <MapPin className="w-4 h-4 text-blue-600" />
+                          </button>
+                        ) : exp.estadoLogistico === 'salida_completa' ? (
+                          <button
+                            type="button"
+                            onClick={() => redirigirADeposito(exp)}
+                            className="p-1.5 rounded-lg border border-emerald-500/35 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 transition-colors cursor-pointer"
+                            title="Salida completa: consultar historial y última ubicación en el plano de depósito (solo lectura)"
+                          >
+                            <MapPin className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                           </button>
                         ) : (
                           <button
@@ -1665,21 +1815,30 @@ const handleCrearExpediente = async (e: React.FormEvent) => {
               )}
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                {/* Tipo de movimiento */}
+                {/* Tipo de movimiento (IMG6: alta documental restringida a Ingreso) */}
                 <div>
-                  <label className="text-xs font-bold text-slate-700 dark:text-slate-200 block mb-1">
+                  <label htmlFor="formTipoMovimiento" className="text-xs font-bold text-slate-700 dark:text-slate-200 block mb-1">
                     Tipo de Movimiento *
                   </label>
                   <select
                     id="formTipoMovimiento"
-                    value={formTipo}
-                    onChange={(e) => setFormTipo(e.target.value as TipoMovimiento)}
-                    className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 focus:ring-2 focus:ring-blue-600 focus:border-blue-600 text-slate-900 dark:text-slate-100 font-medium shadow-2xs"
+                    value={!modalEditar ? 'ingreso' : formTipo}
+                    disabled={!modalEditar || modalEditar.tipoMovimiento === 'ingreso' || modalEditar.tipoMovimiento === 'salida'}
+                    onChange={(e) => {
+                      const val = e.target.value as TipoMovimiento;
+                      if (val === 'ingreso') setFormTipo(val);
+                    }}
+                    className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 focus:ring-2 focus:ring-blue-600 focus:border-blue-600 text-slate-900 dark:text-slate-100 font-medium shadow-2xs disabled:opacity-85 disabled:cursor-not-allowed"
                     required
                   >
                     <option value="ingreso">Ingreso de Mercancía</option>
-                    <option value="salida">Salida de Mercancía</option>
+                    {modalEditar?.tipoMovimiento === 'salida' && (
+                      <option value="salida">Salida de Mercancía (Histórico)</option>
+                    )}
                   </select>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                    Las salidas se generan exclusivamente desde Depósito (M03).
+                  </p>
                 </div>
 
                 {/* Número de documento */}
@@ -2421,19 +2580,32 @@ const handleCrearExpediente = async (e: React.FormEvent) => {
                   </p>
                 </div>
 
-                {/* Acceso directo a M03 */}
+                {/* Acceso directo a M03 (IMG7: histórico solo lectura en salida_completa) */}
                 <button
                   id="btnVerEnDepositoHeader"
+                  type="button"
                   onClick={() => redirigirADeposito(modalDetalle)}
                   className={`inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-lg shadow-sm transition-colors cursor-pointer ${
                     estaUbicadoEnDeposito(modalDetalle)
                       ? 'bg-blue-600 hover:bg-blue-700 text-white'
+                      : modalDetalle.estadoLogistico === 'salida_completa'
+                      ? 'bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20'
                       : 'bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-400 hover:bg-amber-500/20'
                   }`}
-                  title="Ver cuadrantes y depósito físico en M03"
+                  title={
+                    modalDetalle.estadoLogistico === 'salida_completa' && !estaUbicadoEnDeposito(modalDetalle)
+                      ? 'Consultar historial y última ubicación en el plano de depósito (solo lectura)'
+                      : 'Ver cuadrantes y depósito físico en M03'
+                  }
                 >
                   <MapPin className="w-4 h-4" />
-                  <span>{estaUbicadoEnDeposito(modalDetalle) ? 'Ver en Depósito' : 'Sin ubicación en depósito'}</span>
+                  <span>
+                    {estaUbicadoEnDeposito(modalDetalle)
+                      ? 'Ver en Depósito'
+                      : modalDetalle.estadoLogistico === 'salida_completa'
+                      ? 'Consultar historial en depósito'
+                      : 'Sin ubicación en depósito'}
+                  </span>
                 </button>
               </div>
 
@@ -3092,7 +3264,9 @@ const handleCrearExpediente = async (e: React.FormEvent) => {
                     const f = e.target.files?.[0];
                     if (!f) return;
                     if (f.type !== 'application/pdf') {
-                      alert('Solo se admiten documentos en formato PDF (.pdf)');
+                      const msg = 'Solo se admiten documentos en formato PDF (.pdf)';
+                      setError(msg);
+                      mostrarToastM06(msg, 'error');
                       return;
                     }
                     const reader = new FileReader();
@@ -3279,7 +3453,9 @@ const handleCrearExpediente = async (e: React.FormEvent) => {
                     const file = e.target.files?.[0];
                     if (!file) return;
                     if (file.type !== 'application/pdf') {
-                      alert('Solo se admiten documentos en formato PDF');
+                      const msg = 'Solo se admiten documentos en formato PDF';
+                      setError(msg);
+                      mostrarToastM06(msg, 'error');
                       return;
                     }
                     const reader = new FileReader();
@@ -3351,6 +3527,53 @@ const handleCrearExpediente = async (e: React.FormEvent) => {
         </div>,
         document.body,
       )}
+
+      {/* NOTIFICACIONES TOAST PORTAL M06 (Z-INDEX SUPERIOR + ACCESIBILIDAD) */}
+      {montado &&
+        typeof document !== 'undefined' &&
+        toastsM06.length > 0 &&
+        createPortal(
+          <div
+            id="toastsM06"
+            role="region"
+            aria-label="Notificaciones de Archivo Documental"
+            aria-live="polite"
+            className="fixed bottom-5 right-5 z-[9999] flex flex-col gap-2.5 w-[min(420px,calc(100vw-24px))] pointer-events-none"
+          >
+            {toastsM06.map((t) => (
+              <div
+                key={t.id}
+                role={t.tipo === 'error' ? 'alert' : 'status'}
+                className={`pointer-events-auto flex items-start gap-3 rounded-xl border px-4 py-3 shadow-2xl backdrop-blur-sm text-sm font-medium transition-all ${
+                  t.tipo === 'success'
+                    ? 'bg-emerald-950/95 border-emerald-500/60 text-emerald-50'
+                    : t.tipo === 'error'
+                    ? 'bg-rose-950/95 border-rose-500/60 text-rose-50'
+                    : 'bg-slate-900/95 border-blue-500/50 text-slate-50'
+                }`}
+              >
+                {t.tipo === 'success' ? (
+                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" aria-hidden="true" />
+                ) : t.tipo === 'error' ? (
+                  <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" aria-hidden="true" />
+                ) : (
+                  <Info className="w-4 h-4 text-blue-400 shrink-0 mt-0.5" aria-hidden="true" />
+                )}
+                <span className="flex-1 leading-snug">{t.mensaje}</span>
+                <button
+                  type="button"
+                  onClick={() => cerrarToastM06(t.id)}
+                  aria-label="Cerrar notificación"
+                  title="Cerrar notificación"
+                  className="rounded-lg p-1 text-white/75 hover:text-white hover:bg-white/10 transition-colors cursor-pointer shrink-0"
+                >
+                  <X className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+              </div>
+            ))}
+          </div>,
+          document.body,
+        )}
 
       {/* VISOR MODAL DE PDF EMBEBIDO */}
       <VisorPdfModal

@@ -888,7 +888,8 @@ export class ArchivoRepositorio {
               FROM operacion.asignaciones_cuadrantes_inventario aci_alm
               JOIN operacion.almacenes alm_ub ON alm_ub.id = aci_alm.almacen_id
               WHERE (aci_alm.movimiento_id = ed.movimiento_operativo_id OR aci_alm.expediente_documental_id = ed.id)
-                AND aci_alm.estado = 'activo'
+                AND aci_alm.estado IN ('activo', 'liberado')
+              ORDER BY (aci_alm.estado = 'activo') DESC, aci_alm.fecha_creacion DESC
               LIMIT 1
             )) AS "almacenNombre",
             ed.movimiento_operativo_id AS "movimientoOperativoId",
@@ -906,6 +907,12 @@ export class ArchivoRepositorio {
               WHERE (aci.movimiento_id = ed.movimiento_operativo_id OR aci.expediente_documental_id = ed.id)
                 AND aci.estado = 'activo'
             ), 0) AS "cantidadCuadrantesAsignados",
+            COALESCE((
+              SELECT COUNT(*)::int
+              FROM operacion.asignaciones_cuadrantes_inventario aci_h
+              WHERE (aci_h.movimiento_id = ed.movimiento_operativo_id OR aci_h.expediente_documental_id = ed.id)
+                AND aci_h.estado = 'liberado'
+            ), 0) AS "cuadrantesHistoricosAsignados",
             (
               SELECT json_agg(aci.codigo_cuadrante)
               FROM operacion.asignaciones_cuadrantes_inventario aci
@@ -916,7 +923,8 @@ export class ArchivoRepositorio {
               SELECT aci.almacen_id
               FROM operacion.asignaciones_cuadrantes_inventario aci
               WHERE (aci.movimiento_id = ed.movimiento_operativo_id OR aci.expediente_documental_id = ed.id)
-                AND aci.estado = 'activo'
+                AND aci.estado IN ('activo', 'liberado')
+              ORDER BY (aci.estado = 'activo') DESC, aci.fecha_creacion DESC
               LIMIT 1
             ) AS "almacenIdUbicado",
             (
@@ -924,14 +932,16 @@ export class ArchivoRepositorio {
               FROM operacion.asignaciones_cuadrantes_inventario aci
               JOIN operacion.niveles_edificio ne ON ne.id = aci.nivel_edificio_id
               WHERE (aci.movimiento_id = ed.movimiento_operativo_id OR aci.expediente_documental_id = ed.id)
-                AND aci.estado = 'activo'
+                AND aci.estado IN ('activo', 'liberado')
+              ORDER BY (aci.estado = 'activo') DESC, aci.fecha_creacion DESC
               LIMIT 1
             ) AS "pisoNumeroUbicado",
             (
               SELECT aci.nivel_edificio_id
               FROM operacion.asignaciones_cuadrantes_inventario aci
               WHERE (aci.movimiento_id = ed.movimiento_operativo_id OR aci.expediente_documental_id = ed.id)
-                AND aci.estado = 'activo'
+                AND aci.estado IN ('activo', 'liberado')
+              ORDER BY (aci.estado = 'activo') DESC, aci.fecha_creacion DESC
               LIMIT 1
             ) AS "nivelEdificioIdUbicado",
             (
@@ -1262,6 +1272,11 @@ export class ArchivoRepositorio {
     contexto: ContextoUsuario,
     dto: CrearExpedienteDocumentalDto,
   ): Promise<any> {
+    if (dto.tipoMovimiento !== 'ingreso') {
+      throw new BadRequestException(
+        'La creación principal de expedientes en M06 está permitida únicamente para Ingresos de Mercancía. Las salidas deben originarse desde una operación válida de depósito (M03) sobre un ingreso existente.',
+      );
+    }
     if (dto.numeroParte > dto.totalPartes) {
       throw new BadRequestException('El número de parte no puede ser superior al total de partes');
     }
@@ -1654,7 +1669,8 @@ export class ArchivoRepositorio {
             FROM operacion.asignaciones_cuadrantes_inventario aci_alm
             JOIN operacion.almacenes alm_ub ON alm_ub.id = aci_alm.almacen_id
             WHERE (aci_alm.movimiento_id = ed.movimiento_operativo_id OR aci_alm.expediente_documental_id = ed.id)
-              AND aci_alm.estado = 'activo'
+              AND aci_alm.estado IN ('activo', 'liberado')
+            ORDER BY (aci_alm.estado = 'activo') DESC, aci_alm.fecha_creacion DESC
             LIMIT 1
           )) AS "almacenNombre",
           ed.movimiento_operativo_id AS "movimientoOperativoId",
@@ -1672,6 +1688,12 @@ export class ArchivoRepositorio {
             WHERE (aci.movimiento_id = ed.movimiento_operativo_id OR aci.expediente_documental_id = ed.id)
               AND aci.estado = 'activo'
           ), 0) AS "cantidadCuadrantesAsignados",
+          COALESCE((
+            SELECT COUNT(*)::int
+            FROM operacion.asignaciones_cuadrantes_inventario aci_h
+            WHERE (aci_h.movimiento_id = ed.movimiento_operativo_id OR aci_h.expediente_documental_id = ed.id)
+              AND aci_h.estado = 'liberado'
+          ), 0) AS "cuadrantesHistoricosAsignados",
           (
             SELECT json_agg(aci.codigo_cuadrante)
             FROM operacion.asignaciones_cuadrantes_inventario aci
@@ -1682,7 +1704,8 @@ export class ArchivoRepositorio {
             SELECT aci.almacen_id
             FROM operacion.asignaciones_cuadrantes_inventario aci
             WHERE (aci.movimiento_id = ed.movimiento_operativo_id OR aci.expediente_documental_id = ed.id)
-              AND aci.estado = 'activo'
+              AND aci.estado IN ('activo', 'liberado')
+            ORDER BY (aci.estado = 'activo') DESC, aci.fecha_creacion DESC
             LIMIT 1
           ) AS "almacenIdUbicado",
           (
@@ -1690,14 +1713,16 @@ export class ArchivoRepositorio {
             FROM operacion.asignaciones_cuadrantes_inventario aci
             JOIN operacion.niveles_edificio ne ON ne.id = aci.nivel_edificio_id
             WHERE (aci.movimiento_id = ed.movimiento_operativo_id OR aci.expediente_documental_id = ed.id)
-              AND aci.estado = 'activo'
+              AND aci.estado IN ('activo', 'liberado')
+            ORDER BY (aci.estado = 'activo') DESC, aci.fecha_creacion DESC
             LIMIT 1
           ) AS "pisoNumeroUbicado",
           (
             SELECT aci.nivel_edificio_id
             FROM operacion.asignaciones_cuadrantes_inventario aci
             WHERE (aci.movimiento_id = ed.movimiento_operativo_id OR aci.expediente_documental_id = ed.id)
-              AND aci.estado = 'activo'
+              AND aci.estado IN ('activo', 'liberado')
+            ORDER BY (aci.estado = 'activo') DESC, aci.fecha_creacion DESC
             LIMIT 1
           ) AS "nivelEdificioIdUbicado",
           (
@@ -1961,6 +1986,16 @@ export class ArchivoRepositorio {
       if (Number(actual.version_fila) !== Number(dto.versionFila)) {
         throw new ConflictException(
           'El expediente fue modificado simultáneamente por otro usuario. Por favor recarga los datos.',
+        );
+      }
+
+      if (
+        dto.tipoMovimiento &&
+        actual.tipo_movimiento === 'ingreso' &&
+        dto.tipoMovimiento !== 'ingreso'
+      ) {
+        throw new BadRequestException(
+          'Un expediente de ingreso no puede cambiar su tipo de movimiento a salida. Las salidas de mercancía se registran exclusivamente desde Depósito (M03).',
         );
       }
 

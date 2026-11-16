@@ -1,11 +1,25 @@
 'use client';
 
-import React, { useEffect, useState, useMemo, useCallback, Suspense, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useState, useMemo, useCallback, Suspense, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { ClienteApi } from '@/compartido/cliente-api';
 import { InsigniaEstadoOperacion, EstadoOperacion } from '@/compartido/componentes/insignia-estado';
 import { VisorPdfModal, ArchivoPdfInfo } from '@/compartido/componentes/visor-pdf-modal';
-import { Loader2, MapPin, Check, RefreshCw } from 'lucide-react';
+import {
+  Loader2,
+  MapPin,
+  Check,
+  RefreshCw,
+  ArrowUpRight,
+  Move,
+  History,
+  FileText,
+  X,
+  CheckCircle2,
+  AlertTriangle,
+  Info,
+} from 'lucide-react';
 
 // ============================================================================
 // MODELOS DE DATOS V05 — GEOMETRÍA, PISOS, CUADRANTES E INVENTARIO REAL
@@ -80,8 +94,10 @@ export interface IngresoDepositoV05 {
   nivelEdificioId?: string; // UUID de nivel_edificio
   almacenId?: string; // UUID del almacén
   zoneId?: string; // ID de zona de estiba
-  cells: number[]; // Índices de cuadrantes
-  cuadrantesDetalle?: { fila: number; columna: number; codigo: string }[];
+  cells: number[]; // Índices de cuadrantes activos
+  cuadrantesDetalle?: { fila: number; columna: number; codigo: string; estado?: string }[];
+  cuadrantesHistoricos?: { fila: number; columna: number; codigo: string; estado?: string }[];
+  soloLecturaHistorico?: boolean;
   ref?: string; // Referencia expediente M06
   date: string; // Fecha formateada
   user: string; // Usuario responsable
@@ -757,9 +773,24 @@ function ContenidoInventarioDeposito() {
   const [modoEnfoqueOp, setModoEnfoqueOp] = useState<boolean>(false);
   const [minimapaOpVisible, setMinimapaOpVisible] = useState<boolean>(true);
   const [scrollMapTick, setScrollMapTick] = useState<number>(0);
+  const [montado, setMontado] = useState(false);
   const zonaEnfocadaTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const enfoqueScrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const animacionCamaraRef = useRef<number | null>(null);
+  const camaraPendienteOpRef = useRef<{
+    minR: number;
+    maxR: number;
+    minC: number;
+    maxC: number;
+    needsZoom: boolean;
+  } | null>(null);
+  const [camaraPendienteTick, setCamaraPendienteTick] = useState(0);
+  const toastDedupRef = useRef<{ clave: string; ts: number }>({ clave: '', ts: 0 });
   const ultimoAlmacenAutoFitRef = useRef<string>('');
+
+  useEffect(() => {
+    setMontado(true);
+  }, []);
 
   // Formulario Pestaña 1
   const [formDoc, setFormDoc] = useState('');
@@ -839,7 +870,12 @@ function ContenidoInventarioDeposito() {
   const [nivelDestinoTraslado, setNivelDestinoTraslado] = useState('1');
   const [motivoTraslado, setMotivoTraslado] = useState('');
 
-  // Notificaciones Toast flotantes
+  // Modal Historial de Ingreso y Trazabilidad M03 (IMG5)
+  const [historialIngresoModal, setHistorialIngresoModal] = useState<IngresoDepositoV05 | null>(null);
+  const [historialExpedienteDetalle, setHistorialExpedienteDetalle] = useState<any | null>(null);
+  const [cargandoHistorialModal, setCargandoHistorialModal] = useState(false);
+
+  // Notificaciones Toast flotantes (portal z-index 9999)
   const [toasts, setToasts] = useState<{ id: string; msg: string; kind?: 'success' | 'error' | 'info' | '' }[]>([]);
 
   // Estado Operativo Global
@@ -1041,6 +1077,8 @@ function ContenidoInventarioDeposito() {
     ingresos
       .filter(
         (e) =>
+          (e.saldoDisponible === undefined || e.saldoDisponible > 0) &&
+          e.estadoLogistico !== 'salida_completa' &&
           (!e.almacenId || !almacenActivo || e.almacenId === almacenActivo.id) &&
           pisoCoincideConNivelActivo(e, nivelActivo, almacenActivo),
       )
@@ -1079,23 +1117,43 @@ function ContenidoInventarioDeposito() {
       return null;
     }
 
-    const celdasCoords: { fila: number; columna: number; codigo: string }[] =
-      ingresoEnfocado.cuadrantesDetalle && ingresoEnfocado.cuadrantesDetalle.length > 0
-        ? ingresoEnfocado.cuadrantesDetalle.map((cd: any) => ({
-          fila: Number(cd.fila),
-          columna: Number(cd.columna),
-          codigo: cd.codigo || `F${String(Number(cd.fila) + 1).padStart(2, '0')}-C${String(Number(cd.columna) + 1).padStart(2, '0')}`,
-        }))
-        : (ingresoEnfocado.cells || []).map((cell) => ({
-          fila: Math.floor(cell / COLS),
-          columna: cell % COLS,
-          codigo: labels(cell),
-        }));
+    const saldoReal =
+      ingresoEnfocado.saldoDisponible !== undefined ? ingresoEnfocado.saldoDisponible : ingresoEnfocado.qty;
+    const esHistorico =
+      saldoReal <= 0 ||
+      ingresoEnfocado.estadoLogistico === 'salida_completa' ||
+      Boolean(ingresoEnfocado.soloLecturaHistorico);
+
+    const fuenteCoords =
+      !esHistorico && ingresoEnfocado.cuadrantesDetalle && ingresoEnfocado.cuadrantesDetalle.length > 0
+        ? ingresoEnfocado.cuadrantesDetalle
+        : !esHistorico && ingresoEnfocado.cells && ingresoEnfocado.cells.length > 0
+        ? ingresoEnfocado.cells.map((cell) => ({
+            fila: Math.floor(cell / COLS),
+            columna: cell % COLS,
+            codigo: labels(cell),
+          }))
+        : ingresoEnfocado.cuadrantesHistoricos && ingresoEnfocado.cuadrantesHistoricos.length > 0
+        ? ingresoEnfocado.cuadrantesHistoricos
+        : (ingresoEnfocado.cuadrantesDetalle || []);
+
+    const celdasCoords: { fila: number; columna: number; codigo: string }[] = (fuenteCoords || []).map(
+      (cd: any) => ({
+        fila: Number(cd.fila),
+        columna: Number(cd.columna),
+        codigo:
+          cd.codigo ||
+          `F${String(Number(cd.fila) + 1).padStart(2, '0')}-C${String(Number(cd.columna) + 1).padStart(2, '0')}`,
+      }),
+    );
 
     if (celdasCoords.length === 0) return null;
 
     const sz = getCellSizeOp();
-    let minC = Infinity, maxC = -Infinity, minR = Infinity, maxR = -Infinity;
+    let minC = Infinity,
+      maxC = -Infinity,
+      minR = Infinity,
+      maxR = -Infinity;
     for (const coord of celdasCoords) {
       if (coord.columna < minC) minC = coord.columna;
       if (coord.columna > maxC) maxC = coord.columna;
@@ -1123,22 +1181,79 @@ function ContenidoInventarioDeposito() {
 
     return {
       sz,
+      esHistorico,
       coords: celdasCoords,
-      cells: ingresoEnfocado.cells,
+      cells: celdasCoords.map((c) => c.fila * COLS + c.columna),
       beaconX,
       beaconY,
       ingreso: ingresoEnfocado,
       zona: zonaEnfocada,
     };
-  }, [ingresoEnfocadoId, ingresos, nivelActivo, almacenActivo, zoomOp, COLS, labels, pisoCoincideConNivelActivo, gruposNivelActual, mapeoGruposPorCelda]);
+  }, [
+    ingresoEnfocadoId,
+    ingresos,
+    nivelActivo,
+    almacenActivo,
+    zoomOp,
+    COLS,
+    labels,
+    pisoCoincideConNivelActivo,
+    gruposNivelActual,
+    mapeoGruposPorCelda,
+  ]);
 
+
+  const cerrarToast = useCallback((id: string) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
 
   const showToast = useCallback((msg: string, kind: 'success' | 'error' | 'info' | '' = '') => {
-    const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
-    setToasts((prev) => [...prev, { id, msg, kind }]);
-    setTimeout(() => {
+    const texto = String(msg || '').trim();
+    if (!texto) return;
+    const ahora = Date.now();
+    const clave = `${kind || 'info'}:${texto}`;
+    if (toastDedupRef.current.clave === clave && ahora - toastDedupRef.current.ts < 1500) {
+      return;
+    }
+    toastDedupRef.current = { clave, ts: ahora };
+    const id = ahora.toString(36) + Math.random().toString(36).slice(2, 5);
+    setToasts((prev) => [...prev.slice(-3), { id, msg: texto, kind }]);
+    window.setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 3800);
+    }, 4800);
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const raw = window.sessionStorage.getItem('sgo_pending_toast');
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as {
+        mensaje?: string;
+        tipo?: 'success' | 'error' | 'info';
+        ruta?: string;
+      };
+      if (!parsed?.ruta || parsed.ruta === '/inventario-deposito') {
+        window.sessionStorage.removeItem('sgo_pending_toast');
+        if (parsed?.mensaje) {
+          showToast(parsed.mensaje, parsed.tipo || 'info');
+        }
+      }
+    } catch {
+      // Ignorar payload inválido en sessionStorage
+    }
+  }, [showToast]);
+
+  const cancelarAnimacionCamara = useCallback(() => {
+    if (animacionCamaraRef.current !== null) {
+      cancelAnimationFrame(animacionCamaraRef.current);
+      animacionCamaraRef.current = null;
+    }
+    if (enfoqueScrollTimerRef.current) {
+      clearTimeout(enfoqueScrollTimerRef.current);
+      enfoqueScrollTimerRef.current = null;
+    }
+    camaraPendienteOpRef.current = null;
   }, []);
 
   // ============================================================================
@@ -1191,9 +1306,10 @@ function ContenidoInventarioDeposito() {
     }
   }, []);
 
-  // Enfoque visual GPS de mercancía con encuadre de zona estiba, auto-zoom asistido y sincronización de URL
+  // Enfoque visual GPS directo a los cuadrantes exactos del ingreso (IMG4 + consulta histórica solo lectura)
   const enfocarIngresoGps = useCallback(
     (e: IngresoDepositoV05, sincronizarUrl: boolean = true) => {
+      cancelarAnimacionCamara();
       const floorObj = almacenActivo?.floors.find(
         (f) =>
           String(f.pisoNumero) === String(e.level) ||
@@ -1204,8 +1320,27 @@ function ContenidoInventarioDeposito() {
       setNivelActivo(pisoId);
       setIngresoEnfocadoId(e.id);
       setTabActiva('visualizacion');
+
+      const saldoReal = e.saldoDisponible !== undefined ? e.saldoDisponible : e.qty;
+      const esHistorico = saldoReal <= 0 || e.estadoLogistico === 'salida_completa' || Boolean(e.soloLecturaHistorico);
+
+      const coordsFuente =
+        !esHistorico && e.cuadrantesDetalle && e.cuadrantesDetalle.length > 0
+          ? e.cuadrantesDetalle.map((cd) => ({ fila: Number(cd.fila), columna: Number(cd.columna) }))
+          : !esHistorico && e.cells && e.cells.length > 0
+          ? e.cells.map((cell) => ({ fila: Math.floor(cell / COLS), columna: cell % COLS }))
+          : e.cuadrantesHistoricos && e.cuadrantesHistoricos.length > 0
+          ? e.cuadrantesHistoricos.map((cd) => ({ fila: Number(cd.fila), columna: Number(cd.columna) }))
+          : (e.cuadrantesDetalle || []).map((cd) => ({ fila: Number(cd.fila), columna: Number(cd.columna) }));
+
       setPistaOp(
-        `📍 Ubicación GPS: Ingreso ${e.number} · ${e.cuadrantesDetalle?.length || e.cells.length} cuadrante(s) destacados. Saldo disponible: ${e.saldoDisponible ?? e.qty} ${e.unit}.`,
+        esHistorico
+          ? `📍 Consulta histórica (solo lectura): Ingreso ${e.number} · Salida completa (0 ${e.unit}). ${
+              coordsFuente.length > 0
+                ? `${coordsFuente.length} cuadrante(s) históricos liberados.`
+                : 'Sin historial de celdas disponible.'
+            }`
+          : `📍 Ubicación GPS: Ingreso ${e.number} · ${coordsFuente.length} cuadrante(s) destacados. Saldo disponible: ${saldoReal} ${e.unit}.`,
       );
 
       if (sincronizarUrl && typeof window !== 'undefined') {
@@ -1219,78 +1354,43 @@ function ContenidoInventarioDeposito() {
           if (e.expedienteId || e.expedienteDocumentalId) {
             url.searchParams.set('expedienteId', (e.expedienteId || e.expedienteDocumentalId)!);
           }
+          if (esHistorico) {
+            url.searchParams.set('modo', 'historico');
+          } else if (url.searchParams.get('modo') === 'historico') {
+            url.searchParams.delete('modo');
+          }
           window.history.replaceState({}, '', url.pathname + (url.search ? url.search : ''));
         } catch (err) {
           console.warn('Error sincronizando URL al enfocar GPS:', err);
         }
       }
 
-      // COR-13: Auto-zoom inteligente para destacar la mercancía y la zona de estiba que ocupa
-      const coords =
-        e.cuadrantesDetalle && e.cuadrantesDetalle.length > 0
-          ? e.cuadrantesDetalle.map((cd) => ({ fila: Number(cd.fila), columna: Number(cd.columna) }))
-          : e.cells.map((cell) => ({ fila: Math.floor(cell / COLS), columna: cell % COLS }));
-
-      if (coords.length > 0) {
-        // Encontrar zona de estiba contenedora
-        const gruposDelPiso = gruposPorPiso[pisoId] || (floorObj ? gruposPorPiso[String(floorObj.pisoNumero)] : []) || [];
-        const indicesCeldasMercancia = new Set(coords.map((c) => c.fila * COLS + c.columna));
-        const zonaContenedora = gruposDelPiso.find((g) => g.cells.some((cell) => indicesCeldasMercancia.has(cell)));
-
-        let minR = Infinity, maxR = -Infinity, minC = Infinity, maxC = -Infinity;
-        for (const cd of coords) {
+      if (coordsFuente.length > 0) {
+        let minR = Infinity,
+          maxR = -Infinity,
+          minC = Infinity,
+          maxC = -Infinity;
+        for (const cd of coordsFuente) {
           if (cd.fila < minR) minR = cd.fila;
           if (cd.fila > maxR) maxR = cd.fila;
           if (cd.columna < minC) minC = cd.columna;
           if (cd.columna > maxC) maxC = cd.columna;
         }
 
-        // Expandir bounding box con la zona de estiba si existe
-        if (zonaContenedora && zonaContenedora.cells.length > 0) {
-          for (const cell of zonaContenedora.cells) {
-            const r = Math.floor(cell / COLS);
-            const c = cell % COLS;
-            if (r < minR) minR = r;
-            if (r > maxR) maxR = r;
-            if (c < minC) minC = c;
-            if (c > maxC) maxC = c;
-          }
-        }
-
-        const anchoCeldas = Math.max(1, maxC - minC + 1);
-        const altoCeldas = Math.max(1, maxR - minR + 1);
-
-        // Desactivar fit-to-view automático para mantener el zoom de enfoque
+        // Desactivar fit-to-view automático y delegar encuadre exacto tras montar la vista operativa
         setModoAutoZoomOp(false);
         modoAutoZoomOpRef.current = false;
-
-        // Calcular nivel de zoom enfocado óptimo (1.15x a 1.65x)
-        const wView = scrollMapRef.current?.clientWidth || 750;
-        const hView = scrollMapRef.current?.clientHeight || 550;
-        const espacioDeseadoW = wView * 0.48;
-        const espacioDeseadoH = hView * 0.48;
-        const celdaOptima = Math.min(
-          espacioDeseadoW / Math.max(anchoCeldas, 5),
-          espacioDeseadoH / Math.max(altoCeldas, 5)
-        );
-        const zoomEnfoque = Math.max(1.15, Math.min(1.65, Number((celdaOptima / CELDA_BASE_OP).toFixed(2))));
-        setZoomOp(zoomEnfoque);
-
-        setTimeout(() => {
-          if (scrollMapRef.current) {
-            const sz = CELDA_BASE_OP * zoomEnfoque;
-            const centroX = ((minC + maxC + 1) / 2) * sz + PAD_OP;
-            const centroY = ((minR + maxR + 1) / 2) * sz + PAD_OP;
-            scrollMapRef.current.scrollTo({
-              left: Math.max(0, centroX - scrollMapRef.current.clientWidth / 2),
-              top: Math.max(0, centroY - scrollMapRef.current.clientHeight / 2),
-              behavior: 'smooth',
-            });
-          }
-        }, 180);
+        camaraPendienteOpRef.current = {
+          minR,
+          maxR,
+          minC,
+          maxC,
+          needsZoom: true,
+        };
+        setCamaraPendienteTick((t) => t + 1);
       }
     },
-    [almacenActivo, COLS, gruposPorPiso],
+    [almacenActivo, COLS, cancelarAnimacionCamara],
   );
 
   const cambiarAlmacenActivo = useCallback((nuevoId: string, limpiarParams: boolean = false) => {
@@ -1438,7 +1538,25 @@ function ContenidoInventarioDeposito() {
 
           const ingFormateados: IngresoDepositoV05[] = ingRes.map((r: any) => {
             const rawCuadrantes = Array.isArray(r.cuadrantes) ? r.cuadrantes : [];
-            const cellIndices = rawCuadrantes.map((c: any) => {
+            const saldoDisp = r.saldoDisponible !== undefined ? Number(r.saldoDisponible) : Number(r.cantidad || 0);
+            const conteoSal = Number(r.conteoSalidas || 0);
+            const estLog =
+              r.estadoLogistico ||
+              (saldoDisp <= 0 && conteoSal > 0
+                ? 'salida_completa'
+                : conteoSal > 0
+                  ? 'salida_parcial'
+                  : 'en_deposito');
+            const esHistorico = saldoDisp <= 0 || estLog === 'salida_completa' || Boolean(r.soloLecturaHistorico);
+
+            const rawCuadrantesActivos = esHistorico
+              ? []
+              : rawCuadrantes.filter((c: any) => !c.estado || c.estado === 'activo');
+            const rawCuadrantesHistoricos = Array.isArray(r.cuadrantesHistoricos)
+              ? r.cuadrantesHistoricos
+              : rawCuadrantes.filter((c: any) => c.estado === 'liberado' || esHistorico);
+
+            const cellIndices = rawCuadrantesActivos.map((c: any) => {
               const fila = Number(c.fila || 0);
               const col = Number(c.columna || 0);
               return fila * colsParaAlm + col;
@@ -1457,16 +1575,18 @@ function ContenidoInventarioDeposito() {
               client: r.cliente || 'Consignatario Real',
               product: r.producto || 'Mercancía Registrada',
               qty: Number(r.cantidad || 0),
-              saldoDisponible: r.saldoDisponible !== undefined ? Number(r.saldoDisponible) : Number(r.cantidad || 0),
-              estadoLogistico: r.estadoLogistico || (Number(r.saldoDisponible || 0) <= 0 && Number(r.conteoSalidas || 0) > 0 ? 'salida_completa' : Number(r.conteoSalidas || 0) > 0 ? 'salida_parcial' : 'en_deposito'),
-              conteoSalidas: Number(r.conteoSalidas || 0),
+              saldoDisponible: saldoDisp,
+              estadoLogistico: estLog,
+              soloLecturaHistorico: esHistorico,
+              conteoSalidas: conteoSal,
               unit: r.unidad || 'UND',
               level: String(numPiso),
               pisoNumero: numPiso,
               nivelEdificioId: r.nivelEdificioId ? String(r.nivelEdificioId) : undefined,
               almacenId: almId,
               cells: cellIndices,
-              cuadrantesDetalle: rawCuadrantes,
+              cuadrantesDetalle: rawCuadrantesActivos,
+              cuadrantesHistoricos: rawCuadrantesHistoricos,
               ref: r.motivo || '',
               expedienteDocumentalId: r.expedienteDocumentalId || r.expediente_documental_id || undefined,
               expedienteId: r.expedienteDocumentalId || r.expediente_documental_id || undefined,
@@ -1583,6 +1703,32 @@ function ContenidoInventarioDeposito() {
         ClienteApi.get<any>(`/archivo/expedientes-documentales/${encodeURIComponent(urlExpId)}`)
           .then((expCompleto) => {
             if (expCompleto && expCompleto.id) {
+              const saldoExp =
+                expCompleto.saldoActual !== null && expCompleto.saldoActual !== undefined
+                  ? Number(expCompleto.saldoActual)
+                  : null;
+              if (expCompleto.estadoLogistico === 'salida_completa' || (saldoExp !== null && saldoExp <= 0)) {
+                setFormDoc('');
+                setExpedienteSeleccionado(null);
+                showToast(
+                  'Este expediente ya completó su salida física (saldo 0). Solo se permite consulta histórica.',
+                  'error',
+                );
+                if (typeof window !== 'undefined') {
+                  const url = new URL(window.location.href);
+                  url.searchParams.set('modo', 'historico');
+                  window.history.replaceState({}, '', url.pathname + (url.search ? url.search : ''));
+                }
+                const targetHist = ingresos.find(
+                  (i) => i.expedienteDocumentalId === expCompleto.id || i.expedienteId === expCompleto.id,
+                );
+                if (targetHist) {
+                  enfocarIngresoGps(targetHist, false);
+                } else {
+                  setTabActiva('ingresos');
+                }
+                return;
+              }
               setExpedienteSeleccionado(expCompleto);
               if (expCompleto.numeroIngresoOperativo || expCompleto.numeroDocumento) {
                 setFormIngreso(expCompleto.numeroIngresoOperativo || expCompleto.numeroDocumento);
@@ -1952,9 +2098,59 @@ function ContenidoInventarioDeposito() {
     }, 1800);
   }, []);
 
+  // Cámara reactiva sincronizada para encuadre exacto GPS al cambiar a pestaña visualizacion (IMG4)
+  useEffect(() => {
+    if (tabActiva !== 'visualizacion') return;
+    const pend = camaraPendienteOpRef.current;
+    if (!pend) return;
+    const el = scrollMapRef.current;
+    if (!el || el.clientWidth <= 0 || el.clientHeight <= 0) return;
+
+    const anchoCeldas = Math.max(1, pend.maxC - pend.minC + 1);
+    const altoCeldas = Math.max(1, pend.maxR - pend.minR + 1);
+    const paddingCeldas = 6;
+
+    if (pend.needsZoom) {
+      const espacioW = el.clientWidth * 0.72;
+      const espacioH = el.clientHeight * 0.72;
+      const celdaOptima = Math.min(
+        espacioW / Math.max(anchoCeldas + paddingCeldas, 10),
+        espacioH / Math.max(altoCeldas + paddingCeldas, 10),
+      );
+      const zoomObj = Math.max(0.85, Math.min(1.65, Number((celdaOptima / CELDA_BASE_OP).toFixed(2))));
+      pend.needsZoom = false;
+      if (Math.abs(zoomOp - zoomObj) > 0.01) {
+        setZoomOp(zoomObj);
+        return;
+      }
+    }
+
+    const sz = CELDA_BASE_OP * zoomOp;
+    const centroX = ((pend.minC + pend.maxC + 1) / 2) * sz + PAD_OP;
+    const centroY = ((pend.minR + pend.maxR + 1) / 2) * sz + PAD_OP;
+
+    const raf1 = requestAnimationFrame(() => {
+      animacionCamaraRef.current = requestAnimationFrame(() => {
+        const cont = scrollMapRef.current;
+        if (!cont) return;
+        cont.scrollTo({
+          left: Math.max(0, centroX - cont.clientWidth / 2),
+          top: Math.max(0, centroY - cont.clientHeight / 2),
+          behavior: 'auto',
+        });
+        cont.scrollIntoView({ block: 'center', behavior: 'auto' });
+        setScrollMapTick((t) => t + 1);
+        camaraPendienteOpRef.current = null;
+        animacionCamaraRef.current = null;
+      });
+    });
+    animacionCamaraRef.current = raf1;
+  }, [tabActiva, zoomOp, nivelActivo, almacenActivoId, camaraPendienteTick]);
+
   const enfocarZona = useCallback(
     (zonaId: string, opciones?: { padding?: number; resaltar?: boolean }) => {
       if (!almacenActivo) return;
+      cancelarAnimacionCamara();
 
       if (zonaId === 'fit' || zonaId === 'vista-general') {
         calcularAjusteVistaCad(true);
@@ -2027,6 +2223,7 @@ function ContenidoInventarioDeposito() {
   const enfocarZonaOperativa = useCallback(
     (zonaId: string, opciones?: { padding?: number }) => {
       if (!almacenActivo) return;
+      cancelarAnimacionCamara();
 
       if (zonaId === 'fit' || zonaId === 'vista-general') {
         calcularAjusteVistaOperativa(true);
@@ -2146,6 +2343,7 @@ function ContenidoInventarioDeposito() {
 
     const handleWheel = (e: WheelEvent) => {
       e.preventDefault();
+      cancelarAnimacionCamara();
       const canvas = esCad ? canvasFloorRef.current : canvasMapRef.current;
       if (!canvas) return;
 
@@ -2223,15 +2421,17 @@ function ContenidoInventarioDeposito() {
     };
   }, [cargando, almacenActivoId, COLS, ROWS, calcularAjusteVistaOperativa, calcularAjusteVistaCad]);
 
-  // Al alternar pestañas: cancelar temporizadores residuales de animación y adaptar solo si está en modo auto-fit
+  // Al alternar pestañas: conservar enfoque GPS al entrar a visualización y limpiar timers residuales al salir
   useEffect(() => {
+    if (tabActiva !== 'visualizacion') {
+      cancelarAnimacionCamara();
+    } else if (enfoqueScrollTimerRef.current) {
+      clearTimeout(enfoqueScrollTimerRef.current);
+      enfoqueScrollTimerRef.current = null;
+    }
     if (zonaEnfocadaTimerRef.current) {
       clearTimeout(zonaEnfocadaTimerRef.current);
       zonaEnfocadaTimerRef.current = null;
-    }
-    if (enfoqueScrollTimerRef.current) {
-      clearTimeout(enfoqueScrollTimerRef.current);
-      enfoqueScrollTimerRef.current = null;
     }
     setZonaEnfocadaTemporal(null);
     setEspacioPresionado(false);
@@ -2284,6 +2484,11 @@ function ContenidoInventarioDeposito() {
     geo.path(ctx, almacenActivo, nivelActivo, size);
     ctx.clip();
 
+    // Conjunto rápido de celdas GPS activas o históricas
+    const gpsCellSet = new Set<number>(
+      datosBalizaGps ? datosBalizaGps.coords.map((coord) => coord.fila * COLS + coord.columna) : [],
+    );
+
     // 3. Pintado de celdas
     for (let i = 0; i < TOTAL; i++) {
       const r = Math.floor(i / COLS);
@@ -2316,13 +2521,24 @@ function ContenidoInventarioDeposito() {
         ctx.strokeRect(x + 1, y + 1, size - 2, size - 2);
       }
 
-      // Enfoque por localización GPS de mercancía
-      if (ingresoEnfocadoId && ocupante && (ocupante.id === ingresoEnfocadoId || ocupante.movimientoId === ingresoEnfocadoId)) {
-        ctx.fillStyle = '#2563eb';
-        ctx.fillRect(x + 0.6, y + 0.6, size - 1.2, size - 1.2);
-        ctx.strokeStyle = '#1e3a8a';
-        ctx.lineWidth = 3;
-        ctx.strokeRect(x + 1.5, y + 1.5, size - 3, size - 3);
+      // Enfoque por localización GPS unificado en Canvas (IMG1/IMG4/IMG7 — sin capas DOM desfasadas)
+      if (gpsCellSet.has(i)) {
+        if (datosBalizaGps?.esHistorico) {
+          ctx.fillStyle = 'rgba(59, 130, 246, 0.22)';
+          ctx.fillRect(x + 0.6, y + 0.6, size - 1.2, size - 1.2);
+          ctx.save();
+          ctx.strokeStyle = '#1d4ed8';
+          ctx.lineWidth = 2;
+          ctx.setLineDash([4, 3]);
+          ctx.strokeRect(x + 1.5, y + 1.5, size - 3, size - 3);
+          ctx.restore();
+        } else {
+          ctx.fillStyle = '#2563eb';
+          ctx.fillRect(x + 0.6, y + 0.6, size - 1.2, size - 1.2);
+          ctx.strokeStyle = '#1e3a8a';
+          ctx.lineWidth = 2.5;
+          ctx.strokeRect(x + 1.2, y + 1.2, size - 2.4, size - 2.4);
+        }
       }
 
       // Visualización interactiva en modo Despacho de Salida
@@ -2382,18 +2598,31 @@ function ContenidoInventarioDeposito() {
       ctx.stroke();
     }
 
-    // 4b. Contorno geométrico exacto del sector cuando difiere del múltiplo de 0,50 m (ej. 12,75 m)
+    // 4b. Contorno geométrico interior alineado al bounding box real de celdas (IMG2: cero desborde hacia vías/zonas vecinas)
     for (const zone of gruposNivelActual) {
       if (!zone.cells.length || !zone.anchoGeometricoM || !zone.largoGeometricoM) continue;
-      const gx = ((zone.xInicioM ?? 0) / METERS) * size;
-      const gy = ((zone.yInicioM ?? 0) / METERS) * size;
-      const gw = (zone.anchoGeometricoM / METERS) * size;
-      const gh = (zone.largoGeometricoM / METERS) * size;
+      let zMinR = Infinity,
+        zMaxR = -Infinity,
+        zMinC = Infinity,
+        zMaxC = -Infinity;
+      for (const ci of zone.cells) {
+        const zr = Math.floor(ci / COLS);
+        const zc = ci % COLS;
+        if (zr < zMinR) zMinR = zr;
+        if (zr > zMaxR) zMaxR = zr;
+        if (zc < zMinC) zMinC = zc;
+        if (zc > zMaxC) zMaxC = zc;
+      }
+      const inset = 2;
+      const gx = zMinC * size + inset;
+      const gy = zMinR * size + inset;
+      const gw = Math.max(1, (zMaxC - zMinC + 1) * size - inset * 2);
+      const gh = Math.max(1, (zMaxR - zMinR + 1) * size - inset * 2);
       ctx.save();
       ctx.strokeStyle = TYPES[zone.type]?.color || '#1f5eff';
-      ctx.lineWidth = 1.5;
+      ctx.lineWidth = 1.4;
       ctx.setLineDash([4, 3]);
-      ctx.strokeRect(gx + 0.5, gy + 0.5, Math.max(1, gw - 1), Math.max(1, gh - 1));
+      ctx.strokeRect(gx, gy, gw, gh);
       ctx.restore();
     }
 
@@ -2435,7 +2664,7 @@ function ContenidoInventarioDeposito() {
     getCellSizeOp,
   ]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (tabActiva === 'visualizacion') {
       renderLienzoOperativo();
     }
@@ -2759,18 +2988,31 @@ function ContenidoInventarioDeposito() {
       ctx.stroke();
     }
 
-    // 4b. Contorno geométrico exacto en Diseñador CAD (ej. 12,75 × 14,5 m, 12,75 × 12,5 m, 12,75 × 35 m)
+    // 4b. Contorno geométrico interior en Diseñador CAD alineado a las celdas reales (IMG2)
     for (const g of gruposNivelActual) {
       if (capasOcultas.has(g.id) || !g.cells.length || !g.anchoGeometricoM || !g.largoGeometricoM) continue;
-      const gx = ((g.xInicioM ?? 0) / METERS) * sz;
-      const gy = ((g.yInicioM ?? 0) / METERS) * sz;
-      const gw = (g.anchoGeometricoM / METERS) * sz;
-      const gh = (g.largoGeometricoM / METERS) * sz;
+      let zMinR = Infinity,
+        zMaxR = -Infinity,
+        zMinC = Infinity,
+        zMaxC = -Infinity;
+      for (const ci of g.cells) {
+        const zr = Math.floor(ci / COLS);
+        const zc = ci % COLS;
+        if (zr < zMinR) zMinR = zr;
+        if (zr > zMaxR) zMaxR = zr;
+        if (zc < zMinC) zMinC = zc;
+        if (zc > zMaxC) zMaxC = zc;
+      }
+      const inset = 2;
+      const gx = zMinC * sz + inset;
+      const gy = zMinR * sz + inset;
+      const gw = Math.max(1, (zMaxC - zMinC + 1) * sz - inset * 2);
+      const gh = Math.max(1, (zMaxR - zMinR + 1) * sz - inset * 2);
       ctx.save();
       ctx.strokeStyle = TYPES[g.type]?.color || '#2b68eb';
-      ctx.lineWidth = 1.75;
+      ctx.lineWidth = 1.5;
       ctx.setLineDash([5, 3]);
-      ctx.strokeRect(gx + 0.5, gy + 0.5, Math.max(1, gw - 1), Math.max(1, gh - 1));
+      ctx.strokeRect(gx, gy, gw, gh);
       ctx.restore();
     }
 
@@ -2840,7 +3082,7 @@ function ContenidoInventarioDeposito() {
     getCellSizeCad,
   ]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (tabActiva === 'cad') {
       renderLienzoCad();
     }
@@ -3334,6 +3576,20 @@ function ContenidoInventarioDeposito() {
     if (inf.number) {
       params.set('ingreso', String(inf.number));
     }
+    if (typeof window !== 'undefined') {
+      try {
+        window.sessionStorage.setItem(
+          'sgo_pending_toast',
+          JSON.stringify({
+            ruta: '/archivo-documental',
+            tipo: 'info',
+            mensaje: `Abriendo ficha documental del ingreso ${inf.number} en M06.`,
+          }),
+        );
+      } catch {
+        // Ignorar errores de sessionStorage
+      }
+    }
     router.push(`/archivo-documental?${params.toString()}`);
   };
 
@@ -3449,11 +3705,15 @@ function ContenidoInventarioDeposito() {
     const code = almCodigo.trim().toUpperCase();
     const name = almNombre.trim();
     if (!code || !name) {
-      setAlmErrorValidacion('Debes ingresar nombre y código del almacén.');
+      const msg = 'Debes ingresar nombre y código del almacén.';
+      setAlmErrorValidacion(msg);
+      showToast(msg, 'error');
       return;
     }
     if (almAncho < 5 || almLargo < 5 || almAncho > 150 || almLargo > 150) {
-      setAlmErrorValidacion('Las dimensiones deben estar entre 5 y 150 metros.');
+      const msg = 'Las dimensiones deben estar entre 5 y 150 metros.';
+      setAlmErrorValidacion(msg);
+      showToast(msg, 'error');
       return;
     }
 
@@ -3483,7 +3743,9 @@ function ContenidoInventarioDeposito() {
         await cargarAlmacenes(res.id);
       }
     } catch (err: any) {
-      setAlmErrorValidacion(err.message || 'Error guardando almacén');
+      const msg = err.message || 'Error guardando almacén';
+      setAlmErrorValidacion(msg);
+      showToast(msg, 'error');
     }
   };
 
@@ -3523,7 +3785,9 @@ function ContenidoInventarioDeposito() {
 
     const name = pisoNombre.trim();
     if (!name) {
-      setPisoError('Indica un nombre válido.');
+      const msg = 'Indica un nombre válido para el piso.';
+      setPisoError(msg);
+      showToast(msg, 'error');
       return;
     }
 
@@ -3556,7 +3820,9 @@ function ContenidoInventarioDeposito() {
       setModalPisoAbierto(false);
       await cargarAlmacenes(almacenActivo.id);
     } catch (err: any) {
-      setPisoError(err.message || 'Error guardando piso');
+      const msg = err.message || 'Error guardando piso';
+      setPisoError(msg);
+      showToast(msg, 'error');
     }
   };
 
@@ -4077,10 +4343,10 @@ function ContenidoInventarioDeposito() {
         observacionesDocumentoSalida: observacionesDocSalida.trim() || undefined,
       });
 
-      showToast(
-        `✓ Salida de ${cant} ${ingresoParaSalida.unit} registrada. Remanente: ${res.saldoRestante}. Cuadrantes liberados: ${res.cuadrantesLiberados}.`,
-        'success',
-      );
+      const mensajeSalidaOk = `✓ Salida de ${cant} ${ingresoParaSalida.unit} registrada. Remanente: ${res.saldoRestante}. Cuadrantes liberados: ${res.cuadrantesLiberados}.`;
+      if (almacenActivoId) {
+        await cargarDatosAlmacenActivo(almacenActivoId);
+      }
       setModalSalidaAbierto(false);
       setIngresoParaSalida(null);
       setMotivoSalida('');
@@ -4089,13 +4355,35 @@ function ContenidoInventarioDeposito() {
       setObservacionesDocSalida('');
       setCeldasSeleccionadasSalida([]);
       setEsSalidaTotal(false);
-      if (almacenActivoId) await cargarDatosAlmacenActivo(almacenActivoId);
+      showToast(mensajeSalidaOk, 'success');
     } catch (err: any) {
       showToast(err.message || 'Error registrando salida', 'error');
     }
   };
 
+  const abrirHistorialIngresoM03 = useCallback(async (inf: IngresoDepositoV05) => {
+    setHistorialIngresoModal(inf);
+    setHistorialExpedienteDetalle(null);
+    const expId = inf.expedienteDocumentalId || inf.expedienteId;
+    if (expId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(expId))) {
+      setCargandoHistorialModal(true);
+      try {
+        const expDet = await ClienteApi.get<any>(`/archivo/expedientes-documentales/${encodeURIComponent(String(expId))}`);
+        setHistorialExpedienteDetalle(expDet);
+      } catch {
+        // Mostrar información disponible del movimiento operativo si no carga M06
+      } finally {
+        setCargandoHistorialModal(false);
+      }
+    }
+  }, []);
+
   const iniciarReubicacion = (inf: IngresoDepositoV05) => {
+    const saldo = inf.saldoDisponible !== undefined ? inf.saldoDisponible : inf.qty;
+    if (saldo <= 0 || inf.estadoLogistico === 'salida_completa') {
+      showToast('No se puede reubicar un ingreso con salida completa (saldo disponible 0).', 'error');
+      return;
+    }
     setIngresoParaTraslado(inf);
     const floorObj = almacenActivo?.floors.find(
       (f) => String(f.pisoNumero) === String(inf.level) || String(f.id) === String(inf.level)
@@ -4434,6 +4722,7 @@ function ContenidoInventarioDeposito() {
               className="btn"
               id="v4ZoomMinus"
               onClick={() => {
+                cancelarAnimacionCamara();
                 setModoAutoZoomOp(false);
                 modoAutoZoomOpRef.current = false;
                 setZoomOp((z) => Math.max(0.15, Number((z - 0.15).toFixed(2))));
@@ -4447,6 +4736,7 @@ function ContenidoInventarioDeposito() {
               className="btn"
               id="v4ZoomPlus"
               onClick={() => {
+                cancelarAnimacionCamara();
                 setModoAutoZoomOp(false);
                 modoAutoZoomOpRef.current = false;
                 setZoomOp((z) => Math.min(2.5, Number((z + 0.15).toFixed(2))));
@@ -4463,6 +4753,7 @@ function ContenidoInventarioDeposito() {
                 className={`btn text-xs px-2 py-1 ${Math.round(zoomOp * 100) === 65 ? 'bg-blue-600 text-white font-bold' : ''}`}
                 id="v4ZoomPreset65"
                 onClick={() => {
+                  cancelarAnimacionCamara();
                   setModoAutoZoomOp(false);
                   modoAutoZoomOpRef.current = false;
                   setZoomOp(0.65);
@@ -4476,6 +4767,7 @@ function ContenidoInventarioDeposito() {
                 className={`btn text-xs px-2 py-1 ${Math.round(zoomOp * 100) === 100 ? 'bg-blue-600 text-white font-bold' : ''}`}
                 id="v4ZoomPreset100"
                 onClick={() => {
+                  cancelarAnimacionCamara();
                   setModoAutoZoomOp(false);
                   modoAutoZoomOpRef.current = false;
                   setZoomOp(1.0);
@@ -4489,6 +4781,7 @@ function ContenidoInventarioDeposito() {
                 className={`btn text-xs px-2 py-1 ${Math.round(zoomOp * 100) === 150 ? 'bg-blue-600 text-white font-bold' : ''}`}
                 id="v4ZoomPreset150"
                 onClick={() => {
+                  cancelarAnimacionCamara();
                   setModoAutoZoomOp(false);
                   modoAutoZoomOpRef.current = false;
                   setZoomOp(1.5);
@@ -4502,6 +4795,7 @@ function ContenidoInventarioDeposito() {
               className="btn"
               id="v4ZoomFit"
               onClick={() => {
+                cancelarAnimacionCamara();
                 calcularAjusteVistaOperativa(true);
               }}
             >
@@ -4711,10 +5005,11 @@ function ContenidoInventarioDeposito() {
                 onScroll={() => setScrollMapTick((t) => t + 1)}
               >
                 <div
-                  className="relative inline-block flex-shrink-0 m-auto"
+                  className="relative inline-block flex-shrink-0"
                   style={{
                     width: COLS * getCellSizeOp() + PAD_OP * 2,
                     height: ROWS * getCellSizeOp() + PAD_OP * 2,
+                    margin: '0 auto',
                   }}
                 >
                   <canvas
@@ -4745,53 +5040,46 @@ function ContenidoInventarioDeposito() {
                     }}
                   />
 
-                  {/* OVERLAY DE BALIZA GPS Y ANIMACIÓN PARPADEANTE / PULSO */}
+                  {/* BALIZA GPS ÚNICA SINCRONIZADA (IMG1/IMG4/IMG7: cuadrantes pintados en canvas) */}
                   {datosBalizaGps && (
                     <div className="absolute inset-0 pointer-events-none z-20">
-                      {/* Celdas parpadeantes con efecto de respiración */}
-                      {datosBalizaGps.coords.map((coord, idx) => (
-                        <div
-                          key={`pulse-coord-${coord.fila}-${coord.columna}-${idx}`}
-                          className="absolute animacion-respiracion-mercancia rounded-[2px] pointer-events-none border-2 border-blue-600 bg-blue-500/35 shadow-lg"
-                          style={{
-                            position: 'absolute',
-                            left: coord.columna * datosBalizaGps.sz + PAD_OP,
-                            top: coord.fila * datosBalizaGps.sz + PAD_OP,
-                            width: datosBalizaGps.sz,
-                            height: datosBalizaGps.sz,
-                          }}
-                        />
-                      ))}
-
                       {/* PIN / BALIZA GPS FLOTANTE CON ONDAS DE SONAR */}
                       <div
+                        id="v4GpsBeaconPin"
+                        data-historico={datosBalizaGps.esHistorico ? 'true' : 'false'}
                         className="absolute z-30 -translate-x-1/2 -translate-y-[calc(100%+6px)] flex flex-col items-center select-none pointer-events-none"
                         style={{
                           left: datosBalizaGps.beaconX,
-                          top: datosBalizaGps.beaconY,
+                          top: Math.max(54, datosBalizaGps.beaconY),
                         }}
                         title={`Ubicación GPS: Ingreso ${datosBalizaGps.ingreso.number} · ${datosBalizaGps.ingreso.product}`}
-                        onClick={(e) => {
-                          if (modoSalidaLienzoPrincipal) return;
-                          e.stopPropagation();
-                          setPistaOp(
-                            `📍 Localización fijada: Ingreso ${datosBalizaGps.ingreso.number} (${datosBalizaGps.ingreso.product}) · ${datosBalizaGps.coords.length} celdas`,
-                          );
-                        }}
                       >
-                        {/* Badge con N° de Ingreso, Zona y Producto */}
-                        <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-marino-900/95 dark:bg-marino-800/95 text-white text-[11px] font-bold shadow-2xl border-2 border-blue-400 backdrop-blur-sm whitespace-nowrap mb-1 transition-all duration-200">
+                        {/* Badge con N° de Ingreso, Zona y Estado */}
+                        <div
+                          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-white text-[11px] font-bold shadow-2xl border-2 backdrop-blur-sm whitespace-nowrap mb-1 transition-all duration-200 ${
+                            datosBalizaGps.esHistorico
+                              ? 'bg-slate-900/95 border-emerald-400'
+                              : 'bg-marino-900/95 dark:bg-marino-800/95 border-blue-400'
+                          }`}
+                        >
                           <span className="flex h-2 w-2 relative">
                             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"></span>
                             <span className="relative inline-flex rounded-full h-2 w-2 bg-blue-500"></span>
                           </span>
                           <span>📍 Ingreso {datosBalizaGps.ingreso.number}</span>
+                          {datosBalizaGps.esHistorico && (
+                            <span className="px-2 py-0.5 rounded bg-emerald-600 text-[10px] text-white font-bold border border-emerald-400/60">
+                              Histórico · Salida Completa
+                            </span>
+                          )}
                           {datosBalizaGps.zona && (
                             <span className="px-2 py-0.5 rounded bg-blue-600 text-[10px] text-white font-bold border border-blue-400/60 shadow-xs">
                               Zona: {datosBalizaGps.zona.name}
                             </span>
                           )}
-                          <span className="text-[10px] text-blue-300 font-medium">({datosBalizaGps.coords.length} celdas)</span>
+                          <span className="text-[10px] text-blue-300 font-medium">
+                            ({datosBalizaGps.coords.length} celdas{datosBalizaGps.esHistorico ? ' hist.' : ''})
+                          </span>
                         </div>
 
                         {/* Icono de GPS / Baliza con ondas concéntricas */}
@@ -4837,16 +5125,21 @@ function ContenidoInventarioDeposito() {
                     viewBox={`0 0 ${COLS} ${ROWS}`}
                     className="cad-minimap-svg"
                     onClick={(e) => {
+                      cancelarAnimacionCamara();
                       const rect = e.currentTarget.getBoundingClientRect();
-                      const clickXRatio = (e.clientX - rect.left) / rect.width;
-                      const clickYRatio = (e.clientY - rect.top) / rect.height;
+                      const clickXRatio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+                      const clickYRatio = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
                       const el = scrollMapRef.current;
                       const canvas = canvasMapRef.current;
                       if (!el || !canvas) return;
-                      const gridW = Math.max(1, canvas.width - PAD_OP * 2);
-                      const gridH = Math.max(1, canvas.height - PAD_OP * 2);
-                      const targetX = clickXRatio * gridW + PAD_OP - el.clientWidth / 2;
-                      const targetY = clickYRatio * gridH + PAD_OP - el.clientHeight / 2;
+                      const elRect = el.getBoundingClientRect();
+                      const canvasRect = canvas.getBoundingClientRect();
+                      const gridW = Math.max(1, canvasRect.width - PAD_OP * 2);
+                      const gridH = Math.max(1, canvasRect.height - PAD_OP * 2);
+                      const targetViewportX = (canvasRect.left - elRect.left) + PAD_OP + clickXRatio * gridW;
+                      const targetViewportY = (canvasRect.top - elRect.top) + PAD_OP + clickYRatio * gridH;
+                      const targetX = el.scrollLeft + targetViewportX - elRect.width / 2;
+                      const targetY = el.scrollTop + targetViewportY - elRect.height / 2;
                       const prefersReduced =
                         typeof window !== 'undefined' &&
                         window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -4904,15 +5197,23 @@ function ContenidoInventarioDeposito() {
                     ))}
                     {(() => {
                       void scrollMapTick;
+                      void zoomOp;
                       const el = scrollMapRef.current;
                       const canvas = canvasMapRef.current;
-                      if (!el || !canvas || canvas.width <= PAD_OP * 2 || canvas.height <= PAD_OP * 2) return null;
-                      const gridW = canvas.width - PAD_OP * 2;
-                      const gridH = canvas.height - PAD_OP * 2;
-                      const camX = Math.max(0, Math.min(COLS - 4, ((el.scrollLeft - PAD_OP) / gridW) * COLS));
-                      const camY = Math.max(0, Math.min(ROWS - 4, ((el.scrollTop - PAD_OP) / gridH) * ROWS));
-                      const camW = Math.min(COLS, (el.clientWidth / gridW) * COLS);
-                      const camH = Math.min(ROWS, (el.clientHeight / gridH) * ROWS);
+                      if (!el || !canvas) return null;
+                      const elRect = el.getBoundingClientRect();
+                      const canvasRect = canvas.getBoundingClientRect();
+                      const gridW = canvasRect.width - PAD_OP * 2;
+                      const gridH = canvasRect.height - PAD_OP * 2;
+                      if (gridW <= 1 || gridH <= 1 || elRect.width <= 0 || elRect.height <= 0) return null;
+                      const gridLeft = canvasRect.left + PAD_OP;
+                      const gridTop = canvasRect.top + PAD_OP;
+                      const visLeft = Math.max(0, elRect.left - gridLeft);
+                      const visTop = Math.max(0, elRect.top - gridTop);
+                      const camX = Math.max(0, Math.min(COLS - 4, (visLeft / gridW) * COLS));
+                      const camY = Math.max(0, Math.min(ROWS - 4, (visTop / gridH) * ROWS));
+                      const camW = Math.min(COLS - camX, (elRect.width / gridW) * COLS);
+                      const camH = Math.min(ROWS - camY, (elRect.height / gridH) * ROWS);
                       return (
                         <rect
                           id="v4MinimapViewport"
@@ -5080,12 +5381,27 @@ function ContenidoInventarioDeposito() {
             ) : ingresoEnfocadoId && ingresos.find((i) => i.id === ingresoEnfocadoId || i.movimientoId === ingresoEnfocadoId) ? (
               (() => {
                 const inf = ingresos.find((i) => i.id === ingresoEnfocadoId || i.movimientoId === ingresoEnfocadoId)!;
+                const saldoCard = inf.saldoDisponible !== undefined ? inf.saldoDisponible : inf.qty;
+                const sinSaldoCard = saldoCard <= 0 || inf.estadoLogistico === 'salida_completa';
+                const celdasCard = !sinSaldoCard && inf.cuadrantesDetalle && inf.cuadrantesDetalle.length > 0
+                  ? inf.cuadrantesDetalle
+                  : !sinSaldoCard && inf.cells.length > 0
+                  ? inf.cells.map((c) => ({ fila: Math.floor(c / COLS), columna: c % COLS, codigo: labels(c) }))
+                  : (inf.cuadrantesHistoricos || []);
                 return (
                   <div className="v4-context-card" style={{ padding: '6px 2px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start', borderBottom: '1px solid #e2e8f0', paddingBottom: '10px' }}>
                       <div>
-                        <span style={{ fontSize: '10px', fontWeight: 800, textTransform: 'uppercase', color: '#2563eb', letterSpacing: '0.05em' }}>
-                          ● Mercancía Ubicada en Celda
+                        <span
+                          style={{
+                            fontSize: '10px',
+                            fontWeight: 800,
+                            textTransform: 'uppercase',
+                            color: sinSaldoCard ? '#047857' : '#2563eb',
+                            letterSpacing: '0.05em',
+                          }}
+                        >
+                          {sinSaldoCard ? '● Histórico · Salida Completa (Solo lectura)' : '● Mercancía Ubicada en Celda'}
                         </span>
                         <h2 style={{ margin: '3px 0 0', fontSize: '18px', fontWeight: 800, color: '#0f172a' }}>
                           Ingreso {inf.number}
@@ -5147,7 +5463,9 @@ function ContenidoInventarioDeposito() {
                       </div>
                       <div>
                         <span style={{ color: '#64748b', fontSize: '10px', textTransform: 'uppercase' }}>Nivel / Piso:</span>
-                        <div style={{ fontWeight: 700 }}>Piso {inf.level} ({inf.cuadrantesDetalle?.length || inf.cells.length} celdas)</div>
+                        <div style={{ fontWeight: 700 }}>
+                          Piso {inf.level} ({celdasCard.length} {sinSaldoCard ? 'celdas hist.' : 'celdas'})
+                        </div>
                       </div>
                       <div>
                         <span style={{ color: '#64748b', fontSize: '10px', textTransform: 'uppercase' }}>Fecha de Registro:</span>
@@ -5157,23 +5475,28 @@ function ContenidoInventarioDeposito() {
 
                     <div>
                       <span style={{ fontSize: '11px', color: '#64748b', fontWeight: 600, display: 'block', marginBottom: '5px' }}>
-                        Cuadrantes físicos ocupados:
+                        {sinSaldoCard
+                          ? 'Cuadrantes históricos ocupados (ya liberados):'
+                          : 'Cuadrantes físicos ocupados:'}
                       </span>
                       <div className="v4-cell-tags" style={{ maxHeight: '90px', overflowY: 'auto' }}>
-                        {inf.cuadrantesDetalle && inf.cuadrantesDetalle.length > 0
-                          ? inf.cuadrantesDetalle.map((cd: any, idx: number) => (
+                        {celdasCard.length > 0 ? (
+                          celdasCard.map((cd: any, idx: number) => (
                             <em
                               key={`cd-${cd.fila}-${cd.columna}-${idx}`}
-                              style={{ background: '#eff6ff', borderColor: '#bfdbfe', color: '#1e40af', fontWeight: 600 }}
+                              style={{
+                                background: sinSaldoCard ? '#ecfdf5' : '#eff6ff',
+                                borderColor: sinSaldoCard ? '#a7f3d0' : '#bfdbfe',
+                                color: sinSaldoCard ? '#047857' : '#1e40af',
+                                fontWeight: 600,
+                              }}
                             >
                               {cd.codigo || `F${String(Number(cd.fila) + 1).padStart(2, '0')}-C${String(Number(cd.columna) + 1).padStart(2, '0')}`}
                             </em>
                           ))
-                          : inf.cells.map((c) => (
-                            <em key={c} style={{ background: '#eff6ff', borderColor: '#bfdbfe', color: '#1e40af', fontWeight: 600 }}>
-                              {labels(c)}
-                            </em>
-                          ))}
+                        ) : (
+                          <span style={{ fontSize: '11px', color: '#64748b' }}>Sin celdas registradas</span>
+                        )}
                       </div>
                     </div>
 
@@ -5181,40 +5504,59 @@ function ContenidoInventarioDeposito() {
                       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
                         <button
                           type="button"
+                          id="btnSalidaContextoM03"
                           className="btn primary"
-                          disabled={(inf.saldoDisponible !== undefined ? inf.saldoDisponible : inf.qty) <= 0}
+                          disabled={sinSaldoCard}
                           style={{
-                            opacity: (inf.saldoDisponible !== undefined ? inf.saldoDisponible : inf.qty) <= 0 ? 0.5 : 1,
-                            cursor: (inf.saldoDisponible !== undefined ? inf.saldoDisponible : inf.qty) <= 0 ? 'not-allowed' : 'pointer',
+                            opacity: sinSaldoCard ? 0.5 : 1,
+                            cursor: sinSaldoCard ? 'not-allowed' : 'pointer',
                           }}
-                          title={
-                            (inf.saldoDisponible !== undefined ? inf.saldoDisponible : inf.qty) <= 0
-                              ? 'Sin saldo disponible para retirar'
-                              : 'Registrar salida'
-                          }
+                          title={sinSaldoCard ? 'Salida completada: sin saldo disponible' : 'Registrar salida'}
                           onClick={() => abrirModalSalida(inf)}
                         >
                           📤 Salida de mercancía
                         </button>
                         <button
                           type="button"
+                          id="btnReubicarContextoM03"
                           className="btn"
+                          disabled={sinSaldoCard}
+                          style={{
+                            opacity: sinSaldoCard ? 0.5 : 1,
+                            cursor: sinSaldoCard ? 'not-allowed' : 'pointer',
+                          }}
+                          title={
+                            sinSaldoCard
+                              ? 'Reubicación deshabilitada tras salida completa (saldo 0)'
+                              : 'Reubicar en piso o zona'
+                          }
                           onClick={() => iniciarReubicacion(inf)}
                         >
                           🔄 Reubicar en piso/zona
                         </button>
                       </div>
 
-                      <button
-                        type="button"
-                        id="btnVerEnArchivoM06"
-                        className="btn"
-                        style={{ width: '100%' }}
-                        data-expediente-id={inf.expedienteDocumentalId || inf.expedienteId || ''}
-                        onClick={() => navegarAFichaExpedienteM06(inf)}
-                      >
-                        📄 Ver en Archivo Documental (M06)
-                      </button>
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+                        <button
+                          type="button"
+                          id="btnVerEnArchivoM06"
+                          className="btn"
+                          style={{ width: '100%' }}
+                          data-expediente-id={inf.expedienteDocumentalId || inf.expedienteId || ''}
+                          onClick={() => navegarAFichaExpedienteM06(inf)}
+                        >
+                          📄 Ver en Archivo Documental (M06)
+                        </button>
+                        <button
+                          type="button"
+                          id="btnHistorialContextoM03"
+                          className="btn"
+                          style={{ width: '100%' }}
+                          onClick={() => abrirHistorialIngresoM03(inf)}
+                        >
+                          🕓 Ver historial
+                        </button>
+                      </div>
                       {estadoRegTipo === 'error' && estadoRegTexto && (
                         <div
                           id="avisoSinExpedienteM06"
@@ -5748,20 +6090,44 @@ function ContenidoInventarioDeposito() {
                         )}
                       </td>
                       <td>
-                        <div className="v4-mini-tags">
-                          {e.cuadrantesDetalle && e.cuadrantesDetalle.length > 0
-                            ? e.cuadrantesDetalle
-                              .map((cd: any) => cd.codigo || `F${String(Number(cd.fila) + 1).padStart(2, '0')}-C${String(Number(cd.columna) + 1).padStart(2, '0')}`)
-                              .slice(0, 8)
-                              .join(', ')
-                            : e.cells.map(labels).slice(0, 8).join(', ')}
-                          {(e.cuadrantesDetalle?.length || e.cells.length) > 8 &&
-                            ` (+${(e.cuadrantesDetalle?.length || e.cells.length) - 8})`}
-                        </div>
-                        <div className="v4-td-muted">
-                          {gruposNivelActual.find((g) => g.id === e.zoneId)?.name ||
-                            'Zona de estiba'}
-                        </div>
+                        {(() => {
+                          const sinSaldoFila =
+                            (e.saldoDisponible !== undefined ? e.saldoDisponible : e.qty) <= 0 ||
+                            e.estadoLogistico === 'salida_completa';
+                          const listaCeldasFila =
+                            !sinSaldoFila && e.cuadrantesDetalle && e.cuadrantesDetalle.length > 0
+                              ? e.cuadrantesDetalle
+                              : !sinSaldoFila && e.cells.length > 0
+                              ? e.cells.map((ci) => ({ fila: Math.floor(ci / COLS), columna: ci % COLS, codigo: labels(ci) }))
+                              : (e.cuadrantesHistoricos || []);
+                          const textoCeldas = listaCeldasFila
+                            .map(
+                              (cd: any) =>
+                                cd.codigo ||
+                                `F${String(Number(cd.fila) + 1).padStart(2, '0')}-C${String(Number(cd.columna) + 1).padStart(2, '0')}`,
+                            )
+                            .slice(0, 6)
+                            .join(', ');
+                          return (
+                            <>
+                              <div className="v4-mini-tags">
+                                {sinSaldoFila ? (
+                                  <span style={{ color: '#047857', fontWeight: 600 }}>
+                                    Liberados{textoCeldas ? ` (hist.: ${textoCeldas}${listaCeldasFila.length > 6 ? ` +${listaCeldasFila.length - 6}` : ''})` : ''}
+                                  </span>
+                                ) : (
+                                  <>
+                                    {textoCeldas}
+                                    {listaCeldasFila.length > 6 && ` (+${listaCeldasFila.length - 6})`}
+                                  </>
+                                )}
+                              </div>
+                              <div className="v4-td-muted">
+                                {gruposNivelActual.find((g) => g.id === e.zoneId)?.name || 'Zona de estiba'}
+                              </div>
+                            </>
+                          );
+                        })()}
                       </td>
                       <td>{e.date}</td>
                       <td>{e.user}</td>
@@ -5781,37 +6147,92 @@ function ContenidoInventarioDeposito() {
                         )}
                       </td>
                       <td>
-                        <div className="row-actions">
-                          <button
-                            type="button"
-                            onClick={() => ubicarIngresoEnPlano(e)}
-                            title="Ver en plano interactivo"
-                          >
-                            Ubicar en plano
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => abrirModalSalida(e)}
-                            title="Registrar salida o despacho"
-                          >
-                            Salida
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => iniciarReubicacion(e)}
-                            title="Reubicar cuadrante o nivel"
-                          >
-                            Reubicar
-                          </button>
-                          <button
-                            type="button"
-                            className="btn-ver-archivo-m06-fila"
-                            onClick={() => navegarAFichaExpedienteM06(e)}
-                            title="Consultar ficha documental completa en M06"
-                          >
-                            Ficha M06
-                          </button>
-                        </div>
+                        {(() => {
+                          const saldoFila = e.saldoDisponible !== undefined ? e.saldoDisponible : e.qty;
+                          const sinSaldoFila = saldoFila <= 0 || e.estadoLogistico === 'salida_completa';
+                          const tieneCeldasLoc =
+                            (!sinSaldoFila && ((e.cuadrantesDetalle?.length || 0) > 0 || e.cells.length > 0)) ||
+                            ((e.cuadrantesHistoricos?.length || 0) > 0);
+                          return (
+                            <div className="row-actions" role="group" aria-label={`Acciones del ingreso ${e.number}`}>
+                              <button
+                                id={`btnUbicarIngreso-${e.id}`}
+                                type="button"
+                                disabled={!tieneCeldasLoc}
+                                onClick={() => ubicarIngresoEnPlano(e)}
+                                data-tooltip={
+                                  !tieneCeldasLoc
+                                    ? 'Sin coordenadas registradas'
+                                    : sinSaldoFila
+                                    ? 'Consultar última ubicación histórica'
+                                    : 'Ubicar en plano'
+                                }
+                                aria-label={
+                                  sinSaldoFila
+                                    ? 'Consultar última ubicación histórica en el plano'
+                                    : 'Ver en plano interactivo'
+                                }
+                                title={
+                                  !tieneCeldasLoc
+                                    ? 'Sin coordenadas registradas para ubicar'
+                                    : sinSaldoFila
+                                    ? 'Consultar última ubicación histórica en el plano'
+                                    : 'Ver en plano interactivo'
+                                }
+                              >
+                                <MapPin className="w-4 h-4" aria-hidden="true" />
+                                <span className="sr-only">Ubicar en plano</span>
+                              </button>
+                              <button
+                                id={`btnSalidaIngreso-${e.id}`}
+                                type="button"
+                                disabled={sinSaldoFila}
+                                onClick={() => abrirModalSalida(e)}
+                                data-tooltip={sinSaldoFila ? 'Salida completa (saldo 0)' : 'Registrar salida'}
+                                aria-label={sinSaldoFila ? 'Salida completada sin saldo disponible' : 'Registrar salida o despacho'}
+                                title={sinSaldoFila ? 'Salida completada: sin saldo disponible' : 'Registrar salida o despacho'}
+                              >
+                                <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
+                                <span className="sr-only">Salida</span>
+                              </button>
+                              <button
+                                id={`btnReubicarIngreso-${e.id}`}
+                                type="button"
+                                disabled={sinSaldoFila}
+                                onClick={() => iniciarReubicacion(e)}
+                                data-tooltip={sinSaldoFila ? 'No disponible tras salida completa' : 'Reubicar cuadrante o nivel'}
+                                aria-label={sinSaldoFila ? 'Reubicación deshabilitada por saldo 0' : 'Reubicar cuadrante o nivel'}
+                                title={sinSaldoFila ? 'No disponible tras salida completa (saldo 0)' : 'Reubicar cuadrante o nivel'}
+                              >
+                                <Move className="w-4 h-4" aria-hidden="true" />
+                                <span className="sr-only">Reubicar</span>
+                              </button>
+                              <button
+                                id={`btnFichaM06Ingreso-${e.id}`}
+                                type="button"
+                                className="btn-ver-archivo-m06-fila"
+                                onClick={() => navegarAFichaExpedienteM06(e)}
+                                data-tooltip="Ficha M06"
+                                aria-label="Consultar ficha documental completa en M06"
+                                title="Consultar ficha documental completa en M06"
+                              >
+                                <FileText className="w-4 h-4" aria-hidden="true" />
+                                <span className="sr-only">Ficha M06</span>
+                              </button>
+                              <button
+                                id={`btnHistorialIngreso-${e.id}`}
+                                type="button"
+                                onClick={() => abrirHistorialIngresoM03(e)}
+                                data-tooltip="Historial y trazabilidad"
+                                aria-label="Ver historial de movimientos y trazabilidad"
+                                title="Ver historial de movimientos y trazabilidad"
+                              >
+                                <History className="w-4 h-4" aria-hidden="true" />
+                                <span className="sr-only">Historial</span>
+                              </button>
+                            </div>
+                          );
+                        })()}
                       </td>
                     </tr>
                   ))}
@@ -6144,6 +6565,7 @@ function ContenidoInventarioDeposito() {
                   className="btn icon-btn"
                   id="zoomMinus"
                   onClick={() => {
+                    cancelarAnimacionCamara();
                     setModoAutoZoomCad(false);
                     modoAutoZoomCadRef.current = false;
                     setZoomCad((z) => Math.max(0.15, Number((z - 0.15).toFixed(2))));
@@ -6159,6 +6581,7 @@ function ContenidoInventarioDeposito() {
                   className="btn icon-btn"
                   id="zoomPlus"
                   onClick={() => {
+                    cancelarAnimacionCamara();
                     setModoAutoZoomCad(false);
                     modoAutoZoomCadRef.current = false;
                     setZoomCad((z) => Math.min(2.5, Number((z + 0.15).toFixed(2))));
@@ -6170,6 +6593,7 @@ function ContenidoInventarioDeposito() {
                   className="btn"
                   id="zoomFit"
                   onClick={() => {
+                    cancelarAnimacionCamara();
                     calcularAjusteVistaCad(true);
                   }}
                 >
@@ -6289,52 +6713,54 @@ function ContenidoInventarioDeposito() {
               </span>
             </div>
 
-            {/* LIENZO CAD CON REGLAS MÉTRICAS */}
-            <div
-              className="viewport-scroll"
-              id="viewport"
-              ref={scrollViewportRef}
-              onScroll={() => setScrollViewportTick((t) => t + 1)}
-            >
-              <div className="stage">
-                <div className="floor-border">
-                  <div className="rulerX">
-                    <span id="warehouseRulerX">
-                      {almacenActivo?.width} metros · frente del almacén
-                    </span>
+            {/* LIENZO CAD CON REGLAS MÉTRICAS Y CONTENEDOR ANCLADO PARA MINIMAPA (IMG3) */}
+            <div className="cad-viewport-wrap" id="cadViewportWrap">
+              <div
+                className="viewport-scroll"
+                id="viewport"
+                ref={scrollViewportRef}
+                onScroll={() => setScrollViewportTick((t) => t + 1)}
+              >
+                <div className="stage">
+                  <div className="floor-border">
+                    <div className="rulerX">
+                      <span id="warehouseRulerX">
+                        {almacenActivo?.width} metros · frente del almacén
+                      </span>
+                    </div>
+                    <div className="rulerY">
+                      <span id="warehouseRulerY">{almacenActivo?.length} metros</span>
+                    </div>
+                    <canvas
+                      id="floorCanvas"
+                      ref={canvasFloorRef}
+                      role="img"
+                      aria-label="Plano interactivo compuesto por cuadrados. Arrastra para seleccionar celdas"
+                      style={{
+                        cursor:
+                          espacioPresionado || modoHerramienta === 'pan'
+                            ? 'grab'
+                            : modoHerramienta === 'brush'
+                              ? 'crosshair'
+                              : 'default',
+                      }}
+                      onPointerDown={manejarPointerDownCad}
+                      onPointerMove={manejarPointerMoveCad}
+                      onPointerUp={manejarPointerUpCad}
+                      onPointerCancel={manejarPointerUpCad}
+                      onDoubleClick={(e) => {
+                        if (!canvasFloorRef.current || !almacenActivo) return;
+                        const hit = obtenerIndiceDesdePuntero(canvasFloorRef.current, e);
+                        if (hit !== null && mapeoGruposPorCelda[hit]) {
+                          enfocarZona(mapeoGruposPorCelda[hit].id);
+                        }
+                      }}
+                    />
                   </div>
-                  <div className="rulerY">
-                    <span id="warehouseRulerY">{almacenActivo?.length} metros</span>
-                  </div>
-                  <canvas
-                    id="floorCanvas"
-                    ref={canvasFloorRef}
-                    role="img"
-                    aria-label="Plano interactivo compuesto por cuadrados. Arrastra para seleccionar celdas"
-                    style={{
-                      cursor:
-                        espacioPresionado || modoHerramienta === 'pan'
-                          ? 'grab'
-                          : modoHerramienta === 'brush'
-                            ? 'crosshair'
-                            : 'default',
-                    }}
-                    onPointerDown={manejarPointerDownCad}
-                    onPointerMove={manejarPointerMoveCad}
-                    onPointerUp={manejarPointerUpCad}
-                    onPointerCancel={manejarPointerUpCad}
-                    onDoubleClick={(e) => {
-                      if (!canvasFloorRef.current || !almacenActivo) return;
-                      const hit = obtenerIndiceDesdePuntero(canvasFloorRef.current, e);
-                      if (hit !== null && mapeoGruposPorCelda[hit]) {
-                        enfocarZona(mapeoGruposPorCelda[hit].id);
-                      }
-                    }}
-                  />
                 </div>
               </div>
 
-              {/* MINIMAPA COMPACTO FLOTANTE DE NAVEGACIÓN (HAL-065) */}
+              {/* MINIMAPA COMPACTO FIJO SOBRE #cadViewportWrap (IMG3) */}
               {minimapaVisible && (
                 <div id="cadMinimap" data-testid="cadMinimap" className="cad-minimap" aria-label="Minimapa de navegación">
                   <div className="cad-minimap-header">
@@ -6351,28 +6777,49 @@ function ContenidoInventarioDeposito() {
                     </button>
                   </div>
                   <svg
+                    id="cadMinimapSvg"
                     viewBox={`0 0 ${COLS} ${ROWS}`}
                     className="cad-minimap-svg"
                     onClick={(e) => {
+                      cancelarAnimacionCamara();
                       const rect = e.currentTarget.getBoundingClientRect();
-                      const clickXRatio = (e.clientX - rect.left) / rect.width;
-                      const clickYRatio = (e.clientY - rect.top) / rect.height;
+                      const clickXRatio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+                      const clickYRatio = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
                       const el = scrollViewportRef.current;
                       const canvas = canvasFloorRef.current;
                       if (!el || !canvas) return;
-                      const targetX = clickXRatio * canvas.width + 34 - el.clientWidth / 2;
-                      const targetY = clickYRatio * canvas.height + 34 - el.clientHeight / 2;
-                      el.scrollTo({ left: Math.max(0, targetX), top: Math.max(0, targetY), behavior: 'smooth' });
+                      const elRect = el.getBoundingClientRect();
+                      const canvasRect = canvas.getBoundingClientRect();
+                      const targetViewportX = (canvasRect.left - elRect.left) + clickXRatio * canvasRect.width;
+                      const targetViewportY = (canvasRect.top - elRect.top) + clickYRatio * canvasRect.height;
+                      const targetX = el.scrollLeft + targetViewportX - elRect.width / 2;
+                      const targetY = el.scrollTop + targetViewportY - elRect.height / 2;
+                      const prefersReduced =
+                        typeof window !== 'undefined' &&
+                        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                      el.scrollTo({
+                        left: Math.max(0, targetX),
+                        top: Math.max(0, targetY),
+                        behavior: prefersReduced ? 'auto' : 'smooth',
+                      });
+                      setScrollViewportTick((t) => t + 1);
                     }}
                   >
                     <rect x="0" y="0" width={COLS} height={ROWS} fill="#f1f5f9" stroke="#94a3b8" strokeWidth="0.8" />
                     {gruposNivelActual.map((g) => {
                       if (!g.cells.length) return null;
-                      const coords = g.cells.map((ci) => [Math.floor(ci / COLS), ci % COLS]);
-                      const minr = Math.min(...coords.map((x) => x[0]));
-                      const maxr = Math.max(...coords.map((x) => x[0]));
-                      const minc = Math.min(...coords.map((x) => x[1]));
-                      const maxc = Math.max(...coords.map((x) => x[1]));
+                      let minr = Infinity,
+                        maxr = -Infinity,
+                        minc = Infinity,
+                        maxc = -Infinity;
+                      for (const ci of g.cells) {
+                        const r = Math.floor(ci / COLS);
+                        const c = ci % COLS;
+                        if (r < minr) minr = r;
+                        if (r > maxr) maxr = r;
+                        if (c < minc) minc = c;
+                        if (c > maxc) maxc = c;
+                      }
                       return (
                         <rect
                           key={`mini-${g.id}`}
@@ -6386,15 +6833,25 @@ function ContenidoInventarioDeposito() {
                       );
                     })}
                     {(() => {
+                      void scrollViewportTick;
+                      void zoomCad;
                       const el = scrollViewportRef.current;
                       const canvas = canvasFloorRef.current;
-                      if (!el || !canvas || canvas.width === 0 || canvas.height === 0) return null;
-                      const camX = Math.max(0, (el.scrollLeft - 34) / canvas.width) * COLS;
-                      const camY = Math.max(0, (el.scrollTop - 34) / canvas.height) * ROWS;
-                      const camW = Math.min(COLS, (el.clientWidth / canvas.width) * COLS);
-                      const camH = Math.min(ROWS, (el.clientHeight / canvas.height) * ROWS);
+                      if (!el || !canvas) return null;
+                      const elRect = el.getBoundingClientRect();
+                      const canvasRect = canvas.getBoundingClientRect();
+                      if (canvasRect.width <= 1 || canvasRect.height <= 1 || elRect.width <= 0 || elRect.height <= 0) {
+                        return null;
+                      }
+                      const visLeft = Math.max(0, elRect.left - canvasRect.left);
+                      const visTop = Math.max(0, elRect.top - canvasRect.top);
+                      const camX = Math.max(0, Math.min(COLS - 4, (visLeft / canvasRect.width) * COLS));
+                      const camY = Math.max(0, Math.min(ROWS - 4, (visTop / canvasRect.height) * ROWS));
+                      const camW = Math.min(COLS - camX, (elRect.width / canvasRect.width) * COLS);
+                      const camH = Math.min(ROWS - camY, (elRect.height / canvasRect.height) * ROWS);
                       return (
                         <rect
+                          id="cadMinimapViewport"
                           x={camX}
                           y={camY}
                           width={Math.max(4, camW)}
@@ -8051,6 +8508,187 @@ function ContenidoInventarioDeposito() {
 
 
 
+      {/* MODAL HISTORIAL DE INGRESO Y TRAZABILIDAD M03 (IMG5) */}
+      {historialIngresoModal && (() => {
+        const saldoHist =
+          historialIngresoModal.saldoDisponible !== undefined
+            ? historialIngresoModal.saldoDisponible
+            : historialIngresoModal.qty;
+        const esCompletoHist = saldoHist <= 0 || historialIngresoModal.estadoLogistico === 'salida_completa';
+        const celdasHist =
+          !esCompletoHist && historialIngresoModal.cuadrantesDetalle && historialIngresoModal.cuadrantesDetalle.length > 0
+            ? historialIngresoModal.cuadrantesDetalle
+            : !esCompletoHist && historialIngresoModal.cells.length > 0
+            ? historialIngresoModal.cells.map((ci) => ({
+                fila: Math.floor(ci / COLS),
+                columna: ci % COLS,
+                codigo: labels(ci),
+              }))
+            : (historialIngresoModal.cuadrantesHistoricos || []);
+        const listaSalidas = Array.isArray(historialExpedienteDetalle?.historialSalidas)
+          ? historialExpedienteDetalle.historialSalidas
+          : [];
+        return (
+          <div
+            id="modalHistorialIngresoM03"
+            className="modal-backdrop show"
+            style={{ zIndex: 120 }}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="tituloHistorialIngresoM03"
+            onClick={(ev) => {
+              if (ev.target === ev.currentTarget) setHistorialIngresoModal(null);
+            }}
+          >
+            <div className="modal" style={{ maxWidth: '680px', width: '95vw' }}>
+              <div className="modal-header">
+                <div>
+                  <h2 id="tituloHistorialIngresoM03">
+                    Historial y Trazabilidad · Ingreso {historialIngresoModal.number}
+                  </h2>
+                  <p style={{ fontSize: '12px', color: 'var(--secondary)', margin: '2px 0 0' }}>
+                    {historialIngresoModal.client} — {historialIngresoModal.product}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  id="btnCerrarHistorialM03"
+                  className="modal-close"
+                  aria-label="Cerrar historial"
+                  onClick={() => setHistorialIngresoModal(null)}
+                >
+                  ✕
+                </button>
+              </div>
+              <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '12px', maxHeight: '70vh', overflowY: 'auto' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: '10px', fontSize: '12px', background: '#f8fafc', padding: '12px', borderRadius: '10px', border: '1px solid #e2e8f0' }}>
+                  <div>
+                    <div style={{ fontSize: '10px', color: '#64748b', textTransform: 'uppercase' }}>Cantidad Ingresada</div>
+                    <div style={{ fontWeight: 700 }}>{formatNumber(historialIngresoModal.qty)} {historialIngresoModal.unit}</div>
+                  </div>
+                  <div>
+                    <div style={{ fontSize: '10px', color: '#64748b', textTransform: 'uppercase' }}>Saldo Actual</div>
+                    <div style={{ fontWeight: 800, color: esCompletoHist ? '#dc2626' : '#047857' }}>
+                      {formatNumber(saldoHist)} {historialIngresoModal.unit}
+                    </div>
+                  </div>
+                  <div>
+                    <div style={{ fontSize: '10px', color: '#64748b', textTransform: 'uppercase' }}>Estado Logístico</div>
+                    <div style={{ fontWeight: 700 }}>
+                      {esCompletoHist
+                        ? 'Salida Completa'
+                        : historialIngresoModal.estadoLogistico === 'salida_parcial'
+                        ? 'Salida Parcial'
+                        : 'En Depósito'}
+                    </div>
+                  </div>
+                  <div>
+                    <div style={{ fontSize: '10px', color: '#64748b', textTransform: 'uppercase' }}>Nivel / Piso</div>
+                    <div style={{ fontWeight: 700 }}>Piso {historialIngresoModal.level}</div>
+                  </div>
+                </div>
+
+                <div>
+                  <div style={{ fontSize: '11px', fontWeight: 700, color: '#475569', marginBottom: '6px' }}>
+                    {esCompletoHist
+                      ? `Cuadrantes ocupados históricamente (liberados, ${celdasHist.length}):`
+                      : `Cuadrantes físicos ocupados actualmente (${celdasHist.length}):`}
+                  </div>
+                  <div className="v4-cell-tags" style={{ maxHeight: '110px', overflowY: 'auto' }}>
+                    {celdasHist.length > 0 ? (
+                      celdasHist.map((c: any, idx: number) => (
+                        <em
+                          key={`hist-cell-${idx}`}
+                          style={{
+                            background: esCompletoHist ? '#ecfdf5' : '#eff6ff',
+                            borderColor: esCompletoHist ? '#a7f3d0' : '#bfdbfe',
+                            color: esCompletoHist ? '#047857' : '#1e40af',
+                          }}
+                        >
+                          {c.codigo || `F${String(Number(c.fila) + 1).padStart(2, '0')}-C${String(Number(c.columna) + 1).padStart(2, '0')}`}
+                        </em>
+                      ))
+                    ) : (
+                      <span style={{ fontSize: '12px', color: '#64748b' }}>Sin cuadrantes registrados.</span>
+                    )}
+                  </div>
+                </div>
+
+                <div>
+                  <div style={{ fontSize: '11px', fontWeight: 700, color: '#475569', marginBottom: '6px' }}>
+                    Despachos y salidas vinculadas ({historialIngresoModal.conteoSalidas || listaSalidas.length}):
+                  </div>
+                  {cargandoHistorialModal ? (
+                    <div style={{ fontSize: '12px', color: '#64748b' }}>Cargando detalle de movimientos...</div>
+                  ) : listaSalidas.length > 0 ? (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                      {listaSalidas.map((sal: any, idx: number) => (
+                        <div
+                          key={sal.movimientoId || idx}
+                          style={{
+                            padding: '8px 10px',
+                            borderRadius: '8px',
+                            border: '1px solid #cbd5e1',
+                            fontSize: '12px',
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            gap: '10px',
+                          }}
+                        >
+                          <div>
+                            <strong>{sal.numeroSalida || 'Salida'}</strong> · {sal.motivo || 'Despacho de depósito'}
+                            <div style={{ fontSize: '11px', color: '#64748b' }}>
+                              {sal.fechaCreacion ? new Date(sal.fechaCreacion).toLocaleString('es-PE') : ''} · Saldo resultante: {sal.saldoResultante}
+                            </div>
+                          </div>
+                          <span style={{ fontWeight: 800, color: '#b91c1c' }}>-{sal.cantidadRetirada}</span>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div style={{ fontSize: '12px', color: '#64748b' }}>
+                      {esCompletoHist
+                        ? 'Salida total completada. Consulta los documentos de salida adjuntos desde M06.'
+                        : 'No hay salidas registradas todavía para este ingreso.'}
+                    </div>
+                  )}
+                </div>
+              </div>
+              <div className="modal-footer" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => {
+                    const target = historialIngresoModal;
+                    setHistorialIngresoModal(null);
+                    ubicarIngresoEnPlano(target);
+                  }}
+                >
+                  📍 Ver en plano (solo lectura)
+                </button>
+                <div style={{ display: 'flex', gap: '8px' }}>
+                  <button
+                    type="button"
+                    className="btn primary"
+                    onClick={() => navegarAFichaExpedienteM06(historialIngresoModal)}
+                  >
+                    📄 Abrir en M06
+                  </button>
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => setHistorialIngresoModal(null)}
+                  >
+                    Cerrar
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
       {/* VISOR DE PDF EMBEBIDO (M06) */}
       {pdfVisorActivo && (
         <VisorPdfModal
@@ -8060,15 +8698,46 @@ function ContenidoInventarioDeposito() {
         />
       )}
 
-      {/* NOTIFICACIONES TOAST FLOTANTES */}
-      <div className="toast-container" id="toasts">
-        {toasts.map((t) => (
-          <div key={t.id} className={`toast ${t.kind || ''}`}>
-            {t.kind === 'error' ? '⚠️ ' : t.kind === 'success' ? '✓ ' : 'ℹ️ '}
-            {t.msg}
-          </div>
-        ))}
-      </div>
+      {/* NOTIFICACIONES TOAST PORTAL M03 (Z-INDEX 9999 + ARIA + BOTÓN CERRAR) */}
+      {montado &&
+        typeof document !== 'undefined' &&
+        toasts.length > 0 &&
+        createPortal(
+          <div
+            className="toast-container"
+            id="toasts"
+            role="region"
+            aria-label="Notificaciones operativas de Depósito"
+            aria-live="polite"
+          >
+            {toasts.map((t) => (
+              <div
+                key={t.id}
+                role={t.kind === 'error' ? 'alert' : 'status'}
+                className={`toast ${t.kind || ''}`}
+              >
+                {t.kind === 'error' ? (
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-rose-200" aria-hidden="true" />
+                ) : t.kind === 'success' ? (
+                  <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-200" aria-hidden="true" />
+                ) : (
+                  <Info className="w-4 h-4 shrink-0 mt-0.5 text-sky-200" aria-hidden="true" />
+                )}
+                <span className="flex-1">{t.msg}</span>
+                <button
+                  type="button"
+                  onClick={() => cerrarToast(t.id)}
+                  aria-label="Cerrar notificación"
+                  title="Cerrar notificación"
+                  className="toast-close-btn"
+                >
+                  <X className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+              </div>
+            ))}
+          </div>,
+          document.body,
+        )}
 
       {/* ==================================================================== */}
       {/* ESTILOS CSS LITERALES V05 DE FIDELIDAD VISUAL Y OPERATIVA           */}
@@ -8540,7 +9209,7 @@ function ContenidoInventarioDeposito() {
           display: block;
           touch-action: none;
           image-rendering: auto;
-          margin: 0 auto;
+          margin: 0;
           flex-shrink: 0;
         }
 
@@ -8897,24 +9566,74 @@ function ContenidoInventarioDeposito() {
         }
         .row-actions {
           display: flex;
-          flex-wrap: wrap;
-          gap: 4px;
+          flex-wrap: nowrap;
+          align-items: center;
+          gap: 6px;
         }
         .row-actions button {
+          position: relative;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 32px;
+          height: 32px;
           border: 1px solid #ccdcf7;
-          border-radius: 7px;
+          border-radius: 8px;
           color: #0f4c81;
           background: #eef6fc;
           cursor: pointer;
-          font-weight: 700;
-          padding: 5px 8px;
-          font-size: 10.5px;
+          padding: 0;
+          transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+        }
+        .row-actions button:hover:not(:disabled),
+        .row-actions button:focus-visible:not(:disabled) {
+          background: #dbeafe;
+          border-color: #2563eb;
+          color: #1e3a8a;
+          outline: 2px solid #2563eb;
+          outline-offset: 1px;
+        }
+        .row-actions button:disabled {
+          opacity: 0.42;
+          cursor: not-allowed;
+          background: #f1f5f9;
+          border-color: #cbd5e1;
+          color: #94a3b8;
+        }
+        .row-actions button[data-tooltip]:hover::after,
+        .row-actions button[data-tooltip]:focus-visible::after {
+          content: attr(data-tooltip);
+          position: absolute;
+          bottom: calc(100% + 6px);
+          left: 50%;
+          transform: translateX(-50%);
+          background: #0f172a;
+          color: #f8fafc;
+          font-size: 11px;
+          font-weight: 600;
+          line-height: 1.25;
+          padding: 4px 8px;
+          border-radius: 6px;
           white-space: nowrap;
+          pointer-events: none;
+          z-index: 60;
+          box-shadow: 0 6px 16px rgba(15, 23, 42, 0.25);
+        }
+        .row-actions button:last-child[data-tooltip]:hover::after,
+        .row-actions button:last-child[data-tooltip]:focus-visible::after {
+          left: auto;
+          right: 0;
+          transform: none;
         }
         .dark .row-actions button {
           background: #1e3a8a;
           border-color: #2563eb;
           color: #bfdbfe;
+        }
+        .dark .row-actions button:disabled {
+          background: #1e293b;
+          border-color: #334155;
+          color: #64748b;
         }
         .v3-empty {
           padding: 25px;
@@ -9315,6 +10034,11 @@ function ContenidoInventarioDeposito() {
           color: #93c5fd;
         }
 
+        .cad-viewport-wrap {
+          position: relative;
+          width: 100%;
+          min-width: 0;
+        }
         .viewport-scroll {
           background-color: #f8faff;
           background-image: radial-gradient(#d5dfef 1.1px, transparent 1.1px);
@@ -9869,35 +10593,57 @@ function ContenidoInventarioDeposito() {
           font-size: 11px;
         }
 
-        /* TOASTS */
+        /* TOASTS PORTAL (Z-INDEX SUPERIOR + ACCESIBILIDAD) */
         .toast-container {
           position: fixed;
           bottom: 20px;
           right: 20px;
-          z-index: 150;
+          z-index: 9999;
           display: flex;
           flex-direction: column;
           gap: 9px;
+          width: min(410px, calc(100vw - 24px));
           pointer-events: none;
         }
         .toast {
-          color: #fff;
-          background: #223653;
-          border-radius: 11px;
-          padding: 12px 15px;
-          max-width: 390px;
-          box-shadow: 0 12px 40px rgba(16, 33, 62, 0.25);
-          font-size: 12px;
-          line-height: 1.5;
+          color: #f8fafc;
+          background: #1e293b;
+          border: 1px solid rgba(148, 163, 184, 0.35);
+          border-radius: 12px;
+          padding: 12px 14px;
+          width: 100%;
+          box-shadow: 0 16px 42px rgba(15, 23, 42, 0.38);
+          font-size: 13px;
+          font-weight: 500;
+          line-height: 1.4;
           display: flex;
-          gap: 9px;
-          align-items: start;
+          gap: 10px;
+          align-items: flex-start;
+          pointer-events: auto;
         }
         .toast.error {
-          background: #af3c4d;
+          background: #881337;
+          border-color: rgba(251, 113, 133, 0.55);
         }
         .toast.success {
-          background: #096a53;
+          background: #064e3b;
+          border-color: rgba(52, 211, 153, 0.55);
+        }
+        .toast-close-btn {
+          border: none;
+          background: transparent;
+          color: rgba(255, 255, 255, 0.78);
+          cursor: pointer;
+          padding: 3px;
+          border-radius: 6px;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          flex-shrink: 0;
+        }
+        .toast-close-btn:hover {
+          background: rgba(255, 255, 255, 0.14);
+          color: #ffffff;
         }
 
         @media (max-width: 1380px) {

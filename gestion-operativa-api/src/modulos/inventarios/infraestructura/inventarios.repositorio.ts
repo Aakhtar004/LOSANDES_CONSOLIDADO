@@ -1040,6 +1040,54 @@ export class InventariosRepositorio {
           ? dto.expedienteDocumentalId
           : null;
 
+      if (expedienteIdFinal) {
+        const expCheckRes = await cliente.query(
+          `SELECT ed.id, ed.movimiento_operativo_id,
+             (
+               SELECT COUNT(*)::int
+               FROM operacion.movimientos_inventario ms
+               JOIN operacion.asientos_inventario asis ON asis.movimiento_id = ms.id
+               WHERE ms.organizacion_id = $1 AND ms.tipo = 'salida' AND ms.motivo NOT ILIKE '%anulad%'
+                 AND (
+                   ms.expediente_documental_id = ed.id
+                   OR asis.partida_mercancia_id = (
+                     SELECT asi2.partida_mercancia_id
+                     FROM operacion.asientos_inventario asi2
+                     JOIN operacion.movimientos_inventario m2 ON m2.id = asi2.movimiento_id
+                     WHERE m2.organizacion_id = $1 AND m2.tipo = 'ingreso'
+                       AND (m2.id = ed.movimiento_operativo_id OR m2.expediente_documental_id = ed.id)
+                     LIMIT 1
+                   )
+                 )
+             ) AS conteo_salidas,
+             (
+               SELECT COALESCE(SUM(asi3.cantidad), 0)::numeric
+               FROM operacion.asientos_inventario asi3
+               WHERE asi3.organizacion_id = $1
+                 AND asi3.partida_mercancia_id = (
+                   SELECT asi4.partida_mercancia_id
+                   FROM operacion.asientos_inventario asi4
+                   JOIN operacion.movimientos_inventario m4 ON m4.id = asi4.movimiento_id
+                   WHERE m4.organizacion_id = $1 AND m4.tipo = 'ingreso'
+                     AND (m4.id = ed.movimiento_operativo_id OR m4.expediente_documental_id = ed.id)
+                   LIMIT 1
+                 )
+             ) AS saldo_actual
+           FROM operacion.expedientes_documentales ed
+           WHERE ed.organizacion_id = $1 AND ed.id = $2 AND ed.eliminado_en IS NULL
+           LIMIT 1`,
+          [contexto.organizacionId, expedienteIdFinal],
+        );
+        if (expCheckRes.rows.length > 0) {
+          const st = expCheckRes.rows[0];
+          if (st.movimiento_operativo_id && Number(st.conteo_salidas || 0) > 0 && Number(st.saldo_actual || 0) <= 0) {
+            throw new BadRequestException(
+              'No se permite volver a ocupar cuadrantes con un expediente que ya finalizó su ciclo operativo con salida completa (saldo 0).',
+            );
+          }
+        }
+      }
+
       const movRes = await cliente.query(
         `INSERT INTO operacion.movimientos_inventario (
            organizacion_id, tipo, motivo, clave_idempotencia, documento_id,
@@ -1271,7 +1319,8 @@ export class InventariosRepositorio {
           json_agg(DISTINCT jsonb_build_object(
             'fila', ac.fila,
             'columna', ac.columna,
-            'codigo', ac.codigo_cuadrante
+            'codigo', ac.codigo_cuadrante,
+            'estado', ac.estado
           )) AS "cuadrantes"
         FROM operacion.movimientos_inventario m
         JOIN seguridad.usuarios u ON u.id = m.usuario_creacion_id
@@ -1288,12 +1337,12 @@ export class InventariosRepositorio {
         LEFT JOIN operacion.informacion_general_ingresos ig
           ON ig.organizacion_id = m.organizacion_id
           AND (ig.id = ed.informacion_general_id OR ig.movimiento_operativo_id = m.id)
-        WHERE m.organizacion_id = $1 AND ac.almacen_id = $2 AND m.tipo = 'ingreso' AND ac.estado = 'activo'
+        WHERE m.organizacion_id = $1 AND ac.almacen_id = $2 AND m.tipo = 'ingreso' AND ac.estado IN ('activo', 'liberado')
       `;
 
       if (nivelEdificioId) {
         params.push(nivelEdificioId);
-        query += ` AND ac.nivel_edificio_id = ${params.length}`;
+        query += ` AND ac.nivel_edificio_id = $${params.length}`;
       }
 
       query += `
@@ -1320,6 +1369,15 @@ export class InventariosRepositorio {
           ? Number(row.saldoDisponible)
           : Number(row.cantidad);
         const conteoSalidas = Number(row.conteoSalidas || 0);
+        const todosCuadrantes = Array.isArray(row.cuadrantes) ? row.cuadrantes : [];
+        const cuadrantesActivos = todosCuadrantes.filter((c: any) => c.estado === 'activo');
+        const cuadrantesLiberados = todosCuadrantes.filter((c: any) => c.estado === 'liberado');
+        const cuadrantesFinales =
+          saldoReal > 0 && cuadrantesActivos.length > 0
+            ? cuadrantesActivos
+            : cuadrantesActivos.length > 0
+              ? cuadrantesActivos
+              : cuadrantesLiberados;
         let estadoLogistico: 'sin_ubicacion' | 'en_deposito' | 'salida_parcial' | 'salida_completa' = 'en_deposito';
         if (saldoReal <= 0 && conteoSalidas > 0) {
           estadoLogistico = 'salida_completa';
@@ -1345,6 +1403,7 @@ export class InventariosRepositorio {
           cantidadOriginal: Number(row.cantidad),
           estadoLogistico,
           conteoSalidas,
+          soloLecturaHistorico: estadoLogistico === 'salida_completa' || saldoReal <= 0,
           unidad: row.unidad || 'Bultos',
           cliente: row.clienteNombre || 'Cliente Registrado',
           clienteRuc: row.clienteRuc || undefined,
@@ -1362,7 +1421,8 @@ export class InventariosRepositorio {
           origenRegistro: row.origenRegistro || 'manual',
           tipoCarga: 'general',
           color: '#3b82f6',
-          cuadrantes: Array.isArray(row.cuadrantes) ? row.cuadrantes : [],
+          cuadrantes: cuadrantesFinales,
+          cuadrantesHistoricos: cuadrantesLiberados,
           fechaCreacion: row.fechaCreacion,
           usuarioCreacionNombre: row.usuarioCreacionNombre,
         };
@@ -1571,9 +1631,12 @@ export class InventariosRepositorio {
     dto: ReubicarMercanciaDepositoDto,
   ): Promise<any> {
     return await this.transaccional.ejecutarEnTransaccion(contexto, async (cliente) => {
-      // 1. Obtener y validar movimiento origen
+      // Bloqueo transaccional sin FOR UPDATE sobre tabla inmutable RLS (movimientos_inventario)
+      await cliente.query(`SELECT pg_advisory_xact_lock(hashtext($1::text))`, [dto.movimientoOrigenId]);
+
+      // 1. Obtener movimiento de origen y validar
       const movOrig = await cliente.query(
-        `SELECT m.id, m.cliente_nombre, m.numero_ingreso, m.numero_manifiesto,
+        `SELECT m.id, m.tipo, m.cliente_nombre, m.numero_ingreso, m.numero_manifiesto,
                 m.expediente_documental_id, asi.partida_mercancia_id, asi.cantidad,
                 asi.ubicacion_id
          FROM operacion.movimientos_inventario m
@@ -1586,6 +1649,23 @@ export class InventariosRepositorio {
         throw new NotFoundException('Movimiento de origen no encontrado.');
       }
       const origen = movOrig.rows[0];
+      if (origen.tipo !== 'ingreso') {
+        throw new BadRequestException('Solo se puede reubicar mercancía perteneciente a un ingreso válido.');
+      }
+
+      // 1.1. Validar saldo real disponible > 0 (prohibido reubicar después de Salida Completa)
+      const saldoRes = await cliente.query(
+        `SELECT COALESCE(SUM(cantidad), 0)::numeric AS saldo
+         FROM operacion.asientos_inventario
+         WHERE organizacion_id = $1 AND partida_mercancia_id = $2`,
+        [contexto.organizacionId, origen.partida_mercancia_id],
+      );
+      const saldoActual = Number(saldoRes.rows[0]?.saldo || 0);
+      if (saldoActual <= 0) {
+        throw new BadRequestException(
+          'No se permite reubicar mercancía porque el ingreso ya registra salida completa y su saldo disponible es 0.',
+        );
+      }
 
       // 2. Obtener asignaciones activas actuales
       const asigActuales = await cliente.query(
@@ -1595,7 +1675,7 @@ export class InventariosRepositorio {
         [contexto.organizacionId, dto.movimientoOrigenId],
       );
       if (asigActuales.rows.length === 0) {
-        throw new BadRequestException('El movimiento de origen no tiene cuadrantes activos asignados.');
+        throw new BadRequestException('El movimiento de origen no tiene cuadrantes activos asignados para reubicar.');
       }
 
       // 3. Resolver Nivel y Piso Destino
@@ -1729,9 +1809,16 @@ export class InventariosRepositorio {
     dto: RegistrarSalidaDepositoDto,
   ): Promise<any> {
     return await this.transaccional.ejecutarEnTransaccion(contexto, async (cliente) => {
+      if (!Number.isFinite(Number(dto.cantidadSalida)) || Number(dto.cantidadSalida) <= 0) {
+        throw new BadRequestException('La cantidad a retirar debe ser mayor a 0.');
+      }
+
+      // Bloqueo transaccional sin FOR UPDATE sobre tabla inmutable RLS (movimientos_inventario)
+      await cliente.query(`SELECT pg_advisory_xact_lock(hashtext($1::text))`, [dto.movimientoOrigenId]);
+
       // 1. Obtener movimiento de origen y validar
       const movOrig = await cliente.query(
-        `SELECT m.id, m.cliente_nombre, m.numero_ingreso, m.numero_manifiesto,
+        `SELECT m.id, m.tipo, m.cliente_nombre, m.numero_ingreso, m.numero_manifiesto,
                 m.expediente_documental_id, m.informacion_general_id, asi.partida_mercancia_id, asi.cantidad, asi.ubicacion_id
          FROM operacion.movimientos_inventario m
          JOIN operacion.asientos_inventario asi ON (asi.organizacion_id, asi.movimiento_id) = (m.organizacion_id, m.id)
@@ -1743,6 +1830,9 @@ export class InventariosRepositorio {
         throw new NotFoundException('Movimiento de origen no encontrado.');
       }
       const origen = movOrig.rows[0];
+      if (origen.tipo !== 'ingreso') {
+        throw new BadRequestException('Solo se puede registrar salida a partir de un movimiento de ingreso.');
+      }
 
       // 2. Calcular saldo disponible actual de la partida
       const saldoRes = await cliente.query(
@@ -1752,6 +1842,11 @@ export class InventariosRepositorio {
         [contexto.organizacionId, origen.partida_mercancia_id],
       );
       const saldoActual = Number(saldoRes.rows[0]?.saldo || 0);
+      if (saldoActual <= 0) {
+        throw new BadRequestException(
+          'Este ingreso ya completó su salida física (saldo disponible 0). No admite nuevas salidas.',
+        );
+      }
       if (dto.cantidadSalida > saldoActual) {
         throw new BadRequestException(
           `La cantidad a retirar (${dto.cantidadSalida}) excede el saldo disponible actual (${saldoActual}).`,

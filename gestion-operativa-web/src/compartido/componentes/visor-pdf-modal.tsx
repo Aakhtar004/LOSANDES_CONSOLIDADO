@@ -67,6 +67,7 @@ export function VisorPdfModal({ abierto, archivo, onCerrar }: VisorPdfModalProps
   const [motivoCambio, setMotivoCambio] = useState('');
   const [guardandoVersion, setGuardandoVersion] = useState(false);
   const [mensajeExitoVersion, setMensajeExitoVersion] = useState<string | null>(null);
+  const [errorVersion, setErrorVersion] = useState<string | null>(null);
 
   useEffect(() => {
     setMontado(true);
@@ -178,10 +179,11 @@ export function VisorPdfModal({ abierto, archivo, onCerrar }: VisorPdfModalProps
     if (!file) return;
 
     if (file.type !== 'application/pdf') {
-      alert('Solo se admiten documentos en formato PDF');
+      setErrorVersion('Solo se admiten documentos en formato PDF.');
       return;
     }
 
+    setErrorVersion(null);
     const reader = new FileReader();
     reader.onload = () => {
       setNuevoArchivoPdf({
@@ -199,6 +201,7 @@ export function VisorPdfModal({ abierto, archivo, onCerrar }: VisorPdfModalProps
 
     setGuardandoVersion(true);
     setMensajeExitoVersion(null);
+    setErrorVersion(null);
 
     try {
       const respuesta = await ClienteApi.post<any>(`/documentos/${archivo.documentoId}/versiones`, {
@@ -225,10 +228,11 @@ export function VisorPdfModal({ abierto, archivo, onCerrar }: VisorPdfModalProps
         setNuevoArchivoPdf(null);
         setMotivoCambio('');
         setMensajeExitoVersion(null);
+        setErrorVersion(null);
       }, 1200);
     } catch (err: any) {
       console.error('Error subiendo nueva versión:', err);
-      alert(err?.message || 'Ocurrió un error al registrar la nueva versión.');
+      setErrorVersion(err?.message || 'Ocurrió un error al registrar la nueva versión.');
     } finally {
       setGuardandoVersion(false);
     }
@@ -342,7 +346,11 @@ export function VisorPdfModal({ abierto, archivo, onCerrar }: VisorPdfModalProps
             {/* Subir nueva versión */}
             <button
               type="button"
-              onClick={() => setMostrarModalNuevaVersion(true)}
+              onClick={() => {
+                setErrorVersion(null);
+                setMensajeExitoVersion(null);
+                setMostrarModalNuevaVersion(true);
+              }}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white transition-colors cursor-pointer shadow-2xs"
               title="Cargar una nueva versión para este documento"
             >
@@ -481,9 +489,24 @@ export function VisorPdfModal({ abierto, archivo, onCerrar }: VisorPdfModalProps
                 </div>
 
                 <form onSubmit={handleGuardarNuevaVersion} className="space-y-4">
+                  {errorVersion && (
+                    <div
+                      role="alert"
+                      aria-live="assertive"
+                      className="p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-xs font-semibold text-red-700 dark:text-red-300 flex items-center gap-2"
+                    >
+                      <AlertTriangle className="w-4 h-4 shrink-0" />
+                      <span>{errorVersion}</span>
+                    </div>
+                  )}
+
                   {mensajeExitoVersion && (
-                    <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-xs font-semibold text-emerald-600 flex items-center gap-2">
-                      <CheckCircle2 className="w-4 h-4" />
+                    <div
+                      role="status"
+                      aria-live="polite"
+                      className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-xs font-semibold text-emerald-600 flex items-center gap-2"
+                    >
+                      <CheckCircle2 className="w-4 h-4 shrink-0" />
                       <span>{mensajeExitoVersion}</span>
                     </div>
                   )}
