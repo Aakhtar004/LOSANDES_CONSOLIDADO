@@ -59,3 +59,7 @@ evidencias_playwright_ciclo_completo_pdf/*.pdf
 
 # Evidencias locales de pruebas Playwright HAL-067 (capturas y reportes locales)
 evidencias_playwright_m03_paridad/
+
+# Evidencias locales de pruebas Playwright UI/UX V07 HAL-068 y binarios externos descargados
+evidencias_playwright_ui_ux_v07/
+.agents/skills/impeccable/scripts/bin/

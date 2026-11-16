@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useTransition } from 'react';
 import { ClienteApi } from '@/compartido/cliente-api';
+import { CabeceraPagina } from '@/compartido/componentes/cabecera-pagina';
 import { useAutenticacion } from '@/proveedores/proveedor-autenticacion';
 import {
   Receipt,
@@ -307,40 +308,34 @@ export default function PaginaGastosUsuarios() {
 
   return (
     <div className="space-y-6 pb-12">
-      {/* Header */}
-      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="rounded bg-blue-100 px-2 py-0.5 text-xs font-bold text-blue-800 dark:bg-blue-950 dark:text-blue-300">
-              M01
-            </span>
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
-              Gastos de Usuarios y Rendiciones
-            </h1>
-          </div>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
-            Registro de rendición de viáticos, compras operativas, cuadrillas y flujo de aprobación multinivel.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <button
-            onClick={cargarDatos}
-            disabled={cargando}
-            className="flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-          >
-            <RefreshCw className={`h-4 w-4 ${cargando ? 'animate-spin' : ''}`} />
-            Sincronizar
-          </button>
-          <button
-            onClick={() => setTabActiva('nuevo_gasto')}
-            className="flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-blue-500"
-          >
-            <Plus className="h-4 w-4" />
-            Nueva Rendición
-          </button>
-        </div>
-      </div>
+      {/* Header V07 */}
+      <CabeceraPagina
+        codigoModulo="M01"
+        titulo="Gastos de Usuarios y Rendiciones"
+        subtitulo="Registro de rendición de viáticos, compras operativas, cuadrillas y flujo de aprobación multinivel."
+        icono={Receipt}
+        acciones={
+          <>
+            <button
+              type="button"
+              onClick={cargarDatos}
+              disabled={cargando}
+              className="ds-btn-secondary"
+            >
+              <RefreshCw className={`h-4 w-4 ${cargando ? 'animate-spin' : ''}`} aria-hidden="true" />
+              <span>Sincronizar</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setTabActiva('nuevo_gasto')}
+              className="ds-btn-primary"
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              <span>Nueva Rendición</span>
+            </button>
+          </>
+        }
+      />
 
       {/* Alertas */}
       {mensajeExito && (

@@ -3,48 +3,102 @@
 @tailwind utilities;
 
 :root {
-  --color-fondo: #f8fafc;
+  /* Paleta Corporativa Los Andes de América (V07) */
+  --ds-navy-950: #0a1424;
+  --ds-navy-900: #0f1d35;
+  --ds-navy-800: #162a4a;
+  --ds-navy-700: #1e3a61;
+  --ds-petroleo-800: #0c4a6e;
+  --ds-petroleo-700: #0e5a7a;
+  --ds-petroleo-600: #136f94;
+  --ds-petroleo-100: #e0f2fe;
+  --ds-petroleo-50: #f0f9ff;
+  --ds-dorado-800: #92400e;
+  --ds-dorado-700: #b45309;
+  --ds-dorado-600: #d97706;
+  --ds-dorado-400: #efb151;
+  --ds-dorado-100: #fef3c7;
+  --ds-dorado-50: #fffbeb;
+
+  /* Superficies y Tipografía Semántica */
+  --color-fondo: #f4f7fb;
   --color-superficie: #ffffff;
-  --color-superficie-hover: #f1f5f9;
+  --color-superficie-hover: #edf2f7;
+  --ds-superficie-sutil: #f8fafc;
+  --ds-superficie-sidebar: #ffffff;
   --color-borde: #cbd5e1;
+  --ds-borde-sutil: #e2e8f0;
   --color-texto-principal: #0f172a;
   --color-texto-secundario: #334155;
-  --color-texto-apagado: #64748b;
-  --color-acento: #2563eb;
-  --color-acento-hover: #1d4ed8;
-  --color-acento-fondo: #eff6ff;
-  --color-exito: #16a34a;
+  --color-texto-apagado: #52627a;
+
+  /* Acentos Operativos y Estados (WCAG 2.2 AA >= 4.5:1 con texto blanco) */
+  --color-acento: #0f4c81;
+  --color-acento-hover: #0a3958;
+  --color-acento-fondo: #eef6fc;
+  --color-exito: #15803d;
   --color-exito-fondo: #f0fdf4;
-  --color-advertencia: #d97706;
+  --color-advertencia: #b45309;
   --color-advertencia-fondo: #fffbeb;
   --color-error: #dc2626;
   --color-error-fondo: #fef2f2;
 
-  /* Aliases semánticos para componentes y modales */
-  --color-background: #f8fafc;
+  /* Aliases Semánticos para Componentes y Modales */
+  --color-background: #f4f7fb;
   --color-foreground: #0f172a;
   --color-card: #ffffff;
   --color-card-foreground: #0f172a;
   --color-popover: #ffffff;
   --color-popover-foreground: #0f172a;
-  --color-muted: #f1f5f9;
+  --color-muted: #eef2f7;
   --color-muted-foreground: #475569;
   --color-border: #cbd5e1;
   --color-input: #cbd5e1;
-  --color-ring: #2563eb;
+  --color-ring: #0e5a7a;
+
+  /* Escala Tipográfica, Elevación y Radios */
+  --ds-font-sans: 'Segoe UI Variable', 'Segoe UI', 'Liberation Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  --ds-font-mono: 'Cascadia Mono', 'Consolas', ui-monospace, SFMono-Regular, monospace;
+  --ds-radius-sm: 0.5rem;
+  --ds-radius-md: 0.75rem;
+  --ds-radius-lg: 1rem;
+  --ds-shadow-xs: 0 1px 2px rgba(15, 29, 53, 0.05);
+  --ds-shadow-sm: 0 1px 3px rgba(15, 29, 53, 0.07), 0 4px 12px rgba(15, 29, 53, 0.04);
+  --ds-shadow-md: 0 4px 16px rgba(15, 29, 53, 0.09);
+  --ds-transition: 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .dark {
-  --color-fondo: #090d16;
+  --ds-navy-950: #050a14;
+  --ds-navy-900: #0b1322;
+  --ds-navy-800: #13223b;
+  --ds-navy-700: #1d3557;
+  --ds-petroleo-800: #0369a1;
+  --ds-petroleo-700: #0284c7;
+  --ds-petroleo-600: #38bdf8;
+  --ds-petroleo-100: #0c2b44;
+  --ds-petroleo-50: #082032;
+  --ds-dorado-800: #78350f;
+  --ds-dorado-700: #b45309;
+  --ds-dorado-600: #f59e0b;
+  --ds-dorado-400: #efb151;
+  --ds-dorado-100: #3d2105;
+  --ds-dorado-50: #291604;
+
+  --color-fondo: #090e1a;
   --color-superficie: #111827;
-  --color-superficie-hover: #1f2937;
-  --color-borde: #374151;
+  --color-superficie-hover: #1e293b;
+  --ds-superficie-sutil: #161f31;
+  --ds-superficie-sidebar: #0d1422;
+  --color-borde: #2d3b52;
+  --ds-borde-sutil: #1e293b;
   --color-texto-principal: #f8fafc;
   --color-texto-secundario: #cbd5e1;
   --color-texto-apagado: #94a3b8;
-  --color-acento: #3b82f6;
-  --color-acento-hover: #60a5fa;
-  --color-acento-fondo: #172554;
+
+  --color-acento: #2563eb;
+  --color-acento-hover: #3b82f6;
+  --color-acento-fondo: #102a45;
   --color-exito: #22c55e;
   --color-exito-fondo: #052e16;
   --color-advertencia: #f59e0b;
@@ -52,28 +106,33 @@
   --color-error: #ef4444;
   --color-error-fondo: #450a0a;
 
-  /* Aliases semánticos para componentes y modales */
-  --color-background: #090d16;
+  --color-background: #090e1a;
   --color-foreground: #f8fafc;
   --color-card: #111827;
   --color-card-foreground: #f8fafc;
   --color-popover: #111827;
   --color-popover-foreground: #f8fafc;
-  --color-muted: #1f2937;
+  --color-muted: #1e293b;
   --color-muted-foreground: #94a3b8;
-  --color-border: #374151;
-  --color-input: #374151;
-  --color-ring: #3b82f6;
+  --color-border: #2d3b52;
+  --color-input: #2d3b52;
+  --color-ring: #38bdf8;
+
+  --ds-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.25);
+  --ds-shadow-sm: 0 2px 6px rgba(0, 0, 0, 0.35);
+  --ds-shadow-md: 0 8px 24px rgba(0, 0, 0, 0.45);
 }
 
 body {
   background-color: var(--color-fondo);
   color: var(--color-texto-principal);
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  font-family: var(--ds-font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
   transition: background-color 0.2s ease, color 0.2s ease;
 }
 
-/* Reglas base de accesibilidad para controles de formulario */
+/* Reglas base de accesibilidad y foco visible (WCAG 2.2 AA) */
 input, select, textarea {
   color-scheme: light dark;
 }
@@ -82,10 +141,70 @@ input, select, textarea {
   color-scheme: dark;
 }
 
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--color-ring);
+  outline-offset: 2px;
+}
+
 /* Opciones de selector siempre legibles en navegadores Windows/macOS */
 option {
   background-color: var(--color-card);
   color: var(--color-foreground);
+}
+
+/* Utilidades del Design System V07 */
+@layer components {
+  .ds-tabular {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .ds-card {
+    background-color: var(--color-card);
+    border: 1px solid var(--color-border);
+    border-radius: var(--ds-radius-lg);
+    box-shadow: var(--ds-shadow-xs);
+  }
+
+  .ds-surface-subtle {
+    background-color: var(--ds-superficie-sutil);
+    border: 1px solid var(--ds-borde-sutil);
+    border-radius: var(--ds-radius-md);
+  }
+
+  .ds-btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold text-white transition;
+    background-color: var(--color-acento);
+    box-shadow: var(--ds-shadow-xs);
+  }
+  .ds-btn-primary:hover:not(:disabled) {
+    background-color: var(--color-acento-hover);
+  }
+  .ds-btn-primary:disabled {
+    @apply opacity-60 cursor-not-allowed;
+  }
+
+  .ds-btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg border px-3.5 py-2 text-xs font-semibold transition;
+    background-color: var(--color-card);
+    border-color: var(--color-border);
+    color: var(--color-texto-principal);
+  }
+  .ds-btn-secondary:hover:not(:disabled) {
+    background-color: var(--color-superficie-hover);
+  }
+
+  .ds-input {
+    @apply w-full rounded-lg border px-3 py-2 text-sm transition;
+    background-color: var(--color-card);
+    border-color: var(--color-input);
+    color: var(--color-foreground);
+  }
+  .ds-input::placeholder {
+    color: var(--color-texto-apagado);
+  }
+  .ds-input:focus {
+    border-color: var(--color-ring);
+  }
 }
 
 /* Scrollbars estilizadas */
@@ -122,4 +241,21 @@ option {
   animation: respiracion-mercancia 1.7s ease-in-out infinite;
   z-index: 20 !important;
   position: absolute !important;
+}
+
+/* Soporte intencional para preferencia de movimiento reducido (WCAG 2.2) */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto !important;
+  }
+
+  .animacion-respiracion-mercancia {
+    animation: none !important;
+    transform: none !important;
+    box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.9) !important;
+  }
+
+  .ds-motion-safe {
+    transition-duration: 120ms !important;
+  }
 }

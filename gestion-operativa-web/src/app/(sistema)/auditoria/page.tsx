@@ -2,6 +2,8 @@
 
 import React, { useEffect, useState } from 'react';
 import { ClienteApi } from '@/compartido/cliente-api';
+import { CabeceraPagina } from '@/compartido/componentes/cabecera-pagina';
+import { EstadoVacio, EstadoCargaSkeleton } from '@/compartido/componentes/estado-bloque';
 import {
   History,
   Download,
@@ -114,24 +116,25 @@ export default function PaginaAuditoria() {
 
   return (
     <div className="space-y-6">
-      {/* Cabecera */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-white">Auditoría Integral</h1>
-          <p className="text-xs text-slate-500">
-            Registro durable, inmutable y saneado de mutaciones y accesos del sistema
-          </p>
-        </div>
-
-        <button
-          onClick={exportarAuditoria}
-          disabled={exportando}
-          className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50 disabled:opacity-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
-        >
-          <Download className="h-4 w-4 text-blue-600 dark:text-blue-400" />
-          <span>{exportando ? 'Exportando CSV...' : 'Exportar Auditoría CSV'}</span>
-        </button>
-      </div>
+      {/* Cabecera V07 */}
+      <CabeceraPagina
+        codigoModulo="Auditoría"
+        estadoEtapa="transversal"
+        titulo="Auditoría Integral"
+        subtitulo="Registro durable, inmutable y saneado de mutaciones y accesos del sistema."
+        icono={History}
+        acciones={
+          <button
+            type="button"
+            onClick={exportarAuditoria}
+            disabled={exportando}
+            className="ds-btn-secondary"
+          >
+            <Download className="h-4 w-4 text-petroleo-700 dark:text-petroleo-600" aria-hidden="true" />
+            <span>{exportando ? 'Exportando CSV...' : 'Exportar Auditoría CSV'}</span>
+          </button>
+        }
+      />
 
       {/* Barra de Búsqueda y Filtros */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
@@ -150,7 +153,7 @@ export default function PaginaAuditoria() {
           </div>
           <button
             type="submit"
-            className="rounded-xl bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700"
+            className="ds-btn-primary"
           >
             Buscar
           </button>
@@ -195,29 +198,34 @@ export default function PaginaAuditoria() {
       {/* Tabla de Eventos */}
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="border-b border-slate-100 bg-slate-50/80 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:border-slate-800 dark:bg-slate-800/50 dark:text-slate-400">
+          <table className="w-full text-left text-xs ds-tabular">
+            <thead className="border-b border-border bg-muted/60 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
               <tr>
-                <th className="px-4 py-3.5">Fecha y Hora</th>
-                <th className="px-4 py-3.5">Módulo</th>
-                <th className="px-4 py-3.5">Tabla / Entidad</th>
-                <th className="px-4 py-3.5">Operación</th>
-                <th className="px-4 py-3.5">Actor Responsable</th>
-                <th className="px-4 py-3.5">Resultado</th>
-                <th className="px-4 py-3.5 text-right">Detalle</th>
+                <th className="px-4 py-3">Fecha y Hora</th>
+                <th className="px-4 py-3">Módulo</th>
+                <th className="px-4 py-3">Tabla / Entidad</th>
+                <th className="px-4 py-3">Operación</th>
+                <th className="px-4 py-3">Actor Responsable</th>
+                <th className="px-4 py-3">Resultado</th>
+                <th className="px-4 py-3 text-right">Detalle</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+            <tbody className="divide-y divide-border/70">
               {cargando ? (
                 <tr>
-                  <td colSpan={7} className="py-12 text-center text-slate-400">
-                    <div className="inline-block h-6 w-6 animate-spin rounded-full border-2 border-blue-600 border-t-transparent" />
+                  <td colSpan={7} className="p-4">
+                    <EstadoCargaSkeleton filas={5} etiqueta="Cargando eventos de auditoría..." />
                   </td>
                 </tr>
               ) : eventos.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-12 text-center text-slate-400">
-                    No se encontraron registros de auditoría
+                  <td colSpan={7} className="p-4">
+                    <EstadoVacio
+                      icono={History}
+                      titulo="No se encontraron registros de auditoría"
+                      descripcion="Ajusta los filtros de búsqueda, módulo o resultado para consultar el historial."
+                      compacto
+                    />
                   </td>
                 </tr>
               ) : (
@@ -290,18 +298,24 @@ export default function PaginaAuditoria() {
             </span>
             <div className="flex gap-2">
               <button
+                type="button"
+                aria-label="Página anterior de auditoría"
+                title="Página anterior"
                 disabled={pagina <= 1}
                 onClick={() => setPagina((p) => Math.max(1, p - 1))}
-                className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-800 dark:text-slate-300"
+                className="rounded-lg border border-border p-1.5 text-foreground/80 hover:bg-muted disabled:opacity-40"
               >
-                <ChevronLeft className="h-4 w-4" />
+                <ChevronLeft className="h-4 w-4" aria-hidden="true" />
               </button>
               <button
+                type="button"
+                aria-label="Página siguiente de auditoría"
+                title="Página siguiente"
                 disabled={pagina * 20 >= total}
                 onClick={() => setPagina((p) => p + 1)}
-                className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-800 dark:text-slate-300"
+                className="rounded-lg border border-border p-1.5 text-foreground/80 hover:bg-muted disabled:opacity-40"
               >
-                <ChevronRight className="h-4 w-4" />
+                <ChevronRight className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
           </div>

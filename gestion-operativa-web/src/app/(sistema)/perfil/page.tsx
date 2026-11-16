@@ -5,6 +5,7 @@ import { useAutenticacion } from '@/proveedores/proveedor-autenticacion';
 import { useTema } from '@/proveedores/proveedor-tema';
 import { ClienteApi } from '@/compartido/cliente-api';
 import { User, Lock, Moon, Sun, Monitor, Shield, CheckCircle2, AlertCircle } from 'lucide-react';
+import { CabeceraPagina } from '@/compartido/componentes/cabecera-pagina';
 
 export default function PaginaPerfil() {
   const { usuario, organizacionActiva } = useAutenticacion();
@@ -52,16 +53,19 @@ export default function PaginaPerfil() {
   if (!usuario) return null;
 
   return (
-    <div className="mx-auto max-w-4xl space-y-8">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900 dark:text-white">Mi Perfil y Preferencias</h1>
-        <p className="text-xs text-slate-500">Datos personales, seguridad de la cuenta y configuración de tema</p>
-      </div>
+    <div className="mx-auto max-w-4xl space-y-6">
+      <CabeceraPagina
+        codigoModulo="Perfil"
+        estadoEtapa="transversal"
+        titulo="Mi Perfil y Preferencias"
+        subtitulo="Datos personales, seguridad de la cuenta y configuración de contraste visual."
+        icono={User}
+      />
 
       <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
         {/* Tarjeta de Identidad */}
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-          <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-blue-100 text-xl font-bold text-blue-700 dark:bg-blue-950/70 dark:text-blue-300">
+        <div className="ds-card p-6">
+          <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-petroleo-700/20 bg-petroleo-50 text-xl font-bold text-petroleo-800 dark:bg-petroleo-100/30 dark:text-petroleo-600">
             {(usuario?.nombreCompleto || 'US').substring(0, 2).toUpperCase()}
           </div>
 
@@ -95,38 +99,44 @@ export default function PaginaPerfil() {
 
             <div className="mt-4 grid grid-cols-3 gap-3">
               <button
+                type="button"
+                aria-pressed={tema === 'claro'}
                 onClick={() => setTema('claro')}
                 className={`flex flex-col items-center gap-2 rounded-xl border p-3 text-xs font-medium transition ${
                   tema === 'claro'
-                    ? 'border-blue-600 bg-blue-50/50 text-blue-700 dark:border-blue-500 dark:bg-blue-950/50 dark:text-blue-300'
-                    : 'border-slate-200 hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800'
+                    ? 'border-petroleo-700 bg-petroleo-50 text-petroleo-800 dark:border-petroleo-600 dark:bg-petroleo-100/30 dark:text-petroleo-600'
+                    : 'border-border hover:bg-muted'
                 }`}
               >
-                <Sun className="h-5 w-5" />
+                <Sun className="h-5 w-5" aria-hidden="true" />
                 <span>Claro</span>
               </button>
 
               <button
+                type="button"
+                aria-pressed={tema === 'oscuro'}
                 onClick={() => setTema('oscuro')}
                 className={`flex flex-col items-center gap-2 rounded-xl border p-3 text-xs font-medium transition ${
                   tema === 'oscuro'
-                    ? 'border-blue-600 bg-blue-50/50 text-blue-700 dark:border-blue-500 dark:bg-blue-950/50 dark:text-blue-300'
-                    : 'border-slate-200 hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800'
+                    ? 'border-petroleo-700 bg-petroleo-50 text-petroleo-800 dark:border-petroleo-600 dark:bg-petroleo-100/30 dark:text-petroleo-600'
+                    : 'border-border hover:bg-muted'
                 }`}
               >
-                <Moon className="h-5 w-5" />
+                <Moon className="h-5 w-5" aria-hidden="true" />
                 <span>Oscuro</span>
               </button>
 
               <button
+                type="button"
+                aria-pressed={tema === 'sistema'}
                 onClick={() => setTema('sistema')}
                 className={`flex flex-col items-center gap-2 rounded-xl border p-3 text-xs font-medium transition ${
                   tema === 'sistema'
-                    ? 'border-blue-600 bg-blue-50/50 text-blue-700 dark:border-blue-500 dark:bg-blue-950/50 dark:text-blue-300'
-                    : 'border-slate-200 hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800'
+                    ? 'border-petroleo-700 bg-petroleo-50 text-petroleo-800 dark:border-petroleo-600 dark:bg-petroleo-100/30 dark:text-petroleo-600'
+                    : 'border-border hover:bg-muted'
                 }`}
               >
-                <Monitor className="h-5 w-5" />
+                <Monitor className="h-5 w-5" aria-hidden="true" />
                 <span>Sistema</span>
               </button>
             </div>
@@ -198,7 +208,7 @@ export default function PaginaPerfil() {
               <button
                 type="submit"
                 disabled={cargando}
-                className="mt-2 rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-semibold text-white shadow-md shadow-blue-600/30 hover:bg-blue-700 disabled:opacity-50"
+                className="ds-btn-primary mt-2 py-2.5"
               >
                 {cargando ? 'Actualizando...' : 'Actualizar Contraseña'}
               </button>

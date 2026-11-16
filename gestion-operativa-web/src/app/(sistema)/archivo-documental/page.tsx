@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { ClienteApi } from '@/compartido/cliente-api';
 import { useAutenticacion } from '@/proveedores/proveedor-autenticacion';
 import { VisorPdfModal, ArchivoPdfInfo } from '@/compartido/componentes/visor-pdf-modal';
+import { CabeceraPagina } from '@/compartido/componentes/cabecera-pagina';
 import { BloqueExtraccionPdfM06 } from './bloque-extraccion-pdf';
 import {
   FileText,
@@ -977,47 +978,39 @@ const handleCrearExpediente = async (e: React.FormEvent) => {
   return (
     <div className="space-y-6 pb-12">
       {/* ==================================================================== */}
-      {/* CABECERA PRINCIPAL */}
+      {/* CABECERA PRINCIPAL V07 (SIN TARJETAS KPI POR DECISIÓN IRREVERSIBLE) */}
       {/* ==================================================================== */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-border pb-5">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <div className="p-2.5 bg-blue-600/10 text-blue-600 rounded-xl">
-              <FolderOpen className="w-6 h-6" />
-            </div>
-            <div>
-              <h1 className="text-2xl font-bold tracking-tight text-foreground">
-                Control Documental de Ingresos y Salidas
-              </h1>
-              <p className="text-sm text-muted-foreground mt-0.5">
-                Módulo centralizado para registro, custodia física, versionado digital y trazabilidad de expedientes.
-              </p>
-            </div>
-          </div>
-        </div>
+      <CabeceraPagina
+        codigoModulo="M06"
+        titulo="Control Documental de Ingresos y Salidas"
+        subtitulo="Módulo centralizado para registro, custodia física, versionado digital y trazabilidad de expedientes."
+        icono={FolderOpen}
+        acciones={
+          <>
+            <button
+              type="button"
+              onClick={handleExportarCsv}
+              className="ds-btn-secondary"
+              title="Exportar todos los resultados filtrados a CSV con UTF-8"
+            >
+              <Download className="w-4 h-4 text-emerald-700 dark:text-emerald-400" aria-hidden="true" />
+              <span>Exportar CSV</span>
+            </button>
 
-        <div className="flex items-center gap-2.5 self-start md:self-auto">
-          <button
-            onClick={handleExportarCsv}
-            className="inline-flex items-center gap-2 px-3.5 py-2 text-sm font-medium border border-border rounded-lg bg-card hover:bg-muted text-foreground transition-colors shadow-sm"
-            title="Exportar todos los resultados filtrados a CSV con UTF-8"
-          >
-            <Download className="w-4 h-4 text-emerald-600" />
-            <span>Exportar CSV</span>
-          </button>
-
-          <button
-            onClick={() => {
-              resetearFormulario();
-              setModalNuevo(true);
-            }}
-            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg bg-blue-600 hover:bg-blue-700 text-white transition-colors shadow-sm"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Nuevo Expediente</span>
-          </button>
-        </div>
-      </div>
+            <button
+              type="button"
+              onClick={() => {
+                resetearFormulario();
+                setModalNuevo(true);
+              }}
+              className="ds-btn-primary"
+            >
+              <Plus className="w-4 h-4" aria-hidden="true" />
+              <span>Nuevo Expediente</span>
+            </button>
+          </>
+        }
+      />
 
       {/* AVISOS DE ÉXITO O ERROR */}
       {mensajeExito && (
@@ -1026,8 +1019,14 @@ const handleCrearExpediente = async (e: React.FormEvent) => {
             <CheckCircle2 className="w-4 h-4 shrink-0" />
             <span>{mensajeExito}</span>
           </div>
-          <button onClick={() => setMensajeExito(null)}>
-            <X className="w-4 h-4" />
+          <button
+            type="button"
+            aria-label="Cerrar aviso de éxito"
+            title="Cerrar aviso"
+            onClick={() => setMensajeExito(null)}
+            className="rounded-lg p-1 hover:bg-emerald-500/15"
+          >
+            <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
       )}
@@ -1041,8 +1040,14 @@ const handleCrearExpediente = async (e: React.FormEvent) => {
             <AlertCircle className="w-4 h-4 shrink-0" />
             <span>{error}</span>
           </div>
-          <button onClick={() => setError(null)}>
-            <X className="w-4 h-4" />
+          <button
+            type="button"
+            aria-label="Cerrar mensaje de error"
+            title="Cerrar error"
+            onClick={() => setError(null)}
+            className="rounded-lg p-1 hover:bg-rose-500/15"
+          >
+            <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
       )}
@@ -1218,18 +1223,18 @@ const handleCrearExpediente = async (e: React.FormEvent) => {
       {/* ==================================================================== */}
       <div className="border border-border rounded-xl bg-card shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-muted/50 border-b border-border text-xs uppercase tracking-wider text-muted-foreground font-semibold">
+          <table className="w-full text-left text-xs ds-tabular">
+            <thead className="bg-muted/60 border-b border-border text-[11px] uppercase tracking-wider text-muted-foreground font-semibold">
               <tr>
-                <th className="py-3 px-3 text-center w-14" title="Flujo de mercancía">Flujo</th>
-                <th className="py-3 px-4">N° Documento</th>
-                <th className="py-3 px-4">Cliente / Empresa</th>
-                <th className="py-3 px-4 hidden md:table-cell">Procedencia / Lugar</th>
-                <th className="py-3 px-4">Fecha</th>
-                <th className="py-3 px-4">Estado Documentación</th>
-                <th className="py-3 px-4 hidden lg:table-cell">Ubicación / Motivo</th>
-                <th className="py-3 px-4 text-center">PDF</th>
-                <th className="py-3 px-4 text-right">Acciones</th>
+                <th className="py-2.5 px-1.5 text-center w-11" title="Flujo de mercancía">Flujo</th>
+                <th className="py-2.5 px-2 whitespace-nowrap">N° Documento</th>
+                <th className="py-2.5 px-2">Cliente / Empresa</th>
+                <th className="py-2.5 px-2 hidden md:table-cell">Procedencia / Lugar</th>
+                <th className="py-2.5 px-2 whitespace-nowrap">Fecha</th>
+                <th className="py-2.5 px-2 whitespace-nowrap">Estado Doc.</th>
+                <th className="py-2.5 px-2 hidden xl:table-cell">Ubicación / Motivo</th>
+                <th className="py-2.5 px-1.5 text-center whitespace-nowrap">PDF</th>
+                <th className="py-2.5 px-2 text-right whitespace-nowrap">Acciones</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
@@ -1264,7 +1269,7 @@ const handleCrearExpediente = async (e: React.FormEvent) => {
                 expedientes.map((exp) => (
                   <tr key={exp.id} className="hover:bg-muted/30 transition-colors">
                     {/* Flujo / Iconografía Dinámica */}
-                    <td className="py-3 px-3 text-center whitespace-nowrap">
+                    <td className="py-2.5 px-1.5 text-center whitespace-nowrap">
                       {exp.estadoLogistico === 'salida_completa' ? (
                         <div
                           className="inline-flex items-center justify-center p-1.5 rounded-md bg-red-500/10 dark:bg-red-950/30 border border-red-500/20 text-[#dc2626]"
@@ -1304,49 +1309,49 @@ const handleCrearExpediente = async (e: React.FormEvent) => {
                     </td>
 
                     {/* N° Documento */}
-                    <td className="py-3 px-4 font-mono font-medium text-foreground">
+                    <td className="py-2.5 px-2 font-mono font-medium text-foreground whitespace-nowrap">
                       <span>{exp.numeroDocumento}</span>
-                      <span className="text-xs text-muted-foreground block font-sans">
+                      <span className="text-[11px] text-muted-foreground block font-sans">
                         Año {exp.anio}
                       </span>
                     </td>
 
                     {/* Cliente */}
-                    <td className="py-3 px-4">
-                      <span className="font-medium text-foreground block max-w-xs truncate">
+                    <td className="py-2.5 px-2 max-w-[165px]">
+                      <span className="font-medium text-foreground block truncate" title={exp.clienteNombre}>
                         {exp.clienteNombre}
                       </span>
                       {exp.almacenNombre ? (
                         <button
                           type="button"
                           onClick={() => redirigirADeposito(exp)}
-                          className="text-[11px] text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1 mt-0.5 font-medium"
+                          className="text-[11px] text-petroleo-700 dark:text-petroleo-600 hover:underline flex items-center gap-1 mt-0.5 font-medium max-w-full"
                           title="Ver en el plano de depósito"
                         >
-                          <Building className="w-3 h-3 shrink-0" />
+                          <Building className="w-3 h-3 shrink-0" aria-hidden="true" />
                           <span className="truncate">{exp.almacenNombre}</span>
                         </button>
                       ) : (
                         <button
                           type="button"
                           onClick={() => redirigirADeposito(exp)}
-                          className="text-[10px] text-muted-foreground hover:text-blue-600 dark:hover:text-blue-400 flex items-center gap-1 mt-0.5 transition-colors"
+                          className="text-[10px] text-muted-foreground hover:text-petroleo-700 dark:hover:text-petroleo-600 flex items-center gap-1 mt-0.5 transition-colors"
                           title="Asignar cuadrante en el plano de depósito"
                         >
-                          <MapPin className="w-2.5 h-2.5 shrink-0 text-slate-400" />
+                          <MapPin className="w-2.5 h-2.5 shrink-0 text-slate-400" aria-hidden="true" />
                           <span>Asignar en Depósito</span>
                         </button>
                       )}
                     </td>
 
                     {/* Procedencia / Lugar */}
-                    <td className="py-3 px-4 hidden md:table-cell">
-                      <span className="text-xs text-foreground block">{exp.procedencia}</span>
-                      <span className="text-[11px] text-muted-foreground block">{exp.lugar}</span>
+                    <td className="py-2.5 px-2 hidden md:table-cell max-w-[140px]">
+                      <span className="text-xs text-foreground block truncate" title={exp.procedencia}>{exp.procedencia}</span>
+                      <span className="text-[11px] text-muted-foreground block truncate" title={exp.lugar}>{exp.lugar}</span>
                     </td>
 
                     {/* Fecha */}
-                    <td className="py-3 px-4 text-xs text-muted-foreground whitespace-nowrap">
+                    <td className="py-2.5 px-2 text-xs text-muted-foreground whitespace-nowrap">
                       <span>{exp.fechaDocumento ? exp.fechaDocumento.slice(0, 10) : '-'}</span>
                       {exp.totalPartes > 1 && (
                         <span className="ml-1.5 px-1.5 py-0.5 rounded font-mono text-[10px] font-semibold bg-muted text-foreground border border-border inline-block">
@@ -1356,7 +1361,7 @@ const handleCrearExpediente = async (e: React.FormEvent) => {
                     </td>
 
                     {/* Estado Documental y Logístico */}
-                    <td className="py-3 px-4 whitespace-nowrap">
+                    <td className="py-2.5 px-2 whitespace-nowrap">
                       <div className="flex flex-col gap-1 items-start">
                         {exp.estado === 'archivado_fisico' && (
                           <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20">
@@ -1405,7 +1410,7 @@ const handleCrearExpediente = async (e: React.FormEvent) => {
                     </td>
 
                     {/* Ubicación / Motivo */}
-                    <td className="py-3 px-4 hidden lg:table-cell max-w-xs">
+                    <td className="py-2.5 px-2 hidden xl:table-cell max-w-[135px]">
                       {exp.estado === 'archivado_fisico' && exp.ubicacionFisica && (
                         <span className="text-xs text-foreground flex items-center gap-1 truncate">
                           <MapPin className="w-3 h-3 text-emerald-600 shrink-0" />
@@ -1426,7 +1431,7 @@ const handleCrearExpediente = async (e: React.FormEvent) => {
                     </td>
 
                     {/* PDF Adjunto */}
-                    <td className="py-3 px-4 text-center whitespace-nowrap">
+                    <td className="py-2.5 px-1.5 text-center whitespace-nowrap">
                       {exp.adjuntos && exp.adjuntos.length > 0 ? (
                         <button
                           type="button"
@@ -1456,8 +1461,8 @@ const handleCrearExpediente = async (e: React.FormEvent) => {
                     </td>
 
                     {/* Acciones */}
-                    <td className="py-3 px-4 text-right whitespace-nowrap">
-                      <div className="flex items-center justify-end gap-1.5">
+                    <td className="py-2.5 px-2 text-right whitespace-nowrap">
+                      <div className="flex items-center justify-end gap-1">
                         {/* Redirección al mapa de depósito con detección de zona/afiliación (COR-12) */}
                         {estaUbicadoEnDeposito(exp) ? (
                           <button
@@ -1531,23 +1536,29 @@ const handleCrearExpediente = async (e: React.FormEvent) => {
           <div>
             Mostrando {expedientes.length} de {totalItems} expedientes totales
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 ds-tabular">
             <button
+              type="button"
+              aria-label="Página anterior"
+              title="Página anterior"
               onClick={() => setPagina((p) => Math.max(1, p - 1))}
               disabled={pagina <= 1}
               className="p-1.5 rounded-lg border border-border bg-card hover:bg-muted disabled:opacity-50 disabled:pointer-events-none"
             >
-              <ChevronLeft className="w-4 h-4" />
+              <ChevronLeft className="w-4 h-4" aria-hidden="true" />
             </button>
             <span className="font-medium text-foreground">
               Página {pagina} de {totalPaginas}
             </span>
             <button
+              type="button"
+              aria-label="Página siguiente"
+              title="Página siguiente"
               onClick={() => setPagina((p) => Math.min(totalPaginas, p + 1))}
               disabled={pagina >= totalPaginas}
               className="p-1.5 rounded-lg border border-border bg-card hover:bg-muted disabled:opacity-50 disabled:pointer-events-none"
             >
-              <ChevronRight className="w-4 h-4" />
+              <ChevronRight className="w-4 h-4" aria-hidden="true" />
             </button>
           </div>
         </div>
@@ -3281,7 +3292,7 @@ const handleCrearExpediente = async (e: React.FormEvent) => {
                     };
                     reader.readAsDataURL(file);
                   }}
-                  className="w-full text-xs text-slate-500 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-blue-700 dark:file:bg-blue-950 dark:file:text-blue-300 hover:file:bg-blue-100 cursor-pointer border border-slate-300 dark:border-slate-700 rounded-xl p-1 bg-white dark:bg-slate-950"
+                  className="w-full text-xs text-slate-700 dark:text-slate-200 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-petroleo-50 file:text-petroleo-800 dark:file:bg-petroleo-100/40 dark:file:text-petroleo-600 hover:file:bg-petroleo-100 cursor-pointer border border-border rounded-xl p-1 bg-card"
                   required
                 />
                 {archivoNuevaVer && (

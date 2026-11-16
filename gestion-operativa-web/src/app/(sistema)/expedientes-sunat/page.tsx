@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { ClienteApi } from '@/compartido/cliente-api';
+import { CabeceraPagina } from '@/compartido/componentes/cabecera-pagina';
 import { useAutenticacion } from '@/proveedores/proveedor-autenticacion';
 import {
   FileText,
@@ -290,40 +291,34 @@ export default function PaginaExpedientesSunat() {
 
   return (
     <div className="space-y-6">
-      {/* Cabecera */}
-      <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="rounded bg-indigo-100 px-2 py-0.5 text-xs font-semibold text-indigo-800 dark:bg-indigo-900/40 dark:text-indigo-300">
-              M05 · Sprint 2
-            </span>
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
-              Expedientes Aduaneros SUNAT / DAM
-            </h1>
-          </div>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            Control de inmovilizaciones, aforos, despachos aduaneros, plazos legales y actuaciones oficiales.
-          </p>
-        </div>
+      {/* Cabecera V07 */}
+      <CabeceraPagina
+        codigoModulo="M05"
+        titulo="Expedientes Aduaneros SUNAT / DAM"
+        subtitulo="Control de inmovilizaciones, aforos, despachos aduaneros, plazos legales y actuaciones oficiales."
+        icono={FileText}
+        acciones={
+          <>
+            <button
+              type="button"
+              onClick={cargarDatos}
+              className="ds-btn-secondary"
+            >
+              <RefreshCw className={`h-4 w-4 ${cargando ? 'animate-spin' : ''}`} aria-hidden="true" />
+              <span>Actualizar</span>
+            </button>
 
-        <div className="flex items-center gap-3">
-          <button
-            onClick={cargarDatos}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
-          >
-            <RefreshCw className={`h-4 w-4 ${cargando ? 'animate-spin' : ''}`} />
-            Actualizar
-          </button>
-
-          <button
-            onClick={() => setModalNuevoExpediente(true)}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500"
-          >
-            <Plus className="h-4 w-4" />
-            Aperturar Expediente
-          </button>
-        </div>
-      </div>
+            <button
+              type="button"
+              onClick={() => setModalNuevoExpediente(true)}
+              className="ds-btn-primary"
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              <span>Aperturar Expediente</span>
+            </button>
+          </>
+        }
+      />
 
       {/* Alertas */}
       {error && (
@@ -371,10 +366,10 @@ export default function PaginaExpedientesSunat() {
           <span className="text-xs text-slate-500">Concluidos</span>
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-          <span className="text-xs font-medium uppercase text-slate-500">Plazos Activos</span>
-          <p className="mt-2 text-2xl font-bold text-indigo-600 dark:text-indigo-400">{resumen.plazosPendientes}</p>
-          <span className="text-xs text-slate-500">En curso</span>
+        <div className="ds-card p-4 ds-tabular">
+          <span className="text-xs font-medium uppercase text-muted-foreground">Plazos Activos</span>
+          <p className="mt-2 text-2xl font-bold text-petroleo-700 dark:text-petroleo-600">{resumen.plazosPendientes}</p>
+          <span className="text-xs text-muted-foreground">En curso</span>
         </div>
 
         <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
@@ -448,7 +443,7 @@ export default function PaginaExpedientesSunat() {
                   onClick={() => recargarDetalle(exp.id)}
                   className="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/40"
                 >
-                  <td className="whitespace-nowrap px-4 py-3 font-mono text-sm font-bold text-indigo-600 dark:text-indigo-400">
+                  <td className="whitespace-nowrap px-4 py-3 font-mono text-sm font-bold text-petroleo-700 dark:text-petroleo-600 ds-tabular">
                     {exp.numeroExpediente}
                   </td>
                   <td className="px-4 py-3 text-xs text-slate-700 dark:text-slate-300">

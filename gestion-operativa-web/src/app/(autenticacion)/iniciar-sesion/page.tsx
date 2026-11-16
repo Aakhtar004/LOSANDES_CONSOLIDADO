@@ -135,25 +135,31 @@ export default function PaginaIniciarSesion() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col justify-center bg-slate-50 py-12 dark:bg-slate-950 sm:px-6 lg:px-8">
-      <div className="sm:mx-auto sm:w-full sm:max-w-md">
+    <div className="flex min-h-screen flex-col justify-center bg-fondo py-12 sm:px-6 lg:px-8">
+      <div className="sm:mx-auto sm:w-full sm:max-w-md px-4">
         <div className="flex justify-center">
-          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-600 text-white shadow-lg shadow-blue-500/30">
-            <ShieldCheck className="h-8 w-8" />
+          <div
+            className="flex h-14 w-14 items-center justify-center rounded-2xl border text-white shadow-lg"
+            style={{
+              background: 'linear-gradient(135deg, var(--ds-navy-900) 0%, var(--ds-petroleo-700) 100%)',
+              borderColor: 'rgba(239, 177, 81, 0.55)',
+            }}
+          >
+            <ShieldCheck className="h-7 w-7" aria-hidden="true" />
           </div>
         </div>
-        <h2 className="mt-4 text-center text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+        <h1 className="mt-4 text-center text-2xl font-bold tracking-tight text-foreground">
           Los Andes de América
-        </h2>
-        <p className="mt-1 text-center text-sm font-medium text-slate-600 dark:text-slate-400">
+        </h1>
+        <p className="mt-1 text-center text-sm font-medium text-muted-foreground">
           {esEstadoInicial
             ? 'Configuración Inicial del Sistema'
             : 'Sistema de Gestión Operativa Integral'}
         </p>
       </div>
 
-      <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md">
-        <div className="rounded-2xl border border-slate-200 bg-white p-8 shadow-xl dark:border-slate-800 dark:bg-slate-900">
+      <div className="mt-7 sm:mx-auto sm:w-full sm:max-w-md px-4">
+        <div className="rounded-2xl border border-border bg-card p-7 sm:p-8 shadow-lg">
           {errorMensaje && (
             <div className="mb-6 flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700 dark:border-red-900/50 dark:bg-red-950/50 dark:text-red-300">
               <AlertCircle className="h-5 w-5 shrink-0 text-red-500" />
@@ -272,10 +278,11 @@ export default function PaginaIniciarSesion() {
                   />
                   <button
                     type="button"
+                    aria-label={mostrarContrasena ? 'Ocultar contraseña' : 'Mostrar contraseña'}
                     onClick={() => setMostrarContrasena(!mostrarContrasena)}
                     className="absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
                   >
-                    {mostrarContrasena ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    {mostrarContrasena ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}
                   </button>
                 </div>
               </div>
@@ -283,7 +290,7 @@ export default function PaginaIniciarSesion() {
               <button
                 type="submit"
                 disabled={cargando || exitoInicial}
-                className="mt-6 flex w-full justify-center rounded-xl bg-blue-600 py-3 text-sm font-semibold text-white shadow-lg shadow-blue-600/30 transition hover:bg-blue-700 disabled:opacity-50"
+                className="ds-btn-primary mt-6 w-full py-3 text-sm"
               >
                 {cargando ? 'Configurando...' : 'Crear Organización y Administrador Real'}
               </button>
@@ -291,12 +298,12 @@ export default function PaginaIniciarSesion() {
           ) : (
             <form onSubmit={manejarInicioSesion} className="space-y-5">
               <div>
-                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+                <label className="block text-xs font-semibold uppercase tracking-wider text-foreground/80">
                   Correo Electrónico *
                 </label>
                 <div className="relative mt-1">
-                  <span className="absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
-                    <Mail className="h-4 w-4" />
+                  <span className="absolute inset-y-0 left-0 flex items-center pl-3 text-muted-foreground">
+                    <Mail className="h-4 w-4" aria-hidden="true" />
                   </span>
                   <input
                     type="email"
@@ -305,18 +312,18 @@ export default function PaginaIniciarSesion() {
                     value={correo}
                     onChange={(e) => setCorreo(e.target.value)}
                     placeholder="usuario@losandes.pe"
-                    className="block w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-10 pr-3 text-sm text-slate-900 placeholder-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                    className="ds-input py-2.5 pl-10 pr-3"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+                <label className="block text-xs font-semibold uppercase tracking-wider text-foreground/80">
                   Contraseña *
                 </label>
                 <div className="relative mt-1">
-                  <span className="absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
-                    <Lock className="h-4 w-4" />
+                  <span className="absolute inset-y-0 left-0 flex items-center pl-3 text-muted-foreground">
+                    <Lock className="h-4 w-4" aria-hidden="true" />
                   </span>
                   <input
                     type={mostrarContrasena ? 'text' : 'password'}
@@ -324,14 +331,15 @@ export default function PaginaIniciarSesion() {
                     value={contrasena}
                     onChange={(e) => setContrasena(e.target.value)}
                     placeholder="••••••••••••"
-                    className="block w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-10 pr-10 text-sm text-slate-900 placeholder-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                    className="ds-input py-2.5 pl-10 pr-10"
                   />
                   <button
                     type="button"
+                    aria-label={mostrarContrasena ? 'Ocultar contraseña' : 'Mostrar contraseña'}
                     onClick={() => setMostrarContrasena(!mostrarContrasena)}
-                    className="absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                    className="absolute inset-y-0 right-0 flex items-center pr-3 text-muted-foreground hover:text-foreground"
                   >
-                    {mostrarContrasena ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    {mostrarContrasena ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}
                   </button>
                 </div>
               </div>
@@ -339,18 +347,19 @@ export default function PaginaIniciarSesion() {
               <button
                 type="submit"
                 disabled={cargando}
-                className="mt-6 flex w-full justify-center rounded-xl bg-blue-600 py-3 text-sm font-semibold text-white shadow-lg shadow-blue-600/30 transition hover:bg-blue-700 disabled:opacity-50"
+                className="ds-btn-primary mt-6 w-full py-3 text-sm"
               >
                 {cargando ? 'Verificando...' : 'Iniciar Sesión'}
               </button>
             </form>
           )}
 
-          <div className="mt-6 flex items-center justify-between border-t border-slate-200 pt-4 text-xs text-slate-500 dark:border-slate-800">
+          <div className="mt-6 flex items-center justify-between border-t border-border pt-4 text-xs text-muted-foreground">
             <span>Autenticación local segura (Argon2id)</span>
             <button
+              type="button"
               onClick={() => setTema(temaEfectivo === 'oscuro' ? 'claro' : 'oscuro')}
-              className="font-medium text-blue-600 hover:underline dark:text-blue-400"
+              className="font-semibold text-petroleo-700 hover:underline dark:text-petroleo-600"
             >
               Tema: {temaEfectivo === 'oscuro' ? 'Oscuro' : 'Claro'}
             </button>

@@ -1,8 +1,8 @@
 # Estado de Implementación
 
-**Última actualización:** 14 de noviembre de 2026
-**Rama activa:** `feature/m03-paridad-mapas-correcciones-v01` (creada desde `408e3ca`, continuidad sobre HAL-065 `ff1b90e`)
-**Fase actual:** **PARIDAD TOTAL PLANO OPERATIVO / CAD, CERO DUPLICACIÓN ENTRE PISOS Y CERTIFICACIÓN OPERATIVA DE FRANJA SUPERIOR DE ESTIBA SC (`HAL-067`): VALIDADO AL 100% CON PLAYWRIGHT (`67/67` EN `tests_playwright_m03_paridad_integral.py` + `tsc --noEmit` EXIT 0)**
+**Última actualización:** 15 de noviembre de 2026
+**Rama activa:** `feature/ui-ux-v07-design-system-pro` (creada desde `2bd1c80`, continuidad sobre HAL-067)
+**Fase actual:** **SKILLS PROFESIONALES (`ui-ux-pro-max`, `impeccable`, `design-taste-frontend`) Y TRANSFORMACIÓN INTEGRAL UI/UX V07 (`HAL-068`): VALIDADO AL 100% CON PLAYWRIGHT (`35/35` EN `tests_playwright_ui_ux_v07.py` + `67/67` M03 PARIDAD + `14/14` M06 ICONOGRAFÍA + `tsc --noEmit` EXIT 0 + `impeccable detect` 0 HALLAZGOS)**
 
 ---
 
@@ -37,7 +37,8 @@
 | **Configuración → Integraciones IA Multiproveedor Cifradas AES-256-GCM (`HAL-061`)** | **Validado** | Pantalla `/configuracion/integraciones-ia` con soporte para **Google Gemini**, **OpenAI** y **Anthropic**, cifrado autenticado AES-256-GCM (`SGO_IA_MASTER_KEY`), máscara segura (`SIM…••••••••6666`), descubrimiento dinámico de modelos compatibles, manejo controlado de errores `401` y `429`, consentimiento explícito de privacidad antes de enviar cabeceras a IA y 0 secretos en `localStorage`/DOM/auditoría. | Validado en `tests_playwright_m03_m06_unificado_pdf_ia.py` (`GRP-C01` a `GRP-C06`, `GRP-G01`, `GRP-G02`). |
 | **M06 — Indicadores KPI Superiores (`Total`, `Archivados`, `Pendientes`, `Traspasos`)** | **Descartado o retirado** | Eliminados definitivamente de `archivo-documental/page.tsx` (`2af7124` / `HAL-043`). Verificado `count() == 0` en DOM (`M06-01`). | **PROHIBIDO RESTAURAR** por decisión funcional expresa. |
 | **M07 (Clave SOL) y M08 (Simplificadas)** | **Validado** (Solo informativo) | Pantallas informativas estáticas `/pendientes/clave-sol` y `/pendientes/simplificadas` sin CRUD ni tablas. | Mantener sin CRUD salvo instrucción expresa. |
-| **Matriz Responsive Multi-Resolución (`P59`–`P65`) y Evolución UX V06** | **Validado** (Responsive `P59`–`P65` y Shell) / **En implementación** (Mejoras futuras UX V06) | Validados sin desbordamiento horizontal (`scrollWidth == innerWidth`): `P59` (`1920x1080`), `P60` (`1366x768`), `P61` (`1280x720`), `P62` (`1024x768`), `P63` (`768x1024`), `P64` (`390x844`) y `P65` (`360x800`) con apertura/cierre real de menú móvil (`HAL-054`). | Capturas `14_responsive_P59_1920x1080.png` a `14_responsive_P65_360x800.png` verificadas. |
+| **Matriz Responsive Multi-Resolución (`P59`–`P65`) y Evolución UX V06** | **Validado** | Validados sin desbordamiento horizontal (`scrollWidth == innerWidth`): `P59` (`1920x1080`), `P60` (`1366x768`), `P61` (`1280x720`), `P62` (`1024x768`), `P63` (`768x1024`), `P64` (`390x844`) y `P65` (`360x800`) con apertura/cierre real de menú móvil (`HAL-054`), consolidados bajo V07. | Capturas `P59`–`P65` y matriz V07 (`1920` a `390`) verificadas con `0` overflow. |
+| **Design System Corporativo V07, Skills Profesionales y Transformación Integral UI/UX (`HAL-068`)** | **Validado** | Instalación auditada de `ui-ux-pro-max` (`2.15.0`), `impeccable` (`4.9.1`, `0` hooks/telemetría) y `design-taste-frontend` (`2.5.1`) en `.agents/skills/`; especificación en `PRODUCT.md` y `DESIGN.md`; tokens corporativos `--ds-navy-*` / `--ds-petroleo-*` / `--ds-dorado-*` en `globals.css` y `tailwind.config.js`; componentes `CabeceraPagina`, `EstadoVacio`, `EstadoCargaSkeleton`, `EstadoErrorBloque`, `InsigniaEstadoSemantico` y `VisorPdfModal`; modernización completa de Shell, Login, Inicio, M00–M08 y transversales sin regresión funcional ni `0` datos ficticios; `impeccable detect` (`0` hallazgos) y `tsc --noEmit` (`exit 0`). | Validado al 100% en `tests_playwright_ui_ux_v07.py` (**35/35 APROBADOS**, `btn=8.86:1`, `h1=16.61:1`, `scrollDiff=0px` M03/M06 a `1440px`, 7 resoluciones `ov=0`, `0` errores JS/5xx), `tests_playwright_m03_paridad_integral.py` (**67/67**) y `tests_playwright_m06_iconografia_filtros.py` (**14/14**). |
 | **Aplicación Móvil (`gestion-operativa-movil`)** | **No iniciado** | Carpeta `gestion-operativa-movil` aún no creada en el workspace (`Test-Path False`). | Reservado para siguiente fase tras cierre completo de web/API. |
 
 ---
@@ -486,3 +487,16 @@
     - **Certificación Playwright y Compilación:**
       - `npx tsc --noEmit` en `gestion-operativa-web`: exit code `0`.
       - `tests_playwright_m03_paridad_integral.py`: **67/67 comprobaciones APROBADAS** (`A01–A19`, `B01–B12`, `C01–C12`, `D01–D12`, `E01–E12`, `0` errores de consola), verificando ciclo completo `M06 ↔ M03` (`TEST-PW-HAL067-82253`), ámbar `RGB=214,167,99`, tarjeta GPS, salida parcial/total con PDFs, iconografía Lucide de flujo M06, `0` tarjetas KPI en M06, responsive `1920..390`, tema oscuro/claro, foco por teclado y `prefers-reduced-motion: reduce`.
+
+25. **Skills Profesionales y Transformación Integral UI/UX V07 (`HAL-068`, 15/11/2026):**
+    - **Skills Instaladas y Auditadas en `.agents/skills/`:**
+      - `ui-ux-pro-max` (`ui-ux-pro-max-cli@2.15.0`, MIT, offline) junto con módulos auxiliares de arquitectura design-system, preservando intactos los skills del workspace (`cad-spatial-interactions`, `playwright-cad-visual-qa`, `warehouse-cad-ux`).
+      - `impeccable` (`4.9.1`, Apache-2.0, telemetría y health off, `0` hooks instalados; binario `scripts/bin/` excluido en `.gitignore`).
+      - `design-taste-frontend` (`2.5.1`, registrado en `skills-lock.json` SHA-256 `974e1bb8...`; criterios `Operate` adaptados al sistema sin ejecutar hooks de Claude ni CDNs externos).
+    - **Especificación y Design System V07:**
+      - Creados `PRODUCT.md` y `DESIGN.md` (inventario completo de superficies `ANTES`, tokens corporativos, tipografía local `--ds-font-sans` / `--ds-font-mono`, `tabular-nums`, WCAG 2.2 AA y componentes compartidos).
+      - Implementados tokens corporativos Los Andes de América en `gestion-operativa-web/src/app/globals.css` y `tailwind.config.js` (`marino`, `petroleo`, `dorado`, `--color-acento: #0f4c81`, `:focus-visible`, `@media (prefers-reduced-motion: reduce)` conservando baliza GPS) manteniendo inalterada la semántica operativa M03/M06 (`#efb151`, `#2563eb`, flechas Lucide).
+      - Creados/extendidos `cabecera-pagina.tsx` (`CabeceraPagina`), `estado-bloque.tsx` (`EstadoVacio`, `EstadoCargaSkeleton`, `EstadoErrorBloque`), `insignia-estado.tsx` (`InsigniaEstadoSemantico`) y `visor-pdf-modal.tsx`.
+    - **Refactorización Multi-Módulo y Certificación:**
+      - Actualizados `layout.tsx` (breadcrumb contextual, `aria-current='page'`, cierre con `Escape`), `/iniciar-sesion`, `/inicio`, M00–M08 (`/inventario-deposito` sin `animate-bounce` ni `Inter` y `scrollDiff=0px` en Control de Ingresos; `/archivo-documental` con `0` KPIs, tabla completa a `1440px` `scrollDiff=0px` y contraste corregido; `/expedientes-sunat` sin `[ai-color-palette]`) y transversales (`/auditoria` con `svgNoAria=0`, `/notificaciones`, `/configuracion`, `/configuracion/integraciones-ia`, `/perfil`), eliminando cadenas `Sprint 1` / `Sprint 2` en UI.
+      - Verificación tras edición final: `npx tsc --noEmit` (`exit 0`), `impeccable.cmd detect gestion-operativa-web/src` (`0` hallazgos), `tests_playwright_ui_ux_v07.py` (**35/35 APROBADOS**, `btn=8.86:1`, `h1=16.61:1`, 7 resoluciones `ov=0`, BD `5` almacenes, `0` errores JS/5xx), `tests_playwright_m03_paridad_integral.py` (**67/67 APROBADOS**) y `tests_playwright_m06_iconografia_filtros.py` (**14/14 APROBADOS**).

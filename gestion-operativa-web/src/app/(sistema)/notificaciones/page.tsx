@@ -2,6 +2,8 @@
 
 import React, { useEffect, useState } from 'react';
 import { ClienteApi } from '@/compartido/cliente-api';
+import { CabeceraPagina } from '@/compartido/componentes/cabecera-pagina';
+import { EstadoVacio, EstadoCargaSkeleton } from '@/compartido/componentes/estado-bloque';
 import {
   Bell,
   CheckCircle,
@@ -112,20 +114,23 @@ export default function PaginaNotificaciones() {
   return (
     <div className="space-y-6">
       {/* Cabecera */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-white">Centro de Notificaciones</h1>
-          <p className="text-xs text-slate-500">Historial transaccional de avisos y acontecimientos importantes</p>
-        </div>
-
-        <button
-          onClick={marcarTodasComoLeidas}
-          className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
-        >
-          <CheckCheck className="h-4 w-4 text-blue-600 dark:text-blue-400" />
-          <span>Marcar todas como leídas</span>
-        </button>
-      </div>
+      <CabeceraPagina
+        codigoModulo="Avisos"
+        estadoEtapa="transversal"
+        titulo="Centro de Notificaciones"
+        subtitulo="Historial transaccional de avisos y acontecimientos relevantes emitidos por Outbox."
+        icono={Bell}
+        acciones={
+          <button
+            type="button"
+            onClick={marcarTodasComoLeidas}
+            className="ds-btn-secondary"
+          >
+            <CheckCheck className="h-4 w-4 text-petroleo-700 dark:text-petroleo-600" aria-hidden="true" />
+            <span>Marcar todas como leídas</span>
+          </button>
+        }
+      />
 
       {/* Barra de Filtros */}
       <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
@@ -196,18 +201,18 @@ export default function PaginaNotificaciones() {
       </div>
 
       {/* Lista de Notificaciones */}
-      <div className="rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
+      <div className="ds-card overflow-hidden">
         {cargando ? (
-          <div className="flex h-64 items-center justify-center">
-            <div className="h-6 w-6 animate-spin rounded-full border-2 border-blue-600 border-t-transparent" />
+          <div className="p-4">
+            <EstadoCargaSkeleton filas={5} etiqueta="Cargando notificaciones..." />
           </div>
         ) : notificaciones.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-16 text-center">
-            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 dark:bg-slate-800">
-              <Bell className="h-6 w-6 text-slate-400" />
-            </div>
-            <p className="mt-3 text-sm font-semibold text-slate-900 dark:text-white">Sin notificaciones</p>
-            <p className="text-xs text-slate-500">No hay avisos que coincidan con los filtros seleccionados.</p>
+          <div className="p-4">
+            <EstadoVacio
+              icono={Bell}
+              titulo="Sin notificaciones"
+              descripcion="No hay avisos que coincidan con los filtros seleccionados."
+            />
           </div>
         ) : (
           <div className="divide-y divide-slate-100 dark:divide-slate-800">

@@ -124,6 +124,17 @@ export default function LayoutSistema({ children }: { children: React.ReactNode 
   const [menuUsuarioAbierto, setMenuUsuarioAbierto] = useState(false);
 
   useEffect(() => {
+    const manejarTeclaEscape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setPanelNotificacionesAbierto(false);
+        setMenuUsuarioAbierto(false);
+      }
+    };
+    window.addEventListener('keydown', manejarTeclaEscape);
+    return () => window.removeEventListener('keydown', manejarTeclaEscape);
+  }, []);
+
+  useEffect(() => {
     if (!cargando && !usuario) {
       router.replace('/iniciar-sesion');
     }
@@ -227,51 +238,87 @@ export default function LayoutSistema({ children }: { children: React.ReactNode 
     },
   ];
 
+  const rutaActualContexto = (() => {
+    const mapaRutas: Array<[string, string]> = [
+      ['/inicio', 'Inicio · Panel Operativo'],
+      ['/ingresos-egresos', 'M00 · Ingresos y Egresos'],
+      ['/gastos-usuarios', 'M01 · Gastos de Usuarios'],
+      ['/asistencia', 'M02 · Asistencia Laboral'],
+      ['/inventario-deposito', 'M03 · Depósito e Inventario'],
+      ['/acceso-deposito', 'M04 · Acceso al Depósito'],
+      ['/expedientes-sunat', 'M05 · Expedientes SUNAT'],
+      ['/archivo-documental', 'M06 · Archivo Documental'],
+      ['/pendientes/clave-sol', 'M07 · Clave SOL (Informativo)'],
+      ['/pendientes/simplificadas', 'M08 · Simplificadas (Informativo)'],
+      ['/notificaciones', 'Transversal · Centro de Avisos'],
+      ['/auditoria', 'Transversal · Auditoría Integral'],
+      ['/configuracion', 'Sistema · Configuración e IA'],
+      ['/perfil', 'Cuenta · Mi Perfil'],
+    ];
+    const coincidencia = mapaRutas.find(([prefijo]) => pathname.startsWith(prefijo));
+    return coincidencia ? coincidencia[1] : 'Sistema Operativo';
+  })();
+
   return (
-    <div className="flex min-h-screen bg-slate-50 dark:bg-slate-950">
+    <div className="flex min-h-screen bg-fondo text-foreground">
       {/* Backdrop móvil cuando la barra lateral está abierta en pantallas pequeñas */}
       {sidebarAbierto && (
         <div
           onClick={() => setSidebarAbierto(false)}
-          className="fixed inset-0 z-30 bg-slate-950/60 backdrop-blur-xs md:hidden"
+          className="fixed inset-0 z-30 bg-marino-950/60 backdrop-blur-xs md:hidden"
         />
       )}
 
-      {/* Sidebar */}
+      {/* Sidebar Corporativo V07 */}
       <aside
+        aria-label="Navegación principal del sistema"
         onMouseEnter={() => {
           if (!sidebarFijado) setSidebarHover(true);
         }}
         onMouseLeave={() => {
           if (!sidebarFijado) setSidebarHover(false);
         }}
-        className={`fixed inset-y-0 left-0 z-40 flex flex-col border-r border-slate-200 bg-white transition-all duration-300 dark:border-slate-800 dark:bg-slate-900 ${
-          sidebarEfectivoAbierto && !sidebarFijado ? 'shadow-2xl' : 'shadow-xl md:shadow-none'
+        style={{ backgroundColor: 'var(--ds-superficie-sidebar)' }}
+        className={`fixed inset-y-0 left-0 z-40 flex flex-col border-r border-border transition-all duration-200 ${
+          sidebarEfectivoAbierto && !sidebarFijado ? 'shadow-2xl' : 'shadow-lg md:shadow-none'
         } ${
           sidebarEfectivoAbierto ? 'w-64 translate-x-0' : '-translate-x-full md:translate-x-0 md:w-20'
         }`}
       >
         {/* Logo / Cabecera Sidebar Inteligente */}
-        <div className="flex h-16 items-center justify-between border-b border-slate-200 px-3.5 dark:border-slate-800">
-          <Link href="/inicio" className="flex items-center gap-2.5 overflow-hidden">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-600 font-bold text-white shadow-md shadow-blue-500/20">
+        <div className="flex h-16 items-center justify-between border-b border-border/80 px-3">
+          <Link href="/inicio" className="flex items-center gap-2.5 overflow-hidden rounded-lg px-0.5 py-1">
+            <div
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border text-xs font-extrabold tracking-tight text-white shadow-sm"
+              style={{
+                background: 'linear-gradient(135deg, var(--ds-navy-900) 0%, var(--ds-petroleo-700) 100%)',
+                borderColor: 'rgba(239, 177, 81, 0.55)',
+              }}
+            >
               LA
             </div>
             {sidebarEfectivoAbierto && (
-              <span className="truncate text-sm font-bold tracking-tight text-slate-900 dark:text-white">
-                Los Andes
-              </span>
+              <div className="min-w-0">
+                <span className="block truncate text-sm font-bold tracking-tight text-foreground leading-tight">
+                  Los Andes
+                </span>
+                <span className="block truncate text-[10px] font-semibold uppercase tracking-wider text-petroleo-700 dark:text-petroleo-600">
+                  Gestión Operativa
+                </span>
+              </div>
             )}
           </Link>
           <div className="flex items-center gap-1">
             {sidebarEfectivoAbierto && (
               <button
                 id="btnFijarSidebar"
+                type="button"
+                aria-pressed={sidebarFijado}
                 onClick={toggleFijarSidebar}
                 className={`rounded-lg p-1.5 transition ${
                   sidebarFijado
-                    ? 'text-blue-600 bg-blue-50 hover:bg-blue-100 dark:bg-blue-950/50 dark:text-blue-400'
-                    : 'text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-300'
+                    ? 'bg-petroleo-50 text-petroleo-800 hover:bg-petroleo-100 dark:bg-petroleo-100/40 dark:text-petroleo-600'
+                    : 'text-muted-foreground hover:bg-muted hover:text-foreground'
                 }`}
                 title={sidebarFijado ? 'Barra fijada (clic para desfijar)' : 'Fijar barra lateral permanente (⚐)'}
               >
@@ -280,8 +327,10 @@ export default function LayoutSistema({ children }: { children: React.ReactNode 
             )}
             <button
               id="btnAlternarSidebar"
+              type="button"
+              aria-expanded={sidebarEfectivoAbierto}
               onClick={alternarSidebar}
-              className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
+              className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
               title={sidebarEfectivoAbierto ? 'Contraer barra lateral (☰)' : 'Expandir barra lateral (☰)'}
             >
               <Menu className="h-5 w-5" />
@@ -290,22 +339,23 @@ export default function LayoutSistema({ children }: { children: React.ReactNode 
         </div>
 
         {/* Enlaces de Navegación */}
-        <div className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
+        <nav aria-label="Módulos del sistema" className="flex-1 space-y-1 overflow-y-auto px-2.5 py-3.5">
           <Link
             href="/inicio"
-            className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${
+            aria-current={pathname === '/inicio' ? 'page' : undefined}
+            className={`flex items-center gap-2.5 rounded-xl px-3 py-2 text-[13px] font-medium transition ${
               pathname === '/inicio'
-                ? 'bg-blue-600 text-white shadow-md shadow-blue-600/20'
-                : 'text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+                ? 'bg-[var(--color-acento)] text-white shadow-sm'
+                : 'text-foreground/85 hover:bg-muted hover:text-foreground'
             }`}
           >
-            <LayoutDashboard className="h-5 w-5 shrink-0" />
+            <LayoutDashboard className="h-4 w-4 shrink-0" />
             {sidebarEfectivoAbierto && <span>Inicio</span>}
           </Link>
 
           <div className="pt-3">
             {sidebarEfectivoAbierto && (
-              <p className="px-3 pb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+              <p className="px-3 pb-1.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
                 Módulos de Gestión
               </p>
             )}
@@ -317,24 +367,25 @@ export default function LayoutSistema({ children }: { children: React.ReactNode 
                 <Link
                   key={mod.codigo}
                   href={mod.ruta}
-                  className={`group relative flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition ${
+                  aria-current={activo ? 'page' : undefined}
+                  className={`group relative flex items-center gap-2.5 rounded-xl px-3 py-2 text-[13px] font-medium transition ${
                     activo
-                      ? 'bg-blue-600 text-white shadow-md shadow-blue-600/20'
-                      : 'text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+                      ? 'bg-[var(--color-acento)] text-white shadow-sm'
+                      : 'text-foreground/85 hover:bg-muted hover:text-foreground'
                   }`}
                   title={!sidebarEfectivoAbierto ? `${mod.codigo} ${mod.nombre}` : undefined}
                 >
-                  <Icono className="h-5 w-5 shrink-0" />
+                  <Icono className="h-4 w-4 shrink-0" />
                   {sidebarEfectivoAbierto && (
-                    <div className="flex flex-1 items-center justify-between overflow-hidden">
+                    <div className="flex flex-1 items-center justify-between gap-1.5 overflow-hidden">
                       <span className="truncate">{mod.nombre}</span>
                       <span
-                        className={`ml-2 rounded px-1.5 py-0.5 text-[9px] font-semibold uppercase ${
-                          mod.etapa === 'Sprint 1'
-                            ? 'bg-blue-100 text-blue-700 dark:bg-blue-900/60 dark:text-blue-300'
-                            : mod.etapa === 'Sprint 2'
-                            ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/60 dark:text-amber-300'
-                            : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
+                        className={`shrink-0 rounded px-1.5 py-0.5 text-[9px] font-bold uppercase ds-tabular ${
+                          activo
+                            ? 'bg-white/20 text-white'
+                            : mod.etapa === 'Pendiente'
+                            ? 'border border-dorado-400/50 bg-dorado-50 text-dorado-800 dark:bg-dorado-100/20 dark:text-dorado-400'
+                            : 'bg-muted text-muted-foreground'
                         }`}
                       >
                         {mod.codigo}
@@ -348,22 +399,23 @@ export default function LayoutSistema({ children }: { children: React.ReactNode 
 
           <div className="pt-3">
             {sidebarEfectivoAbierto && (
-              <p className="px-3 pb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+              <p className="px-3 pb-1.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
                 Transversales
               </p>
             )}
             <Link
               href="/notificaciones"
-              className={`flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition ${
+              aria-current={pathname === '/notificaciones' ? 'page' : undefined}
+              className={`flex items-center gap-2.5 rounded-xl px-3 py-2 text-[13px] font-medium transition ${
                 pathname === '/notificaciones'
-                  ? 'bg-blue-600 text-white'
-                  : 'text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+                  ? 'bg-[var(--color-acento)] text-white shadow-sm'
+                  : 'text-foreground/85 hover:bg-muted hover:text-foreground'
               }`}
             >
               <div className="relative">
-                <Bell className="h-5 w-5 shrink-0" />
+                <Bell className="h-4 w-4 shrink-0" />
                 {contadorNoLeidas > 0 && (
-                  <span className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-red-600 text-[10px] font-bold text-white">
+                  <span className="absolute -right-1.5 -top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-red-600 text-[9px] font-bold text-white ds-tabular">
                     {contadorNoLeidas > 9 ? '9+' : contadorNoLeidas}
                   </span>
                 )}
@@ -373,17 +425,18 @@ export default function LayoutSistema({ children }: { children: React.ReactNode 
 
             <Link
               href="/auditoria"
-              className={`flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition ${
+              aria-current={pathname.startsWith('/auditoria') ? 'page' : undefined}
+              className={`flex items-center gap-2.5 rounded-xl px-3 py-2 text-[13px] font-medium transition ${
                 pathname.startsWith('/auditoria')
-                  ? 'bg-blue-600 text-white'
-                  : 'text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+                  ? 'bg-[var(--color-acento)] text-white shadow-sm'
+                  : 'text-foreground/85 hover:bg-muted hover:text-foreground'
               }`}
             >
-              <History className="h-5 w-5 shrink-0" />
+              <History className="h-4 w-4 shrink-0" />
               {sidebarEfectivoAbierto && <span>Auditoría Integral</span>}
             </Link>
           </div>
-        </div>
+        </nav>
 
         {/* Pie de Sidebar */}
         <div className="border-t border-slate-200 p-3 dark:border-slate-800">
@@ -415,33 +468,45 @@ export default function LayoutSistema({ children }: { children: React.ReactNode 
         }`}
       >
         {/* Cabecera Superior */}
-        <header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-slate-200 bg-white/90 px-4 md:px-6 backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/90">
-          {/* Botón hamburguesa móvil + Selector de Organización */}
-          <div className="flex items-center gap-3">
+        <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-3 border-b border-border bg-card/90 px-4 md:px-6 backdrop-blur-md">
+          {/* Botón hamburguesa móvil + Organización y Contexto */}
+          <div className="flex min-w-0 items-center gap-3">
             <button
+              type="button"
               onClick={() => setSidebarAbierto(!sidebarAbierto)}
-              className="md:hidden rounded-xl border border-slate-200 p-2 text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800 shadow-2xs"
+              aria-expanded={sidebarAbierto}
+              className="md:hidden rounded-xl border border-border p-2 text-muted-foreground hover:bg-muted hover:text-foreground shadow-2xs"
               title="Abrir menú de navegación"
             >
               <Menu className="h-5 w-5" />
             </button>
-            <Building2 className="h-5 w-5 text-slate-400 shrink-0" />
-            <div className="flex flex-col truncate max-w-[170px] sm:max-w-xs md:max-w-none">
-              <span className="truncate text-xs font-semibold text-slate-900 dark:text-white">
-                {organizacionActiva?.razonSocial || 'Los Andes de América'}
-              </span>
-              <span className="truncate text-[10px] text-slate-500">
-                RUC: {organizacionActiva?.ruc || 'N/D'} · {(organizacionActiva?.roles || usuario?.roles || ['Administrador']).join(', ')}
+            <Building2 className="hidden sm:block h-5 w-5 text-petroleo-700 dark:text-petroleo-600 shrink-0" aria-hidden="true" />
+            <div className="flex min-w-0 flex-col max-w-[180px] sm:max-w-xs md:max-w-md">
+              <div className="flex items-center gap-2 truncate">
+                <span className="truncate text-xs font-bold text-foreground">
+                  {organizacionActiva?.razonSocial || 'Los Andes de América'}
+                </span>
+                <span
+                  data-testid="shell-context-breadcrumb"
+                  className="hidden lg:inline-flex shrink-0 items-center rounded-md border border-petroleo-700/20 bg-petroleo-50 px-2 py-0.5 text-[10px] font-semibold text-petroleo-800 dark:border-petroleo-600/30 dark:bg-petroleo-100/30 dark:text-petroleo-600"
+                >
+                  {rutaActualContexto}
+                </span>
+              </div>
+              <span className="truncate text-[10px] text-muted-foreground ds-tabular">
+                RUC: {organizacionActiva?.ruc || 'N/D'} · {(organizacionActiva?.roles || usuario?.roles || ['Operador']).join(', ')}
               </span>
             </div>
           </div>
 
           {/* Acciones de Cabecera */}
-          <div className="flex items-center gap-3">
+          <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
             {/* Selector de Tema */}
             <button
+              type="button"
               onClick={() => setTema(temaEfectivo === 'oscuro' ? 'claro' : 'oscuro')}
-              className="rounded-xl border border-slate-200 p-2 text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800"
+              aria-label="Cambiar tema"
+              className="rounded-xl border border-border p-2 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
               title="Cambiar tema"
             >
               {temaEfectivo === 'oscuro' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
@@ -450,13 +515,19 @@ export default function LayoutSistema({ children }: { children: React.ReactNode 
             {/* Campana de Notificaciones con Drawer */}
             <div className="relative">
               <button
-                onClick={() => setPanelNotificacionesAbierto(!panelNotificacionesAbierto)}
-                className="relative rounded-xl border border-slate-200 p-2 text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800"
+                type="button"
+                aria-expanded={panelNotificacionesAbierto}
+                aria-haspopup="true"
+                onClick={() => {
+                  setMenuUsuarioAbierto(false);
+                  setPanelNotificacionesAbierto(!panelNotificacionesAbierto);
+                }}
+                className="relative rounded-xl border border-border p-2 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
                 title="Notificaciones"
               >
                 <Bell className="h-4 w-4" />
                 {contadorNoLeidas > 0 && (
-                  <span className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-red-600 text-[10px] font-bold text-white shadow-sm">
+                  <span className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-red-600 text-[10px] font-bold text-white shadow-sm ds-tabular">
                     {contadorNoLeidas}
                   </span>
                 )}
@@ -464,15 +535,15 @@ export default function LayoutSistema({ children }: { children: React.ReactNode 
 
               {/* Panel Dropdown de Notificaciones */}
               {panelNotificacionesAbierto && (
-                <div className="absolute right-0 mt-2 w-80 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xl dark:border-slate-800 dark:bg-slate-900">
-                  <div className="flex items-center justify-between border-b border-slate-100 pb-3 dark:border-slate-800">
-                    <span className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white">
+                <div className="absolute right-0 mt-2 w-80 rounded-2xl border border-border bg-popover p-4 shadow-2xl">
+                  <div className="flex items-center justify-between border-b border-border/80 pb-3">
+                    <span className="text-xs font-bold uppercase tracking-wider text-foreground ds-tabular">
                       Avisos Recientes ({contadorNoLeidas} no leídos)
                     </span>
                     <Link
                       href="/notificaciones"
                       onClick={() => setPanelNotificacionesAbierto(false)}
-                      className="text-xs font-medium text-blue-600 hover:underline dark:text-blue-400"
+                      className="text-xs font-semibold text-petroleo-700 hover:underline dark:text-petroleo-600"
                     >
                       Ver todos
                     </Link>
@@ -480,27 +551,27 @@ export default function LayoutSistema({ children }: { children: React.ReactNode 
 
                   <div className="mt-3 space-y-2 max-h-72 overflow-y-auto">
                     {ultimasNotificaciones.length === 0 ? (
-                      <p className="py-6 text-center text-xs text-slate-400">Sin notificaciones recientes</p>
+                      <p className="py-6 text-center text-xs text-muted-foreground">Sin notificaciones recientes</p>
                     ) : (
                       ultimasNotificaciones.map((n) => (
                         <div
                           key={n.id}
                           className={`rounded-xl p-2.5 text-xs transition ${
                             n.estaLeida
-                              ? 'bg-slate-50 dark:bg-slate-800/40'
-                              : 'border border-blue-200 bg-blue-50/70 dark:border-blue-900/50 dark:bg-blue-950/40'
+                              ? 'bg-muted/60'
+                              : 'border border-petroleo-700/20 bg-petroleo-50/70 dark:border-petroleo-600/30 dark:bg-petroleo-100/20'
                           }`}
                         >
-                          <div className="flex items-center justify-between">
-                            <span className="font-semibold text-slate-900 dark:text-white">{n.titulo}</span>
-                            <span className="text-[10px] text-slate-400">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-semibold text-foreground">{n.titulo}</span>
+                            <span className="shrink-0 text-[10px] text-muted-foreground ds-tabular">
                               {new Date(n.fechaEntrega).toLocaleTimeString('es-PE', {
                                 hour: '2-digit',
                                 minute: '2-digit',
                               })}
                             </span>
                           </div>
-                          <p className="mt-1 text-slate-600 dark:text-slate-400 line-clamp-2">{n.mensaje}</p>
+                          <p className="mt-1 text-muted-foreground line-clamp-2">{n.mensaje}</p>
                         </div>
                       ))
                     )}
@@ -512,37 +583,50 @@ export default function LayoutSistema({ children }: { children: React.ReactNode 
             {/* Menú de Usuario / Salir */}
             <div className="relative">
               <button
-                onClick={() => setMenuUsuarioAbierto(!menuUsuarioAbierto)}
-                className="flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:text-slate-200 dark:hover:bg-slate-800"
+                type="button"
+                aria-expanded={menuUsuarioAbierto}
+                aria-haspopup="menu"
+                onClick={() => {
+                  setPanelNotificacionesAbierto(false);
+                  setMenuUsuarioAbierto(!menuUsuarioAbierto);
+                }}
+                className="flex items-center gap-2 rounded-xl border border-border px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-muted transition-colors"
               >
                 <span>{(usuario?.nombreCompleto || 'Usuario').split(' ')[0]}</span>
-                <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
+                <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
               </button>
 
               {menuUsuarioAbierto && (
-                <div className="absolute right-0 mt-2 w-48 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-800 dark:bg-slate-900">
+                <div
+                  role="menu"
+                  className="absolute right-0 mt-2 w-48 rounded-xl border border-border bg-popover p-1.5 shadow-xl"
+                >
                   <Link
                     href="/perfil"
+                    role="menuitem"
                     onClick={() => setMenuUsuarioAbierto(false)}
-                    className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+                    className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-foreground hover:bg-muted"
                   >
-                    <User className="h-4 w-4" />
+                    <User className="h-4 w-4 text-muted-foreground" />
                     Mi Perfil
                   </Link>
                   <Link
                     href="/configuracion"
+                    role="menuitem"
                     onClick={() => setMenuUsuarioAbierto(false)}
-                    className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+                    className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-foreground hover:bg-muted"
                   >
-                    <Settings className="h-4 w-4" />
+                    <Settings className="h-4 w-4 text-muted-foreground" />
                     Configuración
                   </Link>
                   <button
+                    type="button"
+                    role="menuitem"
                     onClick={() => {
                       setMenuUsuarioAbierto(false);
                       cerrarSesion();
                     }}
-                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-red-600 hover:bg-red-50 dark:hover:bg-red-950/50"
+                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/50"
                   >
                     <LogOut className="h-4 w-4" />
                     Cerrar Sesión
@@ -554,7 +638,9 @@ export default function LayoutSistema({ children }: { children: React.ReactNode 
         </header>
 
         {/* Contenido Dinámico */}
-        <main className="flex-1 p-6 lg:p-8">{children}</main>
+        <main className={`flex-1 ${pathname.startsWith('/inventario-deposito') ? 'p-3 lg:p-4' : 'p-5 lg:p-7'}`}>
+          {children}
+        </main>
       </div>
     </div>
   );

@@ -496,7 +496,7 @@ export function VisorPdfModal({ abierto, archivo, onCerrar }: VisorPdfModalProps
                       type="file"
                       accept="application/pdf"
                       onChange={handleSeleccionarArchivo}
-                      className="w-full text-xs text-slate-500 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-blue-700 dark:file:bg-blue-950 dark:file:text-blue-300 hover:file:bg-blue-100 cursor-pointer border border-slate-300 dark:border-slate-700 rounded-xl p-1 bg-white dark:bg-slate-950"
+                      className="w-full text-xs text-slate-700 dark:text-slate-200 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-petroleo-50 file:text-petroleo-800 dark:file:bg-petroleo-100/40 dark:file:text-petroleo-600 hover:file:bg-petroleo-100 cursor-pointer border border-border rounded-xl p-1 bg-card"
                       required
                     />
                     {nuevoArchivoPdf && (

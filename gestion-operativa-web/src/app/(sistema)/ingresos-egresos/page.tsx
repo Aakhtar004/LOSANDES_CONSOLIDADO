@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useTransition } from 'react';
 import { ClienteApi } from '@/compartido/cliente-api';
+import { CabeceraPagina } from '@/compartido/componentes/cabecera-pagina';
 import {
   DollarSign,
   TrendingUp,
@@ -396,47 +397,42 @@ export default function PaginaIngresosEgresos() {
 
   return (
     <div className="space-y-6 pb-12">
-      {/* Header */}
-      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="rounded bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
-              M00
-            </span>
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
-              Ingresos y Egresos (Finanzas)
-            </h1>
-          </div>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
-            Control de cuentas bancarias, caja chica, facturación comercial, cobros y traspasos operativos.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <button
-            onClick={cargarDatos}
-            disabled={cargando}
-            className="flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-          >
-            <RefreshCw className={`h-4 w-4 ${cargando ? 'animate-spin' : ''}`} />
-            Sincronizar
-          </button>
-          <button
-            onClick={() => setTabActiva('nuevo_movimiento')}
-            className="flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-emerald-500"
-          >
-            <Plus className="h-4 w-4" />
-            Nuevo Movimiento
-          </button>
-          <button
-            onClick={() => setTabActiva('transferencia')}
-            className="flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-blue-500"
-          >
-            <ArrowRightLeft className="h-4 w-4" />
-            Transferencia
-          </button>
-        </div>
-      </div>
+      {/* Header V07 */}
+      <CabeceraPagina
+        codigoModulo="M00"
+        titulo="Ingresos y Egresos (Finanzas)"
+        subtitulo="Control de cuentas bancarias, caja chica, facturación comercial, cobros y traspasos operativos."
+        icono={DollarSign}
+        acciones={
+          <>
+            <button
+              type="button"
+              onClick={cargarDatos}
+              disabled={cargando}
+              className="ds-btn-secondary"
+            >
+              <RefreshCw className={`h-4 w-4 ${cargando ? 'animate-spin' : ''}`} aria-hidden="true" />
+              <span>Sincronizar</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setTabActiva('nuevo_movimiento')}
+              className="ds-btn-primary"
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              <span>Nuevo Movimiento</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setTabActiva('transferencia')}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-petroleo-700/25 bg-petroleo-50 px-3.5 py-2 text-xs font-semibold text-petroleo-800 hover:bg-petroleo-100 dark:border-petroleo-600/35 dark:bg-petroleo-100/30 dark:text-petroleo-600"
+            >
+              <ArrowRightLeft className="h-4 w-4" aria-hidden="true" />
+              <span>Transferencia</span>
+            </button>
+          </>
+        }
+      />
 
       {/* Alertas */}
       {mensajeExito && (
@@ -463,7 +459,7 @@ export default function PaginaIngresosEgresos() {
             </div>
           </div>
           <div className="mt-3">
-            <span className="text-2xl font-extrabold text-slate-900 dark:text-white">
+            <span className="text-2xl font-extrabold text-foreground ds-tabular">
               S/. {(resumen?.saldoTotalPEN ?? 0).toLocaleString('es-PE', { minimumFractionDigits: 2 })}
             </span>
           </div>
@@ -478,7 +474,7 @@ export default function PaginaIngresosEgresos() {
             </div>
           </div>
           <div className="mt-3">
-            <span className="text-2xl font-extrabold text-slate-900 dark:text-white">
+            <span className="text-2xl font-extrabold text-foreground ds-tabular">
               $ {(resumen?.saldoTotalUSD ?? 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}
             </span>
           </div>
@@ -493,7 +489,7 @@ export default function PaginaIngresosEgresos() {
             </div>
           </div>
           <div className="mt-3">
-            <span className="text-2xl font-extrabold text-slate-900 dark:text-white">{cuentas.length}</span>
+            <span className="text-2xl font-extrabold text-foreground ds-tabular">{cuentas.length}</span>
           </div>
           <p className="mt-1 text-xs text-slate-500">Bancos y Cajas Chicas operativas</p>
         </div>
@@ -506,7 +502,7 @@ export default function PaginaIngresosEgresos() {
             </div>
           </div>
           <div className="mt-3">
-            <span className="text-2xl font-extrabold text-slate-900 dark:text-white">{movimientos.length}</span>
+            <span className="text-2xl font-extrabold text-foreground ds-tabular">{movimientos.length}</span>
           </div>
           <p className="mt-1 text-xs text-slate-500">Historial transaccional auditado</p>
         </div>

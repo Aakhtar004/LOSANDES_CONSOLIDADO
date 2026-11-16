@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useTransition } from 'react';
 import { ClienteApi } from '@/compartido/cliente-api';
+import { CabeceraPagina } from '@/compartido/componentes/cabecera-pagina';
 import { useAutenticacion } from '@/proveedores/proveedor-autenticacion';
 import {
   CalendarCheck,
@@ -275,33 +276,24 @@ export default function PaginaAsistenciaLaboral() {
 
   return (
     <div className="space-y-6 pb-12">
-      {/* Header */}
-      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="rounded bg-indigo-100 px-2 py-0.5 text-xs font-bold text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300">
-              M02
-            </span>
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
-              Control de Asistencia y Turnos
-            </h1>
-          </div>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
-            Marcación de jornadas laborales en almacén, tolerancia de ingreso, turnos rotativos y excepciones.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2">
+      {/* Header V07 */}
+      <CabeceraPagina
+        codigoModulo="M02"
+        titulo="Control de Asistencia y Turnos"
+        subtitulo="Marcación de jornadas laborales en almacén, tolerancia de ingreso, turnos rotativos y excepciones."
+        icono={CalendarCheck}
+        acciones={
           <button
+            type="button"
             onClick={cargarDatos}
             disabled={cargando}
-            className="flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+            className="ds-btn-secondary"
           >
-            <RefreshCw className={`h-4 w-4 ${cargando ? 'animate-spin' : ''}`} />
-            Sincronizar
+            <RefreshCw className={`h-4 w-4 ${cargando ? 'animate-spin' : ''}`} aria-hidden="true" />
+            <span>Sincronizar</span>
           </button>
-        </div>
-      </div>
+        }
+      />
 
       {/* Alertas */}
       {mensajeExito && (
@@ -321,13 +313,19 @@ export default function PaginaAsistenciaLaboral() {
       {/* Estación de Marcación Rápida y Reloj */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
         {/* Tarjeta de Marcación en Vivo */}
-        <div className="flex flex-col justify-between rounded-2xl border border-indigo-100 bg-gradient-to-br from-slate-900 to-indigo-950 p-6 text-white shadow-md lg:col-span-2">
+        <div
+          className="flex flex-col justify-between rounded-2xl border p-6 text-white shadow-md lg:col-span-2 ds-tabular"
+          style={{
+            background: 'linear-gradient(135deg, var(--ds-navy-950) 0%, var(--ds-petroleo-800) 100%)',
+            borderColor: 'rgba(239, 177, 81, 0.35)',
+          }}
+        >
           <div>
             <div className="flex items-center justify-between">
-              <span className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-indigo-300">
-                <Clock className="h-4 w-4" /> Reloj Oficial Depósito Lurín
+              <span className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-dorado-400">
+                <Clock className="h-4 w-4" aria-hidden="true" /> Reloj Oficial Depósito Lurín
               </span>
-              <span className="rounded-full bg-indigo-500/20 px-2.5 py-0.5 text-xs font-semibold text-indigo-200">
+              <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-xs font-semibold text-slate-100">
                 {new Date().toLocaleDateString('es-PE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
               </span>
             </div>

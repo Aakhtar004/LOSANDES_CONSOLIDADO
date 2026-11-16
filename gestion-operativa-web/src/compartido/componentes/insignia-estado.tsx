@@ -10,7 +10,73 @@ import {
   RotateCcw,
   Clock,
   User,
+  Info,
+  ShieldCheck,
 } from 'lucide-react';
+
+export type VarianteEstadoSemantico =
+  | 'exito'
+  | 'advertencia'
+  | 'error'
+  | 'info'
+  | 'neutro'
+  | 'petroleo'
+  | 'dorado';
+
+export interface InsigniaEstadoSemanticoProps {
+  variante: VarianteEstadoSemantico;
+  etiqueta: string;
+  icono?: React.ElementType;
+  className?: string;
+}
+
+const ESTILOS_SEMANTICOS: Record<VarianteEstadoSemantico, string> = {
+  exito:
+    'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800/70 dark:bg-emerald-950/60 dark:text-emerald-300',
+  advertencia:
+    'border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-800/70 dark:bg-amber-950/60 dark:text-amber-300',
+  error:
+    'border-red-200 bg-red-50 text-red-800 dark:border-red-800/70 dark:bg-red-950/60 dark:text-red-300',
+  info:
+    'border-blue-200 bg-blue-50 text-blue-800 dark:border-blue-800/70 dark:bg-blue-950/60 dark:text-blue-300',
+  neutro:
+    'border-slate-200 bg-slate-100 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300',
+  petroleo:
+    'border-petroleo-700/20 bg-petroleo-50 text-petroleo-800 dark:border-petroleo-600/30 dark:bg-petroleo-100/40 dark:text-petroleo-600',
+  dorado:
+    'border-dorado-400/50 bg-dorado-50 text-dorado-800 dark:border-dorado-600/40 dark:bg-dorado-100/30 dark:text-dorado-400',
+};
+
+/**
+ * Badge semántico accesible (siempre comunica estado mediante ícono o marca visual + texto).
+ */
+export function InsigniaEstadoSemantico({
+  variante,
+  etiqueta,
+  icono: IconoPersonalizado,
+  className = '',
+}: InsigniaEstadoSemanticoProps) {
+  const IconoPorDefecto =
+    variante === 'exito'
+      ? CheckCircle2
+      : variante === 'advertencia' || variante === 'dorado'
+      ? AlertCircle
+      : variante === 'error'
+      ? AlertTriangle
+      : variante === 'petroleo'
+      ? ShieldCheck
+      : Info;
+  const Icono = IconoPersonalizado || IconoPorDefecto;
+
+  return (
+    <span
+      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ds-tabular ${ESTILOS_SEMANTICOS[variante]} ${className}`}
+    >
+      <Icono className="h-3 w-3 shrink-0" aria-hidden="true" />
+      <span>{etiqueta}</span>
+    </span>
+  );
+}
 
 export type EstadoOperacion =
   | 'inactivo'

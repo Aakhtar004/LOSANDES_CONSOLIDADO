@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { ClienteApi } from '@/compartido/cliente-api';
+import { CabeceraPagina } from '@/compartido/componentes/cabecera-pagina';
 import { useAutenticacion } from '@/proveedores/proveedor-autenticacion';
 import {
   ShieldAlert,
@@ -326,57 +327,51 @@ export default function PaginaControlAcceso() {
 
   return (
     <div className="space-y-6">
-      {/* Encabezado Principal */}
-      <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="rounded bg-blue-100 px-2 py-0.5 text-xs font-semibold text-blue-800 dark:bg-blue-900/40 dark:text-blue-300">
-              M04 · Sprint 1
-            </span>
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
-              Control de Acceso al Depósito y Garita
-            </h1>
-          </div>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            Registro en tiempo real de personas, vehículos, autorizaciones de seguridad y bitácora de garita.
-          </p>
-        </div>
+      {/* Encabezado Principal V07 */}
+      <CabeceraPagina
+        codigoModulo="M04"
+        titulo="Control de Acceso al Depósito y Garita"
+        subtitulo="Registro en tiempo real de personas, vehículos, autorizaciones de seguridad y bitácora de garita."
+        icono={ShieldAlert}
+        acciones={
+          <>
+            <div className="flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-1.5 shadow-xs">
+              <Building2 className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+              <select
+                aria-label="Filtrar accesos por almacén"
+                value={almacenSeleccionado}
+                onChange={(e) => setAlmacenSeleccionado(e.target.value)}
+                className="bg-transparent text-xs font-semibold text-foreground focus:outline-none"
+              >
+                <option value="">Todos los Almacenes</option>
+                {almacenes.map((alm) => (
+                  <option key={alm.id} value={alm.id}>
+                    {alm.codigo} - {alm.nombre}
+                  </option>
+                ))}
+              </select>
+            </div>
 
-        <div className="flex flex-wrap items-center gap-3">
-          {/* Selector de Almacén */}
-          <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-1.5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-            <Building2 className="h-4 w-4 text-slate-500" />
-            <select
-              value={almacenSeleccionado}
-              onChange={(e) => setAlmacenSeleccionado(e.target.value)}
-              className="bg-transparent text-sm font-medium text-slate-900 focus:outline-none dark:text-white"
+            <button
+              type="button"
+              onClick={cargarDatos}
+              className="ds-btn-secondary"
             >
-              <option value="">Todos los Almacenes</option>
-              {almacenes.map((alm) => (
-                <option key={alm.id} value={alm.id}>
-                  {alm.codigo} - {alm.nombre}
-                </option>
-              ))}
-            </select>
-          </div>
+              <RefreshCw className={`h-4 w-4 ${cargando ? 'animate-spin' : ''}`} aria-hidden="true" />
+              <span>Actualizar</span>
+            </button>
 
-          <button
-            onClick={cargarDatos}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
-          >
-            <RefreshCw className={`h-4 w-4 ${cargando ? 'animate-spin' : ''}`} />
-            Actualizar
-          </button>
-
-          <button
-            onClick={() => setModalIngreso(true)}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-emerald-500"
-          >
-            <LogIn className="h-4 w-4" />
-            Registrar Ingreso
-          </button>
-        </div>
-      </div>
+            <button
+              type="button"
+              onClick={() => setModalIngreso(true)}
+              className="ds-btn-primary"
+            >
+              <LogIn className="h-4 w-4" aria-hidden="true" />
+              <span>Registrar Ingreso</span>
+            </button>
+          </>
+        }
+      />
 
       {/* Alertas */}
       {error && (

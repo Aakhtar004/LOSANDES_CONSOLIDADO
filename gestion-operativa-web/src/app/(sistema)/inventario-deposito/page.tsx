@@ -4780,7 +4780,7 @@ function ContenidoInventarioDeposito() {
                         }}
                       >
                         {/* Badge con N° de Ingreso, Zona y Producto */}
-                        <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-900/95 dark:bg-slate-800/95 text-white text-[11px] font-bold shadow-2xl border-2 border-blue-400 backdrop-blur-sm whitespace-nowrap mb-1 animate-bounce duration-1000">
+                        <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-marino-900/95 dark:bg-marino-800/95 text-white text-[11px] font-bold shadow-2xl border-2 border-blue-400 backdrop-blur-sm whitespace-nowrap mb-1 transition-all duration-200">
                           <span className="flex h-2 w-2 relative">
                             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"></span>
                             <span className="relative inline-flex rounded-full h-2 w-2 bg-blue-500"></span>
@@ -8075,40 +8075,40 @@ function ContenidoInventarioDeposito() {
       {/* ==================================================================== */}
       <style jsx global>{`
         :root {
-          --ink: #19263b;
-          --secondary: #62728b;
-          --muted: #8d9aaf;
-          --line: #e1e8f3;
-          --surface: #fff;
-          --background: #f3f6fc;
-          --navy: #142340;
-          --blue: #2863e6;
-          --blue-deep: #184cbf;
-          --softblue: #eaf0ff;
-          --green: #06986e;
-          --lightgreen: #e5f9f1;
-          --red: #dc5060;
-          --lightred: #fff0f1;
-          --purple: #8559e7;
-          --lightpurple: #f2eaff;
-          --amber: #b77e12;
-          --lightamber: #fff6e5;
+          --ink: #0f172a;
+          --secondary: #475569;
+          --muted: #64748b;
+          --line: #cbd5e1;
+          --surface: #ffffff;
+          --background: #f4f7fb;
+          --navy: #0f1d35;
+          --blue: #0f4c81;
+          --blue-deep: #0a3958;
+          --softblue: #eef6fc;
+          --green: #0e5a7a;
+          --lightgreen: #e0f2fe;
+          --red: #dc2626;
+          --lightred: #fef2f2;
+          --purple: #7c3aed;
+          --lightpurple: #f3e8ff;
+          --amber: #b45309;
+          --lightamber: #fffbeb;
           --radius: 14px;
-          --shadow: 0 1px 2px rgba(19, 39, 79, 0.04), 0 12px 32px rgba(19, 39, 79, 0.045);
+          --shadow: 0 1px 2px rgba(15, 29, 53, 0.05), 0 8px 24px rgba(15, 29, 53, 0.045);
         }
 
         .dark {
-          --ink: #f1f5f9;
+          --ink: #f8fafc;
           --secondary: #94a3b8;
           --muted: #64748b;
-          --line: #334155;
-          --surface: #1e293b;
-          --background: #0f172a;
-          --softblue: #1e3a8a;
+          --line: #2d3b52;
+          --surface: #111827;
+          --background: #090e1a;
+          --softblue: #0c2b44;
           --lightgreen: #064e3b;
-          --lightred: #7f1d1d;
+          --lightred: #450a0a;
           --lightpurple: #4c1d95;
-          --lightamber: #78350f;
+          --lightamber: #451a03;
           --shadow: 0 4px 20px rgba(0, 0, 0, 0.35);
         }
 
@@ -8118,7 +8118,7 @@ function ContenidoInventarioDeposito() {
           flex-direction: column;
           color: var(--ink);
           background: var(--background);
-          font-family: Inter, ui-sans-serif, system-ui, -apple-system, sans-serif;
+          font-family: var(--ds-font-sans, 'Segoe UI Variable', 'Segoe UI', system-ui, -apple-system, sans-serif);
         }
 
         .workflow-head {
@@ -8269,18 +8269,26 @@ function ContenidoInventarioDeposito() {
           color: #94a3b8;
         }
         .workflow-tab.active {
-          background: #2863e6;
+          background: #0f4c81;
           color: white !important;
-          box-shadow: 0 3px 10px rgba(40, 99, 230, 0.3);
+          box-shadow: 0 3px 10px rgba(15, 76, 129, 0.28);
         }
         .workflow-tab[data-v='ingresos'].active {
-          background: #05966f;
+          background: #0e5a7a;
         }
         .workflow-tab[data-v='cad'].active {
-          background: #c17d1f;
+          background: #b45309;
+        }
+        .workflow-tab:focus-visible,
+        .btn:focus-visible,
+        .tool:focus-visible,
+        .field-select:focus-visible {
+          outline: 2px solid var(--blue);
+          outline-offset: 2px;
         }
         .workflow-tab .tabcount {
-          font: 750 11px/1 ui-monospace, Consolas, monospace;
+          font: 750 11px/1 var(--ds-font-mono, ui-monospace, Consolas, monospace);
+          font-variant-numeric: tabular-nums;
           border-radius: 7px;
           padding: 5px 6px;
           background: rgba(255, 255, 255, 0.25);
@@ -8342,13 +8350,19 @@ function ContenidoInventarioDeposito() {
           background: #334155;
         }
         .btn.primary {
-          background: #2666e8;
-          border-color: #2666e8;
+          background: #0f4c81;
+          border-color: #0f4c81;
           color: #fff !important;
-          box-shadow: 0 4px 9px rgba(38, 102, 232, 0.25);
+          box-shadow: 0 4px 9px rgba(15, 76, 129, 0.22);
         }
         .btn.primary:hover:not(:disabled) {
-          background: #1756da;
+          background: #0a3958;
+        }
+        .zoom-label,
+        .warehouse-count,
+        .v5-floor-tag,
+        .v3-table td {
+          font-variant-numeric: tabular-nums;
         }
         .btn.warning {
           background: #fff9ef;
@@ -8748,7 +8762,7 @@ function ContenidoInventarioDeposito() {
         .v4-table-main {
           padding: 0;
           overflow: hidden;
-          margin: 18px 18px 30px;
+          margin: 14px 6px 24px;
         }
         .v4-table-top {
           display: flex;
@@ -8818,17 +8832,16 @@ function ContenidoInventarioDeposito() {
           border-collapse: collapse;
           width: 100%;
           text-align: left;
-          font-size: 12px;
-          min-width: 950px;
+          font-size: 11.5px;
         }
         .v3-table th {
-          padding: 13px 15px;
-          background: #f7f9fd;
-          color: #718097;
+          padding: 10px 7px;
+          background: #f4f7fb;
+          color: #475569;
           text-transform: uppercase;
-          letter-spacing: 0.55px;
+          letter-spacing: 0.35px;
           font-size: 10px;
-          font-weight: 850;
+          font-weight: 800;
           border-bottom: 1px solid var(--line);
           position: sticky;
           top: 0;
@@ -8839,8 +8852,8 @@ function ContenidoInventarioDeposito() {
           color: #94a3b8;
         }
         .v3-table td {
-          padding: 12px 15px;
-          border-bottom: 1px solid #edf1f6;
+          padding: 9px 7px;
+          border-bottom: 1px solid #e2e8f0;
           vertical-align: middle;
         }
         .dark .v3-table td {
@@ -8884,17 +8897,19 @@ function ContenidoInventarioDeposito() {
         }
         .row-actions {
           display: flex;
-          gap: 5px;
+          flex-wrap: wrap;
+          gap: 4px;
         }
         .row-actions button {
           border: 1px solid #ccdcf7;
           border-radius: 7px;
-          color: #2b61bb;
-          background: #eef4ff;
+          color: #0f4c81;
+          background: #eef6fc;
           cursor: pointer;
           font-weight: 700;
-          padding: 7px 10px;
-          font-size: 11px;
+          padding: 5px 8px;
+          font-size: 10.5px;
+          white-space: nowrap;
         }
         .dark .row-actions button {
           background: #1e3a8a;
@@ -9952,7 +9967,6 @@ function ContenidoInventarioDeposito() {
           .v4-work-layout,
           .floating-panel-toggle,
           .animacion-respiracion-mercancia,
-          .animate-bounce,
           .animate-ping,
           .animate-pulse {
             animation: none !important;
