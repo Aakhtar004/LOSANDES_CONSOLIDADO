@@ -17,7 +17,7 @@
 3. **Auditoría de Consultas en M06 (`archivo.repositorio.ts`):** 20/20 filas visibles con identificadores 100% únicos (sin duplicados); filtro Salida Completa con 20 filas y 20 iconos rojos únicos; filtro Salida Parcial con 4 filas e iconos duales; búsqueda por documento y cliente plenamente operativas; y regla permanente de **0 tarjetas KPI** estrictamente cumplida.
 4. **Auditoría Impeccable:** Ejecutado `impeccable.cmd doctor --json`. Configuración de hooks resuelta mediante `impeccable.cmd hooks off` (`.impeccable/config.json`) manteniendo telemetría inactiva y cero ganchos automáticos destructivos.
 5. **Recorrido Operativo E2E de 14 Pasos:** Validado de principio a fin en Chromium con tiempos reales (todos < 1.05s): Inicio (1040ms), Abrir M03 (412ms), Enfocar SC (267ms), Zoom In/Out (383ms), Pan/Scroll (127ms), P1/P2/P1 (347ms), GPS Ingreso (653ms), Tab Ingresos (87ms), Historial Ingreso (234ms), Abrir M06 (67ms), Filtrar M06 (364ms), Ficha Documental (79ms), Visor PDF (277ms) y Retorno a M03 (282ms).
-6. **Veredicto Técnico Final:** **APTO PARA PUBLICAR**. Se preserva la rama local `perf/ui-ux-fluidez-sistema-v08` a la espera de autorización expresa para el `git push`.
+6. **Veredicto Técnico Final:** **APTO PARA PUBLICAR**. Autorizada y ejecutada la publicación exclusiva de `perf/ui-ux-fluidez-sistema-v08` en el repositorio remoto GitHub.
 
 ---
 
