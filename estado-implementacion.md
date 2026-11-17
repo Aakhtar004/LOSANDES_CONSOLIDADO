@@ -2,7 +2,7 @@
 
 **Última actualización:** 17 de noviembre de 2026
 **Rama activa:** `perf/ui-ux-fluidez-sistema-v08` (creada desde `0d62a10`, continuidad sobre HAL-069)
-**Fase actual:** **FASE PERFORMANCE & OPERATIONAL UX V08 (`HAL-070`) COMPLETADA Y CERTIFICADA AL 100% (**173/173 tests APROBADOS, 0 FALLIDOS** en 6 suites Playwright: `16/16` en `tests_playwright_performance_ux_v08.py` + `24/24` en `tests_playwright_correcciones_post_v07.py` + `17/17` en `tests_playwright_aceptacion_final_hal069.py` + `14/14` en `tests_playwright_m06_iconografia_filtros.py` + `35/35` en `tests_playwright_ui_ux_v07.py` + `67/67` en `tests_playwright_m03_paridad_integral.py` + `tsc --noEmit` API/WEB EXIT 0)**
+**Fase actual:** **FASE PERFORMANCE & OPERATIONAL UX V08 (`HAL-070`) COMPLETADA Y AUDITADA EN SU TOTALIDAD (173/173 tests APROBADOS en 6 suites Playwright + Suite de Validación Final de Aceptación con telemetría rAF, 11 condiciones de invalidación de cachés y 14 pasos operativos aprobados al 100% en `perf/ui-ux-fluidez-sistema-v08` en `a76fa4c`; Estado: APTO PARA PUBLICAR)**
 
 ---
 
