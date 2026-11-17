@@ -140,25 +140,40 @@ export default function LayoutSistema({ children }: { children: React.ReactNode 
     }
   }, [cargando, usuario, router]);
 
-  // Polling de notificaciones cada 10 segundos
+  // Polling optimizado de notificaciones cada 10s (en paralelo, pausado en pestaña oculta y sin re-render si no hay cambios)
   useEffect(() => {
     if (!usuario) return;
+    let cancelado = false;
 
     const cargarNotificaciones = async () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       try {
-        const cont = await ClienteApi.get<{ totalNoLeidas: number }>('/notificaciones/no-leidas/contador');
-        setContadorNoLeidas(cont.totalNoLeidas || 0);
-
-        const list = await ClienteApi.get<{ elementos: NotificacionResumen[] }>('/notificaciones', {
-          limite: 5,
+        const [cont, list] = await Promise.all([
+          ClienteApi.get<{ totalNoLeidas: number }>('/notificaciones/no-leidas/contador'),
+          ClienteApi.get<{ elementos: NotificacionResumen[] }>('/notificaciones', { limite: 5 }),
+        ]);
+        if (cancelado) return;
+        const nuevoTotal = cont.totalNoLeidas || 0;
+        const nuevosElems = list.elementos || [];
+        setContadorNoLeidas((prev) => (prev === nuevoTotal ? prev : nuevoTotal));
+        setUltimasNotificaciones((prev) => {
+          if (
+            prev.length === nuevosElems.length &&
+            prev.every((p, idx) => p.id === nuevosElems[idx]?.id && p.estaLeida === nuevosElems[idx]?.estaLeida)
+          ) {
+            return prev;
+          }
+          return nuevosElems;
         });
-        setUltimasNotificaciones(list.elementos || []);
       } catch {}
     };
 
     cargarNotificaciones();
     const interval = setInterval(cargarNotificaciones, 10000);
-    return () => clearInterval(interval);
+    return () => {
+      cancelado = true;
+      clearInterval(interval);
+    };
   }, [usuario, organizacionActiva]);
 
   if (cargando || !usuario) {
@@ -286,7 +301,7 @@ export default function LayoutSistema({ children }: { children: React.ReactNode 
         }`}
       >
         {/* Logo / Cabecera Sidebar Inteligente */}
-        <div className="flex h-16 items-center justify-between border-b border-border/80 px-3">
+        <div className="flex h-14 items-center justify-between border-b border-border/80 px-3">
           <Link href="/inicio" className="flex items-center gap-2.5 overflow-hidden rounded-lg px-0.5 py-1">
             <div
               className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border text-xs font-extrabold tracking-tight text-white shadow-sm"
@@ -468,7 +483,7 @@ export default function LayoutSistema({ children }: { children: React.ReactNode 
         }`}
       >
         {/* Cabecera Superior */}
-        <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-3 border-b border-border bg-card/90 px-4 md:px-6 backdrop-blur-md">
+        <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-3 border-b border-border bg-card/90 px-4 md:px-5 backdrop-blur-md">
           {/* Botón hamburguesa móvil + Organización y Contexto */}
           <div className="flex min-w-0 items-center gap-3">
             <button
@@ -638,7 +653,7 @@ export default function LayoutSistema({ children }: { children: React.ReactNode 
         </header>
 
         {/* Contenido Dinámico */}
-        <main className={`flex-1 ${pathname.startsWith('/inventario-deposito') ? 'p-3 lg:p-4' : 'p-5 lg:p-7'}`}>
+        <main className={`flex-1 ${pathname.startsWith('/inventario-deposito') ? 'p-2 lg:p-2.5' : 'p-4 lg:p-5'}`}>
           {children}
         </main>
       </div>

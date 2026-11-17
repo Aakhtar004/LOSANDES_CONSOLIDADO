@@ -1,7 +1,7 @@
 # PRODUCT.md — Sistema de Gestión Operativa Los Andes de América
 
-**Versión:** V07 (Design System Corporativo & Continuidad Operativa `HAL-068`)
-**Fecha:** 15 de noviembre de 2026
+**Versión:** V08 (Performance & Operational UX `HAL-070`, Design System Corporativo & Continuidad Operativa)
+**Fecha:** 17 de noviembre de 2026
 **Organización:** Los Andes de América S.A.C. (Almacenamiento Aduanero, Depósito Temporal/Franco y Control Documental)
 **Arquitectura:** Monolito Modular (`gestion-operativa-api` NestJS 10 + `gestion-operativa-web` Next.js 15 App Router / React 19 + `Base_Datos_Gestion_Operativa_v06` PostgreSQL 17 con RLS)
 
@@ -40,3 +40,4 @@ Plataforma web empresarial de operación logística, aduanera, administrativa y 
 3. **Semántica cromática operativa M03:** Ocupación física permanente de estiba en ámbar `#efb151` desacoplada de la baliza temporal azul `#2563eb`; admisión exclusiva en zonas de tipo `estiba` (incluyendo `Franja Superior de Estiba SC` de `24,50 × 2,20 m` / `196` celdas) y rechazo en carriles/maniobra/oficinas/pasillos (`RN-01`–`RN-10`).
 4. **Cero datos ficticios / Cero hardcoding de negocio:** Todos los datos visibles provienen exclusivamente de NestJS + PostgreSQL 17; ante ausencia real de registros, mostrar estados vacíos claros y accionables.
 5. **Integridad de APIs, permisos RLS/RBAC y suites Playwright:** Los cambios de diseño jamás alteran contratos API, consultas SQL, selectores funcionales críticos ni geometrías CAD/operativas.
+6. **Prioridad de Rendimiento y Ergonomía Espacial (V08):** El plano operativo y diseñador CAD deben mantenerse visibles por encima del fold con controles de cámara reactivos (< 20 ms), consultas espaciales O(1) con bitmasks en memoria, caché de capas base en offscreen canvas y tablas densas con búsqueda debounced sin desmontajes ni parpadeos DOM.

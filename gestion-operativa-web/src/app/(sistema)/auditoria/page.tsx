@@ -47,6 +47,7 @@ export default function PaginaAuditoria() {
   const [busqueda, setBusqueda] = useState<string>('');
   const [eventoSeleccionado, setEventoSeleccionado] = useState<EventoAuditoriaItem | null>(null);
   const [exportando, setExportando] = useState(false);
+  const [errorExportacion, setErrorExportacion] = useState<string | null>(null);
 
   const cargarAuditoria = async () => {
     setCargando(true);
@@ -83,6 +84,7 @@ export default function PaginaAuditoria() {
 
   const exportarAuditoria = async () => {
     setExportando(true);
+    setErrorExportacion(null);
     try {
       const token = localStorage.getItem('sesion_token');
       const orgId = localStorage.getItem('organizacion_activa_id');
@@ -99,6 +101,9 @@ export default function PaginaAuditoria() {
           'x-organizacion-id': orgId || '',
         },
       });
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
+      }
 
       const blob = await res.blob();
       const url = window.URL.createObjectURL(blob);
@@ -108,7 +113,7 @@ export default function PaginaAuditoria() {
       a.click();
       window.URL.revokeObjectURL(url);
     } catch {
-      alert('No se pudo generar la exportación de auditoría');
+      setErrorExportacion('No se pudo generar la exportación de auditoría. Inténtalo nuevamente.');
     } finally {
       setExportando(false);
     }
@@ -116,6 +121,22 @@ export default function PaginaAuditoria() {
 
   return (
     <div className="space-y-6">
+      {errorExportacion && (
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-3 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-700 dark:text-rose-300"
+        >
+          <span>{errorExportacion}</span>
+          <button
+            type="button"
+            aria-label="Cerrar error de exportación"
+            onClick={() => setErrorExportacion(null)}
+            className="rounded-lg px-2 py-0.5 text-xs font-semibold hover:bg-rose-500/15"
+          >
+            ✕
+          </button>
+        </div>
+      )}
       {/* Cabecera V07 */}
       <CabeceraPagina
         codigoModulo="Auditoría"

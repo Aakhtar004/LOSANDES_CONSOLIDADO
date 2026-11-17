@@ -60,3 +60,21 @@ Auditoría ejecutada con Chromium real (`1440×900`, `capturar_antes.py`) y aná
 2. `EstadoVacio`, `EstadoCargaSkeleton`, `EstadoErrorBloque` (`src/compartido/componentes/estado-bloque.tsx`): Estados consistentes sin datos simulados ante carga, listas vacías reales o error de API con botón de reintento.
 3. `InsigniaEstadoOperacion` e `InsigniaEstadoSemantico` (`src/compartido/componentes/insignia-estado.tsx`): Insignia de estado transaccional M03 preservada al 100% + componente `StatusBadge` semántico transversal (`exito`, `advertencia`, `error`, `info`, `neutro`, `petroleo`, `dorado`).
 4. `VisorPdfModal` (`src/compartido/componentes/visor-pdf-modal.tsx`): Visor embebido inmutable con contraste corregido en barras oscuras.
+
+---
+
+## 4. Directrices de Rendimiento y Ergonomía Espacial V08 (HAL-070)
+
+1. **Ergonomía Vertical y Visibilidad Above-the-Fold:**
+   - Todo visor espacial complejo (M03 Plano Operativo `#v4MapCanvas` y Diseñador CAD `#floorCanvas`) debe posicionar su borde superior por encima de los `420px` en pantallas desktop estándar (`1920×1080` y `1366×768`).
+   - Evitar cabeceras y márgenes verticales redundantes que empujen la mesa de trabajo principal fuera del fold (en 1366×768, el área del mapa sobre el fold se incrementó de 7.3% a 47.8%).
+2. **Desacople de Animaciones DOM vs Estado React:**
+   - Indicadores de posición de cámara en minimapa (`#v4MinimapViewport`, `#cadMinimapViewport`) se sincronizan directamente en el DOM mediante `requestAnimationFrame`, evitando disparar re-renders React en cada evento de scroll del lienzo.
+3. **Caché Estática Offscreen y Batching Gráfico:**
+   - Capas base estáticas (malla de rejilla, zonas configuradas de piso) se dibujan en canvas offscreen independientes (`cacheBaseOpRef`, `cacheBaseCadRef`) trazando caminos únicos consolidados (`beginPath()` con `COLS+1` verticales y `ROWS+1` horizontales).
+   - El renderizado interactivo transfiere la capa base mediante `ctx.drawImage` (< 1 ms), reservando el repintado dinámico exclusivamente para capas transitorias (selección por arrastre, hover y pulso GPS).
+4. **Consultas Espaciales $O(1)$ con Bitmasks:**
+   - La validación de pertenencia de cuadrantes a polígonos de estiba permitidos utiliza un bitmask plano precalculado `celdasPermitidasNivel: Uint8Array` (`celdasPermitidasNivel[i] === 1`), sustituyendo chequeos geométricos iterativos $O(N)$ sobre 16,756 celdas por frame.
+5. **Debounce y Persistencia DOM en Tablas Operativas:**
+   - Inputs de búsqueda en tablas densas (M06) incorporan debounce de `180 ms` para suprimir ráfagas de red durante el tecleo humano (reducción de 7 a 1 peticiones).
+   - Durante la recarga de filtros, la tabla permanece montada con feedback de atenuación (`opacity-65 pointer-events-none`) para evitar saltos o desmontajes DOM (`tableDetach=0`).

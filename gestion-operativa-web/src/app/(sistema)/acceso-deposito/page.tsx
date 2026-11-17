@@ -159,49 +159,38 @@ export default function PaginaControlAcceso() {
     tipoVehiculo: 'CAMION',
   });
 
+  const saltoAutoSeleccionRef = React.useRef(false);
+
   const cargarDatos = async () => {
     setCargando(true);
     setError(null);
     try {
-      // 1. Cargar almacenes
-      const listAlmacenes = await ClienteApi.get<Almacen[]>('/almacenes');
-      setAlmacenes(listAlmacenes || []);
-      const almId = almacenSeleccionado || (listAlmacenes && listAlmacenes.length > 0 ? listAlmacenes[0].id : '');
-      if (!almacenSeleccionado && almId) {
-        setAlmacenSeleccionado(almId);
+      let listAlmacenes = almacenes;
+      let almId = almacenSeleccionado;
+      if (listAlmacenes.length === 0) {
+        const resAlm = await ClienteApi.get<Almacen[]>('/almacenes');
+        listAlmacenes = resAlm || [];
+        setAlmacenes(listAlmacenes);
+        if (!almId && listAlmacenes.length > 0) {
+          almId = listAlmacenes[0].id;
+          saltoAutoSeleccionRef.current = true;
+          setAlmacenSeleccionado(almId);
+        }
       }
 
-      // 2. Resumen
-      const resResumen = await ClienteApi.get<ResumenAcceso>('/control-acceso/resumen', {
-        almacenId: almId || undefined,
-      });
+      const [resResumen, resActivas, resAuth, resPers, resVeh, resHist] = await Promise.all([
+        ClienteApi.get<ResumenAcceso>('/control-acceso/resumen', { almacenId: almId || undefined }),
+        ClienteApi.get<VisitaDeposito[]>('/control-acceso/visitas', { soloActivas: 'true', almacenId: almId || undefined }),
+        ClienteApi.get<AutorizacionAcceso[]>('/control-acceso/autorizaciones', { almacenId: almId || undefined }),
+        ClienteApi.get<PersonaAcceso[]>('/control-acceso/personas'),
+        ClienteApi.get<VehiculoAcceso[]>('/control-acceso/vehiculos'),
+        ClienteApi.get<VisitaDeposito[]>('/control-acceso/visitas', { almacenId: almId || undefined }),
+      ]);
       setResumen(resResumen);
-
-      // 3. Activas en garita
-      const resActivas = await ClienteApi.get<VisitaDeposito[]>('/control-acceso/visitas', {
-        soloActivas: 'true',
-        almacenId: almId || undefined,
-      });
       setVisitasActivas(resActivas || []);
-
-      // 4. Autorizaciones
-      const resAuth = await ClienteApi.get<AutorizacionAcceso[]>('/control-acceso/autorizaciones', {
-        almacenId: almId || undefined,
-      });
       setAutorizaciones(resAuth || []);
-
-      // 5. Personas
-      const resPers = await ClienteApi.get<PersonaAcceso[]>('/control-acceso/personas');
       setPersonas(resPers || []);
-
-      // 6. Vehículos
-      const resVeh = await ClienteApi.get<VehiculoAcceso[]>('/control-acceso/vehiculos');
       setVehiculos(resVeh || []);
-
-      // 7. Historial
-      const resHist = await ClienteApi.get<VisitaDeposito[]>('/control-acceso/visitas', {
-        almacenId: almId || undefined,
-      });
       setHistorialVisitas(resHist || []);
     } catch (err: any) {
       setError(err.message || 'Error al sincronizar datos de control de acceso');
@@ -211,9 +200,12 @@ export default function PaginaControlAcceso() {
   };
 
   useEffect(() => {
-    if (organizacionActiva) {
-      cargarDatos();
+    if (!organizacionActiva) return;
+    if (saltoAutoSeleccionRef.current) {
+      saltoAutoSeleccionRef.current = false;
+      return;
     }
+    cargarDatos();
   }, [organizacionActiva, almacenSeleccionado]);
 
   // Manejadores de acciones

@@ -1,32 +1,49 @@
 # Resumen de Traspaso y Continuidad Operativa (HANDOFF)
 
 **Proyecto:** Sistema de Gestión Operativa — Los Andes de América
-**Versión:** 2.2 (HAL-069: Estabilidad Post UI/UX V07 M03–M06 — Sincronización Zoom/GPS, Contornos SC, Minimapa Fijo, Enfoque Exacto, Iconos de Acción, Alta Ingreso M06, Restricciones Post-Salida Completa, Anti-Race M06 y Toasts Portal)
-**Fecha de actualización:** 16 de noviembre de 2026
-**Rama activa:** `fix/m03-m06-estabilidad-post-v07-v01`
-**Último commit base:** `047cb6d` (HAL-069 consolidado; cierre documental y suite de aceptación final local por confirmar sin `git push` ni `git merge`)
-**Estado actual del proyecto:** Monolito modular (`gestion-operativa-api` NestJS 10 en puerto `4000` + `gestion-operativa-web` Next.js 15 en puerto `3000` + `Base_Datos_Gestion_Operativa_v06` PostgreSQL 17 en puerto `5433`) compilando con `0` errores TypeScript en API y Web (`npx tsc --noEmit` exit `0`) y `impeccable.cmd detect gestion-operativa-web/src` exit `0` (`34` archivos escaneados). **Aceptación Final HAL-069 aprobada (**APTO PARA PUBLICAR** tras `17/17` en `tests_playwright_aceptacion_final_hal069.py` con concurrencia real multi-sesión + re-ejecución `24/24` en `tests_playwright_correcciones_post_v07.py` + `67/67` M03 Paridad + `35/35` UI/UX V07 + `14/14` M06 Iconografía, `0` diálogos `alert`, `0` errores JS/consola inesperados, `0` HTTP >= 500, históricos `TEST-PW-P01-61641` y `ALM-LOA-COMPLEJO` intactos):**
-1. **Sincronización Zoom/GPS y Contornos SC en M03 (`IMG1` + `IMG2`):** Pintado unificado de cuadrantes GPS en `#v4MapCanvas` con `useLayoutEffect`, eliminación de overlays DOM `.animacion-respiracion-mercancia`, `#v4MapCanvas { margin: 0 }` y cancelación de cámara `animacionCamaraRef`. Contornos discontinuos `Step 4b` acotados a los cuadrantes reales (`inset=2px`) evitando cualquier desborde o solapamiento en `Estiba Sup. SC` (196 celdas) y `Maniobra SC` (490 celdas).
-2. **Minimapa Anclado y Enfoque Exacto GPS (`IMG3` + `IMG4`):** `#cadMinimap` y `#btnToggleMinimap` reubicados en `#cadViewportWrap` fuera del scroll `#viewport`, con rectángulos `#cadMinimapViewport` / `#v4MinimapViewport` calculados por `getBoundingClientRect()`. `enfocarIngresoGps` encuadra estrictamente las celdas ocupadas (sin expandir a toda la zona contenedora) usando `camaraPendienteOpRef` + `scrollIntoView`, soporta modo histórico solo lectura y excluye `salida_completa` de la capa ámbar `#efb151`.
-3. **Acciones Lucide, Restricción Alta M06 y Protecciones Post-Salida Completa (`IMG5` + `IMG6` + `IMG7`):** Tabla Control de Ingresos con 5 botones Lucide con tooltips/`sr-only` + modal `#modalHistorialIngresoM03`. Alta y edición documental M06 restringidas a `ingreso` en UI y API (`archivo.repositorio.ts`). Bloqueo backend (`HTTP 400`, serialización `pg_advisory_xact_lock` compatible con RLS en `inventarios.repositorio.ts`) y frontend (`disabled`, refresco previo en `manejarRegistrarSalida`, `?modo=historico`) ante `saldo <= 0` / `salida_completa`.
-4. **Portales Toast Accesibles y Anti-Race M06 (Sección 11):** Erradicación de `22` `window.alert()`, portales `#toasts` y `#toastsM06` sobre `document.body` (`z-index: 9999`, `aria-live="polite"`, cierre manual, dedup y `sgo_pending_toast` entre rutas) y control de secuencia `fetchExpedientesSeqRef` + `await cargarExpedientes()` en M06.
+**Versión:** 2.3 (HAL-070: Performance & Operational UX V08 — Compactación Ergonómica M03, Bitmask O(1) de Celdas Permitidas, Caché Offscreen y Batching Canvas, Desacople de Minimapas vía rAF/DOM, Debounce y Tabla Persistente M06, Precomputación SQL con CTEs MATERIALIZED en Archivo e Inventarios, Paralelización Shell/Transversales, y Benchmark Comparativo Playwright)
+**Fecha de actualización:** 17 de noviembre de 2026
+**Rama activa:** `perf/ui-ux-fluidez-sistema-v08`
+**Último commit base:** `e51065b` (HAL-070 consolidado; rama local `perf/ui-ux-fluidez-sistema-v08` sin `git push` ni `git merge`; HAL-069 publicado en `origin/fix/m03-m06-estabilidad-post-v07-v01` en `0d62a10`)
+**Estado actual del proyecto:** Monolito modular (`gestion-operativa-api` NestJS 10 en puerto `4000` + `gestion-operativa-web` Next.js 15 en puerto `3000` + `Base_Datos_Gestion_Operativa_v06` PostgreSQL 17 en puerto `5433`) compilando con `0` errores TypeScript en API y Web (`npx tsc --noEmit` exit `0`) y `impeccable.cmd detect gestion-operativa-web/src` exit `0` (`34` archivos escaneados). **Certificación Integral HAL-070 aprobada (**173/173 tests APROBADOS, 0 FALLIDOS** en 6 suites Playwright):**
+1. **Compactación Ergonómica Vertical de M03:** Top Y del mapa en 1920×1080 reducido de `611.1px` a `366.8px` (-40.0%), elevando el área del mapa en viewport de `43.4%` a `66.0%` (+52.1%). En 1366×768, top Y bajó de `712.1px` a `401.1px` (-43.7%), incrementando el área sobre el fold de `7.3%` a `47.8%` (+554.8%). En Diseñador CAD, top Y bajó de `618.5px` a `434.3px` (-29.8%), ocupando `59.8%` (+40.0%). Preservados el 100% de IDs y funcionalidad.
+2. **Optimización Canvas & React en M03:** Bitmask precalculado `celdasPermitidasNivel: Uint8Array` con consulta $O(1)$ sustituyendo recálculos poligonales sobre 16,756 celdas; capas estáticas en offscreen canvas (`cacheBaseOpRef`, `cacheBaseCadRef`) con batching de rejilla en trazados únicos (`COLS+1` y `ROWS+1` líneas) renderizadas con `ctx.drawImage` (< 1 ms); y minimapas desacoplados del ciclo de vida de React gobernados por `requestAnimationFrame` mutating `#v4MinimapViewport` / `#cadMinimapViewport` directamente en el DOM. Carga de M03 bajó de `2720.5 ms` a `1253.1 ms` (-53.9%), scroll max frame bajó de `45.1 ms` a `17.8 ms` (-60.5%), zoom frame mediana bajó de `260.9 ms` a `199.3 ms` (-23.6%) y drag selección bajó de `1195.5 ms` a `794.5 ms` (-33.5%).
+3. **M06 Archivo Documental & Búsqueda:** Debounce de `180 ms` (`busquedaDebounced`) que redujo las peticiones al teclear de `7` a `1` (-85.7%); tabla persistente montada durante filtrados con cero desmontajes DOM (`tableDetach=0`); y carga paralela de catálogos mediante `Promise.allSettled`. Carga de M06 reducida de `2617.4 ms` a `1218.7 ms` (-53.4%) y filtros logísticos reducidos de `1011.18 ms` a `226.35 ms` (-77.6%).
+4. **Backend NestJS & PostgreSQL con RLS:** Unificación de 7 conteos en 1 consulta SQL escalar en `obtener-resumen.caso-uso.ts`; pre-agregaciones CTE en `inventarios.repositorio.ts`; y reescritura de `archivo.repositorio.ts` con CTEs `MATERIALIZED` indexadas por `organizacion_id`, deduplicación `DISTINCT ON` en `ingresos_exp` y paginación previa con `LIMIT/OFFSET` antes de enriquecer las 25 filas visibles, eliminando cuellos de botella con RLS y claves duplicadas.
+5. **Transversales, Shell & Cero Regresiones:** Pausa de notificaciones cuando `document.hidden`; paralelización `Promise.all` en M04 (`17` reqs vs `24`, carga -20.2%) y M05 (carga -38.3%); reloj aislado en `<RelojOperativo />` en M02; sustitución de `window.alert()` por banner accesible `role="alert"` en Auditoría; y transiciones SPA ultrarrápidas (Inicio->M03 -70.3%, M03->M06 -72.5%, M06->M03 -79.2%). Reglas permanentes intactas: 0 KPI en M06, SC Superior 196 celdas / 53.9 m², `#efb151` permanente vs `#2563eb` temporal GPS, datos históricos `TEST-PW-P01-61641` y `ALM-LOA-COMPLEJO` inalterados.
 
 ---
 
 ## 0. Resumen Ejecutivo de Continuidad Inmediata (Estado Vigente al 16/11/2026)
 
 ### 0.1 Ficha de Control de Sesión
-- **Última tarea ejecutada (`VALIDACIÓN FINAL DE ACEPTACIÓN — HAL-069`):** Validación multi-sesión de concurrencia (`pg_advisory_xact_lock`), precisión geométrica de SC Superior e inspección visual definitiva en Chromium real sobre `047cb6d` (rama `fix/m03-m06-estabilidad-post-v07-v01`):
-  1. **Concurrencia Multi-Sesión (`CONC-01`..`CONC-04`):** Dos contextos independientes de Chromium ejecutaron simultáneamente salidas (`40+40` sobre `60 BULTOS`: `201` + `400`, saldo exacto `20`, `0` errores RLS/5xx), salida total + reubicación (`saldo=0`, `activas=0`, `liberadas=2`), y dos reubicaciones paralelas sobre el mismo lote (`50 BULTOS`, `2` celdas activas sin duplicación, cierre limpio con `0` celdas activas residuales).
-  2. **Precisión Franja Superior SC (`SC-01`..`SC-02`):** Confirmados metadatos continuos (`24,5 × 2,2 m = 53,9 m²`, `X=17,25..41,75`, `Y=35,00..37,20`) frente a `196` celdas discretas `0,50 × 0,50 m` (`49 × 4 = 24,5 × 2,0 m = 49,0 m²`; diferencia `4,9 m²` por paso de malla `0,50 m` sin invadir fila `70` de puertas ni filas `75..84` de maniobra), `0` solapamientos en Piso 1 y rechazo `HTTP 400` al intentar estibar en `Franja Maniobra y Giros SC`.
-  3. **Inspección Visual Definitiva (`VIS-01`..`VIS-07`) y Cierre:** Verificado zoom animado (`maxDx=0, maxDy=0`, `overlays=0`), minimapas fijos `#v4Minimap`/`#cadMinimap`, «Ubicar en plano», 5 iconos Lucide con tooltips, modal solo ingreso en M06, bloqueo post-salida completa y toasts portal (`z-index: 9999`), capturas/vídeos/traza en `evidencias_playwright_post_v07/aceptacion_final/`, `tests_playwright_aceptacion_final_hal069.py` (**17/17 APROBADOS**), re-ejecución `tests_playwright_correcciones_post_v07.py` (**24/24 APROBADOS**) y `npx tsc --noEmit` API/Web (`exit 0`).
-- **Archivos modificados / creados en esta sesión:**
-  - `tests_playwright_aceptacion_final_hal069.py` (suite de aceptación final de concurrencia multi-sesión, precisión SC e inspección visual).
-  - Evidencias generadas (ignoradas por `.gitignore`): `evidencias_playwright_post_v07/aceptacion_final/` (capturas `01a..09b`, vídeos de Sesión A y B, `trace_aceptacion_final.zip`, `reporte_aceptacion_final.json`).
-  - `registro-hallazgos.md` (`HAL-069`), `estado-implementacion.md` (Sección 26), `matriz-trazabilidad.md` (`v1.7`), `HANDOFF.md` (`v2.2`).
+- **Última tarea ejecutada (`PROMPT MAESTRO — PUBLICACIÓN CONTROLADA + OPTIMIZACIÓN INTEGRAL DE RENDIMIENTO Y ERGONOMÍA / HAL-070`):**
+  1. **ETAPA A (Completada):** Publicación segura de HAL-069 en `origin/fix/m03-m06-estabilidad-post-v07-v01` en commit `0d62a10`. Verificado con `git ls-remote` coincidencia exacta de SHA remoto.
+  2. **ETAPA B — Creación de rama y Baseline ANTES:** Creación de rama local `perf/ui-ux-fluidez-sistema-v08` a partir de `0d62a10`. Creación y ejecución de `tests_playwright_performance_ux_v08.py --fase antes` con 16/16 checks aprobados y persistencia de `baseline_antes.json`.
+  3. **ETAPA B — Implementación de Optimización:**
+     - M03 Frontend: Bitmask O(1) de polígonos, caché offscreen canvas con batching de líneas, sincronización rAF en DOM para minimapa, hover dedup en CAD y compactación vertical del viewport.
+     - M06 Frontend: Debounce de 180ms, tabla persistente sin parpadeos, paralelización de catálogos.
+     - Shell & Módulos: Polling pausado en background, paralelización M04/M05, aislamiento del reloj M02, alerta accesible en Auditoría.
+     - Backend NestJS/PostgreSQL: 1 consulta escalar para Inicio, CTEs pre-agregadas en inventarios, CTEs MATERIALIZED con deduplicación `DISTINCT ON` en archivo.
+  4. **ETAPA B — Validación y Benchmark DESPUÉS:**
+     - `tests_playwright_performance_ux_v08.py --fase completo`: **16/16 APROBADOS**, 0 errores consola, 0 JS errors, 0 HTTP 5xx.
+     - Re-ejecución de las 5 suites de regresión históricas: **157/157 APROBADOS** (`24/24` Post-V07, `17/17` Aceptación HAL-069, `14/14` M06 Iconografía, `35/35` UI/UX V07, `67/67` M03 Paridad). Total: **173/173 tests APROBADOS**.
+- **Archivos modificados en esta sesión:**
+  - `tests_playwright_performance_ux_v08.py` (nueva suite de benchmarking y Core Web Vitals)
+  - `gestion-operativa-api/src/modulos/inicio/aplicacion/obtener-resumen.caso-uso.ts`
+  - `gestion-operativa-api/src/modulos/inventarios/infraestructura/inventarios.repositorio.ts`
+  - `gestion-operativa-api/src/modulos/archivo/infraestructura/archivo.repositorio.ts`
+  - `gestion-operativa-web/src/app/(sistema)/inventario-deposito/page.tsx`
+  - `gestion-operativa-web/src/app/(sistema)/archivo-documental/page.tsx`
+  - `gestion-operativa-web/src/app/(sistema)/layout.tsx`
+  - `gestion-operativa-web/src/app/(sistema)/acceso-deposito/page.tsx`
+  - `gestion-operativa-web/src/app/(sistema)/expedientes-sunat/page.tsx`
+  - `gestion-operativa-web/src/app/(sistema)/asistencia/page.tsx`
+  - `gestion-operativa-web/src/app/(sistema)/auditoria/page.tsx`
+  - `registro-hallazgos.md` (`HAL-070`), `HANDOFF.md` (`v2.3`), `estado-implementacion.md`, `matriz-trazabilidad.md`, `PRODUCT.md`, `DESIGN.md`.
 - **Próxima acción concreta:**
-  1. Veredicto técnico: **APTO PARA PUBLICAR** tras autorización expresa del usuario (**NO se ha ejecutado `git push` ni `git merge`**).
-  2. Servicios locales activos (`PostgreSQL 5433`, `API 4000`, `Web 3000`).
+  1. Confirmar commit atómico local en rama `perf/ui-ux-fluidez-sistema-v08` (**NO hacer git push ni merge**).
+  2. Entregar informe comparativo ejecutivo al usuario.
 
 ---
 ### 0.2 Tabla Consolidada de Estado por Módulo y Sistema (Sección 17)

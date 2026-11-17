@@ -305,6 +305,76 @@ const geo = {
     ].every(([dx, dy]) => this.contains(c * METERS + dx, r * METERS + dy, w, level));
   },
 
+  calcularMascaraCeldasPermitidas(
+    w: AlmacenV05 | undefined | null,
+    level: string,
+    cols: number,
+    total: number,
+  ): { mask: Uint8Array; count: number } {
+    const mask = new Uint8Array(total);
+    if (!w || total <= 0 || cols <= 0) return { mask, count: 0 };
+
+    const floorObj = (w.floors || []).find(
+      (fl) => String(fl.id) === String(level) || String(fl.pisoNumero) === String(level),
+    );
+    const inset = Number(floorObj?.inset || 0);
+    const shape = w.shape || 'rectangular';
+    if (
+      shape !== 'forma_l' &&
+      shape !== 'forma_t' &&
+      shape !== 'trapecio' &&
+      shape !== 'poligono_libre' &&
+      inset <= 0 &&
+      total <= Math.round(w.width / METERS) * Math.round(w.length / METERS)
+    ) {
+      mask.fill(1);
+      return { mask, count: total };
+    }
+
+    const poly = this.polygon(w, level);
+    if (poly.length < 3) return { mask, count: 0 };
+
+    const pointInPoly = (x: number, y: number): boolean => {
+      let inside = false;
+      for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+        const a = poly[i],
+          b = poly[j];
+        const cross = (x - a[0]) * (b[1] - a[1]) - (y - a[1]) * (b[0] - a[0]);
+        if (
+          Math.abs(cross) < 1e-7 &&
+          x >= Math.min(a[0], b[0]) - 1e-7 &&
+          x <= Math.max(a[0], b[0]) + 1e-7 &&
+          y >= Math.min(a[1], b[1]) - 1e-7 &&
+          y <= Math.max(a[1], b[1]) + 1e-7
+        ) {
+          return true;
+        }
+        if (a[1] > y !== b[1] > y && x < ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1]) + a[0]) {
+          inside = !inside;
+        }
+      }
+      return inside;
+    };
+
+    let count = 0;
+    for (let idx = 0; idx < total; idx++) {
+      const c = idx % cols;
+      const r = Math.floor(idx / cols);
+      const cx = c * METERS;
+      const cy = r * METERS;
+      if (
+        pointInPoly(cx + 0.003, cy + 0.003) &&
+        pointInPoly(cx + 0.497, cy + 0.003) &&
+        pointInPoly(cx + 0.497, cy + 0.497) &&
+        pointInPoly(cx + 0.003, cy + 0.497)
+      ) {
+        mask[idx] = 1;
+        count++;
+      }
+    }
+    return { mask, count };
+  },
+
   path(
     ctx: CanvasRenderingContext2D,
     w: AlmacenV05,
@@ -453,9 +523,16 @@ function normalizarGruposPorPisoCanonico(
 function dibujarEtiquetasZonas(
   ctx: CanvasRenderingContext2D,
   grupos: GrupoCadV05[],
-  opts: { sz: number; cols: number; activoId?: string | null; enfocadoId?: string | null; ocultas?: Set<string> },
+  opts: {
+    sz: number;
+    cols: number;
+    activoId?: string | null;
+    enfocadoId?: string | null;
+    ocultas?: Set<string>;
+    limitesMap?: Map<string, { minr: number; maxr: number; minc: number; maxc: number }>;
+  },
 ) {
-    const { sz, cols } = opts;
+    const { sz, cols, limitesMap } = opts;
     const ocultas = opts.ocultas ?? new Set<string>();
     const cajasEtiquetasOcupadas: { x: number; y: number; w: number; h: number }[] = [];
 
@@ -474,11 +551,27 @@ function dibujarEtiquetasZonas(
       const esActivo = g.id === opts.activoId;
       const esEnfocado = g.id === opts.enfocadoId;
 
-      const coords = g.cells.map((ci) => [Math.floor(ci / cols), ci % cols]);
-      const minr = Math.min(...coords.map((x) => x[0]));
-      const maxr = Math.max(...coords.map((x) => x[0]));
-      const minc = Math.min(...coords.map((x) => x[1]));
-      const maxc = Math.max(...coords.map((x) => x[1]));
+      const lim = limitesMap?.get(g.id);
+      let minr: number, maxr: number, minc: number, maxc: number;
+      if (lim) {
+        minr = lim.minr;
+        maxr = lim.maxr;
+        minc = lim.minc;
+        maxc = lim.maxc;
+      } else {
+        minr = Infinity;
+        maxr = -Infinity;
+        minc = Infinity;
+        maxc = -Infinity;
+        for (const ci of g.cells) {
+          const r = Math.floor(ci / cols);
+          const c = ci % cols;
+          if (r < minr) minr = r;
+          if (r > maxr) maxr = r;
+          if (c < minc) minc = c;
+          if (c > maxc) maxc = c;
+        }
+      }
 
       const anchoCeldas = maxc - minc + 1;
       const largoCeldas = maxr - minr + 1;
@@ -746,7 +839,6 @@ function ContenidoInventarioDeposito() {
   const [zonaEnfocadaTemporal, setZonaEnfocadaTemporal] = useState<string | null>(null);
   const [minimapaVisible, setMinimapaVisible] = useState<boolean>(true);
   const [espacioPresionado, setEspacioPresionado] = useState<boolean>(false);
-  const [scrollViewportTick, setScrollViewportTick] = useState<number>(0);
   const [historialCad, setHistorialCad] = useState<string[]>([]);
   const [futuroCad, setFuturoCad] = useState<string[]>([]);
   const [snapshotGrupos, setSnapshotGrupos] = useState<string>('');
@@ -772,8 +864,40 @@ function ContenidoInventarioDeposito() {
   const [panelRegistroOpColapsado, setPanelRegistroOpColapsado] = useState<boolean>(false);
   const [modoEnfoqueOp, setModoEnfoqueOp] = useState<boolean>(false);
   const [minimapaOpVisible, setMinimapaOpVisible] = useState<boolean>(true);
-  const [scrollMapTick, setScrollMapTick] = useState<number>(0);
   const [montado, setMontado] = useState(false);
+  const rafMinimapOpRef = useRef<number | null>(null);
+  const rafMinimapCadRef = useRef<number | null>(null);
+  const ultimaCeldaHoverCadRef = useRef<string>('');
+  const cacheBaseOpRef = useRef<{
+    canvas: HTMLCanvasElement;
+    almacenActivo: AlmacenV05;
+    nivelActivo: string;
+    size: number;
+    cols: number;
+    rows: number;
+    ghostActivo: boolean;
+    ghostAlpha: number;
+    gruposNivelActual: GrupoCadV05[];
+    gruposPorPiso: Record<string, GrupoCadV05[]>;
+    mapaOcupacionNivel: Map<number, IngresoDepositoV05>;
+    ingresos: IngresoDepositoV05[];
+    celdasPermitidasNivel: Uint8Array;
+  } | null>(null);
+  const cacheBaseCadRef = useRef<{
+    canvas: HTMLCanvasElement;
+    almacenActivo: AlmacenV05;
+    nivelActivo: string;
+    sz: number;
+    cols: number;
+    rows: number;
+    ghostActivo: boolean;
+    ghostAlpha: number;
+    gruposNivelActual: GrupoCadV05[];
+    gruposPorPiso: Record<string, GrupoCadV05[]>;
+    capasOcultas: Set<string>;
+    ingresos: IngresoDepositoV05[];
+    celdasPermitidasNivel: Uint8Array;
+  } | null>(null);
   const zonaEnfocadaTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const enfoqueScrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const animacionCamaraRef = useRef<number | null>(null);
@@ -940,6 +1064,59 @@ function ContenidoInventarioDeposito() {
     [zoomCad],
   );
 
+  // V08: Sincronización directa de rectángulos de minimapa por DOM + rAF (cero re-renders en scroll)
+  const sincronizarMinimapaOp = useCallback(() => {
+    if (typeof window === 'undefined' || rafMinimapOpRef.current !== null) return;
+    rafMinimapOpRef.current = requestAnimationFrame(() => {
+      rafMinimapOpRef.current = null;
+      const el = scrollMapRef.current;
+      const canvas = canvasMapRef.current;
+      const rectEl = document.getElementById('v4MinimapViewport');
+      if (!el || !canvas || !rectEl) return;
+      const elRect = el.getBoundingClientRect();
+      const canvasRect = canvas.getBoundingClientRect();
+      const gridW = canvasRect.width - PAD_OP * 2;
+      const gridH = canvasRect.height - PAD_OP * 2;
+      if (gridW <= 1 || gridH <= 1 || elRect.width <= 0 || elRect.height <= 0) return;
+      const gridLeft = canvasRect.left + PAD_OP;
+      const gridTop = canvasRect.top + PAD_OP;
+      const visLeft = Math.max(0, elRect.left - gridLeft);
+      const visTop = Math.max(0, elRect.top - gridTop);
+      const camX = Math.max(0, Math.min(COLS - 4, (visLeft / gridW) * COLS));
+      const camY = Math.max(0, Math.min(ROWS - 4, (visTop / gridH) * ROWS));
+      const camW = Math.max(4, Math.min(COLS - camX, (elRect.width / gridW) * COLS));
+      const camH = Math.max(4, Math.min(ROWS - camY, (elRect.height / gridH) * ROWS));
+      rectEl.setAttribute('x', camX.toFixed(2));
+      rectEl.setAttribute('y', camY.toFixed(2));
+      rectEl.setAttribute('width', camW.toFixed(2));
+      rectEl.setAttribute('height', camH.toFixed(2));
+    });
+  }, [COLS, ROWS]);
+
+  const sincronizarMinimapaCad = useCallback(() => {
+    if (typeof window === 'undefined' || rafMinimapCadRef.current !== null) return;
+    rafMinimapCadRef.current = requestAnimationFrame(() => {
+      rafMinimapCadRef.current = null;
+      const el = scrollViewportRef.current;
+      const canvas = canvasFloorRef.current;
+      const rectEl = document.getElementById('cadMinimapViewport');
+      if (!el || !canvas || !rectEl) return;
+      const elRect = el.getBoundingClientRect();
+      const canvasRect = canvas.getBoundingClientRect();
+      if (canvasRect.width <= 1 || canvasRect.height <= 1 || elRect.width <= 0 || elRect.height <= 0) return;
+      const visLeft = Math.max(0, elRect.left - canvasRect.left);
+      const visTop = Math.max(0, elRect.top - canvasRect.top);
+      const camX = Math.max(0, Math.min(COLS - 4, (visLeft / canvasRect.width) * COLS));
+      const camY = Math.max(0, Math.min(ROWS - 4, (visTop / canvasRect.height) * ROWS));
+      const camW = Math.max(4, Math.min(COLS - camX, (elRect.width / canvasRect.width) * COLS));
+      const camH = Math.max(4, Math.min(ROWS - camY, (elRect.height / canvasRect.height) * ROWS));
+      rectEl.setAttribute('x', camX.toFixed(2));
+      rectEl.setAttribute('y', camY.toFixed(2));
+      rectEl.setAttribute('width', camW.toFixed(2));
+      rectEl.setAttribute('height', camH.toFixed(2));
+    });
+  }, [COLS, ROWS]);
+
   // Helper unificado de coincidencia inequívoca de piso (soporta UUID de PostgreSQL y número de piso)
   const pisoCoincideConNivelActivo = useCallback(
     (
@@ -1071,6 +1248,32 @@ function ContenidoInventarioDeposito() {
     });
     return map;
   }, [gruposNivelActual, TOTAL]);
+
+  const { celdasPermitidasNivel, totalCeldasValidas } = useMemo(() => {
+    const res = geo.calcularMascaraCeldasPermitidas(almacenActivo, nivelActivo, COLS, TOTAL);
+    return { celdasPermitidasNivel: res.mask, totalCeldasValidas: res.count };
+  }, [almacenActivo, nivelActivo, COLS, TOTAL]);
+
+  const limitesPorGrupo = useMemo(() => {
+    const map = new Map<string, { minr: number; maxr: number; minc: number; maxc: number }>();
+    for (const g of gruposNivelActual) {
+      if (!g.cells.length) continue;
+      let minr = Infinity,
+        maxr = -Infinity,
+        minc = Infinity,
+        maxc = -Infinity;
+      for (const ci of g.cells) {
+        const r = Math.floor(ci / COLS);
+        const c = ci % COLS;
+        if (r < minr) minr = r;
+        if (r > maxr) maxr = r;
+        if (c < minc) minc = c;
+        if (c > maxc) maxc = c;
+      }
+      map.set(g.id, { minr, maxr, minc, maxc });
+    }
+    return map;
+  }, [gruposNivelActual, COLS]);
 
   const mapaOcupacionNivel = useMemo(() => {
     const map = new Map<number, IngresoDepositoV05>();
@@ -1949,12 +2152,12 @@ function ContenidoInventarioDeposito() {
       if (prevManual) {
         elPost.scrollLeft = Math.max(0, centerRatioX * elPost.scrollWidth - elPost.clientWidth / 2);
         elPost.scrollTop = Math.max(0, centerRatioY * elPost.scrollHeight - elPost.clientHeight / 2);
-        setScrollMapTick((t) => t + 1);
+        sincronizarMinimapaOp();
       } else {
         calcularAjusteVistaOperativa(false);
       }
     }, 80);
-  }, [calcularAjusteVistaOperativa]);
+  }, [calcularAjusteVistaOperativa, sincronizarMinimapaOp]);
 
   const togglePanelRegistroOp = useCallback(() => {
     preservarCentroTrasCambioLayoutOp(() => {
@@ -2139,13 +2342,13 @@ function ContenidoInventarioDeposito() {
           behavior: 'auto',
         });
         cont.scrollIntoView({ block: 'center', behavior: 'auto' });
-        setScrollMapTick((t) => t + 1);
+        sincronizarMinimapaOp();
         camaraPendienteOpRef.current = null;
         animacionCamaraRef.current = null;
       });
     });
     animacionCamaraRef.current = raf1;
-  }, [tabActiva, zoomOp, nivelActivo, almacenActivoId, camaraPendienteTick]);
+  }, [tabActiva, zoomOp, nivelActivo, almacenActivoId, camaraPendienteTick, sincronizarMinimapaOp]);
 
   const enfocarZona = useCallback(
     (zonaId: string, opciones?: { padding?: number; resaltar?: boolean }) => {
@@ -2156,7 +2359,7 @@ function ContenidoInventarioDeposito() {
         calcularAjusteVistaCad(true);
         if (scrollViewportRef.current) {
           scrollViewportRef.current.scrollTo({ left: 0, top: 0, behavior: 'auto' });
-          setScrollViewportTick((t) => t + 1);
+          sincronizarMinimapaCad();
         }
         return;
       }
@@ -2201,7 +2404,7 @@ function ContenidoInventarioDeposito() {
       enfoqueScrollTimerRef.current = setTimeout(() => {
         if (scrollViewportRef.current) {
           scrollViewportRef.current.scrollTo({ left: scrollTargetX, top: scrollTargetY, behavior });
-          setScrollViewportTick((t) => t + 1);
+          sincronizarMinimapaCad();
         }
       }, 60);
 
@@ -2217,6 +2420,7 @@ function ContenidoInventarioDeposito() {
       calcularAjusteVistaCad,
       showToast,
       marcarEnfoqueTemporal,
+      sincronizarMinimapaCad,
     ],
   );
 
@@ -2229,7 +2433,7 @@ function ContenidoInventarioDeposito() {
         calcularAjusteVistaOperativa(true);
         if (scrollMapRef.current) {
           scrollMapRef.current.scrollTo({ left: 0, top: 0, behavior: 'auto' });
-          setScrollMapTick((t) => t + 1);
+          sincronizarMinimapaOp();
         }
         setPistaOp('Vista general completa del almacén restaurada.');
         return;
@@ -2281,7 +2485,7 @@ function ContenidoInventarioDeposito() {
       enfoqueScrollTimerRef.current = setTimeout(() => {
         if (scrollMapRef.current) {
           scrollMapRef.current.scrollTo({ left: scrollTargetX, top: scrollTargetY, behavior });
-          setScrollMapTick((t) => t + 1);
+          sincronizarMinimapaOp();
         }
       }, 60);
 
@@ -2299,6 +2503,7 @@ function ContenidoInventarioDeposito() {
       calcularAjusteVistaOperativa,
       showToast,
       marcarEnfoqueTemporal,
+      sincronizarMinimapaOp,
     ],
   );
 
@@ -2379,8 +2584,8 @@ function ContenidoInventarioDeposito() {
           requestAnimationFrame(() => {
             el.scrollLeft = Math.max(0, newScrollLeft);
             el.scrollTop = Math.max(0, newScrollTop);
-            if (esCad) setScrollViewportTick((t) => t + 1);
-            else setScrollMapTick((t) => t + 1);
+            if (esCad) sincronizarMinimapaCad();
+            else sincronizarMinimapaOp();
           });
         });
 
@@ -2392,7 +2597,7 @@ function ContenidoInventarioDeposito() {
     return () => {
       el.removeEventListener('wheel', handleWheel);
     };
-  }, [tabActiva, cargando, almacenActivoId]);
+  }, [tabActiva, cargando, almacenActivoId, sincronizarMinimapaCad, sincronizarMinimapaOp]);
 
   // Al cambiar almacén o terminar de cargar: reiniciar auto-ajuste bidimensional (conservando zoom al alternar pisos)
   useEffect(() => {
@@ -2455,75 +2660,214 @@ function ContenidoInventarioDeposito() {
     if (!canvas || !almacenActivo) return;
 
     const size = getCellSizeOp();
-    canvas.width = COLS * size + PAD_OP * 2;
-    canvas.height = ROWS * size + PAD_OP * 2;
+    const wPx = COLS * size + PAD_OP * 2;
+    const hPx = ROWS * size + PAD_OP * 2;
+    if (canvas.width !== wPx) canvas.width = wPx;
+    if (canvas.height !== hPx) canvas.height = hPx;
 
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    // 1. Obtener o reconstruir capa base estática en Offscreen Canvas
+    let cache = cacheBaseOpRef.current;
+    const baseValida =
+      cache &&
+      cache.canvas.width === wPx &&
+      cache.canvas.height === hPx &&
+      cache.almacenActivo === almacenActivo &&
+      cache.nivelActivo === nivelActivo &&
+      cache.size === size &&
+      cache.cols === COLS &&
+      cache.rows === ROWS &&
+      cache.ghostActivo === ghostActivo &&
+      cache.ghostAlpha === ghostAlpha &&
+      cache.gruposNivelActual === gruposNivelActual &&
+      cache.gruposPorPiso === gruposPorPiso &&
+      cache.mapaOcupacionNivel === mapaOcupacionNivel &&
+      cache.ingresos === ingresos &&
+      cache.celdasPermitidasNivel === celdasPermitidasNivel;
+
+    if (!baseValida) {
+      const offscreen = cache ? cache.canvas : document.createElement('canvas');
+      offscreen.width = wPx;
+      offscreen.height = hPx;
+      const bctx = offscreen.getContext('2d');
+      if (bctx) {
+        bctx.clearRect(0, 0, wPx, hPx);
+        bctx.save();
+        bctx.translate(PAD_OP, PAD_OP);
+
+        // Capa fantasma inferior difuminada (Ghost Layer)
+        geo.ghost(
+          bctx,
+          almacenActivo,
+          nivelActivo,
+          size,
+          COLS,
+          gruposPorPiso,
+          ingresos,
+          ghostAlpha,
+          ghostActivo,
+        );
+
+        bctx.save();
+        geo.path(bctx, almacenActivo, nivelActivo, size);
+        bctx.clip();
+
+        // Fondo uniforme de piso
+        bctx.fillStyle = 'rgba(255, 255, 255, 0.70)';
+        bctx.fillRect(0, 0, COLS * size, ROWS * size);
+
+        // Celdas fuera de perímetro, zonas con color y ocupación permanente (#efb151)
+        for (let i = 0; i < TOTAL; i++) {
+          const g = mapeoGruposPorCelda[i];
+          const ocupante = mapaOcupacionNivel.get(i);
+          const permitido = celdasPermitidasNivel[i] === 1;
+          if (!permitido || g || ocupante) {
+            const r = Math.floor(i / COLS);
+            const c = i % COLS;
+            const x = c * size;
+            const y = r * size;
+            if (ocupante) {
+              bctx.fillStyle = '#efb151';
+            } else if (!permitido) {
+              bctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+            } else if (g) {
+              bctx.fillStyle = TYPES[g.type as TipoFuncionCelda]?.light || '#edf1f8';
+            }
+            bctx.fillRect(x + 0.3, y + 0.3, size - 0.6, size - 0.6);
+          }
+        }
+
+        // Malla agrupada en un único path (COLS+1 verticales + ROWS+1 horizontales)
+        bctx.strokeStyle = '#d6e0f0';
+        bctx.lineWidth = 0.65;
+        bctx.beginPath();
+        const totalW = COLS * size;
+        const totalH = ROWS * size;
+        for (let c = 0; c <= COLS; c++) {
+          const gx = c * size;
+          bctx.moveTo(gx, 0);
+          bctx.lineTo(gx, totalH);
+        }
+        for (let r = 0; r <= ROWS; r++) {
+          const gy = r * size;
+          bctx.moveTo(0, gy);
+          bctx.lineTo(totalW, gy);
+        }
+        bctx.stroke();
+
+        // Bordes de zonas de estiba y grupos
+        for (let i = 0; i < TOTAL; i++) {
+          const group = mapeoGruposPorCelda[i];
+          if (!group) continue;
+          const r = Math.floor(i / COLS);
+          const c = i % COLS;
+          const x = c * size;
+          const y = r * size;
+          bctx.strokeStyle = TYPES[group.type]?.color || '#607085';
+          bctx.lineWidth = 2;
+          bctx.beginPath();
+          if (!r || mapeoGruposPorCelda[i - COLS]?.id !== group.id) {
+            bctx.moveTo(x, y + 1);
+            bctx.lineTo(x + size, y + 1);
+          }
+          if (c === COLS - 1 || mapeoGruposPorCelda[i + 1]?.id !== group.id) {
+            bctx.moveTo(x + size - 1, y);
+            bctx.lineTo(x + size - 1, y + size);
+          }
+          if (r === ROWS - 1 || mapeoGruposPorCelda[i + COLS]?.id !== group.id) {
+            bctx.moveTo(x, y + size - 1);
+            bctx.lineTo(x + size, y + size - 1);
+          }
+          if (!c || mapeoGruposPorCelda[i - 1]?.id !== group.id) {
+            bctx.moveTo(x + 1, y);
+            bctx.lineTo(x + 1, y + size);
+          }
+          bctx.stroke();
+        }
+
+        // 4b. Contorno geométrico interior usando límites precalculados
+        for (const zone of gruposNivelActual) {
+          if (!zone.cells.length || !zone.anchoGeometricoM || !zone.largoGeometricoM) continue;
+          const lim = limitesPorGrupo.get(zone.id);
+          if (!lim) continue;
+          const inset = 2;
+          const gx = lim.minc * size + inset;
+          const gy = lim.minr * size + inset;
+          const gw = Math.max(1, (lim.maxc - lim.minc + 1) * size - inset * 2);
+          const gh = Math.max(1, (lim.maxr - lim.minr + 1) * size - inset * 2);
+          bctx.save();
+          bctx.strokeStyle = TYPES[zone.type]?.color || '#1f5eff';
+          bctx.lineWidth = 1.4;
+          bctx.setLineDash([4, 3]);
+          bctx.strokeRect(gx, gy, gw, gh);
+          bctx.restore();
+        }
+
+        bctx.restore();
+        bctx.restore();
+
+        cache = {
+          canvas: offscreen,
+          almacenActivo,
+          nivelActivo,
+          size,
+          cols: COLS,
+          rows: ROWS,
+          ghostActivo,
+          ghostAlpha,
+          gruposNivelActual,
+          gruposPorPiso,
+          mapaOcupacionNivel,
+          ingresos,
+          celdasPermitidasNivel,
+        };
+        cacheBaseOpRef.current = cache;
+      }
+    }
+
+    ctx.clearRect(0, 0, wPx, hPx);
+    if (cache) {
+      ctx.drawImage(cache.canvas, 0, 0);
+    }
 
     ctx.save();
     ctx.translate(PAD_OP, PAD_OP);
-
-    // 1. Capa fantasma inferior difuminada (Ghost Layer)
-    geo.ghost(
-      ctx,
-      almacenActivo,
-      nivelActivo,
-      size,
-      COLS,
-      gruposPorPiso,
-      ingresos,
-      ghostAlpha,
-      ghostActivo,
-    );
-
-    // 2. Recorte perimétrico del piso activo
     ctx.save();
     geo.path(ctx, almacenActivo, nivelActivo, size);
     ctx.clip();
 
-    // Conjunto rápido de celdas GPS activas o históricas
-    const gpsCellSet = new Set<number>(
-      datosBalizaGps ? datosBalizaGps.coords.map((coord) => coord.fila * COLS + coord.columna) : [],
-    );
-
-    // 3. Pintado de celdas
-    for (let i = 0; i < TOTAL; i++) {
-      const r = Math.floor(i / COLS);
-      const c = i % COLS;
-      const x = c * size;
-      const y = r * size;
-      const g = mapeoGruposPorCelda[i];
-      const ocupante = mapaOcupacionNivel.get(i);
-      const permitido = geo.cellAllowed(i, almacenActivo, nivelActivo, COLS);
-
-      let color = g ? TYPES[g.type as TipoFuncionCelda]?.light || '#edf1f8' : 'rgba(255, 255, 255, 0.70)';
-      if (!permitido) color = 'rgba(255, 255, 255, 0.08)';
-      // Destacar todo el espacio físico de la zona de estiba si está enfocada por GPS
-      if (datosBalizaGps?.zona && g && g.id === datosBalizaGps.zona.id && !ocupante) {
-        color = 'rgba(37, 99, 235, 0.12)';
+    // 2. Capas dinámicas ligeras (zona GPS, selección operativa, pin GPS, salida interactiva, etiquetas y borde)
+    if (datosBalizaGps?.zona) {
+      ctx.fillStyle = 'rgba(37, 99, 235, 0.12)';
+      for (const ci of datosBalizaGps.zona.cells as number[]) {
+        if (mapaOcupacionNivel.get(ci)) continue;
+        const r = Math.floor(ci / COLS);
+        const c = ci % COLS;
+        ctx.fillRect(c * size + 0.3, r * size + 0.3, size - 0.6, size - 0.6);
       }
-      if (ocupante) color = '#efb151'; // Con mercancía
-      if (celdasSeleccionadasOp.has(i)) color = '#2467e9'; // Selección nueva de estiba
+    }
 
-      ctx.fillStyle = color;
-      ctx.fillRect(x + 0.3, y + 0.3, size - 0.6, size - 0.6);
-
-      ctx.strokeStyle = '#d6e0f0';
-      ctx.lineWidth = 0.65;
-      ctx.strokeRect(x + 0.3, y + 0.3, size - 0.6, size - 0.6);
-
-      if (celdasSeleccionadasOp.has(i)) {
+    if (celdasSeleccionadasOp.size > 0) {
+      celdasSeleccionadasOp.forEach((i) => {
+        const r = Math.floor(i / COLS);
+        const c = i % COLS;
+        const x = c * size;
+        const y = r * size;
+        ctx.fillStyle = '#2467e9';
+        ctx.fillRect(x + 0.3, y + 0.3, size - 0.6, size - 0.6);
         ctx.strokeStyle = '#113d99';
         ctx.lineWidth = 1.6;
         ctx.strokeRect(x + 1, y + 1, size - 2, size - 2);
-      }
+      });
+    }
 
-      // Enfoque por localización GPS unificado en Canvas (IMG1/IMG4/IMG7 — sin capas DOM desfasadas)
-      if (gpsCellSet.has(i)) {
-        if (datosBalizaGps?.esHistorico) {
+    if (datosBalizaGps && datosBalizaGps.coords.length > 0) {
+      for (const coord of datosBalizaGps.coords) {
+        const x = coord.columna * size;
+        const y = coord.fila * size;
+        if (datosBalizaGps.esHistorico) {
           ctx.fillStyle = 'rgba(59, 130, 246, 0.22)';
           ctx.fillRect(x + 0.6, y + 0.6, size - 1.2, size - 1.2);
           ctx.save();
@@ -2540,12 +2884,17 @@ function ContenidoInventarioDeposito() {
           ctx.strokeRect(x + 1.2, y + 1.2, size - 2.4, size - 2.4);
         }
       }
+    }
 
-      // Visualización interactiva en modo Despacho de Salida
-      if (modoSalidaLienzoPrincipal && ingresoParaSalida && ocupante && (ocupante.id === ingresoParaSalida.id || ocupante.movimientoId === ingresoParaSalida.movimientoId)) {
-        const estaMarcadaSalida = esSalidaTotal || celdasSeleccionadasSalida.some(
-          (sel) => Number(sel.fila) === r && Number(sel.columna) === c
-        );
+    if (modoSalidaLienzoPrincipal && ingresoParaSalida) {
+      for (const cd of ingresoParaSalida.cuadrantesDetalle || []) {
+        const r = Number(cd.fila);
+        const c = Number(cd.columna);
+        const x = c * size;
+        const y = r * size;
+        const estaMarcadaSalida =
+          esSalidaTotal ||
+          celdasSeleccionadasSalida.some((sel) => Number(sel.fila) === r && Number(sel.columna) === c);
         if (estaMarcadaSalida) {
           ctx.fillStyle = '#2563eb';
           ctx.fillRect(x + 0.6, y + 0.6, size - 1.2, size - 1.2);
@@ -2562,80 +2911,51 @@ function ContenidoInventarioDeposito() {
       }
     }
 
-    // 4. Bordes de zonas de estiba y grupos
-    for (let i = 0; i < TOTAL; i++) {
-      const group = mapeoGruposPorCelda[i];
-      if (!group) continue;
-      const r = Math.floor(i / COLS);
-      const c = i % COLS;
-      const x = c * size;
-      const y = r * size;
-      const esZonaEnfocada = Boolean(
-        (datosBalizaGps?.zona && datosBalizaGps.zona.id === group.id) ||
-        zonaEnfocadaTemporal === group.id,
-      );
-      const color = esZonaEnfocada ? '#1d4ed8' : (TYPES[group.type]?.color || '#607085');
-
-      ctx.strokeStyle = color;
-      ctx.lineWidth = esZonaEnfocada ? 4 : 2;
-      ctx.beginPath();
-      if (!r || mapeoGruposPorCelda[i - COLS]?.id !== group.id) {
-        ctx.moveTo(x, y + 1);
-        ctx.lineTo(x + size, y + 1);
+    // Resaltar borde azul si hay zona enfocada temporalmente o por GPS
+    const zonaEnfocadaBorderId = zonaEnfocadaTemporal ?? datosBalizaGps?.zona?.id ?? null;
+    if (zonaEnfocadaBorderId) {
+      const zObj = gruposNivelActual.find((z) => z.id === zonaEnfocadaBorderId);
+      if (zObj) {
+        ctx.strokeStyle = '#1d4ed8';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        for (const i of zObj.cells) {
+          const r = Math.floor(i / COLS);
+          const c = i % COLS;
+          const x = c * size;
+          const y = r * size;
+          if (!r || mapeoGruposPorCelda[i - COLS]?.id !== zObj.id) {
+            ctx.moveTo(x, y + 1);
+            ctx.lineTo(x + size, y + 1);
+          }
+          if (c === COLS - 1 || mapeoGruposPorCelda[i + 1]?.id !== zObj.id) {
+            ctx.moveTo(x + size - 1, y);
+            ctx.lineTo(x + size - 1, y + size);
+          }
+          if (r === ROWS - 1 || mapeoGruposPorCelda[i + COLS]?.id !== zObj.id) {
+            ctx.moveTo(x, y + size - 1);
+            ctx.lineTo(x + size, y + size - 1);
+          }
+          if (!c || mapeoGruposPorCelda[i - 1]?.id !== zObj.id) {
+            ctx.moveTo(x + 1, y);
+            ctx.lineTo(x + 1, y + size);
+          }
+        }
+        ctx.stroke();
       }
-      if (c === COLS - 1 || mapeoGruposPorCelda[i + 1]?.id !== group.id) {
-        ctx.moveTo(x + size - 1, y);
-        ctx.lineTo(x + size - 1, y + size);
-      }
-      if (r === ROWS - 1 || mapeoGruposPorCelda[i + COLS]?.id !== group.id) {
-        ctx.moveTo(x, y + size - 1);
-        ctx.lineTo(x + size, y + size - 1);
-      }
-      if (!c || mapeoGruposPorCelda[i - 1]?.id !== group.id) {
-        ctx.moveTo(x + 1, y);
-        ctx.lineTo(x + 1, y + size);
-      }
-      ctx.stroke();
     }
 
-    // 4b. Contorno geométrico interior alineado al bounding box real de celdas (IMG2: cero desborde hacia vías/zonas vecinas)
-    for (const zone of gruposNivelActual) {
-      if (!zone.cells.length || !zone.anchoGeometricoM || !zone.largoGeometricoM) continue;
-      let zMinR = Infinity,
-        zMaxR = -Infinity,
-        zMinC = Infinity,
-        zMaxC = -Infinity;
-      for (const ci of zone.cells) {
-        const zr = Math.floor(ci / COLS);
-        const zc = ci % COLS;
-        if (zr < zMinR) zMinR = zr;
-        if (zr > zMaxR) zMaxR = zr;
-        if (zc < zMinC) zMinC = zc;
-        if (zc > zMaxC) zMaxC = zc;
-      }
-      const inset = 2;
-      const gx = zMinC * size + inset;
-      const gy = zMinR * size + inset;
-      const gw = Math.max(1, (zMaxC - zMinC + 1) * size - inset * 2);
-      const gh = Math.max(1, (zMaxR - zMinR + 1) * size - inset * 2);
-      ctx.save();
-      ctx.strokeStyle = TYPES[zone.type]?.color || '#1f5eff';
-      ctx.lineWidth = 1.4;
-      ctx.setLineDash([4, 3]);
-      ctx.strokeRect(gx, gy, gw, gh);
-      ctx.restore();
-    }
-
-    // 5. Etiquetas compartidas con el CAD (HAL-067): sin rótulos en la primera celda ni colisiones
+    // Etiquetas compartidas con el CAD (HAL-067) usando límites precalculados
     dibujarEtiquetasZonas(ctx, gruposNivelActual, {
       sz: size,
       cols: COLS,
       activoId: zonaSeleccionadaId,
-      enfocadoId: zonaEnfocadaTemporal ?? datosBalizaGps?.zona?.id ?? null,
+      enfocadoId: zonaEnfocadaBorderId,
+      limitesMap: limitesPorGrupo,
     });
     ctx.restore();
 
-    // 6. Perímetro exterior negro con sombra nítida
+    // Perímetro exterior negro con sombra nítida
     geo.outline(ctx, almacenActivo, nivelActivo, size);
 
     ctx.restore();
@@ -2650,6 +2970,8 @@ function ContenidoInventarioDeposito() {
     gruposNivelActual,
     mapeoGruposPorCelda,
     mapaOcupacionNivel,
+    celdasPermitidasNivel,
+    limitesPorGrupo,
     celdasSeleccionadasOp,
     ingresoEnfocadoId,
     datosBalizaGps,
@@ -2667,8 +2989,9 @@ function ContenidoInventarioDeposito() {
   useLayoutEffect(() => {
     if (tabActiva === 'visualizacion') {
       renderLienzoOperativo();
+      sincronizarMinimapaOp();
     }
-  }, [tabActiva, renderLienzoOperativo]);
+  }, [tabActiva, renderLienzoOperativo, sincronizarMinimapaOp, minimapaOpVisible]);
 
   // Conversión precisa y calibrada de coordenadas del puntero a índice lineal de cuadrante
   const obtenerIndiceDesdePuntero = useCallback(
@@ -2709,7 +3032,7 @@ function ContenidoInventarioDeposito() {
     (cell: number | null, accion: 'add' | 'remove') => {
       if (cell === null || !almacenActivo) return;
 
-      if (!geo.cellAllowed(cell, almacenActivo, nivelActivo, COLS)) {
+      if (celdasPermitidasNivel[cell] !== 1) {
         setPistaOp('Este cuadrante no pertenece íntegramente al perímetro del piso activo.');
         return;
       }
@@ -2734,8 +3057,10 @@ function ContenidoInventarioDeposito() {
           setPistaOp('Una selección debe corresponder a una sola zona de estiba.');
           return;
         }
-        setZonaSeleccionadaId(area.id);
+        if (zonaSeleccionadaId !== area.id) setZonaSeleccionadaId(area.id);
         setCeldasSeleccionadasOp((prev) => {
+          const yaEsta = prev.has(cell);
+          if ((accion === 'remove' && !yaEsta) || (accion === 'add' && yaEsta)) return prev;
           const next = new Set(prev);
           if (accion === 'remove') next.delete(cell);
           else next.add(cell);
@@ -2783,8 +3108,10 @@ function ContenidoInventarioDeposito() {
         return;
       }
 
-      setZonaSeleccionadaId(area.id);
+      if (zonaSeleccionadaId !== area.id) setZonaSeleccionadaId(area.id);
       setCeldasSeleccionadasOp((prev) => {
+        const yaEsta = prev.has(cell);
+        if ((accion === 'remove' && !yaEsta) || (accion === 'add' && yaEsta)) return prev;
         const next = new Set(prev);
         if (accion === 'remove') next.delete(cell);
         else next.add(cell);
@@ -2793,7 +3120,7 @@ function ContenidoInventarioDeposito() {
       });
       setPistaOp('');
     },
-    [almacenActivo, nivelActivo, COLS, mapeoGruposPorCelda, mapaOcupacionNivel, zonaSeleccionadaId, celdasSeleccionadasOp.size, labels, modoReubicacion, searchParams, formIngreso, expedienteSeleccionado],
+    [almacenActivo, celdasPermitidasNivel, mapeoGruposPorCelda, mapaOcupacionNivel, zonaSeleccionadaId, celdasSeleccionadasOp.size, labels, modoReubicacion, searchParams, formIngreso, expedienteSeleccionado],
   );
 
   const manejarPointerDownOp = (e: React.PointerEvent<HTMLCanvasElement>) => {
@@ -2876,7 +3203,7 @@ function ContenidoInventarioDeposito() {
       const dy = e.clientY - arrastreOpPanRef.current.startY;
       scrollMapRef.current.scrollLeft = arrastreOpPanRef.current.scrollLeft - dx;
       scrollMapRef.current.scrollTop = arrastreOpPanRef.current.scrollTop - dy;
-      setScrollMapTick((t) => t + 1);
+      sincronizarMinimapaOp();
       return;
     }
 
@@ -2908,113 +3235,169 @@ function ContenidoInventarioDeposito() {
     if (!canvas || !almacenActivo) return;
 
     const sz = getCellSizeCad();
-    canvas.width = COLS * sz;
-    canvas.height = ROWS * sz;
+    const wPx = COLS * sz;
+    const hPx = ROWS * sz;
+    if (canvas.width !== wPx) canvas.width = wPx;
+    if (canvas.height !== hPx) canvas.height = hPx;
 
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    let cache = cacheBaseCadRef.current;
+    const baseValida =
+      cache &&
+      cache.canvas.width === wPx &&
+      cache.canvas.height === hPx &&
+      cache.almacenActivo === almacenActivo &&
+      cache.nivelActivo === nivelActivo &&
+      cache.sz === sz &&
+      cache.cols === COLS &&
+      cache.rows === ROWS &&
+      cache.ghostActivo === ghostActivo &&
+      cache.ghostAlpha === ghostAlpha &&
+      cache.gruposNivelActual === gruposNivelActual &&
+      cache.gruposPorPiso === gruposPorPiso &&
+      cache.capasOcultas === capasOcultas &&
+      cache.ingresos === ingresos &&
+      cache.celdasPermitidasNivel === celdasPermitidasNivel;
 
-    // 1. Capa fantasma inferior CAD
-    geo.ghost(
-      ctx,
-      almacenActivo,
-      nivelActivo,
-      sz,
-      COLS,
-      gruposPorPiso,
-      ingresos,
-      ghostAlpha,
-      ghostActivo,
-    );
+    if (!baseValida) {
+      const offscreen = cache ? cache.canvas : document.createElement('canvas');
+      offscreen.width = wPx;
+      offscreen.height = hPx;
+      const bctx = offscreen.getContext('2d');
+      if (bctx) {
+        bctx.clearRect(0, 0, wPx, hPx);
 
-    // 2. Recorte perimétrico
+        // 1. Capa fantasma inferior CAD
+        geo.ghost(
+          bctx,
+          almacenActivo,
+          nivelActivo,
+          sz,
+          COLS,
+          gruposPorPiso,
+          ingresos,
+          ghostAlpha,
+          ghostActivo,
+        );
+
+        // 2. Recorte perimétrico
+        bctx.save();
+        geo.path(bctx, almacenActivo, nivelActivo, sz);
+        bctx.clip();
+
+        // Fondo uniforme
+        bctx.fillStyle = 'rgba(250,252,255,.66)';
+        bctx.fillRect(0, 0, wPx, hPx);
+
+        for (let i = 0; i < TOTAL; i++) {
+          const g = mapeoGruposPorCelda[i];
+          const hide = g && capasOcultas.has(g.id);
+          const permitido = celdasPermitidasNivel[i] === 1;
+          if (!permitido || (g && !hide)) {
+            const r = Math.floor(i / COLS);
+            const c = i % COLS;
+            bctx.fillStyle = !permitido ? 'rgba(245,248,255,.08)' : TYPES[g!.type]?.light || '#eaf0fa';
+            bctx.fillRect(c * sz + 0.4, r * sz + 0.4, sz - 0.8, sz - 0.8);
+          }
+        }
+
+        // Malla agrupada (COLS+1 verticales + ROWS+1 horizontales)
+        bctx.strokeStyle = '#dde6f4';
+        bctx.lineWidth = 0.7;
+        bctx.beginPath();
+        for (let c = 0; c <= COLS; c++) {
+          const gx = c * sz;
+          bctx.moveTo(gx, 0);
+          bctx.lineTo(gx, hPx);
+        }
+        for (let r = 0; r <= ROWS; r++) {
+          const gy = r * sz;
+          bctx.moveTo(0, gy);
+          bctx.lineTo(wPx, gy);
+        }
+        bctx.stroke();
+
+        // 4. Bordes de zonas en CAD
+        for (let i = 0; i < TOTAL; i++) {
+          const g = mapeoGruposPorCelda[i];
+          if (!g || capasOcultas.has(g.id)) continue;
+          const r = Math.floor(i / COLS);
+          const c = i % COLS;
+          const x = c * sz;
+          const y = r * sz;
+          const type = TYPES[g.type];
+
+          bctx.strokeStyle = type?.color || '#2b68eb';
+          bctx.lineWidth = 2.5;
+          bctx.beginPath();
+          if (r === 0 || mapeoGruposPorCelda[i - COLS]?.id !== g.id) {
+            bctx.moveTo(x, y + 1);
+            bctx.lineTo(x + sz, y + 1);
+          }
+          if (c === COLS - 1 || mapeoGruposPorCelda[i + 1]?.id !== g.id) {
+            bctx.moveTo(x + sz - 1, y);
+            bctx.lineTo(x + sz - 1, y + sz);
+          }
+          if (r === ROWS - 1 || mapeoGruposPorCelda[i + COLS]?.id !== g.id) {
+            bctx.moveTo(x, y + sz - 1);
+            bctx.lineTo(x + sz, y + sz - 1);
+          }
+          if (c === 0 || mapeoGruposPorCelda[i - 1]?.id !== g.id) {
+            bctx.moveTo(x + 1, y);
+            bctx.lineTo(x + 1, y + sz);
+          }
+          bctx.stroke();
+        }
+
+        // 4b. Contorno geométrico interior en Diseñador CAD con límites precalculados
+        for (const g of gruposNivelActual) {
+          if (capasOcultas.has(g.id) || !g.cells.length || !g.anchoGeometricoM || !g.largoGeometricoM) continue;
+          const lim = limitesPorGrupo.get(g.id);
+          if (!lim) continue;
+          const inset = 2;
+          const gx = lim.minc * sz + inset;
+          const gy = lim.minr * sz + inset;
+          const gw = Math.max(1, (lim.maxc - lim.minc + 1) * sz - inset * 2);
+          const gh = Math.max(1, (lim.maxr - lim.minr + 1) * sz - inset * 2);
+          bctx.save();
+          bctx.strokeStyle = TYPES[g.type]?.color || '#2b68eb';
+          bctx.lineWidth = 1.5;
+          bctx.setLineDash([5, 3]);
+          bctx.strokeRect(gx, gy, gw, gh);
+          bctx.restore();
+        }
+
+        bctx.restore();
+
+        cache = {
+          canvas: offscreen,
+          almacenActivo,
+          nivelActivo,
+          sz,
+          cols: COLS,
+          rows: ROWS,
+          ghostActivo,
+          ghostAlpha,
+          gruposNivelActual,
+          gruposPorPiso,
+          capasOcultas,
+          ingresos,
+          celdasPermitidasNivel,
+        };
+        cacheBaseCadRef.current = cache;
+      }
+    }
+
+    ctx.clearRect(0, 0, wPx, hPx);
+    if (cache) {
+      ctx.drawImage(cache.canvas, 0, 0);
+    }
+
     ctx.save();
     geo.path(ctx, almacenActivo, nivelActivo, sz);
     ctx.clip();
-
-    // 3. Fondo y cuadrícula
-    for (let i = 0; i < TOTAL; i++) {
-      const r = Math.floor(i / COLS);
-      const c = i % COLS;
-      const x = c * sz;
-      const y = r * sz;
-      const g = mapeoGruposPorCelda[i];
-      const hide = g && capasOcultas.has(g.id);
-      const permitido = geo.cellAllowed(i, almacenActivo, nivelActivo, COLS);
-
-      ctx.fillStyle = !permitido
-        ? 'rgba(245,248,255,.08)'
-        : !g || hide
-          ? 'rgba(250,252,255,.66)'
-          : TYPES[g.type]?.light || '#eaf0fa';
-      ctx.fillRect(x + 0.4, y + 0.4, sz - 0.8, sz - 0.8);
-
-      ctx.strokeStyle = '#dde6f4';
-      ctx.lineWidth = 0.7;
-      ctx.strokeRect(x + 0.4, y + 0.4, sz - 0.8, sz - 0.8);
-    }
-
-    // 4. Bordes de zonas en CAD
-    for (let i = 0; i < TOTAL; i++) {
-      const g = mapeoGruposPorCelda[i];
-      if (!g || capasOcultas.has(g.id)) continue;
-      const r = Math.floor(i / COLS);
-      const c = i % COLS;
-      const x = c * sz;
-      const y = r * sz;
-      const type = TYPES[g.type];
-
-      ctx.strokeStyle = type?.color || '#2b68eb';
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      if (r === 0 || mapeoGruposPorCelda[i - COLS]?.id !== g.id) {
-        ctx.moveTo(x, y + 1);
-        ctx.lineTo(x + sz, y + 1);
-      }
-      if (c === COLS - 1 || mapeoGruposPorCelda[i + 1]?.id !== g.id) {
-        ctx.moveTo(x + sz - 1, y);
-        ctx.lineTo(x + sz - 1, y + sz);
-      }
-      if (r === ROWS - 1 || mapeoGruposPorCelda[i + COLS]?.id !== g.id) {
-        ctx.moveTo(x, y + sz - 1);
-        ctx.lineTo(x + sz, y + sz - 1);
-      }
-      if (c === 0 || mapeoGruposPorCelda[i - 1]?.id !== g.id) {
-        ctx.moveTo(x + 1, y);
-        ctx.lineTo(x + 1, y + sz);
-      }
-      ctx.stroke();
-    }
-
-    // 4b. Contorno geométrico interior en Diseñador CAD alineado a las celdas reales (IMG2)
-    for (const g of gruposNivelActual) {
-      if (capasOcultas.has(g.id) || !g.cells.length || !g.anchoGeometricoM || !g.largoGeometricoM) continue;
-      let zMinR = Infinity,
-        zMaxR = -Infinity,
-        zMinC = Infinity,
-        zMaxC = -Infinity;
-      for (const ci of g.cells) {
-        const zr = Math.floor(ci / COLS);
-        const zc = ci % COLS;
-        if (zr < zMinR) zMinR = zr;
-        if (zr > zMaxR) zMaxR = zr;
-        if (zc < zMinC) zMinC = zc;
-        if (zc > zMaxC) zMaxC = zc;
-      }
-      const inset = 2;
-      const gx = zMinC * sz + inset;
-      const gy = zMinR * sz + inset;
-      const gw = Math.max(1, (zMaxC - zMinC + 1) * sz - inset * 2);
-      const gh = Math.max(1, (zMaxR - zMinR + 1) * sz - inset * 2);
-      ctx.save();
-      ctx.strokeStyle = TYPES[g.type]?.color || '#2b68eb';
-      ctx.lineWidth = 1.5;
-      ctx.setLineDash([5, 3]);
-      ctx.strokeRect(gx, gy, gw, gh);
-      ctx.restore();
-    }
 
     // 5. Etiquetas compartidas (misma estrategia anticolisión que el plano operativo, HAL-067)
     dibujarEtiquetasZonas(ctx, gruposNivelActual, {
@@ -3023,6 +3406,7 @@ function ContenidoInventarioDeposito() {
       activoId: grupoActivoId,
       enfocadoId: zonaEnfocadaTemporal,
       ocultas: capasOcultas,
+      limitesMap: limitesPorGrupo,
     });
 
     // 6. Grupo activo seleccionado resaltado con línea discontinua
@@ -3073,9 +3457,12 @@ function ContenidoInventarioDeposito() {
     gruposPorPiso,
     gruposNivelActual,
     mapeoGruposPorCelda,
+    celdasPermitidasNivel,
+    limitesPorGrupo,
     grupoActivoId,
     capasOcultas,
     celdasSeleccionadasCad,
+    zonaEnfocadaTemporal,
     ghostActivo,
     ghostAlpha,
     ingresos,
@@ -3085,8 +3472,9 @@ function ContenidoInventarioDeposito() {
   useLayoutEffect(() => {
     if (tabActiva === 'cad') {
       renderLienzoCad();
+      sincronizarMinimapaCad();
     }
-  }, [tabActiva, renderLienzoCad]);
+  }, [tabActiva, renderLienzoCad, sincronizarMinimapaCad, minimapaVisible]);
 
   // Interacción CAD (Rectángulo, Pincel, Pan)
   const inRect = useCallback(
@@ -3110,13 +3498,13 @@ function ContenidoInventarioDeposito() {
     (arr: number[], base: Set<number>) => {
       const result = new Set(base);
       for (const i of arr) {
-        if (!mapeoGruposPorCelda[i] && almacenActivo && geo.cellAllowed(i, almacenActivo, nivelActivo, COLS)) {
+        if (!mapeoGruposPorCelda[i] && celdasPermitidasNivel[i] === 1) {
           result.add(i);
         }
       }
       return result;
     },
-    [almacenActivo, nivelActivo, COLS, mapeoGruposPorCelda],
+    [celdasPermitidasNivel, mapeoGruposPorCelda],
   );
 
   const trazarLineaPincel = useCallback(
@@ -3131,13 +3519,13 @@ function ContenidoInventarioDeposito() {
         const r = Math.round(r0 + ((r1 - r0) * k) / Math.max(1, steps));
         const c = Math.round(c0 + ((c1 - c0) * k) / Math.max(1, steps));
         const i = r * COLS + c;
-        if (!mapeoGruposPorCelda[i] && almacenActivo && geo.cellAllowed(i, almacenActivo, nivelActivo, COLS)) {
+        if (!mapeoGruposPorCelda[i] && celdasPermitidasNivel[i] === 1) {
           s.add(i);
         }
       }
       return s;
     },
-    [almacenActivo, nivelActivo, COLS, mapeoGruposPorCelda],
+    [COLS, celdasPermitidasNivel, mapeoGruposPorCelda],
   );
 
   const manejarPointerDownCad = (e: React.PointerEvent<HTMLCanvasElement>) => {
@@ -3150,7 +3538,7 @@ function ContenidoInventarioDeposito() {
     if (e.button !== 0 && !esBotonMedio) return;
 
     const hit = obtenerIndiceDesdePuntero(canvasFloorRef.current, e);
-    if (!esPanForzado && (hit === null || !geo.cellAllowed(hit, almacenActivo, nivelActivo, COLS))) {
+    if (!esPanForzado && (hit === null || celdasPermitidasNivel[hit] !== 1)) {
       return;
     }
 
@@ -3175,7 +3563,7 @@ function ContenidoInventarioDeposito() {
 
     if (!esPanForzado && hit !== null) {
       if (grupoActivoId) setGrupoActivoId(null);
-      if (!mapeoGruposPorCelda[hit] && geo.cellAllowed(hit, almacenActivo, nivelActivo, COLS)) {
+      if (!mapeoGruposPorCelda[hit] && celdasPermitidasNivel[hit] === 1) {
         arrastreCadRef.current.preview.add(hit);
       }
       renderLienzoCad();
@@ -3189,17 +3577,19 @@ function ContenidoInventarioDeposito() {
     const hit = obtenerIndiceDesdePuntero(canvasFloorRef.current, e, isDraggingRect);
 
     if (hit !== null) {
-      const r = Math.floor(hit / COLS);
-      const c = hit % COLS;
-      setEtiquetaCoordenada(
-        `Fila ${r + 1} · Columna ${c + 1} · ${
-          espacioPresionado || modoHerramienta === 'pan'
-            ? 'Mano (Desplazar)'
-            : modoHerramienta === 'rect'
-              ? 'Rectángulo'
-              : 'Pincel'
-        }`,
-      );
+      const modoTxt =
+        espacioPresionado || modoHerramienta === 'pan'
+          ? 'Mano (Desplazar)'
+          : modoHerramienta === 'rect'
+            ? 'Rectángulo'
+            : 'Pincel';
+      const coordKey = `${hit}:${modoTxt}`;
+      if (ultimaCeldaHoverCadRef.current !== coordKey) {
+        ultimaCeldaHoverCadRef.current = coordKey;
+        const r = Math.floor(hit / COLS);
+        const c = hit % COLS;
+        setEtiquetaCoordenada(`Fila ${r + 1} · Columna ${c + 1} · ${modoTxt}`);
+      }
     }
 
     if (!d) return;
@@ -3209,11 +3599,11 @@ function ContenidoInventarioDeposito() {
     if (d.mode === 'pan' && scrollViewportRef.current) {
       scrollViewportRef.current.scrollLeft = d.scrollLeft + (d.startX - e.clientX);
       scrollViewportRef.current.scrollTop = d.scrollTop + (d.startY - e.clientY);
-      setScrollViewportTick((t) => t + 1);
+      sincronizarMinimapaCad();
       return;
     }
 
-    if (hit === null) return;
+    if (hit === null || hit === d.end) return;
     d.end = hit;
 
     if (d.mode === 'rect' && d.start !== null) {
@@ -3237,7 +3627,7 @@ function ContenidoInventarioDeposito() {
     }
 
     // Clic sobre zona existente (sin arrastre)
-    if (!d.moved && hit !== null && geo.cellAllowed(hit, almacenActivo, nivelActivo, COLS) && mapeoGruposPorCelda[hit]) {
+    if (!d.moved && hit !== null && celdasPermitidasNivel[hit] === 1 && mapeoGruposPorCelda[hit]) {
       const g = mapeoGruposPorCelda[hit];
       if (capasOcultas.has(g.id)) {
         showToast('La capa está oculta. Activa su visibilidad para seleccionarla.');
@@ -3848,7 +4238,7 @@ function ContenidoInventarioDeposito() {
       for (let r = minR; r <= maxR; r++) {
         for (let c = minC; c <= maxC; c++) {
           const idx = r * COLS + c;
-          if (!mapeoGruposPorCelda[idx] && almacenActivo && geo.cellAllowed(idx, almacenActivo, nivelActivo, COLS)) {
+          if (!mapeoGruposPorCelda[idx] && celdasPermitidasNivel[idx] === 1) {
             nuevasCeldas.add(idx);
           }
         }
@@ -3893,7 +4283,7 @@ function ContenidoInventarioDeposito() {
           const idx = r * COLS + c;
           const propietario = mapeoGruposPorCelda[idx];
           const libreOPertenece = !propietario || (modoModalGrupo === 'edit' && propietario.id === grupoActivoId);
-          if (libreOPertenece && geo.cellAllowed(idx, almacenActivo, nivelActivo, COLS)) {
+          if (libreOPertenece && celdasPermitidasNivel[idx] === 1) {
             nuevasCeldas.add(idx);
           }
         }
@@ -3906,7 +4296,7 @@ function ContenidoInventarioDeposito() {
         }
       }
     },
-    [almacenActivo, ROWS, COLS, mapeoGruposPorCelda, modoModalGrupo, grupoActivoId, nivelActivo],
+    [almacenActivo, ROWS, COLS, celdasPermitidasNivel, mapeoGruposPorCelda, modoModalGrupo, grupoActivoId],
   );
 
   if (typeof window !== 'undefined') {
@@ -4021,7 +4411,7 @@ function ContenidoInventarioDeposito() {
           const idx = r * COLS + c;
           const propietario = mapeoGruposPorCelda[idx];
           const libreOPertenece = !propietario || (modoModalGrupo === 'edit' && propietario.id === grupoActivoId);
-          if (libreOPertenece && almacenActivo && geo.cellAllowed(idx, almacenActivo, nivelActivo, COLS)) {
+          if (libreOPertenece && celdasPermitidasNivel[idx] === 1) {
             celdasRango.push(idx);
           }
         }
@@ -4503,9 +4893,6 @@ function ContenidoInventarioDeposito() {
   }
 
   const zonaEstibaSeleccionada = gruposNivelActual.find((g) => g.id === zonaSeleccionadaId);
-  const totalCeldasValidas = Array.from({ length: TOTAL }).filter((_, i) =>
-    almacenActivo ? geo.cellAllowed(i, almacenActivo, nivelActivo, COLS) : false,
-  ).length;
   const celdasAsignadas = gruposNivelActual.reduce((acc, g) => acc + g.cells.length, 0);
   const celdasLibres = totalCeldasValidas - celdasAsignadas;
 
@@ -4998,11 +5385,11 @@ function ContenidoInventarioDeposito() {
                 </button>
               )}
 
-              <div
+      <div
                 className="v4-scroll"
                 id="v4MapScroll"
                 ref={scrollMapRef}
-                onScroll={() => setScrollMapTick((t) => t + 1)}
+                onScroll={sincronizarMinimapaOp}
               >
                 <div
                   className="relative inline-block flex-shrink-0"
@@ -5148,28 +5535,20 @@ function ContenidoInventarioDeposito() {
                         top: Math.max(0, targetY),
                         behavior: prefersReduced ? 'auto' : 'smooth',
                       });
-                      setScrollMapTick((t) => t + 1);
+                      sincronizarMinimapaOp();
                     }}
                   >
                     <rect x="0" y="0" width={COLS} height={ROWS} fill="#f1f5f9" stroke="#94a3b8" strokeWidth="0.8" />
                     {gruposNivelActual.map((g) => {
-                      if (!g.cells.length) return null;
-                      let minr = Infinity, maxr = -Infinity, minc = Infinity, maxc = -Infinity;
-                      for (const ci of g.cells) {
-                        const r = Math.floor(ci / COLS);
-                        const c = ci % COLS;
-                        if (r < minr) minr = r;
-                        if (r > maxr) maxr = r;
-                        if (c < minc) minc = c;
-                        if (c > maxc) maxc = c;
-                      }
+                      const lim = limitesPorGrupo.get(g.id);
+                      if (!lim) return null;
                       return (
                         <rect
                           key={`v4-mini-${g.id}`}
-                          x={minc}
-                          y={minr}
-                          width={maxc - minc + 1}
-                          height={maxr - minr + 1}
+                          x={lim.minc}
+                          y={lim.minr}
+                          width={lim.maxc - lim.minc + 1}
+                          height={lim.maxr - lim.minr + 1}
                           fill={TYPES[g.type]?.color || '#94a3b8'}
                           opacity={g.id === zonaSeleccionadaId || g.id === zonaEnfocadaTemporal ? 0.95 : 0.60}
                         />
@@ -5195,38 +5574,16 @@ function ContenidoInventarioDeposito() {
                         fill="#2467e9"
                       />
                     ))}
-                    {(() => {
-                      void scrollMapTick;
-                      void zoomOp;
-                      const el = scrollMapRef.current;
-                      const canvas = canvasMapRef.current;
-                      if (!el || !canvas) return null;
-                      const elRect = el.getBoundingClientRect();
-                      const canvasRect = canvas.getBoundingClientRect();
-                      const gridW = canvasRect.width - PAD_OP * 2;
-                      const gridH = canvasRect.height - PAD_OP * 2;
-                      if (gridW <= 1 || gridH <= 1 || elRect.width <= 0 || elRect.height <= 0) return null;
-                      const gridLeft = canvasRect.left + PAD_OP;
-                      const gridTop = canvasRect.top + PAD_OP;
-                      const visLeft = Math.max(0, elRect.left - gridLeft);
-                      const visTop = Math.max(0, elRect.top - gridTop);
-                      const camX = Math.max(0, Math.min(COLS - 4, (visLeft / gridW) * COLS));
-                      const camY = Math.max(0, Math.min(ROWS - 4, (visTop / gridH) * ROWS));
-                      const camW = Math.min(COLS - camX, (elRect.width / gridW) * COLS);
-                      const camH = Math.min(ROWS - camY, (elRect.height / gridH) * ROWS);
-                      return (
-                        <rect
-                          id="v4MinimapViewport"
-                          x={camX}
-                          y={camY}
-                          width={Math.max(4, camW)}
-                          height={Math.max(4, camH)}
-                          fill="rgba(37, 99, 235, 0.2)"
-                          stroke="#2563eb"
-                          strokeWidth="1.2"
-                        />
-                      );
-                    })()}
+                    <rect
+                      id="v4MinimapViewport"
+                      x={0}
+                      y={0}
+                      width={COLS}
+                      height={ROWS}
+                      fill="rgba(37, 99, 235, 0.2)"
+                      stroke="#2563eb"
+                      strokeWidth="1.2"
+                    />
                   </svg>
                 </div>
               ) : (
@@ -6719,7 +7076,7 @@ function ContenidoInventarioDeposito() {
                 className="viewport-scroll"
                 id="viewport"
                 ref={scrollViewportRef}
-                onScroll={() => setScrollViewportTick((t) => t + 1)}
+                onScroll={sincronizarMinimapaCad}
               >
                 <div className="stage">
                   <div className="floor-border">
@@ -6802,66 +7159,35 @@ function ContenidoInventarioDeposito() {
                         top: Math.max(0, targetY),
                         behavior: prefersReduced ? 'auto' : 'smooth',
                       });
-                      setScrollViewportTick((t) => t + 1);
+                      sincronizarMinimapaCad();
                     }}
                   >
                     <rect x="0" y="0" width={COLS} height={ROWS} fill="#f1f5f9" stroke="#94a3b8" strokeWidth="0.8" />
                     {gruposNivelActual.map((g) => {
-                      if (!g.cells.length) return null;
-                      let minr = Infinity,
-                        maxr = -Infinity,
-                        minc = Infinity,
-                        maxc = -Infinity;
-                      for (const ci of g.cells) {
-                        const r = Math.floor(ci / COLS);
-                        const c = ci % COLS;
-                        if (r < minr) minr = r;
-                        if (r > maxr) maxr = r;
-                        if (c < minc) minc = c;
-                        if (c > maxc) maxc = c;
-                      }
+                      const lim = limitesPorGrupo.get(g.id);
+                      if (!lim) return null;
                       return (
                         <rect
                           key={`mini-${g.id}`}
-                          x={minc}
-                          y={minr}
-                          width={maxc - minc + 1}
-                          height={maxr - minr + 1}
+                          x={lim.minc}
+                          y={lim.minr}
+                          width={lim.maxc - lim.minc + 1}
+                          height={lim.maxr - lim.minr + 1}
                           fill={TYPES[g.type]?.color || '#94a3b8'}
                           opacity={g.id === grupoActivoId ? 0.95 : 0.60}
                         />
                       );
                     })}
-                    {(() => {
-                      void scrollViewportTick;
-                      void zoomCad;
-                      const el = scrollViewportRef.current;
-                      const canvas = canvasFloorRef.current;
-                      if (!el || !canvas) return null;
-                      const elRect = el.getBoundingClientRect();
-                      const canvasRect = canvas.getBoundingClientRect();
-                      if (canvasRect.width <= 1 || canvasRect.height <= 1 || elRect.width <= 0 || elRect.height <= 0) {
-                        return null;
-                      }
-                      const visLeft = Math.max(0, elRect.left - canvasRect.left);
-                      const visTop = Math.max(0, elRect.top - canvasRect.top);
-                      const camX = Math.max(0, Math.min(COLS - 4, (visLeft / canvasRect.width) * COLS));
-                      const camY = Math.max(0, Math.min(ROWS - 4, (visTop / canvasRect.height) * ROWS));
-                      const camW = Math.min(COLS - camX, (elRect.width / canvasRect.width) * COLS);
-                      const camH = Math.min(ROWS - camY, (elRect.height / canvasRect.height) * ROWS);
-                      return (
-                        <rect
-                          id="cadMinimapViewport"
-                          x={camX}
-                          y={camY}
-                          width={Math.max(4, camW)}
-                          height={Math.max(4, camH)}
-                          fill="rgba(37, 99, 235, 0.2)"
-                          stroke="#2563eb"
-                          strokeWidth="1.2"
-                        />
-                      );
-                    })()}
+                    <rect
+                      id="cadMinimapViewport"
+                      x={0}
+                      y={0}
+                      width={COLS}
+                      height={ROWS}
+                      fill="rgba(37, 99, 235, 0.2)"
+                      stroke="#2563eb"
+                      strokeWidth="1.2"
+                    />
                   </svg>
                 </div>
               )}
@@ -8794,18 +9120,18 @@ function ContenidoInventarioDeposito() {
           max-width: 1920px;
           width: 100%;
           margin: 0 auto;
-          padding: 17px 18px 0;
+          padding: 6px 14px 0;
         }
         .workflow-intro {
           display: flex;
           justify-content: space-between;
           align-items: center;
-          gap: 12px;
+          gap: 8px;
           flex-wrap: wrap;
-          margin-bottom: 13px;
+          margin-bottom: 4px;
         }
         .workflow-intro strong {
-          font-size: 13px;
+          font-size: 12px;
           color: #314464;
         }
         .dark .workflow-intro strong {
@@ -8813,22 +9139,27 @@ function ContenidoInventarioDeposito() {
         }
         .workflow-intro small {
           color: var(--secondary);
-          font-size: 12px;
+          font-size: 11px;
         }
         .flow-steps {
           display: flex;
           align-items: center;
-          gap: 8px;
+          gap: 5px;
           flex-wrap: wrap;
+        }
+        @media (max-width: 1480px) {
+          .flow-steps {
+            display: none;
+          }
         }
         .flow-steps span {
           background: var(--surface);
           border: 1px solid var(--line);
-          border-radius: 8px;
-          padding: 6px 10px;
+          border-radius: 6px;
+          padding: 2px 7px;
           color: #62738c;
-          font-size: 11px;
-          font-weight: 750;
+          font-size: 10px;
+          font-weight: 700;
         }
         .dark .flow-steps span {
           color: #94a3b8;
@@ -8837,14 +9168,14 @@ function ContenidoInventarioDeposito() {
         .warehouse-bar {
           display: flex;
           align-items: center;
-          gap: 10px;
+          gap: 6px;
           flex-wrap: wrap;
-          padding: 12px 15px;
+          padding: 5px 10px;
           background: var(--surface);
           border: 1px solid #dfe7f3;
-          border-radius: 13px;
-          margin: 12px 0 8px;
-          box-shadow: 0 2px 11px rgba(28, 58, 112, 0.08);
+          border-radius: 10px;
+          margin: 4px 0 6px;
+          box-shadow: 0 1px 6px rgba(28, 58, 112, 0.06);
         }
         .dark .warehouse-bar {
           border-color: #334155;
@@ -8853,10 +9184,10 @@ function ContenidoInventarioDeposito() {
         .warehouse-select-wrap {
           display: flex;
           align-items: center;
-          gap: 9px;
+          gap: 6px;
           border: 1px solid #dae3f2;
-          border-radius: 11px;
-          padding: 6px 9px;
+          border-radius: 8px;
+          padding: 2px 7px;
           background: var(--background);
           min-width: 0;
         }
@@ -8865,7 +9196,7 @@ function ContenidoInventarioDeposito() {
         }
         .warehouse-select-wrap label {
           color: #37557c;
-          font-size: 12px;
+          font-size: 11.5px;
           font-weight: 800;
           white-space: nowrap;
         }
@@ -8873,14 +9204,14 @@ function ContenidoInventarioDeposito() {
           color: #93c5fd;
         }
         #warehousePicker {
-          width: clamp(180px, 29vw, 365px);
+          width: clamp(180px, 26vw, 340px);
           min-width: 130px;
-          padding: 7px 6px;
+          padding: 4px 6px;
           border: 0;
           background: var(--surface);
           color: var(--ink);
-          border-radius: 7px;
-          font-size: 12px;
+          border-radius: 6px;
+          font-size: 11.5px;
           font-weight: 750;
         }
         .warehouse-active-pill {
@@ -8888,8 +9219,8 @@ function ContenidoInventarioDeposito() {
           background: #e9f9f2;
           color: #087756;
           font-weight: 770;
-          font-size: 11px;
-          padding: 9px 10px;
+          font-size: 10.5px;
+          padding: 4px 8px;
           border-radius: 999px;
           white-space: nowrap;
         }
@@ -8906,14 +9237,15 @@ function ContenidoInventarioDeposito() {
 
         .workflow-nav {
           display: flex;
-          gap: 7px;
+          gap: 4px;
           align-items: center;
           background: #eaf0fa;
           border: 1px solid #dfe6f1;
-          padding: 6px;
-          border-radius: 15px;
+          padding: 3px;
+          border-radius: 10px;
           max-width: max-content;
           flex-wrap: wrap;
+          margin-bottom: 6px;
         }
         .dark .workflow-nav {
           background: #1e293b;
@@ -8921,14 +9253,14 @@ function ContenidoInventarioDeposito() {
         }
         .workflow-tab {
           display: flex;
-          gap: 8px;
+          gap: 6px;
           align-items: center;
-          padding: 12px 16px;
+          padding: 6px 12px;
           border: 0;
-          border-radius: 11px;
+          border-radius: 8px;
           background: transparent;
           color: #43536c;
-          font-size: 12px;
+          font-size: 11.5px;
           font-weight: 800;
           white-space: nowrap;
           cursor: pointer;
@@ -8994,13 +9326,13 @@ function ContenidoInventarioDeposito() {
         .btn {
           border: 1px solid #dfe6f3;
           background: var(--surface);
-          border-radius: 10px;
-          padding: 9px 12px;
+          border-radius: 8px;
+          padding: 5px 9px;
           display: inline-flex;
           align-items: center;
           justify-content: center;
-          gap: 6px;
-          font-size: 12px;
+          gap: 5px;
+          font-size: 11.5px;
           color: #3a4b64;
           font-weight: 760;
           white-space: nowrap;
@@ -9044,16 +9376,22 @@ function ContenidoInventarioDeposito() {
           border-color: #92400e;
         }
 
-        /* Pestaña 1 Estilos */
+        /* Pestaña 1 Estilos (Compacto Ergonómico V08) */
+        #operationalView {
+          max-width: 1920px;
+          width: 100%;
+          margin: 0 auto;
+          padding: 0 14px 12px;
+        }
         .v4-note {
-          padding: 12px 16px;
+          padding: 4px 10px;
           border: 1px solid #bdd4ff;
           background: #f0f6ff;
           color: #395982;
-          border-radius: 12px;
-          font-size: 12px;
-          line-height: 1.55;
-          margin-bottom: 14px;
+          border-radius: 8px;
+          font-size: 11px;
+          line-height: 1.35;
+          margin-bottom: 6px;
         }
         .dark .v4-note {
           background: #1e293b;
@@ -9061,45 +9399,51 @@ function ContenidoInventarioDeposito() {
           color: #93c5fd;
         }
         .v4-mapbar {
-          padding: 13px 16px;
+          padding: 6px 10px;
           display: flex;
           justify-content: space-between;
           align-items: center;
-          gap: 12px;
+          gap: 8px;
           flex-wrap: wrap;
-          margin-bottom: 14px;
+          margin-bottom: 6px;
+        }
+        .v4-mapbar-info {
+          display: flex;
+          align-items: baseline;
+          gap: 8px;
+          flex-wrap: wrap;
         }
         .v4-mapbar-info strong {
-          font-size: 14px;
+          font-size: 12.5px;
           color: var(--ink);
         }
         .v4-mapbar-info small {
           font-size: 11px;
           color: var(--secondary);
-          display: block;
+          display: inline;
         }
         .v4-map-controls {
           display: flex;
           align-items: center;
-          gap: 7px;
+          gap: 5px;
           flex-wrap: wrap;
-          font-size: 12px;
+          font-size: 11.5px;
           color: #59708b;
         }
         .v4-map-controls select {
           background: var(--surface);
           border: 1px solid #d3def0;
-          border-radius: 9px;
-          padding: 9px;
+          border-radius: 7px;
+          padding: 4px 7px;
           color: var(--ink);
           font: inherit;
-          max-width: 100%;
+          max-width: 195px;
         }
         .dark .v4-map-controls select {
           border-color: #334155;
         }
         #v4ZoomLabel {
-          min-width: 45px;
+          min-width: 42px;
           text-align: center;
           font-weight: 700;
           color: #33517a;
@@ -9110,8 +9454,8 @@ function ContenidoInventarioDeposito() {
 
         .v4-work-layout {
           display: grid;
-          grid-template-columns: minmax(0, 1fr) 385px;
-          gap: 14px;
+          grid-template-columns: minmax(0, 1fr) 375px;
+          gap: 10px;
           align-items: start;
           transition: grid-template-columns 0.25s cubic-bezier(0.4, 0, 0.2, 1);
         }
@@ -9126,19 +9470,19 @@ function ContenidoInventarioDeposito() {
           width: 100%;
         }
         .v4-main-map {
-          padding: 14px;
+          padding: 8px 10px;
           min-width: 0;
         }
         .v4-map-title {
           display: flex;
           justify-content: space-between;
-          gap: 10px;
+          gap: 8px;
           align-items: center;
-          margin-bottom: 10px;
+          margin-bottom: 4px;
           flex-wrap: wrap;
         }
         .v4-map-title strong {
-          font-size: 14px;
+          font-size: 13px;
         }
         .v4-map-title span {
           font-size: 11px;
@@ -9149,8 +9493,8 @@ function ContenidoInventarioDeposito() {
           display: flex;
           align-items: center;
           flex-wrap: wrap;
-          gap: 9px;
-          padding: 10px 14px;
+          gap: 8px;
+          padding: 4px 10px;
           border-top: 1px solid #e5ecf7;
           background: #f8fbff;
           font-size: 11px;
@@ -9173,9 +9517,9 @@ function ContenidoInventarioDeposito() {
         .v5-floor-tag {
           background: #e8f0ff;
           color: #285cba;
-          padding: 6px 9px;
-          border-radius: 7px;
-          font-size: 11px;
+          padding: 3px 7px;
+          border-radius: 6px;
+          font-size: 10.5px;
           font-weight: 800;
         }
         .dark .v5-floor-tag {
@@ -9186,15 +9530,15 @@ function ContenidoInventarioDeposito() {
         .v4-scroll {
           overflow: auto;
           border: 1px solid #dde6f4;
-          border-radius: 13px;
+          border-radius: 10px;
           background-color: #fbfdff;
           background-image: radial-gradient(#cbd9ee 1px, transparent 1px);
           background-size: 22px 22px;
-          min-height: 520px;
-          height: calc(100vh - 230px);
-          max-height: 840px;
+          min-height: 460px;
+          height: calc(100vh - 190px);
+          max-height: 880px;
           touch-action: pan-x pan-y;
-          padding: 12px;
+          padding: 10px;
           display: flex;
           align-items: flex-start;
           justify-content: flex-start;
@@ -9645,10 +9989,10 @@ function ContenidoInventarioDeposito() {
         /* Pestaña 3 Diseñador CAD Estilos */
         .main-shell {
           position: relative;
-          padding: 18px;
+          padding: 6px 14px 12px;
           display: grid;
-          grid-template-columns: 246px minmax(390px, 1fr) 310px;
-          gap: 16px;
+          grid-template-columns: 240px minmax(390px, 1fr) 300px;
+          gap: 10px;
           flex: 1;
           min-width: 0;
           max-width: 1920px;
@@ -9954,31 +10298,31 @@ function ContenidoInventarioDeposito() {
         .center-col {
           display: flex;
           flex-direction: column;
-          gap: 14px;
+          gap: 8px;
           min-width: 0;
         }
         .editor-header {
-          padding: 16px 19px;
+          padding: 7px 12px;
           display: flex;
           align-items: center;
           justify-content: space-between;
-          gap: 14px;
+          gap: 8px;
           flex-wrap: wrap;
         }
         .editor-header h1 {
-          font-size: 19px;
+          font-size: 15px;
           margin: 0;
-          letter-spacing: -0.035em;
+          letter-spacing: -0.025em;
         }
         .editor-header p {
-          font-size: 12px;
+          font-size: 11px;
           color: var(--secondary);
-          margin: 5px 0 0;
+          margin: 2px 0 0;
         }
         .actions {
           display: flex;
           align-items: center;
-          gap: 7px;
+          gap: 6px;
           flex-wrap: wrap;
         }
 
@@ -9990,28 +10334,28 @@ function ContenidoInventarioDeposito() {
           flex: 1;
         }
         .viewport-top {
-          padding: 12px 16px;
+          padding: 6px 10px;
           display: flex;
           align-items: center;
           justify-content: space-between;
-          gap: 12px;
+          gap: 8px;
           flex-wrap: wrap;
           border-bottom: 1px solid var(--line);
         }
         .viewport-title strong {
-          font-size: 13px;
+          font-size: 12.5px;
         }
         .viewport-title span {
-          font-size: 11px;
+          font-size: 10.5px;
           color: #98a5b8;
         }
         .field-select {
           border: 1px solid #dfe7f4;
           background: var(--surface);
-          border-radius: 9px;
+          border-radius: 7px;
           color: var(--ink);
-          padding: 8px 12px;
-          font-size: 12px;
+          padding: 4px 8px;
+          font-size: 11.5px;
           font-weight: 700;
         }
         .dark .field-select {
@@ -10019,7 +10363,7 @@ function ContenidoInventarioDeposito() {
         }
         .viewport-controls {
           display: flex;
-          gap: 7px;
+          gap: 5px;
           align-items: center;
           flex-wrap: wrap;
         }
@@ -10043,9 +10387,9 @@ function ContenidoInventarioDeposito() {
           background-color: #f8faff;
           background-image: radial-gradient(#d5dfef 1.1px, transparent 1.1px);
           background-size: 23px 23px;
-          min-height: 520px;
-          height: calc(100vh - 230px);
-          max-height: 840px;
+          min-height: 460px;
+          height: calc(100vh - 200px);
+          max-height: 880px;
           overflow: auto;
           position: relative;
           touch-action: pan-x pan-y;

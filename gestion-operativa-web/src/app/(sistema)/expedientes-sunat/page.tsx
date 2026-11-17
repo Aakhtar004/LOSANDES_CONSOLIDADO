@@ -155,13 +155,14 @@ export default function PaginaExpedientesSunat() {
     setCargando(true);
     setError(null);
     try {
-      const resResumen = await ClienteApi.get<ResumenExpedientes>('/expedientes/resumen');
+      const [resResumen, resList] = await Promise.all([
+        ClienteApi.get<ResumenExpedientes>('/expedientes/resumen'),
+        ClienteApi.get<ExpedienteAduanero[]>('/expedientes', {
+          estado: filtroEstado || undefined,
+          busqueda: busqueda || undefined,
+        }),
+      ]);
       setResumen(resResumen);
-
-      const resList = await ClienteApi.get<ExpedienteAduanero[]>('/expedientes', {
-        estado: filtroEstado || undefined,
-        busqueda: busqueda || undefined,
-      });
       setExpedientes(resList || []);
 
       if (expedienteSeleccionado) {

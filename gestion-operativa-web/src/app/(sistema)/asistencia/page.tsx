@@ -72,6 +72,27 @@ interface ResumenAsistencia {
   totalHorariosActivos: number;
 }
 
+const RelojOperativo = React.memo(function RelojOperativo() {
+  const [horaActual, setHoraActual] = useState<string>('');
+  useEffect(() => {
+    const actualizarReloj = () => {
+      const ahora = new Date();
+      setHoraActual(
+        ahora.toLocaleTimeString('es-PE', {
+          hour12: true,
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+        }),
+      );
+    };
+    actualizarReloj();
+    const timer = setInterval(actualizarReloj, 1000);
+    return () => clearInterval(timer);
+  }, []);
+  return <>{horaActual || '--:--:--'}</>;
+});
+
 export default function PaginaAsistenciaLaboral() {
   const { usuario } = useAutenticacion();
   const [tabActiva, setTabActiva] = useState<
@@ -83,19 +104,6 @@ export default function PaginaAsistenciaLaboral() {
   const [horarios, setHorarios] = useState<HorarioAsistencia[]>([]);
   const [excepciones, setExcepciones] = useState<ExcepcionAsistencia[]>([]);
   const [cargando, setCargando] = useState(true);
-
-  // Reloj en tiempo real
-  const [horaActual, setHoraActual] = useState<string>('');
-
-  useEffect(() => {
-    const actualizarReloj = () => {
-      const ahora = new Date();
-      setHoraActual(ahora.toLocaleTimeString('es-PE', { hour12: true, hour: '2-digit', minute: '2-digit', second: '2-digit' }));
-    };
-    actualizarReloj();
-    const timer = setInterval(actualizarReloj, 1000);
-    return () => clearInterval(timer);
-  }, []);
 
   // Filtros
   const [filtroFecha, setFiltroFecha] = useState<string>('');
@@ -332,7 +340,7 @@ export default function PaginaAsistenciaLaboral() {
 
             <div className="mt-4">
               <div className="font-mono text-4xl font-black tracking-tight text-white sm:text-5xl">
-                {horaActual || '--:--:--'}
+                <RelojOperativo />
               </div>
               <p className="mt-1 text-xs text-indigo-200">
                 Usuario activo: <strong>{usuario?.nombreCompleto || usuario?.correo}</strong>

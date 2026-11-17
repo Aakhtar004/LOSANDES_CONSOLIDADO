@@ -261,6 +261,17 @@ function ContenidoControlDocumental() {
 
   // Filtros
   const [busqueda, setBusqueda] = useState('');
+  const [busquedaDebounced, setBusquedaDebounced] = useState('');
+  useEffect(() => {
+    if (!busqueda.trim()) {
+      setBusquedaDebounced('');
+      return;
+    }
+    const t = window.setTimeout(() => {
+      setBusquedaDebounced(busqueda);
+    }, 180);
+    return () => clearTimeout(t);
+  }, [busqueda]);
   const [filtroTipo, setFiltroTipo] = useState<string>('');
   const [filtroEstado, setFiltroEstado] = useState<string>('');
   const [filtroEstadoLogistico, setFiltroEstadoLogistico] = useState<string>('activos');
@@ -360,26 +371,17 @@ function ContenidoControlDocumental() {
   // ============================================================================
 
   const cargarCatalogos = useCallback(async () => {
-    try {
-      // 1. Almacenes reales (COR-11: no auto-asignar almacén en M06, se asigna en M03)
-      const resAlm = await ClienteApi.get<AlmacenRef[]>('/almacenes');
-      if (resAlm && Array.isArray(resAlm)) {
-        setAlmacenes(resAlm);
-      }
-    } catch {
-      // Si falla, no rompemos el formulario
+    const [resAlm, resCli] = await Promise.allSettled([
+      ClienteApi.get<AlmacenRef[]>('/almacenes'),
+      ClienteApi.get<any[]>('/inventario/maestros/propietarios'),
+    ]);
+    if (resAlm.status === 'fulfilled' && Array.isArray(resAlm.value)) {
+      setAlmacenes(resAlm.value);
     }
-
-    try {
-      // 2. Clientes / Propietarios reales
-      const resCli = await ClienteApi.get<any[]>('/inventario/maestros/propietarios');
-      if (resCli && Array.isArray(resCli)) {
-        setClientes(resCli);
-      }
-    } catch {
-      // Mantener entrada manual si no hay catálogo
+    if (resCli.status === 'fulfilled' && Array.isArray(resCli.value)) {
+      setClientes(resCli.value);
     }
-  }, [formAlmacenId]);
+  }, []);
 
   const cargarExpedientes = useCallback(async () => {
     const seq = ++fetchExpedientesSeqRef.current;
@@ -389,7 +391,7 @@ function ContenidoControlDocumental() {
     }
     try {
       const params = new URLSearchParams();
-      if (busqueda.trim()) params.append('busqueda', busqueda.trim());
+      if (busquedaDebounced.trim()) params.append('busqueda', busquedaDebounced.trim());
       if (filtroTipo) params.append('tipoMovimiento', filtroTipo);
       if (filtroEstado) params.append('estado', filtroEstado);
       if (filtroEstadoLogistico) params.append('estadoLogistico', filtroEstadoLogistico);
@@ -421,7 +423,7 @@ function ContenidoControlDocumental() {
       }
     }
   }, [
-    busqueda,
+    busquedaDebounced,
     filtroTipo,
     filtroEstado,
     filtroEstadoLogistico,
@@ -1378,8 +1380,8 @@ function ContenidoControlDocumental() {
                 <th className="py-2.5 px-2 text-right whitespace-nowrap">Acciones</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border">
-              {cargando ? (
+            <tbody className={`divide-y divide-border transition-opacity duration-150 ${cargando && expedientes.length > 0 ? 'opacity-65 pointer-events-none' : ''}`}>
+              {cargando && expedientes.length === 0 ? (
                 <tr>
                   <td colSpan={10} className="py-12 text-center text-muted-foreground">
                     <RefreshCw className="w-6 h-6 animate-spin mx-auto text-blue-600 mb-2" />

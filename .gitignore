@@ -66,3 +66,6 @@ evidencias_playwright_ui_ux_v07/
 
 # Evidencias locales de pruebas Playwright Post-V07 HAL-069 (videos, traces y capturas)
 evidencias_playwright_post_v07/
+
+# Evidencias locales de pruebas de rendimiento y UX V08 HAL-070
+evidencias_playwright_perf_v08/

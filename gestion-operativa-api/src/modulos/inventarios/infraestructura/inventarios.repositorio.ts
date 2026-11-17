@@ -1270,7 +1270,51 @@ export class InventariosRepositorio {
   ): Promise<any[]> {
     return await this.transaccional.ejecutarConsultaSegura(contexto, async (cliente) => {
       const params: any[] = [contexto.organizacionId, almacenId];
-      let query = `
+      let filtroNivelAc = '';
+      if (nivelEdificioId) {
+        params.push(nivelEdificioId);
+        filtroNivelAc = `AND ac.nivel_edificio_id = $${params.length}`;
+      }
+
+      // V08: Pre-agregar cuadrantes, saldos y salidas por CTE indexado antes de unir metadatos documentales
+      const query = `
+        WITH ac_agrupado AS (
+          SELECT
+            ac.movimiento_id,
+            ac.nivel_edificio_id,
+            json_agg(DISTINCT jsonb_build_object(
+              'fila', ac.fila,
+              'columna', ac.columna,
+              'codigo', ac.codigo_cuadrante,
+              'estado', ac.estado
+            )) AS cuadrantes
+          FROM operacion.asignaciones_cuadrantes_inventario ac
+          WHERE ac.organizacion_id = $1
+            AND ac.almacen_id = $2
+            AND ac.estado IN ('activo', 'liberado')
+            ${filtroNivelAc}
+          GROUP BY ac.movimiento_id, ac.nivel_edificio_id
+        ),
+        saldos_org AS (
+          SELECT
+            ai_saldo.partida_mercancia_id,
+            COALESCE(SUM(ai_saldo.cantidad), 0) AS saldo
+          FROM operacion.asientos_inventario ai_saldo
+          WHERE ai_saldo.organizacion_id = $1
+          GROUP BY ai_saldo.partida_mercancia_id
+        ),
+        salidas_org AS (
+          SELECT
+            asi_c.partida_mercancia_id,
+            COUNT(*)::int AS conteo
+          FROM operacion.movimientos_inventario ms_c
+          JOIN operacion.asientos_inventario asi_c
+            ON asi_c.organizacion_id = ms_c.organizacion_id
+            AND asi_c.movimiento_id = ms_c.id
+          WHERE ms_c.organizacion_id = $1
+            AND ms_c.tipo = 'salida'
+          GROUP BY asi_c.partida_mercancia_id
+        )
         SELECT
           m.id AS "movimientoId",
           m.fecha_creacion AS "fechaCreacion",
@@ -1299,64 +1343,38 @@ export class InventariosRepositorio {
           ne.piso_numero AS "pisoNumero",
           asi.cantidad,
           asi.partida_mercancia_id AS "partidaId",
-          (
-            SELECT COALESCE(SUM(ai_saldo.cantidad), 0)
-            FROM operacion.asientos_inventario ai_saldo
-            WHERE ai_saldo.organizacion_id = m.organizacion_id
-              AND ai_saldo.partida_mercancia_id = asi.partida_mercancia_id
-          ) AS "saldoDisponible",
-          (
-            SELECT COUNT(*)::int
-            FROM operacion.movimientos_inventario ms_c
-            JOIN operacion.asientos_inventario asi_c ON asi_c.movimiento_id = ms_c.id
-            WHERE ms_c.organizacion_id = m.organizacion_id
-              AND asi_c.partida_mercancia_id = asi.partida_mercancia_id
-              AND ms_c.tipo = 'salida'
-          ) AS "conteoSalidas",
+          COALESCE(so.saldo, 0) AS "saldoDisponible",
+          COALESCE(sao.conteo, 0) AS "conteoSalidas",
           pr.nombre AS "producto",
           um.codigo AS "unidad",
           pt.numero_lote AS "lote",
-          json_agg(DISTINCT jsonb_build_object(
-            'fila', ac.fila,
-            'columna', ac.columna,
-            'codigo', ac.codigo_cuadrante,
-            'estado', ac.estado
-          )) AS "cuadrantes"
-        FROM operacion.movimientos_inventario m
+          aca.cuadrantes AS "cuadrantes"
+        FROM ac_agrupado aca
+        JOIN operacion.movimientos_inventario m
+          ON m.organizacion_id = $1 AND m.id = aca.movimiento_id AND m.tipo = 'ingreso'
         JOIN seguridad.usuarios u ON u.id = m.usuario_creacion_id
         JOIN operacion.asientos_inventario asi ON (asi.organizacion_id, asi.movimiento_id) = (m.organizacion_id, m.id)
         JOIN operacion.partidas_mercancia pt ON (pt.organizacion_id, pt.id) = (asi.organizacion_id, asi.partida_mercancia_id)
         JOIN operacion.productos pr ON (pr.organizacion_id, pr.id) = (pt.organizacion_id, pt.producto_id)
         JOIN operacion.unidades_medida um ON (um.organizacion_id, um.id) = (pr.organizacion_id, pr.unidad_medida_id)
-        JOIN operacion.asignaciones_cuadrantes_inventario ac ON (ac.organizacion_id, ac.movimiento_id) = (m.organizacion_id, m.id)
-        JOIN operacion.niveles_edificio ne ON (ne.organizacion_id, ne.id) = (ac.organizacion_id, ac.nivel_edificio_id)
-        LEFT JOIN operacion.expedientes_documentales ed
-          ON ed.organizacion_id = m.organizacion_id
-          AND (ed.id = m.expediente_documental_id OR ed.movimiento_operativo_id = m.id)
-          AND ed.eliminado_en IS NULL
-        LEFT JOIN operacion.informacion_general_ingresos ig
-          ON ig.organizacion_id = m.organizacion_id
-          AND (ig.id = ed.informacion_general_id OR ig.movimiento_operativo_id = m.id)
-        WHERE m.organizacion_id = $1 AND ac.almacen_id = $2 AND m.tipo = 'ingreso' AND ac.estado IN ('activo', 'liberado')
-      `;
-
-      if (nivelEdificioId) {
-        params.push(nivelEdificioId);
-        query += ` AND ac.nivel_edificio_id = $${params.length}`;
-      }
-
-      query += `
-        GROUP BY m.id, m.fecha_creacion, m.motivo, m.cliente_nombre, m.numero_ingreso, m.numero_manifiesto,
-                 m.expediente_documental_id, u.nombre_completo, ne.id, ne.piso_numero, asi.cantidad, asi.partida_mercancia_id,
-                 pr.nombre, um.codigo, pt.numero_lote,
-                 ed.id, ed.cliente_nombre, ed.cliente_ruc, ed.numero_ingreso_operativo, ed.numero_documento,
-                 ed.numero_manifiesto, ed.procedencia, ed.lugar, ed.via_transporte, ed.tipo_documento_transporte,
-                 ed.numero_documento_transporte, ed.forma_envio, ed.empresa_transportista, ed.placas_transporte,
-                 ed.fecha_documento, ed.fecha_ingreso_deposito, ed.observaciones, ed.origen_registro,
-                 ig.id, ig.cliente_nombre, ig.cliente_ruc, ig.numero_ingreso_operativo, ig.numero_declaracion,
-                 ig.numero_manifiesto, ig.procedencia, ig.lugar_ingreso, ig.via_transporte, ig.tipo_documento_transporte,
-                 ig.numero_documento_transporte, ig.forma_envio, ig.empresa_transportista, ig.placas_transporte,
-                 ig.fecha_registro, ig.fecha_ingreso_deposito, ig.observaciones_generales, ig.origen_registro
+        JOIN operacion.niveles_edificio ne ON (ne.organizacion_id, ne.id) = ($1, aca.nivel_edificio_id)
+        LEFT JOIN saldos_org so ON so.partida_mercancia_id = asi.partida_mercancia_id
+        LEFT JOIN salidas_org sao ON sao.partida_mercancia_id = asi.partida_mercancia_id
+        LEFT JOIN LATERAL (
+          SELECT ed_s.*
+          FROM operacion.expedientes_documentales ed_s
+          WHERE ed_s.organizacion_id = m.organizacion_id
+            AND ed_s.eliminado_en IS NULL
+            AND (ed_s.id = m.expediente_documental_id OR ed_s.movimiento_operativo_id = m.id)
+          LIMIT 1
+        ) ed ON TRUE
+        LEFT JOIN LATERAL (
+          SELECT ig_s.*
+          FROM operacion.informacion_general_ingresos ig_s
+          WHERE ig_s.organizacion_id = m.organizacion_id
+            AND (ig_s.id = ed.informacion_general_id OR ig_s.movimiento_operativo_id = m.id)
+          LIMIT 1
+        ) ig ON TRUE
         ORDER BY m.fecha_creacion DESC
       `;
 
