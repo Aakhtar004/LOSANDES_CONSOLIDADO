@@ -1,33 +1,32 @@
 # Resumen de Traspaso y Continuidad Operativa (HANDOFF)
 
 **Proyecto:** Sistema de Gestión Operativa — Los Andes de América
-**Versión:** 2.4 (HAL-070: Validación Final de Aceptación — Fluidez Real CAD, Telemetría rAF, Invalidación de Cachés Canvas, Integridad M06, Recorrido Operativo 14 Pasos y Auditoría Impeccable)
+**Versión:** 2.5 (HAL-071: Diagnóstico y Resolución Definitiva de Error de Chunk 645.js en Next.js 15, Reconstrucción Limpia y Validación E2E M06-M03)
 **Fecha de actualización:** 17 de noviembre de 2026
 **Rama activa:** `perf/ui-ux-fluidez-sistema-v08`
-**Último commit local:** `a76fa4c` (HAL-070 consolidado; rama local `perf/ui-ux-fluidez-sistema-v08` sin `git push` ni `git merge`; HAL-069 publicado en `origin/fix/m03-m06-estabilidad-post-v07-v01` en `0d62a10`)
-**Estado actual del proyecto:** Monolito modular (`gestion-operativa-api` NestJS 10 en puerto `4000` + `gestion-operativa-web` Next.js 15 en puerto `3000` + `Base_Datos_Gestion_Operativa_v06` PostgreSQL 17 en puerto `5433`) compilando con `0` errores TypeScript en API y Web (`npx tsc --noEmit` exit `0`). **Certificación Integral HAL-070 y Validación Final de Aceptación aprobadas al 100%:**
-1. **Auditoría de Fluidez Real CAD vs. Latencia de Interacción:** Se aclaró definitivamente la métrica de 199.3 ms reportada en el benchmark previo: correspondía a la latencia completa de interacción Playwright (despacho sintético IPC, reconciliación React y rAF doble), NO a la duración de un fotograma. La medición directa con `requestAnimationFrame` y `PerformanceObserver` en Chromium real demuestra:
-   - Mediana de duración de frame: **16.7 ms** exactos (60 FPS teóricos).
-   - Scripting de renderizado Canvas: **0 a 0.1 ms** por cuadro.
-   - Zoom interactivo continuo con rueda: **48.7 FPS** en Plano Operativo, **51.2 FPS** en Diseñador CAD.
-   - Paneo continuo con ratón: **60 FPS** estables tanto en Plano como en CAD.
-   - Animación de enfoque suave (`enfocarZona` SC): **119.8 FPS**, frame mediana 16.7 ms, 0 janks.
-   - Ciclo de 10 cambios continuos de piso (P1 <-> P2): Delta de memoria JS Heap = **0.0 MB** (cero fugas de memoria).
-2. **Validez e Invariantes de las Cachés Canvas (11 Condiciones Validadas):** Comprobada la actualización inmediata y la ausencia de datos visuales obsoletos ante: cambio de almacén, cambio de piso, selección de zona, cambio de geometría CAD, resize de viewport (1366x768 <-> 1920x1080), zoom (666px -> 4103px), alternancia de tema claro/oscuro, densidad DPR, cuadrantes ocupados en ámbar permanente (`#efb151`, 32 píxeles detectados), cuadrantes liberados y sincronización de cámara en minimapa DOM (X: 0.00->10.81, Y: 0.00->10.81).
-3. **Auditoría de Consultas en M06 (`archivo.repositorio.ts`):** 20/20 filas visibles con identificadores 100% únicos (sin duplicados); filtro Salida Completa con 20 filas y 20 iconos rojos únicos; filtro Salida Parcial con 4 filas e iconos duales; búsqueda por documento y cliente plenamente operativas; y regla permanente de **0 tarjetas KPI** estrictamente cumplida.
-4. **Auditoría Impeccable:** Ejecutado `impeccable.cmd doctor --json`. Configuración de hooks resuelta mediante `impeccable.cmd hooks off` (`.impeccable/config.json`) manteniendo telemetría inactiva y cero ganchos automáticos destructivos.
-5. **Recorrido Operativo E2E de 14 Pasos:** Validado de principio a fin en Chromium con tiempos reales (todos < 1.05s): Inicio (1040ms), Abrir M03 (412ms), Enfocar SC (267ms), Zoom In/Out (383ms), Pan/Scroll (127ms), P1/P2/P1 (347ms), GPS Ingreso (653ms), Tab Ingresos (87ms), Historial Ingreso (234ms), Abrir M06 (67ms), Filtrar M06 (364ms), Ficha Documental (79ms), Visor PDF (277ms) y Retorno a M03 (282ms).
-6. **Veredicto Técnico Final:** **APTO PARA PUBLICAR**. Autorizada y ejecutada la publicación exclusiva de `perf/ui-ux-fluidez-sistema-v08` en el repositorio remoto GitHub.
+**Último commit local:** `7c6c9b8` (HAL-070 consolidado; rama local `perf/ui-ux-fluidez-sistema-v08` en sincronía con remoto `origin/perf/ui-ux-fluidez-sistema-v08`)
+**Estado actual del proyecto:** Monolito modular (`gestion-operativa-api` NestJS 10 en puerto `4000` + `gestion-operativa-web` Next.js 15 en puerto `3000` + `Base_Datos_Gestion_Operativa_v06` PostgreSQL 17 en puerto `5433`) compilando con `0` errores TypeScript en API y Web (`npx tsc --noEmit` exit `0`). **Diagnóstico y Certificación HAL-071 aprobados al 100%:**
+1. **Diagnóstico Causa Raíz `Cannot find module './645.js'`:** Se detectó colisión de compilación por ejecución concurrente de `npm run build` mientras `next dev` (PID 35860) seguía activo en puerto 3000. `next build` purgó la caché `.next` y la sobreescribió con artefactos de producción, dejando el manifest en memoria de desarrollo apuntando a chunks eliminados (`645.js`).
+2. **Reconstrucción Limpia:** Detención limpia de procesos en conflicto, purga completa de `.next` sin alterar dependencias ni PostgreSQL, levantamiento ordenado de API (`4000`) y Web dev (`3000`) con compilación lista en 8.7s.
+3. **Validación E2E Playwright (`tests_playwright_verificacion_diagnostico_nextjs.py`):**
+   - URL parametrizada M03 (`almacenId`, `piso`, `ingreso`, `movimientoId`, `expedienteId`): HTTP 200 en 2448.8 ms, sin errores de chunks.
+   - Recarga F5 sobre URL parametrizada: HTTP 200 en 1994.7 ms, persistencia completa.
+   - Navegación bidireccional M06 -> Ficha -> Enlace M03 -> Retorno a M06: 100% fluida.
+   - Operaciones M03 (Zoom, Pan, Enfoque SC, Pisos P1<->P2, CAD) y M06 (Búsqueda debounced, Ficha, Visor PDF): 100% operativas.
+   - 3 ciclos continuos de navegación cruzada M03 <-> M06: 0 errores de consola, 0 fallos de red.
+4. **Directriz Preventiva Operativa:** Prohibido invocar `next build` mientras `next dev` esté en ejecución en el mismo entorno.
 
 ---
 
-## 0. Resumen Ejecutivo de Continuidad Inmediata (Estado Vigente al 16/11/2026)
+## 0. Resumen Ejecutivo de Continuidad Inmediata (Estado Vigente al 17/11/2026)
 
 ### 0.1 Ficha de Control de Sesión
-- **Última tarea ejecutada (`PROMPT MAESTRO — PUBLICACIÓN CONTROLADA + OPTIMIZACIÓN INTEGRAL DE RENDIMIENTO Y ERGONOMÍA / HAL-070`):**
-  1. **ETAPA A (Completada):** Publicación segura de HAL-069 en `origin/fix/m03-m06-estabilidad-post-v07-v01` en commit `0d62a10`. Verificado con `git ls-remote` coincidencia exacta de SHA remoto.
-  2. **ETAPA B — Creación de rama y Baseline ANTES:** Creación de rama local `perf/ui-ux-fluidez-sistema-v08` a partir de `0d62a10`. Creación y ejecución de `tests_playwright_performance_ux_v08.py --fase antes` con 16/16 checks aprobados y persistencia de `baseline_antes.json`.
-  3. **ETAPA B — Implementación de Optimización:**
+- **Última tarea ejecutada (`PROMPT MAESTRO — DIAGNÓSTICO Y CORRECCIÓN DEFINITIVA DE NEXT.JS / HAL-071`):**
+  1. Identificación y terminación de proceso dev huérfano (PID 35860 en puerto 3000).
+  2. Purga y reconstrucción limpia del directorio `.next`.
+  3. Verificación de servicios activos: API NestJS en puerto 4000 (`task-9922`) y Web Next.js en puerto 3000 (`task-9926`).
+  4. Ejecución exitosa de suite de verificación E2E `tests_playwright_verificacion_diagnostico_nextjs.py` (Veredicto: `COMPILACION_ESTABLE_SIN_ERROR_645`).
+  5. Sincronización documental en `registro-hallazgos.md` (`HAL-071`), `HANDOFF.md` (`v2.5`) y `estado-implementacion.md`.
      - M03 Frontend: Bitmask O(1) de polígonos, caché offscreen canvas con batching de líneas, sincronización rAF en DOM para minimapa, hover dedup en CAD y compactación vertical del viewport.
      - M06 Frontend: Debounce de 180ms, tabla persistente sin parpadeos, paralelización de catálogos.
      - Shell & Módulos: Polling pausado en background, paralelización M04/M05, aislamiento del reloj M02, alerta accesible en Auditoría.
