@@ -6,6 +6,7 @@ import {
   Delete,
   Body,
   Param,
+  Query,
   Req,
   UseGuards,
 } from '@nestjs/common';
@@ -19,12 +20,14 @@ import {
   GestionarPisosCasoUso,
   GestionarCuadrantesCadCasoUso,
 } from '../aplicacion/listar-almacenes.caso-uso';
+import { InteligenciaEspacialService } from '../aplicacion/inteligencia-espacial.service';
 import {
   CrearAlmacenDto,
   ActualizarAlmacenDto,
   CrearPisoDto,
   ActualizarPisoDto,
   GuardarCuadrantesCadDto,
+  BuscarEspaciosDisponiblesDto,
 } from './dtos/almacen.dtos';
 import { ContextoUsuario, UUID } from '@compartido/tipos/comunes';
 
@@ -38,11 +41,44 @@ export class AlmacenesController {
     private readonly eliminarAlmacenCasoUso: EliminarAlmacenCasoUso,
     private readonly gestionarPisosCasoUso: GestionarPisosCasoUso,
     private readonly gestionarCuadrantesCadCasoUso: GestionarCuadrantesCadCasoUso,
+    private readonly inteligenciaEspacial: InteligenciaEspacialService,
   ) {}
 
   // ==========================================
-  // ALMACENES
+  // ALMACENES E INTELIGENCIA ESPACIAL V09
   // ==========================================
+  @PermisoRequerido('M03', 'consultar')
+  @Get('metricas-resumen')
+  async obtenerResumenMetricas(@Req() req: any) {
+    const usuario = req.usuario as ContextoUsuario;
+    return await this.inteligenciaEspacial.obtenerResumenMultiAlmacen(usuario);
+  }
+
+  @PermisoRequerido('M03', 'consultar')
+  @Get(':id/metricas-espaciales')
+  async obtenerMetricasEspaciales(
+    @Req() req: any,
+    @Param('id') id: UUID,
+    @Query('piso') piso?: string,
+  ) {
+    const usuario = req.usuario as ContextoUsuario;
+    return await this.inteligenciaEspacial.calcularMetricasAlmacen(usuario, id, piso);
+  }
+
+  @PermisoRequerido('M03', 'consultar')
+  @Post(':id/buscar-espacios-disponibles')
+  async buscarEspaciosDisponibles(
+    @Req() req: any,
+    @Param('id') id: UUID,
+    @Body() dto: BuscarEspaciosDisponiblesDto,
+  ) {
+    const usuario = req.usuario as ContextoUsuario;
+    return await this.inteligenciaEspacial.buscarEspaciosDisponibles(usuario, {
+      almacenId: id,
+      ...dto,
+    });
+  }
+
   @PermisoRequerido('M03', 'consultar')
   @Get()
   async listar(@Req() req: any) {

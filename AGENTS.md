@@ -2,7 +2,7 @@
 
 **Proyecto:** Sistema de Gestión Operativa — Los Andes de América
 **Repositorio:** `https://github.com/Aakhtar004/LOSANDES_CONSOLIDADO`
-**Última actualización:** 2 de noviembre de 2026
+**Última actualización:** 18 de noviembre de 2026
 **Directrices Permanentes de Arquitectura, Gobierno, Seguridad, Pruebas y Continuidad para Agentes de IA**
 
 ---
@@ -11,9 +11,9 @@
 
 1. **Monolito Modular con Arquitectura Limpia:**
    - Proyectos en el workspace:
-     - `gestion-operativa-api`: NestJS 10 + TypeScript (Capas de Dominio, Aplicación, Infraestructura y Presentación). Prefijo `/api/v1`, puerto local `4000`.
-     - `gestion-operativa-web`: Next.js 15 App Router + React 19 + TypeScript + TailwindCSS / variables CSS semánticas. Puerto local `3000`.
-     - `Base_Datos_Gestion_Operativa_v06`: PostgreSQL 17 en Docker Compose (puerto local `5433`, BD `gestion_operativa`), migraciones SQL versionadas (`01` a `13` registradas en `manifiesto.json`), Row-Level Security (RLS) y separación de roles (`ejecucion_autenticacion` y `ejecucion_operativa`).
+     - `gestion-operativa-api`: NestJS 10 + TypeScript (Capas de Dominio, Aplicación, Infraestructura y Presentación). Prefijo `/api/v1`, puerto local `4000`. Incluye `InteligenciaEspacialService` (M03), `IntegracionesIaModule` / `OrquestadorProveedoresIaService` (Multi-IA AES-256-GCM) y `AsistenteLogisticoModule` (solo lectura).
+     - `gestion-operativa-web`: Next.js 15 App Router + React 19 + TypeScript + TailwindCSS / variables CSS semánticas. Puerto local `3000`. Prohibido ejecutar `next build` mientras `next dev` permanezca activo (`HAL-071`).
+     - `Base_Datos_Gestion_Operativa_v06`: PostgreSQL 17 en Docker Compose (puerto local `5433`, BD `gestion_operativa`), migraciones SQL versionadas (`01` a `14` registradas en `manifiesto.json`, más propuestas futuras en `propuestas_migracion/`), Row-Level Security (RLS) y separación de roles (`ejecucion_autenticacion` y `ejecucion_operativa`).
      - `gestion-operativa-movil`: Expo / React Native (Fase futura aún no iniciada en el repositorio; no declararla implementada).
 2. **Nomenclatura Obligatoria en Español:**
    - Tablas y columnas: `snake_case` (ej. `movimientos_inventario`, `cantidad_disponible`).
@@ -29,7 +29,7 @@
 5. **Auditoría, Seguridad y Notificaciones Integrales:**
    - Todo cambio en base de datos es auditado transaccionalmente en `seguridad.eventos_auditoria` con diffs JSONB y redacción automática de secretos (`[REDACTADO]`).
    - La bandeja de salida de notificaciones utiliza el patrón Outbox transaccional (`operacion.eventos_pendientes_notificacion`).
-   - **Prohibición de Exposición de Secretos:** Jamás escribir contraseñas en texto plano, hashes, cookies ni tokens en archivos de código versionado, scripts de prueba ni documentación (`HANDOFF.md`, `guia-ejecucion-local.md`, etc.). Usar siempre variables de entorno (`SGO_ADMIN_EMAIL`, `SGO_ADMIN_PASSWORD`, etc.).
+   - **Prohibición de Exposición de Secretos:** Jamás escribir contraseñas en texto plano, hashes, cookies, llaves de cifrado ni tokens en archivos de código versionado, scripts de prueba ni documentación (`HANDOFF.md`, `guia-ejecucion-local.md`, etc.). Usar siempre variables de entorno (`SGO_ADMIN_EMAIL`, `SGO_ADMIN_PASSWORD`, `SGO_IA_MASTER_KEY`, `SGO_IA_MASTER_KEY_FILE`) o el archivo ignorado por Git `Base_Datos_Gestion_Operativa_v06/secretos/llave-maestra-ia.txt`. `CifradoCredencialesUtil` no debe contener claves fallback embebidas.
 
 ---
 
@@ -49,13 +49,19 @@
    - Todas las pruebas funcionales, E2E, de integración UI/API y de regresión deben ejecutarse **exclusivamente mediante Playwright** en navegador Chromium real con interacciones de usuario reales. Prohibido usar `window.__m03` o `page.evaluate()` para mutar estados internos de React y fingir interacciones, o sustituir pruebas funcionales por scripts aislados con `requests`.
 5. **Protección de PostgreSQL:**
    - Prohibido ejecutar `docker compose down -v`, `TRUNCATE`, limpiezas masivas o migraciones destructivas sin respaldo previo verificado y autorización expresa del usuario. Conservar siempre cuentas, credenciales, roles, permisos y organizaciones.
+6. **Inteligencia Espacial M03 (`HAL-072` V09):**
+   - Mantener estrictamente separados el modelo geométrico CAD continuo y el modelo operativo (`0,50 × 0,50 m = 0,25 m²`, preservando `53,90 m²` CAD vs `49,00 m²` / `196` celdas en `Franja Superior de Estiba SC`) y la herramienta de medición CAD `#modeMeasure` en modo solo lectura.
+7. **Exclusividad Administrativa Multi-IA (`HAL-072` V09):**
+   - Únicamente usuarios con rol `Administracion` / `Administrador` (o permiso `transversal: configurar`) pueden listar, registrar, editar, reordenar prioridades `1..N`, probar o revocar credenciales de IA, límites y bitácoras; **`Gerencia` sin rol de administración y los demás roles permanecen bloqueados (`HTTP 403`)**. No inventar saldos externos cuando el proveedor no los expone (`"Saldo externo no disponible para consulta automática"`).
+8. **Asistente Logístico «Los Andes» en Solo Lectura (`HAL-072` V09):**
+   - El Asistente nunca modifica inventario, zonas, expedientes ni credenciales; distingue explícitamente ubicación física activa (`saldo > 0`) frente a historial post-salida completa y opera con degradación automática a Modo A determinístico local sin exponer llaves ni facturación a operadores.
 
 ---
 
 ## 3. Gestión de Git y Ramas
 
-- Rama consolidada de trabajo actual: `feature/m03-multi-almacen-cuadrantes-pisos-v05`.
-- Ramas históricas de módulos: `feature/lay01-fundacion-shell`, `feature/lay02-06-deposito-plano`, `feature/lay07-08-deposito-inventario`, `feature/m00-finanzas`, `feature/m01-gastos`, `feature/m02-asistencia`, `feature/m04-acceso`, `feature/m05-expedientes`, `feature/m06-archivo`.
+- Rama consolidada de trabajo actual: `feature/m03-inteligencia-espacial-asistente-v09` (creada desde `perf/ui-ux-fluidez-sistema-v08` / `648a6f6`).
+- Ramas previas consolidadas: `perf/ui-ux-fluidez-sistema-v08`, `feature/m03-multi-almacen-cuadrantes-pisos-v05`, `feature/lay01-fundacion-shell`, `feature/lay02-06-deposito-plano`, `feature/lay07-08-deposito-inventario`, `feature/m00-finanzas`, `feature/m01-gastos`, `feature/m02-asistencia`, `feature/m04-acceso`, `feature/m05-expedientes`, `feature/m06-archivo`.
 - Prohibido ejecutar `git reset --hard`, `git clean -fd`, `git restore .` o cambios de rama que descarten trabajo local sin autorización expresa.
 - Realizar commits atómicos y descriptivos en español. No ejecutar `git push` sin verificar previamente compilación, pruebas pertinentes y actualización documental.
 

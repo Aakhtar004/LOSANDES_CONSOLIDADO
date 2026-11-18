@@ -1,7 +1,7 @@
 # PRODUCT.md — Sistema de Gestión Operativa Los Andes de América
 
-**Versión:** V08 (Performance & Operational UX `HAL-070`, Design System Corporativo & Continuidad Operativa)
-**Fecha:** 17 de noviembre de 2026
+**Versión:** V09 (Inteligencia Espacial M03, Centro Administrativo Multi-IA `1..N`, Asistente Logístico «Los Andes» `HAL-072` sobre V08 `HAL-070` y Design System Corporativo V07)
+**Fecha:** 18 de noviembre de 2026
 **Organización:** Los Andes de América S.A.C. (Almacenamiento Aduanero, Depósito Temporal/Franco y Control Documental)
 **Arquitectura:** Monolito Modular (`gestion-operativa-api` NestJS 10 + `gestion-operativa-web` Next.js 15 App Router / React 19 + `Base_Datos_Gestion_Operativa_v06` PostgreSQL 17 con RLS)
 
@@ -25,13 +25,13 @@ Plataforma web empresarial de operación logística, aduanera, administrativa y 
 | **M00** | `/ingresos-egresos` | Cuentas bancarias/cajas chicas (PEN/USD), movimientos contables, facturación, anulaciones y transferencias atómicas. |
 | **M01** | `/gastos-usuarios` | Rendiciones en borrador, aprobación independiente, rechazo auditado y contabilización financiera en M00. |
 | **M02** | `/asistencia` | Horarios, asignaciones, excepciones y marcación web manual de jornadas laborales. |
-| **M03** | `/inventario-deposito` | `1. Plano & Cuadrantes` (`#v4MapCanvas`), `2. Control de Ingresos` (`#intakeView`) y `3. Diseñador CAD & Medidas` (`#floorCanvas`) sobre complejo `ALM-LOA-COMPLEJO` y almacenes reales. |
+| **M03** | `/inventario-deposito` | `1. Plano & Cuadrantes` (`#v4MapCanvas`), `2. Control de Ingresos` (`#intakeView`) y `3. Diseñador CAD & Medidas` (`#floorCanvas`) sobre complejo `ALM-LOA-COMPLEJO`, más **Inteligencia Espacial V09**: barra compacta `#v9SpatialMetricsBar`, 3 modos de mapa (`Ocupación`, `Disponibilidad`, `Mediciones`), capacidad geométrica CAD vs malla `0,25 m²` por zona (incluyendo `53,9 m²` vs `49 m²` / `196` celdas SC), buscador de espacios continuos (`3 × 4 m`, rotación, diagnóstico de fragmentación) y medición CAD en solo lectura (`#modeMeasure`). |
 | **M04** | `/acceso-deposito` | Padrón de personas y vehículos, pases de seguridad y bitácora de garita en vivo. |
 | **M05** | `/expedientes-sunat` | Control interno de expedientes DAM/SUNAT, actuaciones inmutables, bloqueos y plazos (sin conexión externa a SUNAT). |
 | **M06** | `/archivo-documental` | Custodia documental, iconografía dinámica de flujo (verde ↓ / naranja ↑ / rojo ↑), filtro logístico (`activos` oculta salidas completas por defecto), PDFs versionados e inmutables, extracción PDF/IA y sincronización bidireccional `M06 ↔ M03`. |
 | **M07** | `/pendientes/clave-sol` | Pantalla informativa estática «Pendiente de implementación» (sin CRUD ni credenciales). |
 | **M08** | `/pendientes/simplificadas` | Pantalla informativa estática «Pendiente de implementación» (sin CRUD ni tablas). |
-| **Transversales** | `/auditoria`, `/notificaciones`, `/configuracion`, `/configuracion/integraciones-ia`, `/perfil` | Auditoría JSONB inmutable, centro de avisos Outbox, claves API IA AES-256-GCM y preferencias de usuario. |
+| **Transversales** | `/auditoria`, `/notificaciones`, `/configuracion`, `/configuracion/integraciones-ia`, `/perfil`, Shell `Asistente «Los Andes»` | Auditoría JSONB inmutable, centro de avisos Outbox, **Centro Multi-IA exclusivo de Administración** (N API keys por proveedor cifradas AES-256-GCM, 4 pasos de detección, prioridades `1..N`, failover y enfriamiento, 16 métricas locales, aviso explícito de saldo externo no disponible y bitácora) y **Asistente Logístico «Los Andes»** en cajón transversal de solo lectura (`Modo A` estructurado local + `Modo B` híbrido con failover y navegación a M03/M06/PDF). |
 
 ## 4. Decisiones Irreversibles del Producto
 
@@ -41,3 +41,4 @@ Plataforma web empresarial de operación logística, aduanera, administrativa y 
 4. **Cero datos ficticios / Cero hardcoding de negocio:** Todos los datos visibles provienen exclusivamente de NestJS + PostgreSQL 17; ante ausencia real de registros, mostrar estados vacíos claros y accionables.
 5. **Integridad de APIs, permisos RLS/RBAC y suites Playwright:** Los cambios de diseño jamás alteran contratos API, consultas SQL, selectores funcionales críticos ni geometrías CAD/operativas.
 6. **Prioridad de Rendimiento y Ergonomía Espacial (V08):** El plano operativo y diseñador CAD deben mantenerse visibles por encima del fold con controles de cámara reactivos (< 20 ms), consultas espaciales O(1) con bitmasks en memoria, caché de capas base en offscreen canvas y tablas densas con búsqueda debounced sin desmontajes ni parpadeos DOM.
+7. **Gobernanza Multi-IA y Asistente en Solo Lectura (V09):** Solo `Administracion`/`Administrador` (o permiso `transversal: configurar`, excluyendo expresamente `Gerencia` sin rol administrativo) administra API keys, modelos, prioridades o límites IA; las API keys jamás viajan en texto claro tras guardarse; el Asistente «Los Andes» opera estrictamente en solo lectura verificada contra herramientas backend sin inventar métricas ni revelar secretos o facturación a operadores.

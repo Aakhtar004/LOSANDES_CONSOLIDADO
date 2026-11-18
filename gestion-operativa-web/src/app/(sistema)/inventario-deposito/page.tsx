@@ -756,6 +756,71 @@ function dibujarEtiquetasZonas(
 
 }
 
+function dibujarRectanguloMedicionCanvas(
+  ctx: CanvasRenderingContext2D,
+  medicion: { filaInicio: number; colInicio: number; filaFin: number; colFin: number },
+  sz: number,
+  cols: number,
+  rows: number,
+) {
+  const minR = Math.max(0, Math.min(medicion.filaInicio, medicion.filaFin));
+  const maxR = Math.min(rows - 1, Math.max(medicion.filaInicio, medicion.filaFin));
+  const minC = Math.max(0, Math.min(medicion.colInicio, medicion.colFin));
+  const maxC = Math.min(cols - 1, Math.max(medicion.colInicio, medicion.colFin));
+  const filas = maxR - minR + 1;
+  const columnas = maxC - minC + 1;
+  const x = minC * sz;
+  const y = minR * sz;
+  const w = columnas * sz;
+  const h = filas * sz;
+
+  const anchoM = (columnas * 0.5).toFixed(2);
+  const largoM = (filas * 0.5).toFixed(2);
+  const supM2 = (filas * columnas * 0.25).toFixed(2);
+  const diagM = Math.hypot(columnas * 0.5, filas * 0.5).toFixed(2);
+
+  ctx.save();
+  ctx.fillStyle = 'rgba(14, 165, 233, 0.22)';
+  ctx.fillRect(x, y, w, h);
+
+  ctx.strokeStyle = '#0284c7';
+  ctx.lineWidth = 2.4;
+  ctx.setLineDash([6, 4]);
+  ctx.strokeRect(x + 1, y + 1, Math.max(1, w - 2), Math.max(1, h - 2));
+
+  // Diagonal de medición
+  ctx.strokeStyle = 'rgba(3, 105, 161, 0.7)';
+  ctx.lineWidth = 1.4;
+  ctx.setLineDash([3, 3]);
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  ctx.lineTo(x + w, y + h);
+  ctx.stroke();
+
+  const etiqueta = `${anchoM} × ${largoM} m · ${supM2} m² (diag. ${diagM} m)`;
+  ctx.setLineDash([]);
+  ctx.font = '700 11px Inter, system-ui, sans-serif';
+  const tw = ctx.measureText(etiqueta).width + 16;
+  const th = 22;
+  const bx = Math.max(4, Math.min(cols * sz - tw - 4, x + w / 2 - tw / 2));
+  const by = y - th - 6 > 4 ? y - th - 6 : Math.min(rows * sz - th - 4, y + h + 6);
+
+  ctx.fillStyle = '#0c4a6e';
+  ctx.beginPath();
+  ctx.roundRect(bx, by, tw, th, 6);
+  ctx.fill();
+
+  ctx.strokeStyle = '#38bdf8';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  ctx.fillStyle = '#ffffff';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(etiqueta, bx + 8, by + th / 2);
+  ctx.restore();
+}
+
 // ============================================================================
 // FUNCIONES AUXILIARES
 // ============================================================================
@@ -817,7 +882,7 @@ function ContenidoInventarioDeposito() {
   const [ghostAlpha, setGhostAlpha] = useState<number>(0.5);
 
   // 3. Estado CAD (Pestaña 3)
-  const [modoHerramienta, setModoHerramienta] = useState<'rect' | 'brush' | 'pan'>('rect');
+  const [modoHerramienta, setModoHerramienta] = useState<'rect' | 'brush' | 'pan' | 'measure'>('rect');
   const [zoomCad, setZoomCad] = useState<number>(0.65);
   const [modoAutoZoomCad, setModoAutoZoomCad] = useState<boolean>(true);
   const modoAutoZoomCadRef = useRef<boolean>(true);
@@ -864,6 +929,34 @@ function ContenidoInventarioDeposito() {
   const [panelRegistroOpColapsado, setPanelRegistroOpColapsado] = useState<boolean>(false);
   const [modoEnfoqueOp, setModoEnfoqueOp] = useState<boolean>(false);
   const [minimapaOpVisible, setMinimapaOpVisible] = useState<boolean>(true);
+  // Inteligencia Espacial V09: Métricas, Modos de Mapa, Mediciones y Buscador de Espacios
+  const [metricasEspaciales, setMetricasEspaciales] = useState<any | null>(null);
+  const [cargandoMetricasEspaciales, setCargandoMetricasEspaciales] = useState<boolean>(false);
+  const [modoMapaOp, setModoMapaOp] = useState<'ocupacion' | 'disponibilidad' | 'mediciones'>('ocupacion');
+  const [vistaPanelLateralOp, setVistaPanelLateralOp] = useState<'registro' | 'capacidad' | 'buscador'>('registro');
+  const [zonaCapacidadInspeccionId, setZonaCapacidadInspeccionId] = useState<string>('');
+  const [espacioCandidatoEnfocado, setEspacioCandidatoEnfocado] = useState<any | null>(null);
+  const [medicionOp, setMedicionOp] = useState<{
+    filaInicio: number;
+    colInicio: number;
+    filaFin: number;
+    colFin: number;
+  } | null>(null);
+  const [medicionCad, setMedicionCad] = useState<{
+    filaInicio: number;
+    colInicio: number;
+    filaFin: number;
+    colFin: number;
+  } | null>(null);
+  const arrastreMedicionOpRef = useRef<{ filaInicio: number; colInicio: number } | null>(null);
+  const [busqAnchoM, setBusqAnchoM] = useState<string>('');
+  const [busqLargoM, setBusqLargoM] = useState<string>('');
+  const [busqSuperficieM2, setBusqSuperficieM2] = useState<string>('');
+  const [busqPiso, setBusqPiso] = useState<string>('');
+  const [busqZona, setBusqZona] = useState<string>('');
+  const [busqPermitirRotacion, setBusqPermitirRotacion] = useState<boolean>(true);
+  const [buscandoEspacios, setBuscandoEspacios] = useState<boolean>(false);
+  const [resultadoBusquedaEspacios, setResultadoBusquedaEspacios] = useState<any | null>(null);
   const [montado, setMontado] = useState(false);
   const rafMinimapOpRef = useRef<number | null>(null);
   const rafMinimapCadRef = useRef<number | null>(null);
@@ -1017,7 +1110,7 @@ function ContenidoInventarioDeposito() {
 
   // Estados de arrastre / interacción
   const arrastreCadRef = useRef<{
-    mode: 'rect' | 'brush' | 'pan';
+    mode: 'rect' | 'brush' | 'pan' | 'measure';
     start: number | null;
     end: number | null;
     preview: Set<number>;
@@ -1701,16 +1794,33 @@ function ContenidoInventarioDeposito() {
     }
   }, [normalizarPisos, showToast]);
 
+  const recargarMetricasEspaciales = useCallback(async (almId: string) => {
+    if (!almId) return;
+    setCargandoMetricasEspaciales(true);
+    try {
+      const mRes = await ClienteApi.get<any>(`/almacenes/${almId}/metricas-espaciales`).catch(() => null);
+      if (mRes && mRes.resumenAlmacen) {
+        setMetricasEspaciales(mRes);
+      }
+    } finally {
+      setCargandoMetricasEspaciales(false);
+    }
+  }, []);
+
   const cargarDatosAlmacenActivo = useCallback(
     async (almId: string) => {
       if (!almId) return;
       try {
-        const [cuadRes, ingRes, expRes, pisosRes] = await Promise.all([
+        const [cuadRes, ingRes, expRes, pisosRes, metricasRes] = await Promise.all([
           ClienteApi.get<any>(`/almacenes/${almId}/cuadrantes`).catch(() => ({ groups: {} })),
           ClienteApi.get<any[]>(`/inventario/ingresos-deposito?almacenId=${almId}`).catch(() => []),
           ClienteApi.get<any>(`/archivo/expedientes-documentales?limite=30`).catch(() => ({ items: [] })),
           ClienteApi.get<any[]>(`/almacenes/${almId}/pisos`).catch(() => []),
+          ClienteApi.get<any>(`/almacenes/${almId}/metricas-espaciales`).catch(() => null),
         ]);
+        if (metricasRes && metricasRes.resumenAlmacen) {
+          setMetricasEspaciales(metricasRes);
+        }
 
         // 1. Grupos CAD por piso normalizados en todas las claves de piso (UUID y número)
         const loadedGroups = cuadRes?.groups || { '1': [], '2': [] };
@@ -1867,6 +1977,186 @@ function ContenidoInventarioDeposito() {
     almacenActivoIdRef.current = almacenActivoId;
   }, [almacenActivoId]);
 
+  const metricasPisoActivo = useMemo(() => {
+    const pisoObj = almacenActivo?.floors.find(
+      (f) => String(f.id) === String(nivelActivo) || String(f.pisoNumero) === String(nivelActivo),
+    );
+    const pisoSrv = metricasEspaciales?.pisos?.find(
+      (p: any) =>
+        String(p.nivelEdificioId) === String(nivelActivo) ||
+        String(p.pisoNumero) === String(pisoObj?.pisoNumero ?? nivelActivo),
+    );
+
+    const zonasLocales = gruposNivelActual.map((g) => {
+      const lim = limitesPorGrupo.get(g.id);
+      const zSrv = pisoSrv?.zonas?.find((z: any) => z.id === g.id);
+      let ocup = 0;
+      const ingresosZonaMap = new Map<string, any>();
+      for (const ci of g.cells) {
+        const occ = mapaOcupacionNivel.get(ci);
+        if (occ) {
+          ocup++;
+          const prev = ingresosZonaMap.get(occ.id);
+          if (prev) {
+            prev.cuadrantes += 1;
+            prev.superficieOperativaM2 = Number((prev.cuadrantes * 0.25).toFixed(2));
+          } else {
+            ingresosZonaMap.set(occ.id, {
+              movimientoId: occ.movimientoId,
+              numeroIngreso: occ.number,
+              clienteNombre: occ.client,
+              producto: occ.product,
+              saldoDisponible: occ.saldoDisponible ?? occ.qty,
+              cuadrantes: 1,
+              superficieOperativaM2: 0.25,
+            });
+          }
+        }
+      }
+      const bloq = (g.type === 'bloqueada' || (g.type as string) === 'bloqueo') ? g.cells.length : 0;
+      const esEstiba = g.type === 'estiba';
+      const disp = esEstiba ? Math.max(0, g.cells.length - ocup - bloq) : 0;
+      const anchoGeom =
+        typeof g.anchoGeometricoM === 'number' && g.anchoGeometricoM > 0
+          ? g.anchoGeometricoM
+          : lim
+          ? (lim.maxc - lim.minc + 1) * 0.5
+          : 0;
+      const largoGeom =
+        typeof g.largoGeometricoM === 'number' && g.largoGeometricoM > 0
+          ? g.largoGeometricoM
+          : lim
+          ? (lim.maxr - lim.minr + 1) * 0.5
+          : 0;
+      const supGeom =
+        typeof g.superficieGeometricaM2 === 'number' && g.superficieGeometricaM2 > 0
+          ? g.superficieGeometricaM2
+          : Number((anchoGeom * largoGeom).toFixed(3));
+      const supOp = Number((g.cells.length * 0.25).toFixed(2));
+      return {
+        id: g.id,
+        nombre: g.name,
+        tipo: g.type,
+        habilitadaParaEstiba: esEstiba,
+        anchoGeometricoM: anchoGeom,
+        largoGeometricoM: largoGeom,
+        perimetroGeometricoM: Number((2 * (anchoGeom + largoGeom)).toFixed(3)),
+        superficieGeometricaM2: supGeom,
+        cuadrantesTotales: g.cells.length,
+        superficieOperativaM2: supOp,
+        cuadrantesOcupados: ocup,
+        superficieOcupadaM2: Number((ocup * 0.25).toFixed(2)),
+        cuadrantesBloqueados: bloq,
+        superficieBloqueadaM2: Number((bloq * 0.25).toFixed(2)),
+        cuadrantesDisponibles: disp,
+        superficieLibreM2: Number((disp * 0.25).toFixed(2)),
+        porcentajeOcupacion: esEstiba && g.cells.length > 0 ? Number(((ocup / g.cells.length) * 100).toFixed(2)) : 0,
+        mayorEspacioRectangularContinuo: zSrv?.mayorEspacioRectangularContinuo || null,
+        fragmentacion: zSrv?.fragmentacion || null,
+        ingresosActivos: Array.from(ingresosZonaMap.values()),
+        restricciones: zSrv?.restricciones || [],
+      };
+    });
+
+    const habCeldas = zonasLocales.filter((z) => z.habilitadaParaEstiba).reduce((a, z) => a + z.cuadrantesTotales, 0);
+    const habGeomM2 = Number(
+      zonasLocales.filter((z) => z.habilitadaParaEstiba).reduce((a, z) => a + z.superficieGeometricaM2, 0).toFixed(2),
+    );
+    const ocupCeldas = zonasLocales.filter((z) => z.habilitadaParaEstiba).reduce((a, z) => a + z.cuadrantesOcupados, 0);
+    const bloqCeldas = zonasLocales.reduce((a, z) => a + z.cuadrantesBloqueados, 0);
+    const dispCeldas = Math.max(0, habCeldas - ocupCeldas);
+
+    return {
+      pisoNumero: pisoObj?.pisoNumero || 1,
+      pisoNombre: pisoObj?.name || 'Planta baja',
+      alturaMetros: pisoSrv?.alturaMetros || 3.0,
+      cuadrantesHabilitadosEstiba: habCeldas,
+      superficieHabilitadaEstibaM2: Number((habCeldas * 0.25).toFixed(2)),
+      superficieHabilitadaEstibaGeometricaM2: habGeomM2,
+      cuadrantesOcupados: ocupCeldas,
+      superficieOcupadaM2: Number((ocupCeldas * 0.25).toFixed(2)),
+      cuadrantesDisponibles: dispCeldas,
+      superficieLibreM2: Number((dispCeldas * 0.25).toFixed(2)),
+      cuadrantesBloqueados: bloqCeldas,
+      superficieBloqueadaM2: Number((bloqCeldas * 0.25).toFixed(2)),
+      porcentajeOcupacion: habCeldas > 0 ? Number(((ocupCeldas / habCeldas) * 100).toFixed(2)) : 0,
+      porcentajeDisponibilidad: habCeldas > 0 ? Number(((dispCeldas / habCeldas) * 100).toFixed(2)) : 0,
+      mayorEspacioRectangularContinuo: pisoSrv?.mayorEspacioRectangularContinuo || null,
+      fragmentacion: pisoSrv?.fragmentacion || null,
+      zonas: zonasLocales,
+      resumenAlmacen: metricasEspaciales?.resumenAlmacen || null,
+    };
+  }, [almacenActivo, nivelActivo, metricasEspaciales, gruposNivelActual, limitesPorGrupo, mapaOcupacionNivel]);
+
+  const ejecutarBusquedaEspacios = useCallback(
+    async (criteriosOverride?: {
+      anchoMinimoM?: number;
+      largoMinimoM?: number;
+      superficieMinimaM2?: number;
+      pisoIdONumero?: string;
+      zonaIdONombre?: string;
+      permitirRotacion?: boolean;
+    }) => {
+      if (!almacenActivoId) return;
+      setBuscandoEspacios(true);
+      try {
+        const anchoVal = criteriosOverride?.anchoMinimoM ?? (busqAnchoM ? Number(busqAnchoM) : undefined);
+        const largoVal = criteriosOverride?.largoMinimoM ?? (busqLargoM ? Number(busqLargoM) : undefined);
+        const supVal =
+          criteriosOverride?.superficieMinimaM2 ?? (busqSuperficieM2 ? Number(busqSuperficieM2) : undefined);
+        const pisoVal =
+          criteriosOverride?.pisoIdONumero !== undefined
+            ? criteriosOverride.pisoIdONumero || undefined
+            : busqPiso || undefined;
+        const zonaVal =
+          criteriosOverride?.zonaIdONombre !== undefined
+            ? criteriosOverride.zonaIdONombre || undefined
+            : busqZona || undefined;
+
+        const res = await ClienteApi.post<any>(
+          `/almacenes/${almacenActivoId}/buscar-espacios-disponibles`,
+          {
+            anchoMinimoM: anchoVal && anchoVal > 0 ? anchoVal : undefined,
+            largoMinimoM: largoVal && largoVal > 0 ? largoVal : undefined,
+            superficieMinimaM2: supVal && supVal > 0 ? supVal : undefined,
+            pisoIdONumero: pisoVal,
+            zonaIdONombre: zonaVal,
+            permitirRotacion: criteriosOverride?.permitirRotacion ?? busqPermitirRotacion,
+            limite: 10,
+          },
+        );
+        setResultadoBusquedaEspacios(res);
+      } catch (err: any) {
+        showToast(err?.message || 'No se pudo completar la búsqueda espacial.', 'error');
+      } finally {
+        setBuscandoEspacios(false);
+      }
+    },
+    [almacenActivoId, busqAnchoM, busqLargoM, busqSuperficieM2, busqPiso, busqZona, busqPermitirRotacion, showToast],
+  );
+
+  // Publicar contexto espacial para el Asistente Logístico «Los Andes»
+  useEffect(() => {
+    if (typeof window === 'undefined' || !almacenActivoId) return;
+    const pisoObj = almacenActivo?.floors.find((f) => String(f.id) === String(nivelActivo));
+    const zonaObj = gruposNivelActual.find((g) => g.id === (zonaSeleccionadaId || zonaCapacidadInspeccionId));
+    const ingObj = ingresos.find((i) => i.id === ingresoEnfocadoId || i.movimientoId === ingresoEnfocadoId);
+    const ctx = {
+      moduloActual: 'M03',
+      almacenId: almacenActivoId,
+      almacenCodigo: almacenActivo?.code || null,
+      almacenNombre: almacenActivo?.name || null,
+      pisoId: pisoObj?.id || nivelActivo,
+      pisoNumero: pisoObj?.pisoNumero || null,
+      zonaId: zonaObj?.id || null,
+      zonaNombre: zonaObj?.name || null,
+      ingresoId: ingObj?.movimientoId || ingObj?.id || null,
+      numeroIngreso: ingObj?.number || null,
+    };
+    localStorage.setItem('sgo_contexto_espacial_actual', JSON.stringify(ctx));
+    window.dispatchEvent(new CustomEvent('sgo-m03-contexto', { detail: ctx }));
+  }, [almacenActivoId, almacenActivo, nivelActivo, zonaSeleccionadaId, zonaCapacidadInspeccionId, ingresoEnfocadoId, gruposNivelActual, ingresos]);
+
   // Efecto para procesar parámetros de URL (navegación desde M06 / GPS)
   useEffect(() => {
     if (!searchParams || urlParamsAplicadosRef.current) return;
@@ -1977,10 +2267,19 @@ function ContenidoInventarioDeposito() {
       return;
     }
 
-    if (!urlAlmId && !urlPiso && !urlIngreso && !urlMovId && !urlExpId) return;
+    const urlZonaId = searchParams.get('zonaId');
+    if (!urlAlmId && !urlPiso && !urlIngreso && !urlMovId && !urlExpId && !urlZonaId) return;
 
     if (urlAlmId && urlAlmId !== almacenActivoIdRef.current) {
       cambiarAlmacenActivo(urlAlmId, false);
+      return;
+    }
+
+    if (urlZonaId && gruposNivelActual.length > 0) {
+      enfocarZonaOperativa(urlZonaId);
+      setZonaCapacidadInspeccionId(urlZonaId);
+      setVistaPanelLateralOp('capacidad');
+      urlParamsAplicadosRef.current = true;
       return;
     }
 
@@ -2507,6 +2806,81 @@ function ContenidoInventarioDeposito() {
     ],
   );
 
+  const enfocarCandidatoEspacial = useCallback(
+    (candidato: any) => {
+      if (!candidato) return;
+      setTabActiva('visualizacion');
+      setModoMapaOp('disponibilidad');
+      setEspacioCandidatoEnfocado(candidato);
+      if (candidato.nivelEdificioId && String(candidato.nivelEdificioId) !== String(nivelActivo)) {
+        setNivelActivo(String(candidato.nivelEdificioId));
+      }
+      if (candidato.zonaId) {
+        setZonaCapacidadInspeccionId(candidato.zonaId);
+      }
+      const colsGrid = COLS || 40;
+      const celdasCand: number[] = [];
+      for (let r = candidato.filaInicio; r < candidato.filaInicio + candidato.filas; r++) {
+        for (let c = candidato.colInicio; c < candidato.colInicio + candidato.columnas; c++) {
+          celdasCand.push(r * colsGrid + c);
+        }
+      }
+      const el = scrollMapRef.current;
+      if (el && celdasCand.length > 0) {
+        const viewW = el.clientWidth || 800;
+        const viewH = el.clientHeight || 600;
+        const { clampedZoom, scrollTargetX, scrollTargetY } = calcularCamaraParaZona(
+          celdasCand,
+          viewW,
+          viewH,
+          CELDA_BASE_OP,
+          PAD_OP,
+          0.35,
+          0.25,
+          2.2,
+        );
+        setModoAutoZoomOp(false);
+        modoAutoZoomOpRef.current = false;
+        setZoomOp(clampedZoom);
+        if (enfoqueScrollTimerRef.current) clearTimeout(enfoqueScrollTimerRef.current);
+        enfoqueScrollTimerRef.current = setTimeout(() => {
+          if (scrollMapRef.current) {
+            scrollMapRef.current.scrollTo({ left: scrollTargetX, top: scrollTargetY, behavior: 'smooth' });
+            sincronizarMinimapaOp();
+          }
+        }, 70);
+      }
+      setPistaOp(
+        `Espacio libre enfocado en ${candidato.zonaNombre}: ${candidato.anchoM}×${candidato.largoM} m (${candidato.superficieM2} m², ${candidato.codigoInicio} a ${candidato.codigoFin}).`,
+      );
+    },
+    [COLS, nivelActivo, calcularCamaraParaZona, sincronizarMinimapaOp],
+  );
+
+  // Escucha directa de acciones disparadas desde el Asistente Logístico «Los Andes»
+  useEffect(() => {
+    const manejarAccionAsistente = (ev: any) => {
+      const det = ev?.detail;
+      if (!det) return;
+      if (det.almacenId && det.almacenId !== almacenActivoIdRef.current) {
+        cambiarAlmacenActivo(det.almacenId, false);
+      }
+      setTabActiva('visualizacion');
+      if (det.tipo === 'ver_en_plano' && det.movimientoId) {
+        const ing = ingresos.find((i) => i.movimientoId === det.movimientoId || i.id === det.movimientoId);
+        if (ing) {
+          enfocarIngresoGps(ing, false);
+        }
+      } else if (det.tipo === 'ver_zona' && det.candidato) {
+        enfocarCandidatoEspacial(det.candidato);
+      } else if (det.tipo === 'ver_zona' && det.zonaId) {
+        enfocarZonaOperativa(det.zonaId);
+      }
+    };
+    window.addEventListener('sgo-asistente-accion-m03', manejarAccionAsistente);
+    return () => window.removeEventListener('sgo-asistente-accion-m03', manejarAccionAsistente);
+  }, [ingresos, cambiarAlmacenActivo, enfocarIngresoGps, enfocarCandidatoEspacial, enfocarZonaOperativa]);
+
   // Escuchador de teclado para barra espaciadora (Herramienta Mano temporal en CAD y Plano & Cuadrantes)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -2838,7 +3212,82 @@ function ContenidoInventarioDeposito() {
     geo.path(ctx, almacenActivo, nivelActivo, size);
     ctx.clip();
 
-    // 2. Capas dinámicas ligeras (zona GPS, selección operativa, pin GPS, salida interactiva, etiquetas y borde)
+    // 2. Capas dinámicas ligeras (modo disponibilidad, medición, zona GPS, selección operativa, pin GPS, salida interactiva, etiquetas y borde)
+    if (modoMapaOp === 'disponibilidad') {
+      // Colorear celdas libres de zonas habilitadas para estiba en esmeralda suave
+      ctx.fillStyle = 'rgba(16, 185, 129, 0.24)';
+      for (const z of gruposNivelActual) {
+        if (z.type !== 'estiba') continue;
+        for (const ci of z.cells) {
+          if (mapaOcupacionNivel.get(ci)) continue;
+          const r = Math.floor(ci / COLS);
+          const c = ci % COLS;
+          ctx.fillRect(c * size + 0.4, r * size + 0.4, size - 0.8, size - 0.8);
+        }
+      }
+      // Atenuar zonas no habilitadas para estiba
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.22)';
+      for (const z of gruposNivelActual) {
+        if (z.type === 'estiba') continue;
+        for (const ci of z.cells) {
+          const r = Math.floor(ci / COLS);
+          const c = ci % COLS;
+          ctx.fillRect(c * size + 0.4, r * size + 0.4, size - 0.8, size - 0.8);
+        }
+      }
+      // Trazar mayor rectángulo continuo libre de cada zona desde métricas
+      for (const zMeta of metricasPisoActivo.zonas || []) {
+        const mr = zMeta.mayorEspacioRectangularContinuo;
+        if (mr && mr.cuadrantes > 0) {
+          ctx.save();
+          ctx.strokeStyle = '#059669';
+          ctx.lineWidth = 2;
+          ctx.setLineDash([5, 3]);
+          ctx.strokeRect(
+            mr.colInicio * size + 1.5,
+            mr.filaInicio * size + 1.5,
+            mr.columnas * size - 3,
+            mr.filas * size - 3,
+          );
+          ctx.restore();
+        }
+      }
+      // Destacar espacio candidato enfocado desde el Buscador o Asistente
+      if (
+        espacioCandidatoEnfocado &&
+        (!espacioCandidatoEnfocado.nivelEdificioId ||
+          String(espacioCandidatoEnfocado.nivelEdificioId) === String(nivelActivo) ||
+          Number(espacioCandidatoEnfocado.pisoNumero) === Number(metricasPisoActivo.pisoNumero))
+      ) {
+        const cx = espacioCandidatoEnfocado.colInicio * size;
+        const cy = espacioCandidatoEnfocado.filaInicio * size;
+        const cw = espacioCandidatoEnfocado.columnas * size;
+        const ch = espacioCandidatoEnfocado.filas * size;
+        ctx.save();
+        ctx.fillStyle = 'rgba(16, 185, 129, 0.44)';
+        ctx.fillRect(cx + 1, cy + 1, Math.max(2, cw - 2), Math.max(2, ch - 2));
+        ctx.strokeStyle = '#047857';
+        ctx.lineWidth = 3.2;
+        ctx.strokeRect(cx + 1.5, cy + 1.5, Math.max(2, cw - 3), Math.max(2, ch - 3));
+        const tag = `${espacioCandidatoEnfocado.anchoM}×${espacioCandidatoEnfocado.largoM} m (${espacioCandidatoEnfocado.superficieM2} m²)`;
+        ctx.font = '700 11px Inter, system-ui, sans-serif';
+        const tw = ctx.measureText(tag).width + 14;
+        ctx.fillStyle = '#065f46';
+        ctx.beginPath();
+        ctx.roundRect(cx + cw / 2 - tw / 2, cy + ch / 2 - 11, tw, 22, 6);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(tag, cx + cw / 2, cy + ch / 2);
+        ctx.restore();
+      }
+    }
+
+    if (modoMapaOp === 'mediciones' && medicionOp) {
+      dibujarRectanguloMedicionCanvas(ctx, medicionOp, size, COLS, ROWS);
+    }
+
     if (datosBalizaGps?.zona) {
       ctx.fillStyle = 'rgba(37, 99, 235, 0.12)';
       for (const ci of datosBalizaGps.zona.cells as number[]) {
@@ -2984,6 +3433,10 @@ function ContenidoInventarioDeposito() {
     zonaSeleccionadaId,
     zonaEnfocadaTemporal,
     getCellSizeOp,
+    modoMapaOp,
+    metricasPisoActivo,
+    espacioCandidatoEnfocado,
+    medicionOp,
   ]);
 
   useLayoutEffect(() => {
@@ -3150,6 +3603,25 @@ function ContenidoInventarioDeposito() {
     const id = obtenerIndiceDesdePuntero(canvasMapRef.current, e);
     if (id === null) return;
 
+    // Modo Mediciones de solo lectura en Plano & Cuadrantes (V09)
+    if (modoMapaOp === 'mediciones') {
+      const r = Math.floor(id / COLS);
+      const c = id % COLS;
+      arrastreMedicionOpRef.current = { filaInicio: r, colInicio: c };
+      setMedicionOp({ filaInicio: r, colInicio: c, filaFin: r, colFin: c });
+      try {
+        canvasMapRef.current.setPointerCapture(e.pointerId);
+      } catch { }
+      const zonaUnder = mapeoGruposPorCelda[id];
+      if (zonaUnder) {
+        setZonaCapacidadInspeccionId(zonaUnder.id);
+      }
+      setPistaOp(
+        `Midiendo región desde ${labels(id)} (0,50 × 0,50 m = 0,25 m²). Arrastra para ampliar la cota sin modificar inventario.`,
+      );
+      return;
+    }
+
     // Modo Salida Interactivo en el Lienzo Principal: alternar liberación de cuadrantes de este lote
     if (modoSalidaLienzoPrincipal && ingresoParaSalida) {
       const r = Math.floor(id / COLS);
@@ -3209,6 +3681,22 @@ function ContenidoInventarioDeposito() {
 
     if (modoHerramientaOp === 'pan' || espacioPresionado) return;
 
+    if (modoMapaOp === 'mediciones' && arrastreMedicionOpRef.current && canvasMapRef.current) {
+      const idMed = obtenerIndiceDesdePuntero(canvasMapRef.current, e, true);
+      if (idMed !== null) {
+        const rf = Math.floor(idMed / COLS);
+        const cf = idMed % COLS;
+        const ini = arrastreMedicionOpRef.current;
+        const filas = Math.abs(rf - ini.filaInicio) + 1;
+        const cols = Math.abs(cf - ini.colInicio) + 1;
+        setMedicionOp({ filaInicio: ini.filaInicio, colInicio: ini.colInicio, filaFin: rf, colFin: cf });
+        setPistaOp(
+          `Medición actual: ${(cols * 0.5).toFixed(2)} × ${(filas * 0.5).toFixed(2)} m · Perímetro ${(2 * (cols * 0.5 + filas * 0.5)).toFixed(2)} m · Sup. Operativa ${(filas * cols * 0.25).toFixed(2)} m² (${filas * cols} celdas).`,
+        );
+      }
+      return;
+    }
+
     if (!arrastreOpRef.current || !canvasMapRef.current) return;
     const id = obtenerIndiceDesdePuntero(canvasMapRef.current, e);
     marcarCeldaOperativa(id, accionPintadoOpRef.current);
@@ -3217,6 +3705,7 @@ function ContenidoInventarioDeposito() {
   const manejarPointerUpOp = () => {
     arrastreOpRef.current = false;
     arrastreOpPanRef.current = null;
+    arrastreMedicionOpRef.current = null;
   };
 
   const limpiarSeleccionOp = () => {
@@ -3443,6 +3932,10 @@ function ContenidoInventarioDeposito() {
       ctx.strokeRect(x + 2, y + 2, sz - 4, sz - 4);
     });
 
+    if (medicionCad) {
+      dibujarRectanguloMedicionCanvas(ctx, medicionCad, sz, COLS, ROWS);
+    }
+
     ctx.restore();
 
     // 8. Perímetro exterior negro
@@ -3467,6 +3960,7 @@ function ContenidoInventarioDeposito() {
     ghostAlpha,
     ingresos,
     getCellSizeCad,
+    medicionCad,
   ]);
 
   useLayoutEffect(() => {
@@ -3562,6 +4056,13 @@ function ContenidoInventarioDeposito() {
     };
 
     if (!esPanForzado && hit !== null) {
+      if (modoHerramienta === 'measure') {
+        const r = Math.floor(hit / COLS);
+        const c = hit % COLS;
+        setMedicionCad({ filaInicio: r, colInicio: c, filaFin: r, colFin: c });
+        renderLienzoCad();
+        return;
+      }
       if (grupoActivoId) setGrupoActivoId(null);
       if (!mapeoGruposPorCelda[hit] && celdasPermitidasNivel[hit] === 1) {
         arrastreCadRef.current.preview.add(hit);
@@ -3573,16 +4074,18 @@ function ContenidoInventarioDeposito() {
   const manejarPointerMoveCad = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!canvasFloorRef.current || !almacenActivo) return;
     const d = arrastreCadRef.current;
-    const isDraggingRect = d?.mode === 'rect';
+    const isDraggingRect = d?.mode === 'rect' || d?.mode === 'measure';
     const hit = obtenerIndiceDesdePuntero(canvasFloorRef.current, e, isDraggingRect);
 
     if (hit !== null) {
       const modoTxt =
         espacioPresionado || modoHerramienta === 'pan'
           ? 'Mano (Desplazar)'
-          : modoHerramienta === 'rect'
-            ? 'Rectángulo'
-            : 'Pincel';
+          : modoHerramienta === 'measure'
+            ? 'Medir distancia y área'
+            : modoHerramienta === 'rect'
+              ? 'Rectángulo'
+              : 'Pincel';
       const coordKey = `${hit}:${modoTxt}`;
       if (ultimaCeldaHoverCadRef.current !== coordKey) {
         ultimaCeldaHoverCadRef.current = coordKey;
@@ -3606,6 +4109,21 @@ function ContenidoInventarioDeposito() {
     if (hit === null || hit === d.end) return;
     d.end = hit;
 
+    if (d.mode === 'measure' && d.start !== null) {
+      const r0 = Math.floor(d.start / COLS);
+      const c0 = d.start % COLS;
+      const r1 = Math.floor(hit / COLS);
+      const c1 = hit % COLS;
+      setMedicionCad({ filaInicio: r0, colInicio: c0, filaFin: r1, colFin: c1 });
+      const filas = Math.abs(r1 - r0) + 1;
+      const cols = Math.abs(c1 - c0) + 1;
+      setEtiquetaCoordenada(
+        `Medición CAD: ${(cols * 0.5).toFixed(2)} × ${(filas * 0.5).toFixed(2)} m · Perímetro ${(2 * (cols * 0.5 + filas * 0.5)).toFixed(2)} m · Sup. ${(filas * cols * 0.25).toFixed(2)} m²`,
+      );
+      renderLienzoCad();
+      return;
+    }
+
     if (d.mode === 'rect' && d.start !== null) {
       d.preview = agregarAPreview(inRect(d.start, hit), d.base);
     } else if (d.mode === 'brush' && d.prevHit !== null) {
@@ -3618,10 +4136,10 @@ function ContenidoInventarioDeposito() {
   const manejarPointerUpCad = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const d = arrastreCadRef.current;
     if (!d || !canvasFloorRef.current || !almacenActivo) return;
-    const hit = obtenerIndiceDesdePuntero(canvasFloorRef.current, e, d.mode === 'rect');
+    const hit = obtenerIndiceDesdePuntero(canvasFloorRef.current, e, d.mode === 'rect' || d.mode === 'measure');
     arrastreCadRef.current = null;
 
-    if (d.mode === 'pan') {
+    if (d.mode === 'pan' || d.mode === 'measure') {
       renderLienzoCad();
       return;
     }
@@ -3788,6 +4306,7 @@ function ContenidoInventarioDeposito() {
       });
       setEstadoGuardado('guardado');
       setSnapshotGrupos(JSON.stringify(gruposPorPiso));
+      recargarMetricasEspaciales(almacenActivoId);
       showToast('Plano guardado exitosamente en el servidor.', 'success');
     } catch (err: any) {
       setEstadoGuardado('error');
@@ -3928,6 +4447,7 @@ function ContenidoInventarioDeposito() {
         router.replace(almacenActivoId ? `/inventario-deposito?almacenId=${encodeURIComponent(almacenActivoId)}` : '/inventario-deposito');
       }
       if (almacenActivoId) cargarDatosAlmacenActivo(almacenActivoId);
+      recargarMetricasEspaciales(almacenActivoId);
     } catch (err: any) {
       console.error('Error registrando ingreso:', err);
       setEstadoGuardado('error');
@@ -4736,6 +5256,7 @@ function ContenidoInventarioDeposito() {
       const mensajeSalidaOk = `✓ Salida de ${cant} ${ingresoParaSalida.unit} registrada. Remanente: ${res.saldoRestante}. Cuadrantes liberados: ${res.cuadrantesLiberados}.`;
       if (almacenActivoId) {
         await cargarDatosAlmacenActivo(almacenActivoId);
+        recargarMetricasEspaciales(almacenActivoId);
       }
       setModalSalidaAbierto(false);
       setIngresoParaSalida(null);
@@ -4872,6 +5393,7 @@ function ContenidoInventarioDeposito() {
       limpiarSeleccionOp();
       setNivelActivo(nivelEdificioDestinoId || String(pisoDestinoNumero));
       if (almacenActivoId) await cargarDatosAlmacenActivo(almacenActivoId);
+      recargarMetricasEspaciales(almacenActivoId);
     } catch (err: any) {
       showToast(err.message || 'Error en reubicación', 'error');
     }
@@ -5032,9 +5554,78 @@ function ContenidoInventarioDeposito() {
         id="operationalView"
         role="tabpanel"
       >
-        <div className="v4-note">
-          <strong>Modo Operativo V05:</strong> Selecciona cuadrantes libres de una misma zona de
-          estiba para ubicar la mercancía y registrar su ingreso directamente en PostgreSQL.
+        {/* BARRA COMPACTA DE MÉTRICAS ESPACIALES V09 (MANTIENE TOP Y DEL LIENZO EN FOLD) */}
+        <div
+          id="v9SpatialMetricsBar"
+          data-testid="barra-metricas-espaciales-m03"
+          className="v4-note v9-metrics-bar"
+        >
+          <div className="v9-metric-items">
+            <span title="Superficie operativa habilitada para estiba vs superficie geométrica CAD">
+              <strong>Estiba habilitada:</strong>{' '}
+              <em id="v9MetricHabilitada">{formatArea(metricasPisoActivo.superficieHabilitadaEstibaM2)}</em>{' '}
+              <small>({metricasPisoActivo.cuadrantesHabilitadosEstiba} cel. · {formatArea(metricasPisoActivo.superficieHabilitadaEstibaGeometricaM2)} geom.)</small>
+            </span>
+            <span className="v9-sep">|</span>
+            <span>
+              <strong>Ocupada:</strong>{' '}
+              <em id="v9MetricOcupada" className="text-amber-700 dark:text-amber-400">
+                {formatArea(metricasPisoActivo.superficieOcupadaM2)}
+              </em>{' '}
+              <small>({metricasPisoActivo.cuadrantesOcupados} cel.)</small>
+            </span>
+            <span className="v9-sep">|</span>
+            <span>
+              <strong>Libre:</strong>{' '}
+              <em id="v9MetricLibre" className="text-emerald-700 dark:text-emerald-400">
+                {formatArea(metricasPisoActivo.superficieLibreM2)}
+              </em>{' '}
+              <small>({metricasPisoActivo.cuadrantesDisponibles} cel.)</small>
+            </span>
+            <span className="v9-sep">|</span>
+            <span>
+              <strong>Bloqueada:</strong>{' '}
+              <em id="v9MetricBloqueada">{formatArea(metricasPisoActivo.superficieBloqueadaM2)}</em>
+            </span>
+            <span className="v9-sep">|</span>
+            <span>
+              <strong>Ocupación:</strong>{' '}
+              <em id="v9MetricPorcentaje">{metricasPisoActivo.porcentajeOcupacion}%</em>
+            </span>
+            {metricasPisoActivo.mayorEspacioRectangularContinuo && (
+              <>
+                <span className="v9-sep">|</span>
+                <span title="Mayor bloque rectangular continuo disponible en zonas de estiba del piso">
+                  <strong>Mayor bloque libre:</strong>{' '}
+                  <em>
+                    {metricasPisoActivo.mayorEspacioRectangularContinuo.anchoM}×
+                    {metricasPisoActivo.mayorEspacioRectangularContinuo.largoM} m (
+                    {metricasPisoActivo.mayorEspacioRectangularContinuo.superficieM2} m²)
+                  </em>
+                </span>
+              </>
+            )}
+          </div>
+          <div className="v9-metric-actions flex items-center gap-1.5">
+            {cargandoMetricasEspaciales && (
+              <span className="text-[10px] opacity-70">Calculando...</span>
+            )}
+            <button
+              type="button"
+              id="btnAbrirBuscadorEspacios"
+              data-testid="btnAbrirBuscadorEspacios"
+              className="btn"
+              style={{ padding: '2px 7px', fontSize: '10.5px' }}
+              onClick={() => {
+                setPanelRegistroOpColapsado(false);
+                setModoEnfoqueOp(false);
+                setVistaPanelLateralOp('buscador');
+                setModoMapaOp('disponibilidad');
+              }}
+            >
+              🔍 Buscar espacio
+            </button>
+          </div>
         </div>
 
         <div className="v4-mapbar card">
@@ -5101,6 +5692,68 @@ function ContenidoInventarioDeposito() {
               >
                 <span>✋</span>
                 <span>Mano / Pan</span>
+              </button>
+            </div>
+
+            {/* MODOS DE MAPA V09: OCUPACIÓN · DISPONIBILIDAD · MEDICIONES */}
+            <div
+              id="v9MapModeSelector"
+              data-testid="selector-modos-mapa-m03"
+              className="flex items-center bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg border border-slate-300 dark:border-slate-700"
+            >
+              <button
+                type="button"
+                id="btnModoMapaOcupacion"
+                data-testid="btnModoMapaOcupacion"
+                title="Modo Ocupación: mercancía activa y registro"
+                className={`px-2 py-1 text-xs font-semibold rounded transition-colors ${
+                  modoMapaOp === 'ocupacion'
+                    ? 'bg-amber-600 text-white shadow-sm'
+                    : 'text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                }`}
+                onClick={() => {
+                  setModoMapaOp('ocupacion');
+                  setPistaOp('Modo Ocupación activo: visualizando mercancías físicas e ingresos.');
+                }}
+              >
+                📦 Ocupación
+              </button>
+              <button
+                type="button"
+                id="btnModoMapaDisponibilidad"
+                data-testid="btnModoMapaDisponibilidad"
+                title="Modo Disponibilidad: zonas aptas y mayores espacios libres"
+                className={`px-2 py-1 text-xs font-semibold rounded transition-colors ${
+                  modoMapaOp === 'disponibilidad'
+                    ? 'bg-emerald-600 text-white shadow-sm'
+                    : 'text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                }`}
+                onClick={() => {
+                  setModoMapaOp('disponibilidad');
+                  setPistaOp(
+                    `Modo Disponibilidad: ${formatArea(metricasPisoActivo.superficieLibreM2)} libres en ${metricasPisoActivo.cuadrantesDisponibles} cuadrantes de estiba.`,
+                  );
+                }}
+              >
+                🟢 Disponibilidad
+              </button>
+              <button
+                type="button"
+                id="btnModoMapaMediciones"
+                data-testid="btnModoMapaMediciones"
+                title="Modo Mediciones: arrastra sobre el plano para medir metros y superficie sin modificar datos"
+                className={`px-2 py-1 text-xs font-semibold rounded transition-colors ${
+                  modoMapaOp === 'mediciones'
+                    ? 'bg-sky-600 text-white shadow-sm'
+                    : 'text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                }`}
+                onClick={() => {
+                  setModoMapaOp('mediciones');
+                  setModoHerramientaOp('select');
+                  setPistaOp('Modo Mediciones activo: arrastra sobre el plano para medir ancho, largo, perímetro y superficie.');
+                }}
+              >
+                📐 Mediciones
               </button>
             </div>
 
@@ -5627,9 +6280,432 @@ function ContenidoInventarioDeposito() {
             </div>
           </div>
 
-          {/* PANEL LATERAL DE REGISTRO / FICHA CONTEXTUAL (W-04 & W-08) */}
+          {/* PANEL LATERAL DE REGISTRO / CAPACIDAD / BUSCADOR (W-04, W-08 & V09) */}
           <aside className={`v4-intake-panel card ${panelRegistroOpColapsado || modoEnfoqueOp ? 'colapsada' : ''}`}>
-            {modoReubicacion && ingresoParaTraslado ? (
+            {!modoReubicacion && (
+              <div className="v9-side-tabs" role="tablist" aria-label="Vistas del panel lateral">
+                <button
+                  type="button"
+                  id="tabSideRegistro"
+                  data-testid="tabSideRegistro"
+                  role="tab"
+                  aria-selected={vistaPanelLateralOp === 'registro'}
+                  className={vistaPanelLateralOp === 'registro' ? 'active' : ''}
+                  onClick={() => setVistaPanelLateralOp('registro')}
+                >
+                  📋 Registro
+                </button>
+                <button
+                  type="button"
+                  id="tabSideCapacidad"
+                  data-testid="tabSideCapacidad"
+                  role="tab"
+                  aria-selected={vistaPanelLateralOp === 'capacidad'}
+                  className={vistaPanelLateralOp === 'capacidad' ? 'active' : ''}
+                  onClick={() => setVistaPanelLateralOp('capacidad')}
+                >
+                  📐 Capacidad
+                </button>
+                <button
+                  type="button"
+                  id="tabSideBuscador"
+                  data-testid="tabSideBuscador"
+                  role="tab"
+                  aria-selected={vistaPanelLateralOp === 'buscador'}
+                  className={vistaPanelLateralOp === 'buscador' ? 'active' : ''}
+                  onClick={() => {
+                    setVistaPanelLateralOp('buscador');
+                    setModoMapaOp('disponibilidad');
+                  }}
+                >
+                  🔍 Espacios
+                </button>
+              </div>
+            )}
+
+            {vistaPanelLateralOp === 'capacidad' && !modoReubicacion ? (
+              <div data-testid="panel-capacidad-zonas-m03" className="space-y-3 text-xs">
+                <div className="v4-aside-heading">
+                  <div>
+                    <h2>Capacidad y Medidas por Zona</h2>
+                    <small>Comparativa exacta: Modelo Geométrico CAD vs. Malla 0,50 m (0,25 m²)</small>
+                  </div>
+                  <span className="v4-mode-pill">MÉTRICAS</span>
+                </div>
+
+                {medicionOp && (
+                  <div className="rounded-lg border border-sky-200 bg-sky-50 p-2.5 text-[11px] dark:border-sky-800 dark:bg-sky-950/40">
+                    <div className="flex items-center justify-between font-bold text-sky-900 dark:text-sky-200">
+                      <span>📏 Medición en plano</span>
+                      <button
+                        type="button"
+                        className="text-[10px] underline"
+                        onClick={() => setMedicionOp(null)}
+                      >
+                        Limpiar
+                      </button>
+                    </div>
+                    {(() => {
+                      const filas = Math.abs(medicionOp.filaFin - medicionOp.filaInicio) + 1;
+                      const cols = Math.abs(medicionOp.colFin - medicionOp.colInicio) + 1;
+                      const aM = (cols * 0.5).toFixed(2);
+                      const lM = (filas * 0.5).toFixed(2);
+                      const perM = (2 * (cols * 0.5 + filas * 0.5)).toFixed(2);
+                      const sM2 = (filas * cols * 0.25).toFixed(2);
+                      return (
+                        <div className="mt-1 grid grid-cols-2 gap-1 text-slate-700 dark:text-slate-300">
+                          <div><b>Ancho × Largo:</b> {aM} × {lM} m</div>
+                          <div><b>Perímetro:</b> {perM} m</div>
+                          <div><b>Sup. Operativa:</b> {sM2} m²</div>
+                          <div><b>Cuadrantes:</b> {filas * cols}</div>
+                        </div>
+                      );
+                    })()}
+                  </div>
+                )}
+
+                <div className="v4-field v4-field-wide">
+                  <label htmlFor="selectZonaCapacidad">Inspeccionar Zona del Piso {metricasPisoActivo.pisoNumero}:</label>
+                  <select
+                    id="selectZonaCapacidad"
+                    data-testid="selectZonaCapacidad"
+                    value={
+                      zonaCapacidadInspeccionId ||
+                      zonaSeleccionadaId ||
+                      metricasPisoActivo.zonas?.[0]?.id ||
+                      ''
+                    }
+                    onChange={(e) => {
+                      setZonaCapacidadInspeccionId(e.target.value);
+                      if (e.target.value) enfocarZonaOperativa(e.target.value);
+                    }}
+                  >
+                    {(metricasPisoActivo.zonas || []).map((z: any) => (
+                      <option key={`cap-z-${z.id}`} value={z.id}>
+                        {z.nombre} ({z.habilitadaParaEstiba ? 'Estiba' : z.tipo} · {z.porcentajeOcupacion}% ocup.)
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {(() => {
+                  const idBuscado =
+                    zonaCapacidadInspeccionId ||
+                    zonaSeleccionadaId ||
+                    metricasPisoActivo.zonas?.[0]?.id;
+                  const z = (metricasPisoActivo.zonas || []).find((x: any) => x.id === idBuscado);
+                  if (!z) {
+                    return <p className="text-slate-500">No hay zonas configuradas en este piso.</p>;
+                  }
+                  return (
+                    <div className="space-y-2.5" data-testid="detalle-zona-capacidad-m03">
+                      <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-800/50">
+                        <div className="flex items-center justify-between">
+                          <strong className="text-sm text-slate-900 dark:text-white">{z.nombre}</strong>
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                              z.habilitadaParaEstiba
+                                ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
+                                : 'bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-300'
+                            }`}
+                          >
+                            {z.habilitadaParaEstiba ? 'Estiba Habilitada' : z.tipo}
+                          </span>
+                        </div>
+                        <div className="mt-2 grid grid-cols-2 gap-2 text-[11px]">
+                          <div>
+                            <span className="text-slate-500">Modelo Geométrico CAD:</span>
+                            <div className="font-bold text-slate-900 dark:text-white">
+                              {z.anchoGeometricoM} × {z.largoGeometricoM} m ({z.superficieGeometricaM2} m²)
+                            </div>
+                          </div>
+                          <div>
+                            <span className="text-slate-500">Modelo Operativo (0,25 m²):</span>
+                            <div className="font-bold text-slate-900 dark:text-white">
+                              {z.superficieOperativaM2} m² ({z.cuadrantesTotales} cel.)
+                            </div>
+                          </div>
+                          <div>
+                            <span className="text-slate-500">Área Ocupada:</span>
+                            <div className="font-bold text-amber-700 dark:text-amber-400">
+                              {z.superficieOcupadaM2} m² ({z.cuadrantesOcupados} cel.)
+                            </div>
+                          </div>
+                          <div>
+                            <span className="text-slate-500">Área Disponible:</span>
+                            <div className="font-bold text-emerald-700 dark:text-emerald-400">
+                              {z.superficieLibreM2} m² ({z.cuadrantesDisponibles} cel.)
+                            </div>
+                          </div>
+                          <div>
+                            <span className="text-slate-500">Perímetro CAD:</span>
+                            <div className="font-semibold">{z.perimetroGeometricoM} m</div>
+                          </div>
+                          <div>
+                            <span className="text-slate-500">Mayor bloque libre:</span>
+                            <div className="font-semibold">
+                              {z.mayorEspacioRectangularContinuo
+                                ? `${z.mayorEspacioRectangularContinuo.anchoM}×${z.mayorEspacioRectangularContinuo.largoM} m (${z.mayorEspacioRectangularContinuo.superficieM2} m²)`
+                                : 'Sin bloque continuo'}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+
+                      {z.restricciones?.length > 0 && (
+                        <div className="rounded-lg border border-amber-200 bg-amber-50/70 p-2 text-[11px] text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-300">
+                          <strong>Restricciones y observaciones:</strong>
+                          <ul className="mt-1 list-disc pl-4">
+                            {z.restricciones.map((r: string, idx: number) => (
+                              <li key={`zrest-${idx}`}>{r}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+
+                      <div className="rounded-lg border border-slate-200 bg-white p-2.5 dark:border-slate-700 dark:bg-slate-900">
+                        <strong className="block text-[11px] text-slate-700 dark:text-slate-200">
+                          Ingresos activos en esta zona ({z.ingresosActivos?.length || 0})
+                        </strong>
+                        {(!z.ingresosActivos || z.ingresosActivos.length === 0) ? (
+                          <p className="mt-1 text-[11px] text-slate-500">Sin mercancía activa ubicada actualmente.</p>
+                        ) : (
+                          <div className="mt-1.5 max-h-40 space-y-1.5 overflow-y-auto">
+                            {z.ingresosActivos.map((ingZ: any) => (
+                              <div
+                                key={`z-ing-${ingZ.movimientoId}`}
+                                className="flex items-center justify-between rounded border border-slate-100 bg-slate-50 px-2 py-1 text-[11px] dark:border-slate-800 dark:bg-slate-800/40"
+                              >
+                                <div className="min-w-0">
+                                  <div className="truncate font-bold">{ingZ.numeroIngreso}</div>
+                                  <div className="truncate text-[10px] text-slate-500">
+                                    {ingZ.clienteNombre} · {ingZ.cuadrantes} cel. ({ingZ.superficieOperativaM2} m²)
+                                  </div>
+                                </div>
+                                <button
+                                  type="button"
+                                  className="btn"
+                                  style={{ padding: '2px 6px', fontSize: '10px' }}
+                                  onClick={() => {
+                                    const target = ingresos.find(
+                                      (i) => i.movimientoId === ingZ.movimientoId || i.id === ingZ.movimientoId,
+                                    );
+                                    if (target) {
+                                      setVistaPanelLateralOp('registro');
+                                      enfocarIngresoGps(target, false);
+                                    }
+                                  }}
+                                >
+                                  📍 Ver
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })()}
+              </div>
+            ) : vistaPanelLateralOp === 'buscador' && !modoReubicacion ? (
+              <div data-testid="panel-buscador-espacios-m03" className="space-y-3 text-xs">
+                <div className="v4-aside-heading">
+                  <div>
+                    <h2>Buscador de Espacios Disponibles</h2>
+                    <small>Localiza bloques rectangulares continuos válidos para estiba.</small>
+                  </div>
+                  <span className="v4-mode-pill">ESPACIOS</span>
+                </div>
+
+                <div className="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    data-testid="btnPresetBuscar3x4"
+                    className="btn"
+                    style={{ padding: '3px 7px', fontSize: '10px' }}
+                    onClick={() => {
+                      setBusqAnchoM('3');
+                      setBusqLargoM('4');
+                      setBusqSuperficieM2('');
+                      ejecutarBusquedaEspacios({ anchoMinimoM: 3, largoMinimoM: 4, superficieMinimaM2: undefined });
+                    }}
+                  >
+                    3 × 4 m
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="btnPresetBuscar12m2"
+                    className="btn"
+                    style={{ padding: '3px 7px', fontSize: '10px' }}
+                    onClick={() => {
+                      setBusqAnchoM('');
+                      setBusqLargoM('');
+                      setBusqSuperficieM2('12');
+                      ejecutarBusquedaEspacios({ anchoMinimoM: undefined, largoMinimoM: undefined, superficieMinimaM2: 12 });
+                    }}
+                  >
+                    12 m² continuos
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="btnPresetBuscarMayor"
+                    className="btn"
+                    style={{ padding: '3px 7px', fontSize: '10px' }}
+                    onClick={() => {
+                      setBusqAnchoM('');
+                      setBusqLargoM('');
+                      setBusqSuperficieM2('');
+                      ejecutarBusquedaEspacios({ anchoMinimoM: undefined, largoMinimoM: undefined, superficieMinimaM2: undefined });
+                    }}
+                  >
+                    Mayor disponible
+                  </button>
+                </div>
+
+                <div className="v4-fields">
+                  <div className="v4-field">
+                    <label htmlFor="inputBuscarAnchoM">Ancho (m)</label>
+                    <input
+                      id="inputBuscarAnchoM"
+                      data-testid="inputBuscarAnchoM"
+                      type="number"
+                      step="0.5"
+                      min="0.5"
+                      placeholder="Ej.: 3"
+                      value={busqAnchoM}
+                      onChange={(e) => setBusqAnchoM(e.target.value)}
+                    />
+                  </div>
+                  <div className="v4-field">
+                    <label htmlFor="inputBuscarLargoM">Largo (m)</label>
+                    <input
+                      id="inputBuscarLargoM"
+                      data-testid="inputBuscarLargoM"
+                      type="number"
+                      step="0.5"
+                      min="0.5"
+                      placeholder="Ej.: 4"
+                      value={busqLargoM}
+                      onChange={(e) => setBusqLargoM(e.target.value)}
+                    />
+                  </div>
+                  <div className="v4-field">
+                    <label htmlFor="inputBuscarSuperficieM2">Superficie (m²)</label>
+                    <input
+                      id="inputBuscarSuperficieM2"
+                      data-testid="inputBuscarSuperficieM2"
+                      type="number"
+                      step="0.25"
+                      min="0.25"
+                      placeholder="Ej.: 12"
+                      value={busqSuperficieM2}
+                      onChange={(e) => setBusqSuperficieM2(e.target.value)}
+                    />
+                  </div>
+                  <div className="v4-field">
+                    <label htmlFor="selectBuscarPiso">Piso</label>
+                    <select
+                      id="selectBuscarPiso"
+                      data-testid="selectBuscarPiso"
+                      value={busqPiso}
+                      onChange={(e) => setBusqPiso(e.target.value)}
+                    >
+                      <option value="">Todos los pisos</option>
+                      {(almacenActivo?.floors || []).map((fl) => (
+                        <option key={`bp-${fl.id}`} value={fl.id}>
+                          Piso {fl.pisoNumero} · {fl.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="v4-field v4-field-wide">
+                    <label htmlFor="inputBuscarZona">Filtrar por Zona (opcional)</label>
+                    <input
+                      id="inputBuscarZona"
+                      data-testid="inputBuscarZona"
+                      type="text"
+                      placeholder="Ej.: SC, Galpón B, C-2A..."
+                      value={busqZona}
+                      onChange={(e) => setBusqZona(e.target.value)}
+                    />
+                  </div>
+                </div>
+
+                <label className="flex cursor-pointer items-center gap-2 text-[11px] text-slate-600 dark:text-slate-300">
+                  <input
+                    id="checkPermitirRotacion"
+                    data-testid="checkPermitirRotacion"
+                    type="checkbox"
+                    checked={busqPermitirRotacion}
+                    onChange={(e) => setBusqPermitirRotacion(e.target.checked)}
+                  />
+                  Permitir rotación de orientación (ancho ↔ largo)
+                </label>
+
+                <button
+                  type="button"
+                  id="btnEjecutarBusquedaEspacio"
+                  data-testid="btnEjecutarBusquedaEspacio"
+                  disabled={buscandoEspacios}
+                  className="btn primary btn-wide"
+                  onClick={() => ejecutarBusquedaEspacios()}
+                >
+                  {buscandoEspacios ? 'Analizando cuadrícula...' : '🔍 Buscar espacio continuo'}
+                </button>
+
+                {resultadoBusquedaEspacios && (
+                  <div data-testid="resultados-busqueda-espacios" className="space-y-2 pt-1">
+                    {!resultadoBusquedaEspacios.cumpleCriterios ? (
+                      <div className="rounded-lg border border-rose-200 bg-rose-50 p-2.5 text-[11px] text-rose-800 dark:border-rose-900/50 dark:bg-rose-950/30 dark:text-rose-300">
+                        <strong>Sin bloque continuo compatible ({resultadoBusquedaEspacios.motivoSinEspacioContinuo}).</strong>
+                        <p className="mt-1">
+                          Superficie libre total: {resultadoBusquedaEspacios.superficieLibreTotalEvaluadaM2} m² · Mayor bloque continuo: {resultadoBusquedaEspacios.mayorBloqueContinuoEncontradoM2} m².
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="max-h-56 space-y-1.5 overflow-y-auto">
+                        {resultadoBusquedaEspacios.alternativas.map((alt: any, idx: number) => (
+                          <div
+                            key={`alt-esp-${idx}`}
+                            className="rounded-lg border border-emerald-200 bg-emerald-50/60 p-2 dark:border-emerald-900/50 dark:bg-emerald-950/20"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <strong className="text-[11px] text-emerald-950 dark:text-emerald-200">
+                                {alt.zonaNombre} (Piso {alt.pisoNumero})
+                              </strong>
+                              <span className="rounded bg-emerald-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                                {alt.anchoM}×{alt.largoM} m
+                              </span>
+                            </div>
+                            <div className="mt-1 text-[10px] text-slate-600 dark:text-slate-300">
+                              {alt.superficieM2} m² ({alt.cuadrantes} cel.) · {alt.codigoInicio} a {alt.codigoFin}
+                              {alt.rotado ? ' · Orientación rotada' : ''}
+                            </div>
+                            <div className="mt-1.5 flex gap-1.5">
+                              <button
+                                type="button"
+                                id={`btnEnfocarCandidato-${idx}`}
+                                data-testid={`btnEnfocarCandidato-${idx}`}
+                                className="btn"
+                                style={{ padding: '3px 7px', fontSize: '10px' }}
+                                onClick={() => enfocarCandidatoEspacial(alt)}
+                              >
+                                🎯 Enfocar en plano
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    {resultadoBusquedaEspacios.advertenciasTecnicas?.length > 0 && (
+                      <p className="text-[10px] text-slate-500">
+                        ℹ️ {resultadoBusquedaEspacios.advertenciasTecnicas[0]}
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+            ) : modoReubicacion && ingresoParaTraslado ? (
               <div className="v4-context-card" style={{ padding: '6px 2px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start', borderBottom: '1px solid #e2e8f0', paddingBottom: '10px' }}>
                   <div>
@@ -6700,6 +7776,18 @@ function ContenidoInventarioDeposito() {
                 onClick={() => setModoHerramienta('pan')}
               >
                 ✋ Mover vista
+              </button>
+              <button
+                className={`tool ${modoHerramienta === 'measure' ? 'active' : ''}`}
+                id="modeMeasure"
+                data-testid="modeMeasure"
+                title="Medir distancia, ancho, largo, perímetro y área sin modificar zonas"
+                onClick={() => {
+                  setModoHerramienta('measure');
+                  setEtiquetaCoordenada('Herramienta Medir CAD: arrastra sobre la malla sin modificar el diseño.');
+                }}
+              >
+                📏 Medir
               </button>
               <button
                 className="tool primary"
@@ -9384,28 +10472,80 @@ function ContenidoInventarioDeposito() {
           padding: 0 14px 12px;
         }
         .v4-note {
-          padding: 4px 10px;
+          padding: 2px 8px;
           border: 1px solid #bdd4ff;
           background: #f0f6ff;
           color: #395982;
-          border-radius: 8px;
-          font-size: 11px;
-          line-height: 1.35;
-          margin-bottom: 6px;
+          border-radius: 7px;
+          font-size: 10.5px;
+          line-height: 1.25;
+          margin-bottom: 4px;
         }
         .dark .v4-note {
           background: #1e293b;
           border-color: #3b82f6;
           color: #93c5fd;
         }
+        .v9-metrics-bar {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 8px;
+          flex-wrap: wrap;
+        }
+        .v9-metric-items {
+          display: flex;
+          align-items: center;
+          gap: 7px;
+          flex-wrap: wrap;
+        }
+        .v9-metric-items em {
+          font-style: normal;
+          font-weight: 800;
+          font-variant-numeric: tabular-nums;
+        }
+        .v9-sep {
+          opacity: 0.35;
+        }
+        .v9-side-tabs {
+          display: grid;
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+          gap: 4px;
+          background: #eef3fb;
+          padding: 3px;
+          border-radius: 9px;
+          margin-bottom: 10px;
+        }
+        .dark .v9-side-tabs {
+          background: #1e293b;
+        }
+        .v9-side-tabs button {
+          border: 0;
+          background: transparent;
+          border-radius: 7px;
+          padding: 5px 4px;
+          font-size: 11px;
+          font-weight: 750;
+          color: #475569;
+          cursor: pointer;
+          transition: 0.15s;
+        }
+        .dark .v9-side-tabs button {
+          color: #cbd5e1;
+        }
+        .v9-side-tabs button.active {
+          background: #0f4c81;
+          color: #ffffff;
+          box-shadow: 0 2px 6px rgba(15, 76, 129, 0.25);
+        }
         .v4-mapbar {
-          padding: 6px 10px;
+          padding: 4px 8px;
           display: flex;
           justify-content: space-between;
           align-items: center;
-          gap: 8px;
+          gap: 6px;
           flex-wrap: wrap;
-          margin-bottom: 6px;
+          margin-bottom: 4px;
         }
         .v4-mapbar-info {
           display: flex;

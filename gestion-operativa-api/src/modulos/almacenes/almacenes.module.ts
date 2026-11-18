@@ -21,6 +21,7 @@ import {
   GestionarEntidadesEspacialesCasoUso,
 } from './aplicacion/gestionar-plano.caso-uso';
 import { ValidadorEspacialService } from './dominio/validador-espacial.service';
+import { InteligenciaEspacialService } from './aplicacion/inteligencia-espacial.service';
 import { AutenticacionModule } from '@modulos/autenticacion/autenticacion.module';
 
 @Module({
@@ -30,6 +31,7 @@ import { AutenticacionModule } from '@modulos/autenticacion/autenticacion.module
     AlmacenesRepositorio,
     PlanoRepositorio,
     ValidadorEspacialService,
+    InteligenciaEspacialService,
     ListarAlmacenesCasoUso,
     CrearAlmacenCasoUso,
     ActualizarAlmacenCasoUso,
@@ -47,6 +49,8 @@ import { AutenticacionModule } from '@modulos/autenticacion/autenticacion.module
   exports: [
     AlmacenesRepositorio,
     PlanoRepositorio,
+    ValidadorEspacialService,
+    InteligenciaEspacialService,
     ListarAlmacenesCasoUso,
     ObtenerPlanoCompletoCasoUso,
   ],

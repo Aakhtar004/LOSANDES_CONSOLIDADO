@@ -3,6 +3,7 @@ import {
   Get,
   Put,
   Post,
+  Patch,
   Delete,
   Param,
   Body,
@@ -10,12 +11,202 @@ import {
   Req,
   BadRequestException,
 } from '@nestjs/common';
-import { IsBoolean, IsOptional, IsString } from 'class-validator';
+import {
+  IsArray,
+  IsBoolean,
+  IsIn,
+  IsNumber,
+  IsOptional,
+  IsString,
+  Min,
+  Max,
+  ValidateNested,
+} from 'class-validator';
+import { Type } from 'class-transformer';
 import { AuthGuard } from '@modulos/autenticacion/infraestructura/auth.guard';
 import { RolesGuard } from '@modulos/autenticacion/infraestructura/roles.guard';
 import { ContextoUsuario } from '@compartido/tipos/comunes';
-import { IntegracionesIaService } from '../infraestructura/integraciones-ia.service';
+import {
+  FuncionalidadIa,
+  IntegracionesIaService,
+  LimitesCredencialIaDto,
+} from '../infraestructura/integraciones-ia.service';
 import { CodigoProveedorIa } from '../infraestructura/proveedores-ia.adaptadores';
+
+export class LimitesCredencialBodyDto implements LimitesCredencialIaDto {
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  presupuestoMaximoUsd?: number | null;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(1)
+  limiteDiarioSolicitudes?: number | null;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(1)
+  limiteMensualSolicitudes?: number | null;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(1)
+  solicitudesMaximasTotal?: number | null;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(1)
+  tokensMaximosTotal?: number | null;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(1)
+  @Max(100)
+  umbralAdvertenciaPorcentaje?: number | null;
+
+  @IsOptional()
+  @IsBoolean()
+  paradaEstrictaPresupuesto?: boolean;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(1)
+  @Max(86400)
+  enfriamientoSegundosRateLimit?: number;
+}
+
+export class DetectarFormatoIaDto {
+  @IsString()
+  apiKey!: string;
+
+  @IsOptional()
+  @IsString()
+  proveedorSugerido?: string;
+}
+
+export class ValidarPreviaIaDto {
+  @IsString()
+  apiKey!: string;
+
+  @IsIn(['google', 'openai', 'anthropic'])
+  proveedor!: CodigoProveedorIa;
+
+  @IsBoolean()
+  consentimientoVerificacionRemota!: boolean;
+
+  @IsOptional()
+  @IsString()
+  modeloPrueba?: string;
+}
+
+export class AgregarCredencialIaDto {
+  @IsIn(['google', 'openai', 'anthropic'])
+  proveedor!: CodigoProveedorIa;
+
+  @IsString()
+  alias!: string;
+
+  @IsString()
+  apiKey!: string;
+
+  @IsOptional()
+  @IsString()
+  modeloPrincipal?: string | null;
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  modelosAlternativos?: string[];
+
+  @IsOptional()
+  @IsBoolean()
+  habilitado?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  autorizadoDatosEmpresariales?: boolean;
+
+  @IsOptional()
+  @IsArray()
+  @IsIn(['chatbot', 'extraccion_m06'], { each: true })
+  funcionesAutorizadas?: FuncionalidadIa[];
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => LimitesCredencialBodyDto)
+  limites?: LimitesCredencialBodyDto;
+
+  @IsOptional()
+  @IsBoolean()
+  validarAlGuardar?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  autorizacionValidacionExterna?: boolean;
+}
+
+export class ActualizarCredencialIaDto {
+  @IsOptional()
+  @IsString()
+  alias?: string;
+
+  @IsOptional()
+  @IsString()
+  apiKey?: string;
+
+  @IsOptional()
+  @IsString()
+  modeloPrincipal?: string | null;
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  modelosAlternativos?: string[];
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  modelosDeshabilitados?: string[];
+
+  @IsOptional()
+  @IsBoolean()
+  habilitado?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  autorizadoDatosEmpresariales?: boolean;
+
+  @IsOptional()
+  @IsArray()
+  @IsIn(['chatbot', 'extraccion_m06'], { each: true })
+  funcionesAutorizadas?: FuncionalidadIa[];
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => LimitesCredencialBodyDto)
+  limites?: LimitesCredencialBodyDto;
+
+  @IsOptional()
+  @IsBoolean()
+  validarAlGuardar?: boolean;
+}
+
+export class ReordenarPrioridadesIaDto {
+  @IsArray()
+  @IsString({ each: true })
+  ordenCredencialesIds!: string[];
+}
+
+export class ProbarCredencialIaDto {
+  @IsOptional()
+  @IsString()
+  modeloPrueba?: string;
+
+  @IsOptional()
+  @IsString()
+  modelo?: string;
+}
 
 export class GuardarConfiguracionIaDto {
   @IsOptional()
@@ -55,11 +246,108 @@ export class IntegracionesIaController {
     return proveedor;
   }
 
+  // ============================================================================
+  // RUTAS MULTI-IA ADMINISTRATIVAS V09 (SIEMPRE ANTES DE :proveedor)
+  // ============================================================================
+
   @Get()
   async listarConfiguraciones(@Req() req: any) {
     const contexto: ContextoUsuario = req.usuario;
     return this.servicio.listarConfiguracionesOrganizacion(contexto);
   }
+
+  @Get('credenciales')
+  async listarCredencialesAdministrativas(@Req() req: any) {
+    const contexto: ContextoUsuario = req.usuario;
+    return this.servicio.listarCredencialesAdministrativas(contexto);
+  }
+
+  @Post('detectar-formato')
+  async detectarFormato(@Req() req: any, @Body() dto: DetectarFormatoIaDto) {
+    const contexto: ContextoUsuario = req.usuario;
+    return this.servicio.detectarFormatoApiKey(contexto, dto.apiKey);
+  }
+
+  @Post('validar-previa')
+  async validarPrevia(@Req() req: any, @Body() dto: ValidarPreviaIaDto) {
+    const contexto: ContextoUsuario = req.usuario;
+    const proveedor = this.validarCodigoProveedor(dto.proveedor);
+    return this.servicio.validarPreviaCredencial(contexto, {
+      apiKey: dto.apiKey,
+      proveedorPropuesto: proveedor,
+      autorizacionValidacionExterna: Boolean(dto.consentimientoVerificacionRemota),
+    });
+  }
+
+  @Post('credenciales')
+  async agregarCredencial(@Req() req: any, @Body() dto: AgregarCredencialIaDto) {
+    const contexto: ContextoUsuario = req.usuario;
+    const proveedor = this.validarCodigoProveedor(dto.proveedor);
+    return this.servicio.agregarCredencial(contexto, {
+      alias: dto.alias,
+      apiKey: dto.apiKey,
+      proveedor,
+      modeloPrincipal: dto.modeloPrincipal,
+      modelosAlternativos: dto.modelosAlternativos,
+      habilitado: dto.habilitado,
+      autorizadoDatosEmpresariales: dto.autorizadoDatosEmpresariales,
+      funcionesAutorizadas: dto.funcionesAutorizadas,
+      limites: dto.limites,
+      validarAlGuardar: dto.validarAlGuardar,
+      autorizacionValidacionExterna: dto.autorizacionValidacionExterna,
+    });
+  }
+
+  @Put('prioridades')
+  async reordenarPrioridades(@Req() req: any, @Body() dto: ReordenarPrioridadesIaDto) {
+    const contexto: ContextoUsuario = req.usuario;
+    return this.servicio.reordenarPrioridades(contexto, dto.ordenCredencialesIds);
+  }
+
+  @Patch('credenciales/:id')
+  async actualizarCredencial(
+    @Req() req: any,
+    @Param('id') id: string,
+    @Body() dto: ActualizarCredencialIaDto,
+  ) {
+    const contexto: ContextoUsuario = req.usuario;
+    return this.servicio.actualizarCredencial(contexto, id, {
+      alias: dto.alias,
+      apiKey: dto.apiKey,
+      modeloPrincipal: dto.modeloPrincipal,
+      modelosAlternativos: dto.modelosAlternativos,
+      modelosDeshabilitados: dto.modelosDeshabilitados,
+      habilitado: dto.habilitado,
+      autorizadoDatosEmpresariales: dto.autorizadoDatosEmpresariales,
+      funcionesAutorizadas: dto.funcionesAutorizadas,
+      limites: dto.limites,
+      validarAlGuardar: dto.validarAlGuardar,
+    });
+  }
+
+  @Post('credenciales/:id/probar')
+  async probarCredencialPorId(
+    @Req() req: any,
+    @Param('id') id: string,
+    @Body() dto: ProbarCredencialIaDto,
+  ) {
+    const contexto: ContextoUsuario = req.usuario;
+    return this.servicio.probarYRecuperarCredencialPorId(
+      contexto,
+      id,
+      dto?.modeloPrueba || dto?.modelo,
+    );
+  }
+
+  @Delete('credenciales/:id')
+  async revocarCredencialPorId(@Req() req: any, @Param('id') id: string) {
+    const contexto: ContextoUsuario = req.usuario;
+    return this.servicio.revocarCredencialPorId(contexto, id);
+  }
+
+  // ============================================================================
+  // RUTAS LEGACY COMPATIBLES POR PROVEEDOR (M06 / PANEL RÁPIDO)
+  // ============================================================================
 
   @Put(':proveedor')
   async guardarConfiguracion(
@@ -86,7 +374,7 @@ export class IntegracionesIaController {
   async probarModelo(
     @Req() req: any,
     @Param('proveedor') proveedorParam: string,
-    @Body() dto?: ProbarModeloIaDto,
+    @Body() dto: ProbarModeloIaDto,
   ) {
     const contexto: ContextoUsuario = req.usuario;
     const proveedor = this.validarCodigoProveedor(proveedorParam);
@@ -103,4 +391,3 @@ export class IntegracionesIaController {
     return this.servicio.eliminarCredencialProveedor(contexto, proveedor);
   }
 }
-

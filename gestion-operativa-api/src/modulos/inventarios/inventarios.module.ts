@@ -8,9 +8,10 @@ import {
   ConsultarExistenciasCasoUso,
 } from './aplicacion/gestionar-inventarios.caso-uso';
 import { AutenticacionModule } from '@modulos/autenticacion/autenticacion.module';
+import { AlmacenesModule } from '@modulos/almacenes/almacenes.module';
 
 @Module({
-  imports: [AutenticacionModule],
+  imports: [AutenticacionModule, AlmacenesModule],
   controllers: [InventariosController],
   providers: [
     InventariosRepositorio,

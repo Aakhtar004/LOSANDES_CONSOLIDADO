@@ -1,5 +1,6 @@
 import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
 import { InventariosRepositorio } from '../infraestructura/inventarios.repositorio';
+import { InteligenciaEspacialService } from '@modulos/almacenes/aplicacion/inteligencia-espacial.service';
 import { ContextoUsuario, UUID } from '@compartido/tipos/comunes';
 import {
   CrearCategoriaDto,
@@ -83,7 +84,10 @@ export class GestionarMaestrosInventarioCasoUso {
 
 @Injectable()
 export class GestionarMovimientosInventarioCasoUso {
-  constructor(private readonly repositorio: InventariosRepositorio) {}
+  constructor(
+    private readonly repositorio: InventariosRepositorio,
+    private readonly inteligenciaEspacial: InteligenciaEspacialService,
+  ) {}
 
   async registrarMovimiento(
     orgId: UUID,
@@ -133,7 +137,9 @@ export class GestionarMovimientosInventarioCasoUso {
     usrId: UUID,
     dto: RegistrarIngresoDepositoDto,
   ): Promise<IngresoDepositoResponseDto> {
-    return this.repositorio.registrarIngresoDeposito({ organizacionId: orgId, usuarioId: usrId }, dto);
+    const res = await this.repositorio.registrarIngresoDeposito({ organizacionId: orgId, usuarioId: usrId }, dto);
+    this.inteligenciaEspacial.invalidarCacheAlmacen(orgId, dto.almacenId);
+    return res;
   }
 
   async listarIngresosDeposito(
@@ -150,7 +156,9 @@ export class GestionarMovimientosInventarioCasoUso {
     usrId: UUID,
     dto: ReubicarMercanciaDepositoDto,
   ): Promise<{ movimientoId: string; celdasReubicadas: number; expedienteActualizado?: boolean }> {
-    return this.repositorio.reubicarMercanciaDeposito({ organizacionId: orgId, usuarioId: usrId }, dto);
+    const res = await this.repositorio.reubicarMercanciaDeposito({ organizacionId: orgId, usuarioId: usrId }, dto);
+    this.inteligenciaEspacial.invalidarCacheAlmacen(orgId);
+    return res;
   }
 
   async registrarSalidaDeposito(
@@ -158,7 +166,9 @@ export class GestionarMovimientosInventarioCasoUso {
     usrId: UUID,
     dto: RegistrarSalidaDepositoDto,
   ): Promise<{ salidaId: string; saldoRestante: number; celdasLiberadas: number; estadoExpediente?: string }> {
-    return this.repositorio.registrarSalidaDeposito({ organizacionId: orgId, usuarioId: usrId }, dto);
+    const res = await this.repositorio.registrarSalidaDeposito({ organizacionId: orgId, usuarioId: usrId }, dto);
+    this.inteligenciaEspacial.invalidarCacheAlmacen(orgId);
+    return res;
   }
 
   async actualizarInformacionGeneralIngreso(
@@ -173,7 +183,10 @@ export class GestionarMovimientosInventarioCasoUso {
 
 @Injectable()
 export class GestionarBloqueosInventarioCasoUso {
-  constructor(private readonly repositorio: InventariosRepositorio) {}
+  constructor(
+    private readonly repositorio: InventariosRepositorio,
+    private readonly inteligenciaEspacial: InteligenciaEspacialService,
+  ) {}
 
   async registrarBloqueo(
     orgId: UUID,
@@ -181,6 +194,7 @@ export class GestionarBloqueosInventarioCasoUso {
     dto: RegistrarBloqueoDto,
   ): Promise<{ id: string }> {
     const id = await this.repositorio.registrarBloqueo({ organizacionId: orgId, usuarioId: usrId }, dto);
+    this.inteligenciaEspacial.invalidarCacheAlmacen(orgId);
     return { id };
   }
 
@@ -191,6 +205,7 @@ export class GestionarBloqueosInventarioCasoUso {
     dto: LiberarBloqueoDto,
   ): Promise<{ mensaje: string }> {
     await this.repositorio.liberarBloqueo({ organizacionId: orgId, usuarioId: usrId }, bloqueoId, dto);
+    this.inteligenciaEspacial.invalidarCacheAlmacen(orgId);
     return { mensaje: 'Bloqueo liberado exitosamente' };
   }
 

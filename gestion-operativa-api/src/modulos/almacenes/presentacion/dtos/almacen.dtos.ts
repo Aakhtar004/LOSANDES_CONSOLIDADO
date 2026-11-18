@@ -1,4 +1,4 @@
-import { IsNotEmpty, IsString, IsOptional, Matches, IsNumber, Min, Max, IsArray, IsIn } from 'class-validator';
+import { IsNotEmpty, IsString, IsOptional, Matches, IsNumber, Min, Max, IsArray, IsIn, IsBoolean } from 'class-validator';
 
 export class CrearAlmacenDto {
   @IsOptional()
@@ -144,4 +144,42 @@ export class ActualizarPisoDto {
 export class GuardarCuadrantesCadDto {
   @IsNotEmpty()
   datosMalla: any;
+}
+
+export class BuscarEspaciosDisponiblesDto {
+  @IsOptional()
+  @IsString()
+  pisoIdONumero?: string;
+
+  @IsOptional()
+  @IsString()
+  zonaIdONombre?: string;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0.5)
+  @Max(500)
+  anchoMinimoM?: number;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0.5)
+  @Max(500)
+  largoMinimoM?: number;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0.25)
+  @Max(50000)
+  superficieMinimaM2?: number;
+
+  @IsOptional()
+  @IsBoolean()
+  permitirRotacion?: boolean;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(1)
+  @Max(20)
+  limite?: number;
 }

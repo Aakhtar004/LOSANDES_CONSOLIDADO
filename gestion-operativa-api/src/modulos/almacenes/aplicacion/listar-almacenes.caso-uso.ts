@@ -10,6 +10,7 @@ import {
 import { UUID, ContextoUsuario } from '@compartido/tipos/comunes';
 import { ContextoTransaccionalService } from '@infraestructura/base-datos/contexto-transaccional.service';
 import { ErrorDominio } from '@compartido/errores/errores';
+import { InteligenciaEspacialService } from './inteligencia-espacial.service';
 
 @Injectable()
 export class ListarAlmacenesCasoUso {
@@ -186,14 +187,19 @@ export class EliminarAlmacenCasoUso {
 
 @Injectable()
 export class GestionarPisosCasoUso {
-  constructor(private readonly repositorio: AlmacenesRepositorio) {}
+  constructor(
+    private readonly repositorio: AlmacenesRepositorio,
+    private readonly inteligenciaEspacial: InteligenciaEspacialService,
+  ) {}
 
   async listar(contexto: ContextoUsuario, almacenId: UUID): Promise<PisoItem[]> {
     return await this.repositorio.listarPisos(contexto, almacenId);
   }
 
   async crear(contexto: ContextoUsuario, almacenId: UUID, dto: CrearPisoDto): Promise<PisoItem> {
-    return await this.repositorio.crearPiso(contexto, almacenId, dto);
+    const res = await this.repositorio.crearPiso(contexto, almacenId, dto);
+    this.inteligenciaEspacial.invalidarCacheAlmacen(contexto.organizacionId, almacenId);
+    return res;
   }
 
   async actualizar(
@@ -202,7 +208,9 @@ export class GestionarPisosCasoUso {
     pisoId: UUID,
     dto: ActualizarPisoDto,
   ): Promise<PisoItem> {
-    return await this.repositorio.actualizarPiso(contexto, almacenId, pisoId, dto);
+    const res = await this.repositorio.actualizarPiso(contexto, almacenId, pisoId, dto);
+    this.inteligenciaEspacial.invalidarCacheAlmacen(contexto.organizacionId, almacenId);
+    return res;
   }
 
   async eliminar(
@@ -210,13 +218,18 @@ export class GestionarPisosCasoUso {
     almacenId: UUID,
     pisoId: UUID,
   ): Promise<{ id: UUID; mensaje: string }> {
-    return await this.repositorio.eliminarPiso(contexto, almacenId, pisoId);
+    const res = await this.repositorio.eliminarPiso(contexto, almacenId, pisoId);
+    this.inteligenciaEspacial.invalidarCacheAlmacen(contexto.organizacionId, almacenId);
+    return res;
   }
 }
 
 @Injectable()
 export class GestionarCuadrantesCadCasoUso {
-  constructor(private readonly repositorio: AlmacenesRepositorio) {}
+  constructor(
+    private readonly repositorio: AlmacenesRepositorio,
+    private readonly inteligenciaEspacial: InteligenciaEspacialService,
+  ) {}
 
   async obtener(contexto: ContextoUsuario, almacenId: UUID): Promise<any> {
     return await this.repositorio.obtenerCuadrantesCad(contexto, almacenId);
@@ -227,6 +240,8 @@ export class GestionarCuadrantesCadCasoUso {
     almacenId: UUID,
     dto: GuardarCuadrantesCadDto,
   ): Promise<any> {
-    return await this.repositorio.guardarCuadrantesCad(contexto, almacenId, dto.datosMalla);
+    const res = await this.repositorio.guardarCuadrantesCad(contexto, almacenId, dto.datosMalla);
+    this.inteligenciaEspacial.invalidarCacheAlmacen(contexto.organizacionId, almacenId);
+    return res;
   }
 }

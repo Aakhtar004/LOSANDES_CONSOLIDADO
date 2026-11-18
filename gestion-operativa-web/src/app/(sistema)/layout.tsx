@@ -34,6 +34,7 @@ import {
   Pin,
   PinOff,
 } from 'lucide-react';
+import { AsistenteLogisticoDrawer } from '@/compartido/componentes/asistente-logistico-drawer';
 
 interface NotificacionResumen {
   id: string;
@@ -516,6 +517,7 @@ export default function LayoutSistema({ children }: { children: React.ReactNode 
 
           {/* Acciones de Cabecera */}
           <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
+            <AsistenteLogisticoDrawer />
             {/* Selector de Tema */}
             <button
               type="button"

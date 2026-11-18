@@ -1,0 +1,1427 @@
+import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { ContextoTransaccionalService } from '@infraestructura/base-datos/contexto-transaccional.service';
+import { ValidadorEspacialService } from '../dominio/validador-espacial.service';
+import { ContextoUsuario, UUID } from '@compartido/tipos/comunes';
+
+const CELDA_LADO_M = 0.5;
+const CELDA_AREA_M2 = 0.25;
+
+export interface RectanguloContinuoLibre {
+  almacenId: UUID;
+  almacenCodigo: string;
+  almacenNombre: string;
+  nivelEdificioId: UUID;
+  pisoNumero: number;
+  pisoNombre: string;
+  zonaId: string;
+  zonaNombre: string;
+  filaInicio: number;
+  colInicio: number;
+  filas: number;
+  columnas: number;
+  anchoM: number;
+  largoM: number;
+  cuadrantes: number;
+  superficieM2: number;
+  codigoInicio: string;
+  codigoFin: string;
+  rotado?: boolean;
+  porcentajeOcupacionZona?: number;
+}
+
+export interface FragmentacionEspacialDto {
+  cantidadIslasLibres: number;
+  mayorIslaCuadrantes: number;
+  mayorIslaSuperficieM2: number;
+  indiceFragmentacionPorcentaje: number;
+}
+
+export interface MetricasZonaEspacialDto {
+  id: string;
+  nombre: string;
+  tipo: string;
+  habilitadaParaEstiba: boolean;
+  pisoNumero: number;
+  nivelEdificioId: UUID;
+  // Modelo Geométrico CAD
+  anchoGeometricoM: number;
+  largoGeometricoM: number;
+  perimetroGeometricoM: number;
+  superficieGeometricaM2: number;
+  // Modelo Operativo (0.50 x 0.50 = 0.25 m2)
+  cuadrantesTotales: number;
+  superficieOperativaM2: number;
+  diferenciaGeometricaOperativaM2: number;
+  cuadrantesOcupados: number;
+  superficieOcupadaM2: number;
+  cuadrantesBloqueados: number;
+  superficieBloqueadaM2: number;
+  cuadrantesDisponibles: number;
+  superficieLibreM2: number;
+  superficieReservadaM2: number;
+  porcentajeOcupacion: number;
+  porcentajeDisponibilidad: number;
+  fragmentacion: FragmentacionEspacialDto;
+  mayorEspacioRectangularContinuo: RectanguloContinuoLibre | null;
+  ingresosActivos: Array<{
+    movimientoId: UUID;
+    numeroIngreso: string;
+    clienteNombre: string;
+    producto: string;
+    saldoDisponible: number;
+    cuadrantes: number;
+    superficieOperativaM2: number;
+  }>;
+  restricciones: string[];
+}
+
+export interface MetricasPisoEspacialDto {
+  nivelEdificioId: UUID;
+  codigo: string;
+  nombre: string;
+  pisoNumero: number;
+  alturaMetros: number;
+  cols: number;
+  rows: number;
+  superficieGeometricaTotalM2: number;
+  superficieOperativaCuadriculadaM2: number;
+  superficieHabilitadaEstibaM2: number;
+  superficieHabilitadaEstibaGeometricaM2: number;
+  superficieCirculacionManiobraM2: number;
+  superficieServiciosM2: number;
+  superficieOcupadaM2: number;
+  superficieLibreM2: number;
+  superficieBloqueadaM2: number;
+  superficieReservadaM2: number;
+  porcentajeOcupacion: number;
+  porcentajeDisponibilidad: number;
+  cuadrantesHabilitadosEstiba: number;
+  cuadrantesOcupados: number;
+  cuadrantesDisponibles: number;
+  cuadrantesBloqueados: number;
+  fragmentacion: FragmentacionEspacialDto;
+  mayorEspacioRectangularContinuo: RectanguloContinuoLibre | null;
+  zonas: MetricasZonaEspacialDto[];
+}
+
+export interface MetricasAlmacenEspacialDto {
+  contextoCalculo: {
+    almacenId: UUID;
+    almacenCodigo: string;
+    almacenNombre: string;
+    pisoFiltroId?: UUID;
+    versionPlanoId: UUID | null;
+    numeroRevisionPlano: number;
+    estadoPlano: string;
+    fechaCalculoIso: string;
+    ladoCeldaM: number;
+    superficieCeldaM2: number;
+    incluidoEnComplejoUnico: boolean;
+  };
+  resumenAlmacen: {
+    anchoMetros: number;
+    largoMetros: number;
+    cantidadPisos: number;
+    superficieGeometricaTotalM2: number;
+    superficieOperativaCuadriculadaM2: number;
+    superficieHabilitadaEstibaM2: number;
+    superficieHabilitadaEstibaGeometricaM2: number;
+    superficieOcupadaM2: number;
+    superficieLibreM2: number;
+    superficieBloqueadaM2: number;
+    superficieReservadaM2: number;
+    porcentajeOcupacion: number;
+    porcentajeDisponibilidad: number;
+    cuadrantesHabilitadosEstiba: number;
+    cuadrantesOcupados: number;
+    cuadrantesDisponibles: number;
+    cuadrantesBloqueados: number;
+    fragmentacion: FragmentacionEspacialDto;
+    mayorEspacioRectangularContinuo: RectanguloContinuoLibre | null;
+  };
+  pisos: MetricasPisoEspacialDto[];
+}
+
+export interface ParametrosBusquedaEspacioDto {
+  almacenId: UUID;
+  pisoIdONumero?: string;
+  zonaIdONombre?: string;
+  anchoMinimoM?: number;
+  largoMinimoM?: number;
+  superficieMinimaM2?: number;
+  permitirRotacion?: boolean;
+  limite?: number;
+}
+
+export interface ResultadoBusquedaEspacioDto {
+  almacenId: UUID;
+  almacenCodigo: string;
+  almacenNombre: string;
+  fechaCalculoIso: string;
+  criterios: {
+    anchoMinimoM?: number;
+    largoMinimoM?: number;
+    superficieMinimaM2?: number;
+    permitirRotacion: boolean;
+    pisoFiltro?: string;
+    zonaFiltro?: string;
+  };
+  cumpleCriterios: boolean;
+  motivoSinEspacioContinuo: string | null;
+  superficieLibreTotalEvaluadaM2: number;
+  mayorBloqueContinuoEncontradoM2: number;
+  alternativas: RectanguloContinuoLibre[];
+  zonasResumenDisponibilidad: Array<{
+    zonaId: string;
+    zonaNombre: string;
+    pisoNumero: number;
+    nivelEdificioId: UUID;
+    superficieHabilitadaM2: number;
+    superficieLibreM2: number;
+    superficieOcupadaM2: number;
+    porcentajeOcupacion: number;
+    mayorBloqueContinuoM2: number;
+  }>;
+  advertenciasTecnicas: string[];
+  reservaCreada: false;
+}
+
+interface CacheEntradaEspacial {
+  firma: string;
+  resultado: MetricasAlmacenEspacialDto;
+  timestampMs: number;
+}
+
+@Injectable()
+export class InteligenciaEspacialService {
+  private readonly cachePorAlmacen = new Map<string, CacheEntradaEspacial>();
+
+  constructor(
+    private readonly transaccional: ContextoTransaccionalService,
+    private readonly validador: ValidadorEspacialService,
+  ) {}
+
+  invalidarCacheAlmacen(organizacionId: UUID, almacenId?: UUID) {
+    if (!almacenId) {
+      for (const clave of this.cachePorAlmacen.keys()) {
+        if (clave.startsWith(`${organizacionId}:`)) {
+          this.cachePorAlmacen.delete(clave);
+        }
+      }
+      return;
+    }
+    this.cachePorAlmacen.delete(`${organizacionId}:${almacenId}`);
+  }
+
+  private formatearCodigoCelda(fila: number, col: number): string {
+    return `F${String(fila + 1).padStart(2, '0')}-C${String(col + 1).padStart(2, '0')}`;
+  }
+
+  private redondear(valor: number, decimales = 2): number {
+    const factor = Math.pow(10, decimales);
+    return Math.round((valor + Number.EPSILON) * factor) / factor;
+  }
+
+  /**
+   * Calcula las métricas reales geométricas y operativas de un almacén y sus pisos/zonas.
+   */
+  async calcularMetricasAlmacen(
+    contexto: Partial<ContextoUsuario>,
+    almacenId: UUID,
+    pisoFiltro?: string,
+  ): Promise<MetricasAlmacenEspacialDto> {
+    if (!contexto.organizacionId) {
+      throw new BadRequestException('Organización no especificada en el contexto de cálculo.');
+    }
+
+    const completo = await this.obtenerOCalcularCompleto(contexto, almacenId);
+    if (!pisoFiltro) {
+      return completo;
+    }
+
+    const filtroNormalizado = pisoFiltro.trim().toLowerCase();
+    const pisosFiltrados = completo.pisos.filter(
+      (p) =>
+        p.nivelEdificioId.toLowerCase() === filtroNormalizado ||
+        String(p.pisoNumero) === filtroNormalizado ||
+        p.codigo.toLowerCase() === filtroNormalizado,
+    );
+
+    if (pisosFiltrados.length === 0) {
+      return completo;
+    }
+
+    const pisoUnico = pisosFiltrados[0];
+    return {
+      ...completo,
+      contextoCalculo: {
+        ...completo.contextoCalculo,
+        pisoFiltroId: pisoUnico.nivelEdificioId,
+      },
+      pisos: pisosFiltrados,
+    };
+  }
+
+  private async obtenerOCalcularCompleto(
+    contexto: Partial<ContextoUsuario>,
+    almacenId: UUID,
+  ): Promise<MetricasAlmacenEspacialDto> {
+    return this.transaccional.ejecutarConsultaSegura(contexto, async (cliente) => {
+      const claveCache = `${contexto.organizacionId}:${almacenId}`;
+
+      // 1. Obtener almacén y firma de cambios reales para validez estricta de caché
+      const almRes = await cliente.query(
+        `SELECT a.id, a.codigo, a.nombre, a.ancho_m::float AS "anchoM", a.largo_m::float AS "largoM",
+                a.cantidad_pisos::int AS "cantidadPisos", a.vertices, a.version_fila AS "almVer",
+                EXISTS (
+                  SELECT 1 FROM operacion.almacenes ac
+                  WHERE ac.organizacion_id = a.organizacion_id AND ac.codigo = 'ALM-LOA-COMPLEJO' AND ac.esta_activo = true
+                ) AS "existeComplejo"
+         FROM operacion.almacenes a
+         WHERE a.organizacion_id = $1 AND a.id = $2 AND a.esta_activo = true
+         LIMIT 1`,
+        [contexto.organizacionId, almacenId],
+      );
+
+      if (almRes.rows.length === 0) {
+        throw new NotFoundException(`No se encontró el almacén ${almacenId}.`);
+      }
+      const alm = almRes.rows[0];
+
+      const planoRes = await cliente.query(
+        `SELECT id, numero_revision AS "numeroRevision", estado, version_fila AS "planoVer",
+                datos_malla AS "datosMalla"
+         FROM operacion.versiones_planos
+         WHERE organizacion_id = $1 AND almacen_id = $2
+         ORDER BY (datos_malla IS NOT NULL AND datos_malla != '{}'::jsonb) DESC, numero_revision DESC
+         LIMIT 1`,
+        [contexto.organizacionId, almacenId],
+      );
+      const plano = planoRes.rows[0] || null;
+
+      const firmaRes = await cliente.query(
+        `SELECT
+           (SELECT COALESCE(COUNT(*), 0)::text || ':' || COALESCE(MAX(version_fila), 0)::text
+            FROM operacion.asignaciones_cuadrantes_inventario
+            WHERE organizacion_id = $1 AND almacen_id = $2 AND estado = 'activo') AS "sigAc",
+           (SELECT COALESCE(COUNT(*), 0)::text
+            FROM operacion.bloqueos_inventario
+            WHERE organizacion_id = $1 AND fecha_liberacion IS NULL) AS "sigBloq"`,
+        [contexto.organizacionId, almacenId],
+      );
+
+      const firmaActual = [
+        alm.almVer,
+        plano?.id || 'sin-plano',
+        plano?.numeroRevision || 0,
+        plano?.planoVer || 0,
+        firmaRes.rows[0]?.sigAc || '0:0',
+        firmaRes.rows[0]?.sigBloq || '0',
+      ].join('|');
+
+      const cacheHit = this.cachePorAlmacen.get(claveCache);
+      if (cacheHit && cacheHit.firma === firmaActual) {
+        return cacheHit.resultado;
+      }
+
+      // 2. Cargar niveles activos
+      const nivelesRes = await cliente.query(
+        `SELECT id, codigo, nombre, COALESCE(piso_numero, 1)::int AS "pisoNumero",
+                COALESCE(altura_metros, 3.0)::float AS "alturaMetros",
+                poligono
+         FROM operacion.niveles_edificio
+         WHERE organizacion_id = $1 AND almacen_id = $2 AND esta_activo = true
+         ORDER BY piso_numero ASC, codigo ASC`,
+        [contexto.organizacionId, almacenId],
+      );
+      const niveles = nivelesRes.rows;
+
+      // 3. Cargar ocupaciones activas con saldo real > 0 y verificar bloqueos
+      const ocupRes = await cliente.query(
+        `WITH saldos_partida AS (
+           SELECT organizacion_id, partida_mercancia_id, COALESCE(SUM(cantidad), 0) AS saldo
+           FROM operacion.asientos_inventario
+           WHERE organizacion_id = $1
+           GROUP BY organizacion_id, partida_mercancia_id
+         ),
+         bloqueos_activos AS (
+           SELECT DISTINCT organizacion_id, partida_mercancia_id
+           FROM operacion.bloqueos_inventario
+           WHERE organizacion_id = $1 AND fecha_liberacion IS NULL
+         )
+         SELECT
+           aci.nivel_edificio_id AS "nivelEdificioId",
+           aci.fila::int AS fila,
+           aci.columna::int AS columna,
+           aci.codigo_cuadrante AS "codigoCuadrante",
+           aci.movimiento_id AS "movimientoId",
+           COALESCE(ed.numero_ingreso_operativo, m.numero_ingreso, LEFT(m.id::text, 8)) AS "numeroIngreso",
+           COALESCE(ed.cliente_nombre, m.cliente_nombre, 'Cliente') AS "clienteNombre",
+           pr.nombre AS producto,
+           COALESCE(sp.saldo, asi.cantidad)::float AS "saldoDisponible",
+           (ba.partida_mercancia_id IS NOT NULL) AS "bloqueadoInventario"
+         FROM operacion.asignaciones_cuadrantes_inventario aci
+         JOIN operacion.movimientos_inventario m
+           ON (m.organizacion_id, m.id) = (aci.organizacion_id, aci.movimiento_id)
+         JOIN operacion.asientos_inventario asi
+           ON (asi.organizacion_id, asi.movimiento_id) = (m.organizacion_id, m.id)
+         JOIN operacion.partidas_mercancia pt
+           ON (pt.organizacion_id, pt.id) = (asi.organizacion_id, asi.partida_mercancia_id)
+         JOIN operacion.productos pr
+           ON (pr.organizacion_id, pr.id) = (pt.organizacion_id, pt.producto_id)
+         LEFT JOIN saldos_partida sp
+           ON (sp.organizacion_id, sp.partida_mercancia_id) = (asi.organizacion_id, asi.partida_mercancia_id)
+         LEFT JOIN bloqueos_activos ba
+           ON (ba.organizacion_id, ba.partida_mercancia_id) = (asi.organizacion_id, asi.partida_mercancia_id)
+         LEFT JOIN operacion.expedientes_documentales ed
+           ON ed.organizacion_id = aci.organizacion_id
+           AND ed.eliminado_en IS NULL
+           AND (ed.id = aci.expediente_documental_id OR ed.movimiento_operativo_id = m.id)
+         WHERE aci.organizacion_id = $1
+           AND aci.almacen_id = $2
+           AND aci.estado = 'activo'
+           AND COALESCE(sp.saldo, asi.cantidad) > 0`,
+        [contexto.organizacionId, almacenId],
+      );
+
+      const anchoM = Number(alm.anchoM || 20);
+      const largoM = Number(alm.largoM || 13);
+      const cols = Math.max(1, Math.round(anchoM / CELDA_LADO_M));
+      const rows = Math.max(1, Math.round(largoM / CELDA_LADO_M));
+      const totalCeldasGrid = cols * rows;
+      const datosMallaGroups = plano?.datosMalla?.groups || {};
+
+      // Indexar ocupaciones por nivel y celda lineal, evitando doble conteo de una misma celda
+      const ocupacionesPorNivel = new Map<string, Map<number, any>>();
+      for (const row of ocupRes.rows) {
+        if (row.fila < 0 || row.fila >= rows || row.columna < 0 || row.columna >= cols) continue;
+        const ci = row.fila * cols + row.columna;
+        let mapaNivel = ocupacionesPorNivel.get(row.nivelEdificioId);
+        if (!mapaNivel) {
+          mapaNivel = new Map<number, any>();
+          ocupacionesPorNivel.set(row.nivelEdificioId, mapaNivel);
+        }
+        if (!mapaNivel.has(ci)) {
+          mapaNivel.set(ci, row);
+        }
+      }
+
+      const pisosResultado: MetricasPisoEspacialDto[] = [];
+
+      for (const nivel of niveles) {
+        const gruposPiso = this.obtenerGruposDeduplicadosPiso(
+          datosMallaGroups,
+          nivel.pisoNumero,
+          nivel.id,
+        );
+        const ocupNivel = ocupacionesPorNivel.get(nivel.id) || new Map<number, any>();
+
+        // Determinar bitmask de celdas válidas dentro del contorno del piso
+        const poligonoNivel: Array<{ x: number; y: number }> = Array.isArray(nivel.poligono) && nivel.poligono.length >= 3
+          ? nivel.poligono
+          : Array.isArray(alm.vertices) && alm.vertices.length >= 3 && nivel.pisoNumero === 1
+          ? alm.vertices
+          : [
+              { x: 0, y: 0 },
+              { x: anchoM, y: 0 },
+              { x: anchoM, y: largoM },
+              { x: 0, y: largoM },
+            ];
+
+        const zonasCalculadas: MetricasZonaEspacialDto[] = [];
+        const celdasLibresEstibaPiso = new Uint8Array(totalCeldasGrid);
+        const celdasEstibaPisoSet = new Set<number>();
+        const celdasOcupadasEstibaPisoSet = new Set<number>();
+        const celdasBloqueadasPisoSet = new Set<number>();
+
+        let superficieCirculacionManiobraM2 = 0;
+        let superficieServiciosM2 = 0;
+        let superficieHabilitadaEstibaGeometricaM2 = 0;
+        let mayorRectanguloPiso: RectanguloContinuoLibre | null = null;
+
+        for (const g of gruposPiso) {
+          const rawCells: number[] = Array.isArray(g.cells) ? g.cells : [];
+          const celdasUnicas = Array.from(
+            new Set(rawCells.filter((ci) => Number.isInteger(ci) && ci >= 0 && ci < totalCeldasGrid)),
+          );
+          const cuadrantesTotales = celdasUnicas.length;
+          const superficieOperativaM2 = this.redondear(cuadrantesTotales * CELDA_AREA_M2, 2);
+
+          // Calcular límites y dimensiones geométricas preservando decimales originales CAD
+          let minR = Infinity;
+          let maxR = -1;
+          let minC = Infinity;
+          let maxC = -1;
+          for (const ci of celdasUnicas) {
+            const r = Math.floor(ci / cols);
+            const c = ci % cols;
+            if (r < minR) minR = r;
+            if (r > maxR) maxR = r;
+            if (c < minC) minC = c;
+            if (c > maxC) maxC = c;
+          }
+
+          const anchoGeom =
+            typeof g.anchoGeometricoM === 'number' && g.anchoGeometricoM > 0
+              ? Number(g.anchoGeometricoM)
+              : maxC >= minC
+              ? this.redondear((maxC - minC + 1) * CELDA_LADO_M, 3)
+              : 0;
+          const largoGeom =
+            typeof g.largoGeometricoM === 'number' && g.largoGeometricoM > 0
+              ? Number(g.largoGeometricoM)
+              : maxR >= minR
+              ? this.redondear((maxR - minR + 1) * CELDA_LADO_M, 3)
+              : 0;
+          const perimetroGeom = this.redondear(2 * (anchoGeom + largoGeom), 3);
+          const supGeom =
+            typeof g.superficieGeometricaM2 === 'number' && g.superficieGeometricaM2 > 0
+              ? this.redondear(Number(g.superficieGeometricaM2), 3)
+              : this.redondear(anchoGeom * largoGeom, 3);
+          const difGeomOp = this.redondear(supGeom - superficieOperativaM2, 3);
+
+          const tipoZona = String(g.type || 'pasillo');
+          const habilitadaEstiba = tipoZona === 'estiba';
+          const esBloqueoZona = tipoZona === 'bloqueada' || tipoZona === 'bloqueo';
+
+          let ocupadosZona = 0;
+          let bloqueadosZona = 0;
+          const celdasLibresZonaMask = new Uint8Array(totalCeldasGrid);
+          const ingresosMap = new Map<string, any>();
+
+          for (const ci of celdasUnicas) {
+            const occ = ocupNivel.get(ci);
+            if (esBloqueoZona) {
+              bloqueadosZona++;
+              celdasBloqueadasPisoSet.add(ci);
+            } else if (occ) {
+              if (occ.bloqueadoInventario) {
+                bloqueadosZona++;
+                celdasBloqueadasPisoSet.add(ci);
+              }
+              ocupadosZona++;
+              if (habilitadaEstiba) {
+                celdasEstibaPisoSet.add(ci);
+                celdasOcupadasEstibaPisoSet.add(ci);
+              }
+              const existente = ingresosMap.get(occ.movimientoId);
+              if (existente) {
+                existente.cuadrantes += 1;
+                existente.superficieOperativaM2 = this.redondear(existente.cuadrantes * CELDA_AREA_M2, 2);
+              } else {
+                ingresosMap.set(occ.movimientoId, {
+                  movimientoId: occ.movimientoId,
+                  numeroIngreso: occ.numeroIngreso,
+                  clienteNombre: occ.clienteNombre,
+                  producto: occ.producto,
+                  saldoDisponible: occ.saldoDisponible,
+                  cuadrantes: 1,
+                  superficieOperativaM2: CELDA_AREA_M2,
+                });
+              }
+            } else if (habilitadaEstiba) {
+              celdasEstibaPisoSet.add(ci);
+              celdasLibresEstibaPiso[ci] = 1;
+              celdasLibresZonaMask[ci] = 1;
+            }
+          }
+
+          if (habilitadaEstiba) {
+            superficieHabilitadaEstibaGeometricaM2 = this.redondear(
+              superficieHabilitadaEstibaGeometricaM2 + supGeom,
+              3,
+            );
+          } else if (tipoZona === 'pasillo' || tipoZona === 'maniobra' || tipoZona === 'rampa' || tipoZona === 'puerta') {
+            superficieCirculacionManiobraM2 = this.redondear(
+              superficieCirculacionManiobraM2 + superficieOperativaM2,
+              2,
+            );
+          } else if (!esBloqueoZona) {
+            superficieServiciosM2 = this.redondear(superficieServiciosM2 + superficieOperativaM2, 2);
+          }
+
+          const disponiblesZona = habilitadaEstiba
+            ? Math.max(0, cuadrantesTotales - ocupadosZona - bloqueadosZona)
+            : 0;
+          const supOcupadaZona = this.redondear(ocupadosZona * CELDA_AREA_M2, 2);
+          const supBloqueadaZona = this.redondear(bloqueadosZona * CELDA_AREA_M2, 2);
+          const supLibreZona = this.redondear(disponiblesZona * CELDA_AREA_M2, 2);
+          const pctOcupZona =
+            habilitadaEstiba && cuadrantesTotales > 0
+              ? this.redondear((ocupadosZona / cuadrantesTotales) * 100, 2)
+              : 0;
+          const pctDispZona =
+            habilitadaEstiba && cuadrantesTotales > 0
+              ? this.redondear((disponiblesZona / cuadrantesTotales) * 100, 2)
+              : 0;
+
+          let mayorRectZona: RectanguloContinuoLibre | null = null;
+          let fragZona: FragmentacionEspacialDto = {
+            cantidadIslasLibres: 0,
+            mayorIslaCuadrantes: 0,
+            mayorIslaSuperficieM2: 0,
+            indiceFragmentacionPorcentaje: 0,
+          };
+
+          if (habilitadaEstiba && disponiblesZona > 0) {
+            const best = this.encontrarMayorRectanguloLibre(celdasLibresZonaMask, rows, cols);
+            if (best) {
+              mayorRectZona = {
+                almacenId,
+                almacenCodigo: alm.codigo,
+                almacenNombre: alm.nombre,
+                nivelEdificioId: nivel.id,
+                pisoNumero: nivel.pisoNumero,
+                pisoNombre: nivel.nombre,
+                zonaId: g.id,
+                zonaNombre: g.name,
+                filaInicio: best.filaInicio,
+                colInicio: best.colInicio,
+                filas: best.filas,
+                columnas: best.columnas,
+                anchoM: this.redondear(best.columnas * CELDA_LADO_M, 2),
+                largoM: this.redondear(best.filas * CELDA_LADO_M, 2),
+                cuadrantes: best.cuadrantes,
+                superficieM2: this.redondear(best.cuadrantes * CELDA_AREA_M2, 2),
+                codigoInicio: this.formatearCodigoCelda(best.filaInicio, best.colInicio),
+                codigoFin: this.formatearCodigoCelda(
+                  best.filaInicio + best.filas - 1,
+                  best.colInicio + best.columnas - 1,
+                ),
+                porcentajeOcupacionZona: pctOcupZona,
+              };
+              if (!mayorRectanguloPiso || mayorRectZona.cuadrantes > mayorRectanguloPiso.cuadrantes) {
+                mayorRectanguloPiso = mayorRectZona;
+              }
+            }
+            fragZona = this.calcularFragmentacion(celdasLibresZonaMask, rows, cols, mayorRectZona?.cuadrantes || 0);
+          }
+
+          const restricciones: string[] = [];
+          if (!habilitadaEstiba) {
+            restricciones.push(`Zona de tipo «${tipoZona}» no habilitada para estiba de mercancías (RN-03).`);
+          } else {
+            restricciones.push(`Altura libre del nivel: ${nivel.alturaMetros.toFixed(2)} m.`);
+            if (difGeomOp > 0.01) {
+              restricciones.push(
+                `Diferencia geométrica CAD vs malla 0,50 m: ${this.redondear(difGeomOp, 2)} m² (franja parcial no completa cuadrante).`,
+              );
+            }
+          }
+          if (bloqueadosZona > 0) {
+            restricciones.push(`Contiene ${bloqueadosZona} cuadrante(s) con bloqueo activo.`);
+          }
+
+          zonasCalculadas.push({
+            id: g.id,
+            nombre: g.name || 'Zona sin nombre',
+            tipo: tipoZona,
+            habilitadaParaEstiba: habilitadaEstiba,
+            pisoNumero: nivel.pisoNumero,
+            nivelEdificioId: nivel.id,
+            anchoGeometricoM: anchoGeom,
+            largoGeometricoM: largoGeom,
+            perimetroGeometricoM: perimetroGeom,
+            superficieGeometricaM2: supGeom,
+            cuadrantesTotales,
+            superficieOperativaM2,
+            diferenciaGeometricaOperativaM2: difGeomOp,
+            cuadrantesOcupados: ocupadosZona,
+            superficieOcupadaM2: supOcupadaZona,
+            cuadrantesBloqueados: bloqueadosZona,
+            superficieBloqueadaM2: supBloqueadaZona,
+            cuadrantesDisponibles: disponiblesZona,
+            superficieLibreM2: supLibreZona,
+            superficieReservadaM2: 0,
+            porcentajeOcupacion: pctOcupZona,
+            porcentajeDisponibilidad: pctDispZona,
+            fragmentacion: fragZona,
+            mayorEspacioRectangularContinuo: mayorRectZona,
+            ingresosActivos: Array.from(ingresosMap.values()),
+            restricciones,
+          });
+        }
+
+        // Calcular superficie geométrica y operativa total del piso
+        let supGeomPiso = 0;
+        let supOpCuadriculadaPiso = 0;
+
+        if (nivel.pisoNumero > 1 && (!Array.isArray(nivel.poligono) || nivel.poligono.length < 3)) {
+          // Pisos superiores compuestos por plataformas parciales (ej. C-2A y C-2B)
+          supGeomPiso = this.redondear(
+            zonasCalculadas.reduce((acc, z) => acc + z.superficieGeometricaM2, 0),
+            3,
+          );
+          supOpCuadriculadaPiso = this.redondear(
+            zonasCalculadas.reduce((acc, z) => acc + z.superficieOperativaM2, 0),
+            2,
+          );
+        } else {
+          supGeomPiso = this.redondear(this.validador.calcularAreaPoligono(poligonoNivel), 3);
+          if (supGeomPiso <= 0) {
+            supGeomPiso = this.redondear(anchoM * largoM, 3);
+          }
+          let celdasDentro = 0;
+          for (let r = 0; r < rows; r++) {
+            for (let c = 0; c < cols; c++) {
+              const cx = (c + 0.5) * CELDA_LADO_M;
+              const cy = (r + 0.5) * CELDA_LADO_M;
+              if (this.validador.puntoEnPoligono({ x: cx, y: cy }, poligonoNivel)) {
+                celdasDentro++;
+              }
+            }
+          }
+          // Asegurar que las esquinas o bordes en el rectángulo exacto no se pierdan
+          if (poligonoNivel.length === 4 && anchoM * largoM === supGeomPiso) {
+            celdasDentro = totalCeldasGrid;
+          }
+          supOpCuadriculadaPiso = this.redondear(celdasDentro * CELDA_AREA_M2, 2);
+        }
+
+        const cuadrantesHabPiso = celdasEstibaPisoSet.size;
+        const cuadrantesOcupPiso = celdasOcupadasEstibaPisoSet.size;
+        const cuadrantesBloqEstiba = Array.from(celdasBloqueadasPisoSet).filter((ci) =>
+          celdasEstibaPisoSet.has(ci),
+        ).length;
+        const cuadrantesDispPiso = Math.max(0, cuadrantesHabPiso - cuadrantesOcupPiso - cuadrantesBloqEstiba);
+        const cuadrantesBloqTotal = celdasBloqueadasPisoSet.size;
+
+        const supHabPiso = this.redondear(cuadrantesHabPiso * CELDA_AREA_M2, 2);
+        const supOcupPiso = this.redondear(cuadrantesOcupPiso * CELDA_AREA_M2, 2);
+        const supLibrePiso = this.redondear(cuadrantesDispPiso * CELDA_AREA_M2, 2);
+        const supBloqPiso = this.redondear(cuadrantesBloqTotal * CELDA_AREA_M2, 2);
+
+        const pctOcupPiso =
+          cuadrantesHabPiso > 0 ? this.redondear((cuadrantesOcupPiso / cuadrantesHabPiso) * 100, 2) : 0;
+        const pctDispPiso =
+          cuadrantesHabPiso > 0 ? this.redondear((cuadrantesDispPiso / cuadrantesHabPiso) * 100, 2) : 0;
+
+        const fragPiso = this.calcularFragmentacion(
+          celdasLibresEstibaPiso,
+          rows,
+          cols,
+          mayorRectanguloPiso?.cuadrantes || 0,
+        );
+
+        pisosResultado.push({
+          nivelEdificioId: nivel.id,
+          codigo: nivel.codigo,
+          nombre: nivel.nombre,
+          pisoNumero: nivel.pisoNumero,
+          alturaMetros: Number(nivel.alturaMetros || 3.0),
+          cols,
+          rows,
+          superficieGeometricaTotalM2: supGeomPiso,
+          superficieOperativaCuadriculadaM2: supOpCuadriculadaPiso,
+          superficieHabilitadaEstibaM2: supHabPiso,
+          superficieHabilitadaEstibaGeometricaM2: superficieHabilitadaEstibaGeometricaM2,
+          superficieCirculacionManiobraM2,
+          superficieServiciosM2,
+          superficieOcupadaM2: supOcupPiso,
+          superficieLibreM2: supLibrePiso,
+          superficieBloqueadaM2: supBloqPiso,
+          superficieReservadaM2: 0,
+          porcentajeOcupacion: pctOcupPiso,
+          porcentajeDisponibilidad: pctDispPiso,
+          cuadrantesHabilitadosEstiba: cuadrantesHabPiso,
+          cuadrantesOcupados: cuadrantesOcupPiso,
+          cuadrantesDisponibles: cuadrantesDispPiso,
+          cuadrantesBloqueados: cuadrantesBloqTotal,
+          fragmentacion: fragPiso,
+          mayorEspacioRectangularContinuo: mayorRectanguloPiso,
+          zonas: zonasCalculadas,
+        });
+      }
+
+      // 4. Agregar resumen de almacén consolidado sumando pisos independientes (sin duplicar)
+      const habCeldasAlm = pisosResultado.reduce((acc, p) => acc + p.cuadrantesHabilitadosEstiba, 0);
+      const ocupCeldasAlm = pisosResultado.reduce((acc, p) => acc + p.cuadrantesOcupados, 0);
+      const dispCeldasAlm = pisosResultado.reduce((acc, p) => acc + p.cuadrantesDisponibles, 0);
+      const bloqCeldasAlm = pisosResultado.reduce((acc, p) => acc + p.cuadrantesBloqueados, 0);
+
+      const supGeomTotalAlm = this.redondear(
+        pisosResultado.reduce((acc, p) => acc + p.superficieGeometricaTotalM2, 0),
+        3,
+      );
+      const supOpCuadriculadaAlm = this.redondear(
+        pisosResultado.reduce((acc, p) => acc + p.superficieOperativaCuadriculadaM2, 0),
+        2,
+      );
+      const supHabOpAlm = this.redondear(
+        pisosResultado.reduce((acc, p) => acc + p.superficieHabilitadaEstibaM2, 0),
+        2,
+      );
+      const supHabGeomAlm = this.redondear(
+        pisosResultado.reduce((acc, p) => acc + p.superficieHabilitadaEstibaGeometricaM2, 0),
+        3,
+      );
+      const supOcupAlm = this.redondear(
+        pisosResultado.reduce((acc, p) => acc + p.superficieOcupadaM2, 0),
+        2,
+      );
+      const supLibreAlm = this.redondear(
+        pisosResultado.reduce((acc, p) => acc + p.superficieLibreM2, 0),
+        2,
+      );
+      const supBloqAlm = this.redondear(
+        pisosResultado.reduce((acc, p) => acc + p.superficieBloqueadaM2, 0),
+        2,
+      );
+
+      const mayorRectAlm =
+        pisosResultado
+          .map((p) => p.mayorEspacioRectangularContinuo)
+          .filter((r): r is RectanguloContinuoLibre => Boolean(r))
+          .sort((a, b) => b.cuadrantes - a.cuadrantes)[0] || null;
+
+      const totalIslasAlm = pisosResultado.reduce((acc, p) => acc + p.fragmentacion.cantidadIslasLibres, 0);
+      const mayorIslaAlm = pisosResultado.reduce(
+        (max, p) => Math.max(max, p.fragmentacion.mayorIslaCuadrantes),
+        0,
+      );
+      const indiceFragAlm =
+        dispCeldasAlm > 0 && mayorRectAlm
+          ? this.redondear((1 - mayorRectAlm.cuadrantes / dispCeldasAlm) * 100, 2)
+          : 0;
+
+      const incluidoEnComplejoUnico =
+        Boolean(alm.existeComplejo) &&
+        ['ALM-LOA-A', 'ALM-LOA-B', 'ALM-LOA-C', 'ALM-LOA-D'].includes(String(alm.codigo));
+
+      const resultadoFinal: MetricasAlmacenEspacialDto = {
+        contextoCalculo: {
+          almacenId: alm.id,
+          almacenCodigo: alm.codigo,
+          almacenNombre: alm.nombre,
+          versionPlanoId: plano?.id || null,
+          numeroRevisionPlano: Number(plano?.numeroRevision || 1),
+          estadoPlano: String(plano?.estado || 'borrador'),
+          fechaCalculoIso: new Date().toISOString(),
+          ladoCeldaM: CELDA_LADO_M,
+          superficieCeldaM2: CELDA_AREA_M2,
+          incluidoEnComplejoUnico,
+        },
+        resumenAlmacen: {
+          anchoMetros: anchoM,
+          largoMetros: largoM,
+          cantidadPisos: pisosResultado.length,
+          superficieGeometricaTotalM2: supGeomTotalAlm,
+          superficieOperativaCuadriculadaM2: supOpCuadriculadaAlm,
+          superficieHabilitadaEstibaM2: supHabOpAlm,
+          superficieHabilitadaEstibaGeometricaM2: supHabGeomAlm,
+          superficieOcupadaM2: supOcupAlm,
+          superficieLibreM2: supLibreAlm,
+          superficieBloqueadaM2: supBloqAlm,
+          superficieReservadaM2: 0,
+          porcentajeOcupacion:
+            habCeldasAlm > 0 ? this.redondear((ocupCeldasAlm / habCeldasAlm) * 100, 2) : 0,
+          porcentajeDisponibilidad:
+            habCeldasAlm > 0 ? this.redondear((dispCeldasAlm / habCeldasAlm) * 100, 2) : 0,
+          cuadrantesHabilitadosEstiba: habCeldasAlm,
+          cuadrantesOcupados: ocupCeldasAlm,
+          cuadrantesDisponibles: dispCeldasAlm,
+          cuadrantesBloqueados: bloqCeldasAlm,
+          fragmentacion: {
+            cantidadIslasLibres: totalIslasAlm,
+            mayorIslaCuadrantes: mayorIslaAlm,
+            mayorIslaSuperficieM2: this.redondear(mayorIslaAlm * CELDA_AREA_M2, 2),
+            indiceFragmentacionPorcentaje: Math.max(0, indiceFragAlm),
+          },
+          mayorEspacioRectangularContinuo: mayorRectAlm,
+        },
+        pisos: pisosResultado,
+      };
+
+      this.cachePorAlmacen.set(claveCache, {
+        firma: firmaActual,
+        resultado: resultadoFinal,
+        timestampMs: Date.now(),
+      });
+
+      return resultadoFinal;
+    });
+  }
+
+  /**
+   * Busca rectángulos continuos libres dentro de las zonas habilitadas para estiba.
+   */
+  async buscarEspaciosDisponibles(
+    contexto: Partial<ContextoUsuario>,
+    params: ParametrosBusquedaEspacioDto,
+  ): Promise<ResultadoBusquedaEspacioDto> {
+    if (!params.almacenId) {
+      throw new BadRequestException('Debe especificar el almacén para buscar espacios disponibles.');
+    }
+
+    const permitirRotacion = params.permitirRotacion !== false;
+    const limite = Math.min(20, Math.max(1, Number(params.limite || 8)));
+
+    const metricas = await this.obtenerOCalcularCompleto(contexto, params.almacenId);
+
+    const reqAnchoM = params.anchoMinimoM && params.anchoMinimoM > 0 ? Number(params.anchoMinimoM) : undefined;
+    const reqLargoM = params.largoMinimoM && params.largoMinimoM > 0 ? Number(params.largoMinimoM) : undefined;
+    const reqSupM2 =
+      params.superficieMinimaM2 && params.superficieMinimaM2 > 0
+        ? Number(params.superficieMinimaM2)
+        : reqAnchoM && reqLargoM
+        ? this.redondear(reqAnchoM * reqLargoM, 2)
+        : undefined;
+
+    const reqCols = reqAnchoM ? Math.ceil(reqAnchoM / CELDA_LADO_M) : undefined;
+    const reqRows = reqLargoM ? Math.ceil(reqLargoM / CELDA_LADO_M) : undefined;
+    const reqCeldas = reqSupM2 ? Math.ceil(reqSupM2 / CELDA_AREA_M2) : undefined;
+
+    // Obtener datos_malla para reconstruir la matriz exacta por zona
+    const datosMallaInfo = await this.transaccional.ejecutarConsultaSegura(contexto, async (cliente) => {
+      const pRes = await cliente.query(
+        `SELECT datos_malla AS "datosMalla"
+         FROM operacion.versiones_planos
+         WHERE organizacion_id = $1 AND almacen_id = $2
+         ORDER BY (datos_malla IS NOT NULL AND datos_malla != '{}'::jsonb) DESC, numero_revision DESC
+         LIMIT 1`,
+        [contexto.organizacionId, params.almacenId],
+      );
+      const oRes = await cliente.query(
+        `WITH saldos_partida AS (
+           SELECT organizacion_id, partida_mercancia_id, COALESCE(SUM(cantidad), 0) AS saldo
+           FROM operacion.asientos_inventario
+           WHERE organizacion_id = $1
+           GROUP BY organizacion_id, partida_mercancia_id
+         )
+         SELECT aci.nivel_edificio_id AS "nivelEdificioId", aci.fila::int AS fila, aci.columna::int AS columna
+         FROM operacion.asignaciones_cuadrantes_inventario aci
+         JOIN operacion.asientos_inventario asi ON (asi.organizacion_id, asi.movimiento_id) = (aci.organizacion_id, aci.movimiento_id)
+         LEFT JOIN saldos_partida sp ON (sp.organizacion_id, sp.partida_mercancia_id) = (asi.organizacion_id, asi.partida_mercancia_id)
+         WHERE aci.organizacion_id = $1 AND aci.almacen_id = $2 AND aci.estado = 'activo'
+           AND COALESCE(sp.saldo, asi.cantidad) > 0`,
+        [contexto.organizacionId, params.almacenId],
+      );
+      return {
+        groups: pRes.rows[0]?.datosMalla?.groups || {},
+        ocupados: oRes.rows,
+      };
+    });
+
+    const ocupadosSetPorNivel = new Map<string, Set<number>>();
+    for (const piso of metricas.pisos) {
+      const s = new Set<number>();
+      for (const o of datosMallaInfo.ocupados) {
+        if (o.nivelEdificioId === piso.nivelEdificioId) {
+          s.add(o.fila * piso.cols + o.columna);
+        }
+      }
+      ocupadosSetPorNivel.set(piso.nivelEdificioId, s);
+    }
+
+    const filtroPisoNorm = params.pisoIdONumero?.trim().toLowerCase();
+    const filtroZonaNorm = params.zonaIdONombre?.trim().toLowerCase();
+
+    const pisosEvaluar = metricas.pisos.filter((p) => {
+      if (!filtroPisoNorm) return true;
+      return (
+        p.nivelEdificioId.toLowerCase() === filtroPisoNorm ||
+        String(p.pisoNumero) === filtroPisoNorm ||
+        p.codigo.toLowerCase() === filtroPisoNorm
+      );
+    });
+
+    const alternativasEncontradas: RectanguloContinuoLibre[] = [];
+    const resumenZonas: ResultadoBusquedaEspacioDto['zonasResumenDisponibilidad'] = [];
+    let superficieLibreEvaluadaM2 = 0;
+    let mayorBloqueContinuoEncontradoM2 = 0;
+    const advertenciasTecnicas = new Set<string>([
+      'Los resultados muestran disponibilidad espacial referencial y no crean reservas automáticas.',
+      'Verifique peso por eje, accesibilidad desde pasillos/puertas y compatibilidad de producto antes de confirmar estiba.',
+    ]);
+
+    for (const piso of pisosEvaluar) {
+      advertenciasTecnicas.add(
+        `Nivel Piso ${piso.pisoNumero} (${piso.nombre}): altura libre declarada de ${piso.alturaMetros.toFixed(2)} m; carga máxima del suelo no registrada explícitamente en esquema.`,
+      );
+      const gruposPiso = this.obtenerGruposDeduplicadosPiso(
+        datosMallaInfo.groups,
+        piso.pisoNumero,
+        piso.nivelEdificioId,
+      );
+      const ocupadosNivel = ocupadosSetPorNivel.get(piso.nivelEdificioId) || new Set<number>();
+      const totalCeldas = piso.rows * piso.cols;
+
+      for (const zMeta of piso.zonas) {
+        if (!zMeta.habilitadaParaEstiba) continue;
+        if (filtroZonaNorm) {
+          const coincide =
+            zMeta.id.toLowerCase() === filtroZonaNorm ||
+            zMeta.nombre.toLowerCase().includes(filtroZonaNorm);
+          if (!coincide) continue;
+        }
+
+        superficieLibreEvaluadaM2 = this.redondear(superficieLibreEvaluadaM2 + zMeta.superficieLibreM2, 2);
+        const mayorM2Zona = zMeta.mayorEspacioRectangularContinuo?.superficieM2 || 0;
+        if (mayorM2Zona > mayorBloqueContinuoEncontradoM2) {
+          mayorBloqueContinuoEncontradoM2 = mayorM2Zona;
+        }
+
+        resumenZonas.push({
+          zonaId: zMeta.id,
+          zonaNombre: zMeta.nombre,
+          pisoNumero: piso.pisoNumero,
+          nivelEdificioId: piso.nivelEdificioId,
+          superficieHabilitadaM2: zMeta.superficieOperativaM2,
+          superficieLibreM2: zMeta.superficieLibreM2,
+          superficieOcupadaM2: zMeta.superficieOcupadaM2,
+          porcentajeOcupacion: zMeta.porcentajeOcupacion,
+          mayorBloqueContinuoM2: mayorM2Zona,
+        });
+
+        const grupoObj = gruposPiso.find((g) => g.id === zMeta.id);
+        if (!grupoObj || !Array.isArray(grupoObj.cells)) continue;
+
+        const maskLibres = new Uint8Array(totalCeldas);
+        for (const ci of grupoObj.cells) {
+          if (ci >= 0 && ci < totalCeldas && !ocupadosNivel.has(ci)) {
+            maskLibres[ci] = 1;
+          }
+        }
+
+        if (reqCols && reqRows) {
+          const rectNormal = this.encontrarRectanguloDimensiones(
+            maskLibres,
+            piso.rows,
+            piso.cols,
+            reqRows,
+            reqCols,
+          );
+          if (rectNormal) {
+            alternativasEncontradas.push({
+              almacenId: metricas.contextoCalculo.almacenId,
+              almacenCodigo: metricas.contextoCalculo.almacenCodigo,
+              almacenNombre: metricas.contextoCalculo.almacenNombre,
+              nivelEdificioId: piso.nivelEdificioId,
+              pisoNumero: piso.pisoNumero,
+              pisoNombre: piso.nombre,
+              zonaId: zMeta.id,
+              zonaNombre: zMeta.nombre,
+              filaInicio: rectNormal.filaInicio,
+              colInicio: rectNormal.colInicio,
+              filas: rectNormal.filas,
+              columnas: rectNormal.columnas,
+              anchoM: this.redondear(rectNormal.columnas * CELDA_LADO_M, 2),
+              largoM: this.redondear(rectNormal.filas * CELDA_LADO_M, 2),
+              cuadrantes: rectNormal.cuadrantes,
+              superficieM2: this.redondear(rectNormal.cuadrantes * CELDA_AREA_M2, 2),
+              codigoInicio: this.formatearCodigoCelda(rectNormal.filaInicio, rectNormal.colInicio),
+              codigoFin: this.formatearCodigoCelda(
+                rectNormal.filaInicio + rectNormal.filas - 1,
+                rectNormal.colInicio + rectNormal.columnas - 1,
+              ),
+              rotado: false,
+              porcentajeOcupacionZona: zMeta.porcentajeOcupacion,
+            });
+          } else if (permitirRotacion && reqCols !== reqRows) {
+            const rectRotado = this.encontrarRectanguloDimensiones(
+              maskLibres,
+              piso.rows,
+              piso.cols,
+              reqCols,
+              reqRows,
+            );
+            if (rectRotado) {
+              alternativasEncontradas.push({
+                almacenId: metricas.contextoCalculo.almacenId,
+                almacenCodigo: metricas.contextoCalculo.almacenCodigo,
+                almacenNombre: metricas.contextoCalculo.almacenNombre,
+                nivelEdificioId: piso.nivelEdificioId,
+                pisoNumero: piso.pisoNumero,
+                pisoNombre: piso.nombre,
+                zonaId: zMeta.id,
+                zonaNombre: zMeta.nombre,
+                filaInicio: rectRotado.filaInicio,
+                colInicio: rectRotado.colInicio,
+                filas: rectRotado.filas,
+                columnas: rectRotado.columnas,
+                anchoM: this.redondear(rectRotado.columnas * CELDA_LADO_M, 2),
+                largoM: this.redondear(rectRotado.filas * CELDA_LADO_M, 2),
+                cuadrantes: rectRotado.cuadrantes,
+                superficieM2: this.redondear(rectRotado.cuadrantes * CELDA_AREA_M2, 2),
+                codigoInicio: this.formatearCodigoCelda(rectRotado.filaInicio, rectRotado.colInicio),
+                codigoFin: this.formatearCodigoCelda(
+                  rectRotado.filaInicio + rectRotado.filas - 1,
+                  rectRotado.colInicio + rectRotado.columnas - 1,
+                ),
+                rotado: true,
+                porcentajeOcupacionZona: zMeta.porcentajeOcupacion,
+              });
+            }
+          }
+        } else if (reqCeldas) {
+          if (zMeta.mayorEspacioRectangularContinuo && zMeta.mayorEspacioRectangularContinuo.cuadrantes >= reqCeldas) {
+            // Intentar un rectángulo ajustado o el máximo disponible en la zona
+            const rectSup =
+              this.encontrarRectanguloPorSuperficieMinima(maskLibres, piso.rows, piso.cols, reqCeldas) ||
+              zMeta.mayorEspacioRectangularContinuo;
+            alternativasEncontradas.push({
+              almacenId: metricas.contextoCalculo.almacenId,
+              almacenCodigo: metricas.contextoCalculo.almacenCodigo,
+              almacenNombre: metricas.contextoCalculo.almacenNombre,
+              nivelEdificioId: piso.nivelEdificioId,
+              pisoNumero: piso.pisoNumero,
+              pisoNombre: piso.nombre,
+              zonaId: zMeta.id,
+              zonaNombre: zMeta.nombre,
+              filaInicio: rectSup.filaInicio,
+              colInicio: rectSup.colInicio,
+              filas: rectSup.filas,
+              columnas: rectSup.columnas,
+              anchoM: this.redondear(rectSup.columnas * CELDA_LADO_M, 2),
+              largoM: this.redondear(rectSup.filas * CELDA_LADO_M, 2),
+              cuadrantes: rectSup.cuadrantes,
+              superficieM2: this.redondear(rectSup.cuadrantes * CELDA_AREA_M2, 2),
+              codigoInicio: this.formatearCodigoCelda(rectSup.filaInicio, rectSup.colInicio),
+              codigoFin: this.formatearCodigoCelda(
+                rectSup.filaInicio + rectSup.filas - 1,
+                rectSup.colInicio + rectSup.columnas - 1,
+              ),
+              rotado: false,
+              porcentajeOcupacionZona: zMeta.porcentajeOcupacion,
+            });
+          }
+        } else if (zMeta.mayorEspacioRectangularContinuo) {
+          alternativasEncontradas.push(zMeta.mayorEspacioRectangularContinuo);
+        }
+      }
+    }
+
+    // Ordenar alternativas: menor ocupación de zona o mayor superficie libre
+    if (reqAnchoM || reqLargoM || reqSupM2) {
+      alternativasEncontradas.sort((a, b) => {
+        if (Boolean(a.rotado) !== Boolean(b.rotado)) return a.rotado ? 1 : -1;
+        return (a.porcentajeOcupacionZona ?? 0) - (b.porcentajeOcupacionZona ?? 0);
+      });
+    } else {
+      alternativasEncontradas.sort((a, b) => b.superficieM2 - a.superficieM2);
+    }
+
+    resumenZonas.sort((a, b) => a.porcentajeOcupacion - b.porcentajeOcupacion || b.superficieLibreM2 - a.superficieLibreM2);
+
+    const cumpleCriterios = alternativasEncontradas.length > 0;
+    let motivoSinEspacioContinuo: string | null = null;
+    if (!cumpleCriterios) {
+      if (superficieLibreEvaluadaM2 <= 0) {
+        motivoSinEspacioContinuo = 'SIN_SUPERFICIE_LIBRE';
+      } else if (reqSupM2 && superficieLibreEvaluadaM2 >= reqSupM2) {
+        motivoSinEspacioContinuo = 'ESPACIO_FRAGMENTADO';
+      } else {
+        motivoSinEspacioContinuo = 'DIMENSIONES_EXCEDEN_CAPACIDAD_CONTINUA';
+      }
+    }
+
+    return {
+      almacenId: metricas.contextoCalculo.almacenId,
+      almacenCodigo: metricas.contextoCalculo.almacenCodigo,
+      almacenNombre: metricas.contextoCalculo.almacenNombre,
+      fechaCalculoIso: new Date().toISOString(),
+      criterios: {
+        anchoMinimoM: reqAnchoM,
+        largoMinimoM: reqLargoM,
+        superficieMinimaM2: reqSupM2,
+        permitirRotacion,
+        pisoFiltro: params.pisoIdONumero,
+        zonaFiltro: params.zonaIdONombre,
+      },
+      cumpleCriterios,
+      motivoSinEspacioContinuo,
+      superficieLibreTotalEvaluadaM2: superficieLibreEvaluadaM2,
+      mayorBloqueContinuoEncontradoM2,
+      alternativas: alternativasEncontradas.slice(0, limite),
+      zonasResumenDisponibilidad: resumenZonas,
+      advertenciasTecnicas: Array.from(advertenciasTecnicas),
+      reservaCreada: false,
+    };
+  }
+
+  /**
+   * Resumen consolidado multi-almacén evitando sumar dos veces áreas de almacenes
+   * incluidos en ALM-LOA-COMPLEJO.
+   */
+  async obtenerResumenMultiAlmacen(contexto: Partial<ContextoUsuario>) {
+    const almacenes = await this.transaccional.ejecutarConsultaSegura(contexto, async (cliente) => {
+      const res = await cliente.query(
+        `SELECT id, codigo, nombre
+         FROM operacion.almacenes
+         WHERE organizacion_id = $1 AND esta_activo = true
+         ORDER BY codigo ASC`,
+        [contexto.organizacionId],
+      );
+      return res.rows;
+    });
+
+    const detalles = await Promise.all(
+      almacenes.map((a) => this.obtenerOCalcularCompleto(contexto, a.id)),
+    );
+
+    const consolidadosFisicos = detalles.filter((d) => !d.contextoCalculo.incluidoEnComplejoUnico);
+    const totalEstibaHabilitadaM2 = this.redondear(
+      consolidadosFisicos.reduce((acc, d) => acc + d.resumenAlmacen.superficieHabilitadaEstibaM2, 0),
+      2,
+    );
+    const totalOcupadoM2 = this.redondear(
+      consolidadosFisicos.reduce((acc, d) => acc + d.resumenAlmacen.superficieOcupadaM2, 0),
+      2,
+    );
+    const totalLibreM2 = this.redondear(
+      consolidadosFisicos.reduce((acc, d) => acc + d.resumenAlmacen.superficieLibreM2, 0),
+      2,
+    );
+
+    return {
+      fechaCalculoIso: new Date().toISOString(),
+      totalesFisicosSinDuplicarComplejo: {
+        superficieHabilitadaEstibaM2: totalEstibaHabilitadaM2,
+        superficieOcupadaM2: totalOcupadoM2,
+        superficieLibreM2: totalLibreM2,
+        porcentajeOcupacion:
+          totalEstibaHabilitadaM2 > 0
+            ? this.redondear((totalOcupadoM2 / totalEstibaHabilitadaM2) * 100, 2)
+            : 0,
+      },
+      almacenes: detalles.map((d) => ({
+        almacenId: d.contextoCalculo.almacenId,
+        codigo: d.contextoCalculo.almacenCodigo,
+        nombre: d.contextoCalculo.almacenNombre,
+        incluidoEnComplejoUnico: d.contextoCalculo.incluidoEnComplejoUnico,
+        ...d.resumenAlmacen,
+      })),
+    };
+  }
+
+  private obtenerGruposDeduplicadosPiso(
+    groupsMap: Record<string, any[]>,
+    pisoNumero: number,
+    nivelId: UUID,
+  ): any[] {
+    const lista = [
+      ...(Array.isArray(groupsMap[String(pisoNumero)]) ? groupsMap[String(pisoNumero)] : []),
+      ...(Array.isArray(groupsMap[String(nivelId)]) ? groupsMap[String(nivelId)] : []),
+    ];
+    const mapa = new Map<string, any>();
+    for (const g of lista) {
+      if (g && g.id && !mapa.has(g.id)) {
+        mapa.set(g.id, g);
+      }
+    }
+    return Array.from(mapa.values());
+  }
+
+  /**
+   * Algoritmo O(R * C) del histograma máximo 2D para encontrar el mayor rectángulo continuo de 1s.
+   */
+  private encontrarMayorRectanguloLibre(
+    mask: Uint8Array,
+    rows: number,
+    cols: number,
+  ): { filaInicio: number; colInicio: number; filas: number; columnas: number; cuadrantes: number } | null {
+    const alturas = new Int32Array(cols);
+    let mejor: {
+      filaInicio: number;
+      colInicio: number;
+      filas: number;
+      columnas: number;
+      cuadrantes: number;
+    } | null = null;
+
+    for (let r = 0; r < rows; r++) {
+      const base = r * cols;
+      for (let c = 0; c < cols; c++) {
+        alturas[c] = mask[base + c] === 1 ? alturas[c] + 1 : 0;
+      }
+
+      const stack: number[] = [];
+      for (let c = 0; c <= cols; c++) {
+        const hActual = c === cols ? 0 : alturas[c];
+        while (stack.length > 0 && alturas[stack[stack.length - 1]] > hActual) {
+          const topIdx = stack.pop()!;
+          const h = alturas[topIdx];
+          if (h === 0) continue;
+          const colInicio = stack.length === 0 ? 0 : stack[stack.length - 1] + 1;
+          const ancho = c - colInicio;
+          const area = h * ancho;
+          if (!mejor || area > mejor.cuadrantes) {
+            mejor = {
+              filaInicio: r - h + 1,
+              colInicio,
+              filas: h,
+              columnas: ancho,
+              cuadrantes: area,
+            };
+          }
+        }
+        stack.push(c);
+      }
+    }
+    return mejor;
+  }
+
+  private encontrarRectanguloDimensiones(
+    mask: Uint8Array,
+    rows: number,
+    cols: number,
+    reqFilas: number,
+    reqCols: number,
+  ): { filaInicio: number; colInicio: number; filas: number; columnas: number; cuadrantes: number } | null {
+    if (reqFilas <= 0 || reqCols <= 0 || reqFilas > rows || reqCols > cols) return null;
+    const alturas = new Int32Array(cols);
+
+    for (let r = 0; r < rows; r++) {
+      const base = r * cols;
+      let consecutivasValidas = 0;
+      for (let c = 0; c < cols; c++) {
+        alturas[c] = mask[base + c] === 1 ? alturas[c] + 1 : 0;
+        if (alturas[c] >= reqFilas) {
+          consecutivasValidas++;
+          if (consecutivasValidas >= reqCols) {
+            return {
+              filaInicio: r - reqFilas + 1,
+              colInicio: c - reqCols + 1,
+              filas: reqFilas,
+              columnas: reqCols,
+              cuadrantes: reqFilas * reqCols,
+            };
+          }
+        } else {
+          consecutivasValidas = 0;
+        }
+      }
+    }
+    return null;
+  }
+
+  private encontrarRectanguloPorSuperficieMinima(
+    mask: Uint8Array,
+    rows: number,
+    cols: number,
+    minCeldas: number,
+  ): { filaInicio: number; colInicio: number; filas: number; columnas: number; cuadrantes: number } | null {
+    const alturas = new Int32Array(cols);
+    let candidatoOptimo: {
+      filaInicio: number;
+      colInicio: number;
+      filas: number;
+      columnas: number;
+      cuadrantes: number;
+    } | null = null;
+
+    for (let r = 0; r < rows; r++) {
+      const base = r * cols;
+      for (let c = 0; c < cols; c++) {
+        alturas[c] = mask[base + c] === 1 ? alturas[c] + 1 : 0;
+      }
+
+      const stack: number[] = [];
+      for (let c = 0; c <= cols; c++) {
+        const hActual = c === cols ? 0 : alturas[c];
+        while (stack.length > 0 && alturas[stack[stack.length - 1]] > hActual) {
+          const topIdx = stack.pop()!;
+          const h = alturas[topIdx];
+          if (h === 0) continue;
+          const colInicio = stack.length === 0 ? 0 : stack[stack.length - 1] + 1;
+          const ancho = c - colInicio;
+          const area = h * ancho;
+          if (area >= minCeldas) {
+            if (!candidatoOptimo || area > candidatoOptimo.cuadrantes) {
+              candidatoOptimo = {
+                filaInicio: r - h + 1,
+                colInicio,
+                filas: h,
+                columnas: ancho,
+                cuadrantes: area,
+              };
+            }
+          }
+        }
+        stack.push(c);
+      }
+    }
+
+    return candidatoOptimo;
+  }
+
+  /**
+   * Calcula islas conectadas de espacio libre mediante BFS para cuantificar fragmentación física.
+   */
+  private calcularFragmentacion(
+    mask: Uint8Array,
+    rows: number,
+    cols: number,
+    mayorRectCeldas: number,
+  ): FragmentacionEspacialDto {
+    const total = rows * cols;
+    const visitado = new Uint8Array(total);
+    let totalLibres = 0;
+    let islas = 0;
+    let mayorIsla = 0;
+    const cola = new Int32Array(total);
+
+    for (let i = 0; i < total; i++) {
+      if (mask[i] !== 1) continue;
+      totalLibres++;
+      if (visitado[i]) continue;
+
+      islas++;
+      let head = 0;
+      let tail = 0;
+      cola[tail++] = i;
+      visitado[i] = 1;
+      let tamanoIsla = 0;
+
+      while (head < tail) {
+        const curr = cola[head++];
+        tamanoIsla++;
+        const r = Math.floor(curr / cols);
+        const c = curr % cols;
+
+        if (r > 0) {
+          const n = curr - cols;
+          if (mask[n] === 1 && !visitado[n]) {
+            visitado[n] = 1;
+            cola[tail++] = n;
+          }
+        }
+        if (r + 1 < rows) {
+          const n = curr + cols;
+          if (mask[n] === 1 && !visitado[n]) {
+            visitado[n] = 1;
+            cola[tail++] = n;
+          }
+        }
+        if (c > 0) {
+          const n = curr - 1;
+          if (mask[n] === 1 && !visitado[n]) {
+            visitado[n] = 1;
+            cola[tail++] = n;
+          }
+        }
+        if (c + 1 < cols) {
+          const n = curr + 1;
+          if (mask[n] === 1 && !visitado[n]) {
+            visitado[n] = 1;
+            cola[tail++] = n;
+          }
+        }
+      }
+
+      if (tamanoIsla > mayorIsla) {
+        mayorIsla = tamanoIsla;
+      }
+    }
+
+    const indice =
+      totalLibres > 0 ? this.redondear((1 - mayorRectCeldas / totalLibres) * 100, 2) : 0;
+
+    return {
+      cantidadIslasLibres: islas,
+      mayorIslaCuadrantes: mayorIsla,
+      mayorIslaSuperficieM2: this.redondear(mayorIsla * CELDA_AREA_M2, 2),
+      indiceFragmentacionPorcentaje: Math.max(0, indice),
+    };
+  }
+}

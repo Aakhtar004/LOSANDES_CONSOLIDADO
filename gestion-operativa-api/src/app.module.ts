@@ -15,6 +15,7 @@ import { ExpedientesModule } from './modulos/expedientes/expedientes.module';
 import { ArchivoModule } from './modulos/archivo/archivo.module';
 import { AlmacenamientoModule } from './servicios-compartidos/almacenamiento-documentos/almacenamiento.module';
 import { IntegracionesIaModule } from './modulos/integraciones-ia/integraciones-ia.module';
+import { AsistenteLogisticoModule } from './modulos/asistente-logistico/asistente-logistico.module';
 
 @Module({
   imports: [
@@ -34,6 +35,7 @@ import { IntegracionesIaModule } from './modulos/integraciones-ia/integraciones-
     InicioModule,
     AlmacenamientoModule,
     IntegracionesIaModule,
+    AsistenteLogisticoModule,
   ],
 })
 export class AppModule {}

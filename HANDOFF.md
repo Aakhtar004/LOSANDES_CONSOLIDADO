@@ -1,55 +1,43 @@
 # Resumen de Traspaso y Continuidad Operativa (HANDOFF)
 
 **Proyecto:** Sistema de Gestión Operativa — Los Andes de América
-**Versión:** 2.5 (HAL-071: Diagnóstico y Resolución Definitiva de Error de Chunk 645.js en Next.js 15, Reconstrucción Limpia y Validación E2E M06-M03)
-**Fecha de actualización:** 17 de noviembre de 2026
-**Rama activa:** `perf/ui-ux-fluidez-sistema-v08`
-**Último commit local:** `7c6c9b8` (HAL-070 consolidado; rama local `perf/ui-ux-fluidez-sistema-v08` en sincronía con remoto `origin/perf/ui-ux-fluidez-sistema-v08`)
-**Estado actual del proyecto:** Monolito modular (`gestion-operativa-api` NestJS 10 en puerto `4000` + `gestion-operativa-web` Next.js 15 en puerto `3000` + `Base_Datos_Gestion_Operativa_v06` PostgreSQL 17 en puerto `5433`) compilando con `0` errores TypeScript en API y Web (`npx tsc --noEmit` exit `0`). **Diagnóstico y Certificación HAL-071 aprobados al 100%:**
-1. **Diagnóstico Causa Raíz `Cannot find module './645.js'`:** Se detectó colisión de compilación por ejecución concurrente de `npm run build` mientras `next dev` (PID 35860) seguía activo en puerto 3000. `next build` purgó la caché `.next` y la sobreescribió con artefactos de producción, dejando el manifest en memoria de desarrollo apuntando a chunks eliminados (`645.js`).
-2. **Reconstrucción Limpia:** Detención limpia de procesos en conflicto, purga completa de `.next` sin alterar dependencias ni PostgreSQL, levantamiento ordenado de API (`4000`) y Web dev (`3000`) con compilación lista en 8.7s.
-3. **Validación E2E Playwright (`tests_playwright_verificacion_diagnostico_nextjs.py`):**
-   - URL parametrizada M03 (`almacenId`, `piso`, `ingreso`, `movimientoId`, `expedienteId`): HTTP 200 en 2448.8 ms, sin errores de chunks.
-   - Recarga F5 sobre URL parametrizada: HTTP 200 en 1994.7 ms, persistencia completa.
-   - Navegación bidireccional M06 -> Ficha -> Enlace M03 -> Retorno a M06: 100% fluida.
-   - Operaciones M03 (Zoom, Pan, Enfoque SC, Pisos P1<->P2, CAD) y M06 (Búsqueda debounced, Ficha, Visor PDF): 100% operativas.
-   - 3 ciclos continuos de navegación cruzada M03 <-> M06: 0 errores de consola, 0 fallos de red.
-4. **Directriz Preventiva Operativa:** Prohibido invocar `next build` mientras `next dev` esté en ejecución en el mismo entorno.
+**Versión:** 2.6 (V09 HAL-072: Inteligencia Espacial M03 CAD vs 0,25 m², Centro Administrativo Multi-IA `1..N` Exclusivo de Administración y Asistente Logístico «Los Andes»)
+**Fecha de actualización:** 18 de noviembre de 2026
+**Rama activa:** `feature/m03-inteligencia-espacial-asistente-v09`
+**Último commit base previo:** `648a6f6` (rama `perf/ui-ux-fluidez-sistema-v08` consolidada; commit local V09 pendiente de cierre en esta entrega, **sin `git push`**)
+**Estado actual del proyecto:** Monolito modular (`gestion-operativa-api` NestJS 10 en puerto `4000` + `gestion-operativa-web` Next.js 15 en puerto `3000` + `Base_Datos_Gestion_Operativa_v06` PostgreSQL 17 en puerto `5433`) compilando con `0` errores TypeScript en API/Web (`pnpm exec tsc --noEmit` y `nest build` exit `0`). **Fase V09 (`HAL-072`) implementada y certificada en Chromium real (`tests_playwright_v09_inteligencia_espacial_multi_ia.py`: `20/20`, Regresión Post-V07: `24/24`, Regresión Iconografía M06 y `0` KPIs: `14/14`, Verificación Tarjetas M06 IA):**
+1. **Seguridad y Criptografía IA:** Eliminado fallback inseguro y fallback `JWT_SECRET` en `CifradoCredencialesUtil`; provista llave maestra local gitignored (`Base_Datos_Gestion_Operativa_v06/secretos/llave-maestra-ia.txt`) y soporte de rotación (`SGO_IA_PREVIOUS_MASTER_KEY`).
+2. **Inteligencia Espacial M03 (`InteligenciaEspacialService` + UI M03):** Cálculo exacto de 16 métricas (geométricas CAD vs retícula operativa `0,25 m²`), distinción certificada en `Franja Superior de Estiba SC` (`53,90 m²` CAD vs `49,00 m²` / `196` celdas), buscador de espacios rectangulares continuos (`3 × 4 m`, rotación, fragmentación BFS), caché invalidada tras movimientos, `#v9SpatialMetricsBar` manteniendo `#v4MapCanvas` en `y = 402.4px` (`<= 420px`), 3 modos de mapa (`Ocupación`, `Disponibilidad`, `Mediciones`), 3 pestañas laterales y medición CAD `#modeMeasure` en solo lectura.
+3. **Centro Administrativo Multi-IA y Orquestador `1..N`:** Exclusividad estricta para `Administracion`/`Administrador` o permiso `transversal: configurar` (bloqueo `alerta-solo-admin-ia` y HTTP `403` confirmado para Operador y `Gerencia` sin rol admin), flujo en 4 pasos, múltiples claves por proveedor en bóveda AES-256-GCM retrocompatible con M06 + propuesta SQL (`propuestas_migracion/20261118_16_propuesta_multi_ia_espacial_v09.sql`), `OrquestadorProveedoresIaService` con mutex, cascada `1..N`, clasificación `429/402/401/404/5xx`, Outbox y recuperación automática de Prioridad `#1` tras expirar enfriamiento, más tablero de 16 métricas locales y aviso explícito `"Saldo externo no disponible para consulta automática"`.
+4. **Asistente Logístico «Los Andes»:** `AsistenteLogisticoModule` con 11 herramientas solo lectura (RBAC M03/M06 + RLS), guardrails anti-mutación y anti-prompt-injection, distinción activo vs histórico post-salida completa y conmutación transparente Modo B ↔ Modo A; integrado transversalmente en `(sistema)/layout.tsx` (`AsistenteLogisticoDrawer`) con enlaces hacia M03, M06 y `VisorPdfModal`.
 
 ---
 
-## 0. Resumen Ejecutivo de Continuidad Inmediata (Estado Vigente al 17/11/2026)
+## 0. Resumen Ejecutivo de Continuidad Inmediata (Estado Vigente al 18/11/2026)
 
 ### 0.1 Ficha de Control de Sesión
-- **Última tarea ejecutada (`PROMPT MAESTRO — DIAGNÓSTICO Y CORRECCIÓN DEFINITIVA DE NEXT.JS / HAL-071`):**
-  1. Identificación y terminación de proceso dev huérfano (PID 35860 en puerto 3000).
-  2. Purga y reconstrucción limpia del directorio `.next`.
-  3. Verificación de servicios activos: API NestJS en puerto 4000 (`task-9922`) y Web Next.js en puerto 3000 (`task-9926`).
-  4. Ejecución exitosa de suite de verificación E2E `tests_playwright_verificacion_diagnostico_nextjs.py` (Veredicto: `COMPILACION_ESTABLE_SIN_ERROR_645`).
-  5. Sincronización documental en `registro-hallazgos.md` (`HAL-071`), `HANDOFF.md` (`v2.5`) y `estado-implementacion.md`.
-     - M03 Frontend: Bitmask O(1) de polígonos, caché offscreen canvas con batching de líneas, sincronización rAF en DOM para minimapa, hover dedup en CAD y compactación vertical del viewport.
-     - M06 Frontend: Debounce de 180ms, tabla persistente sin parpadeos, paralelización de catálogos.
-     - Shell & Módulos: Polling pausado en background, paralelización M04/M05, aislamiento del reloj M02, alerta accesible en Auditoría.
-     - Backend NestJS/PostgreSQL: 1 consulta escalar para Inicio, CTEs pre-agregadas en inventarios, CTEs MATERIALIZED con deduplicación `DISTINCT ON` en archivo.
-  4. **ETAPA B — Validación y Benchmark DESPUÉS:**
-     - `tests_playwright_performance_ux_v08.py --fase completo`: **16/16 APROBADOS**, 0 errores consola, 0 JS errors, 0 HTTP 5xx.
-     - Re-ejecución de las 5 suites de regresión históricas: **157/157 APROBADOS** (`24/24` Post-V07, `17/17` Aceptación HAL-069, `14/14` M06 Iconografía, `35/35` UI/UX V07, `67/67` M03 Paridad). Total: **173/173 tests APROBADOS**.
-- **Archivos modificados en esta sesión:**
-  - `tests_playwright_performance_ux_v08.py` (nueva suite de benchmarking y Core Web Vitals)
-  - `gestion-operativa-api/src/modulos/inicio/aplicacion/obtener-resumen.caso-uso.ts`
-  - `gestion-operativa-api/src/modulos/inventarios/infraestructura/inventarios.repositorio.ts`
-  - `gestion-operativa-api/src/modulos/archivo/infraestructura/archivo.repositorio.ts`
+- **Última tarea ejecutada (`PROMPT MAESTRO V09 — INTELIGENCIA ESPACIAL, MÉTRICAS DE ALMACÉN Y ASISTENTE LOGÍSTICO MULTI-IA / HAL-072`):**
+  1. Endurecimiento de `CifradoCredencialesUtil` y creación de `secretos/llave-maestra-ia.txt` (gitignored).
+  2. Implementación backend y frontend de Inteligencia Espacial M03 (`InteligenciaEspacialService`, endpoints espaciales en `almacenes.controller.ts`, invalidación de caché en `gestionar-inventarios.caso-uso.ts` e interfaz V09 en `inventario-deposito/page.tsx`).
+  3. Implementación del Centro Multi-IA (`proveedores-ia.adaptadores.ts`, `integraciones-ia.service.ts`, `orquestador-proveedores-ia.service.ts`, `integraciones-ia.controller.ts`, `panel-integraciones-ia.tsx`) y propuesta DDL `20261118_16_propuesta_multi_ia_espacial_v09.sql`.
+  4. Implementación del Asistente Logístico «Los Andes» (`asistente-logistico/` en API y `asistente-logistico-drawer.tsx` en `(sistema)/layout.tsx`).
+  5. Certificación E2E en Chromium real: `tests_playwright_v09_inteligencia_espacial_multi_ia.py` (**20/20**), `tests_playwright_correcciones_post_v07.py` (**24/24**), `tests_playwright_m06_iconografia_filtros.py` (**14/14**) y tarjetas rápidas M06 IA (`SIM-INVALID`, `SIM-QUOTA`, `SIM-VALID`). Limpieza de credenciales test, usuarios temporales y baja lógica de expediente `TEST-PW-V09-*`.
+  6. Actualización integral de documentación (`AGENTS.md`, `HANDOFF.md`, `PRODUCT.md`, `DESIGN.md`, `estado-implementacion.md`, `registro-hallazgos.md` `HAL-072`, `matriz-trazabilidad.md`, `.gitignore`).
+- **Archivos principales creados/modificados en esta sesión:**
+  - `gestion-operativa-api/src/compartido/seguridad/cifrado-credenciales.util.ts`
+  - `gestion-operativa-api/src/modulos/almacenes/aplicacion/inteligencia-espacial.service.ts` (nuevo)
+  - `gestion-operativa-api/src/modulos/almacenes/presentacion/{almacenes.controller.ts,dtos/almacen.dtos.ts}`, `almacenes.module.ts`, `aplicacion/listar-almacenes.caso-uso.ts`
+  - `gestion-operativa-api/src/modulos/inventarios/{inventarios.module.ts,aplicacion/gestionar-inventarios.caso-uso.ts}`
+  - `gestion-operativa-api/src/modulos/integraciones-ia/**` (`proveedores-ia.adaptadores.ts`, `integraciones-ia.service.ts`, `orquestador-proveedores-ia.service.ts` nuevo, `integraciones-ia.controller.ts`, `integraciones-ia.module.ts`)
+  - `gestion-operativa-api/src/modulos/asistente-logistico/**` (nuevo módulo) y `gestion-operativa-api/src/app.module.ts`
   - `gestion-operativa-web/src/app/(sistema)/inventario-deposito/page.tsx`
-  - `gestion-operativa-web/src/app/(sistema)/archivo-documental/page.tsx`
-  - `gestion-operativa-web/src/app/(sistema)/layout.tsx`
-  - `gestion-operativa-web/src/app/(sistema)/acceso-deposito/page.tsx`
-  - `gestion-operativa-web/src/app/(sistema)/expedientes-sunat/page.tsx`
-  - `gestion-operativa-web/src/app/(sistema)/asistencia/page.tsx`
-  - `gestion-operativa-web/src/app/(sistema)/auditoria/page.tsx`
-  - `registro-hallazgos.md` (`HAL-070`), `HANDOFF.md` (`v2.3`), `estado-implementacion.md`, `matriz-trazabilidad.md`, `PRODUCT.md`, `DESIGN.md`.
+  - `gestion-operativa-web/src/app/(sistema)/configuracion/panel-integraciones-ia.tsx`
+  - `gestion-operativa-web/src/compartido/componentes/asistente-logistico-drawer.tsx` (nuevo) y `gestion-operativa-web/src/app/(sistema)/layout.tsx`
+  - `Base_Datos_Gestion_Operativa_v06/propuestas_migracion/20261118_16_propuesta_multi_ia_espacial_v09.sql` (propuesta DDL, no aplicada en vivo)
+  - `tests_playwright_v09_inteligencia_espacial_multi_ia.py` (nueva suite V09)
+- **Nota sobre `tests_playwright_m03_m06_unificado_pdf_ia.py`:** Su Paso `GRP-A01` aún intenta `.select_option("ingreso")` sobre `#formTipoMovimiento` deshabilitado intencionalmente por decisión `HAL-069`; su cobertura de tarjetas IA (`GRP-C`), M06 `0` KPIs e integración se verificó mediante la ejecución de regresión Post-V07 (`24/24`), Iconografía M06 (`14/14`), V09 (`20/20`) y validación dedicada de tarjetas rápidas M06 (`SIM-INVALID`, `SIM-QUOTA`, `SIM-VALID`).
 - **Próxima acción concreta:**
-  1. Confirmar commit atómico local en rama `perf/ui-ux-fluidez-sistema-v08` (**NO hacer git push ni merge**).
-  2. Entregar informe comparativo ejecutivo al usuario.
+  1. Revisión del usuario para aprobar ejecución de DDL propuesta (`20261118_16_propuesta_multi_ia_espacial_v09.sql`) si desea normalización relacional adicional a la bóveda ya operativa y autorizar `git push` cuando estime oportuno.
 
 ---
 ### 0.2 Tabla Consolidada de Estado por Módulo y Sistema (Sección 17)
@@ -74,8 +62,11 @@
 | **Auditoría** | **Validado** | Captura transaccional en 69 tablas con diffs JSONB (`valores_anteriores`/`valores_posteriores`), redacción de secretos y pantalla `/auditoria` con exportación CSV. | `tests_playwright_reconstruccion_maestra.py` (`TRV-01`), `test-e2e-lay01.py`. | Ninguno. | Actualizar `cobertura-auditoria.md` si se crean tablas nuevas. |
 | **Design System V07 & Responsive (`P59`–`P65`)** | **Validado** | `PRODUCT.md`, `DESIGN.md`, tokens corporativos Los Andes (`--ds-navy`, `--ds-petroleo`, `--ds-dorado`), componentes compartidos V07, shell con breadcrumb contextual y `aria-current="page"`, `Escape` popovers, tablas M03/M06 completas a `1440px` (`scrollDiff=0px`), contraste WCAG AA (`8.86:1`), `Tab`, `prefers-reduced-motion` y 7 resoluciones (`1920..390`) con `0` overflow (`HAL-068`). | `tests_playwright_ui_ux_v07.py` (35/35), `impeccable detect` (`0` hallazgos), `tests_playwright_verificacion_final.py` (`P59`..`P65`). | Ninguno. | Reutilizar tokens y componentes de `DESIGN.md` en toda nueva vista. |
 | **PostgreSQL** | **Validado** | PostgreSQL 17 (puerto `5433`), 14 migraciones activas, complejo único `ALM-LOA-COMPLEJO` + 4 almacenes históricos verificados (`count=5` en `H01`), RLS estricto intacto. | `tests_playwright_ui_ux_v07.py` (`H01`), `tests_playwright_m03_paridad_integral.py` (67/67). | 14 registros históricos de depuración conservados sin borrado destructivo. | Respetar prohibición de `down -v` o limpiezas no autorizadas. |
-| **Playwright** | **Validado** | Suites Playwright reales en Chromium con `SGO_ADMIN_PASSWORD`: Aceptación Final Concurrencia/SC/Visual (`tests_playwright_aceptacion_final_hal069.py`, **17/17**), Correcciones Post-V07 (`tests_playwright_correcciones_post_v07.py`, **24/24**), Paridad M03 (`tests_playwright_m03_paridad_integral.py`, **67/67**), V07 (`tests_playwright_ui_ux_v07.py`, **35/35**) e Iconografía M06 (`tests_playwright_m06_iconografia_filtros.py`, **14/14**) con `0` `dialog`, `0` errores JS/consola inesperados y `0` HTTP >= 500. | `tests_playwright_aceptacion_final_hal069.py` (17/17), `tests_playwright_correcciones_post_v07.py` (24/24), `tests_playwright_m03_paridad_integral.py` (67/67), `tests_playwright_ui_ux_v07.py` (35/35), `tests_playwright_m06_iconografia_filtros.py` (14/14). | Ninguno. | Ejecutar suites ante cambios en M03, M06 o Design System. |
-| **Documentación y trazabilidad** | **Validado** | Política permanente en `AGENTS.md`, `PRODUCT.md`, `DESIGN.md`, hallazgos (`HAL-069`), estados (`Sección 26`), matriz (`v1.7`) y `HANDOFF.md` (`v2.2`) conciliados al 16/11/2026. | Verificación cruzada, escaneo de secretos y `git diff --check`. | Ninguno. | Aplicar el ciclo obligatorio en cada modificación futura. |
+| **M03 (Inteligencia Espacial V09)** | **Validado** | 16 métricas CAD vs `0,25 m²`, barra compacta `#v9SpatialMetricsBar` (`#v4MapCanvas` `y=402.4px`), SC `53,90 m²` vs `49,00 m²` (`196` celdas), buscador continuo `3×4 m` con rotación/fragmentación, 3 modos de mapa y herramienta CAD `#modeMeasure` solo lectura (`HAL-072`). | `tests_playwright_v09_inteligencia_espacial_multi_ia.py` (`V09-A01..A05`, `V09-B01..B02`, `V09-G02`, `V09-G04`). | Ninguno. | Conservar separación geométrica CAD vs malla operativa `0,25 m²`. |
+| **Centro Multi-IA & Orquestador (`HAL-072`)** | **Validado** | Exclusividad Administración (403 a Operador y Gerencia), llave maestra gitignored `llave-maestra-ia.txt`, flujo 4 pasos, múltiples claves por proveedor, cascada `1..N` con failover/recuperación tras enfriamiento, 16 métricas locales, aviso de saldo externo no disponible y compatibilidad M06 IA. | `tests_playwright_v09_inteligencia_espacial_multi_ia.py` (`V09-C01..C04`, `V09-D01..D03`) + tarjetas M06 IA (`SIM-INVALID`, `SIM-QUOTA`, `SIM-VALID`). | Propuesta DDL `20261118_16` pendiente de aprobación si se normaliza en tablas nuevas. | Conservar bóveda cifrada AES-256-GCM y redacción `[REDACTADO]`. |
+| **Asistente Logístico «Los Andes» (`HAL-072`)** | **Validado** | 11 herramientas de solo lectura (RBAC M03/M06 + RLS), guardrails anti-mutación/anti-inyección, distinción activo vs histórico post-salida completa, Modo A local y Modo B híbrido en `AsistenteLogisticoDrawer` portalizado con acciones M03/M06/PDF. | `tests_playwright_v09_inteligencia_espacial_multi_ia.py` (`V09-E01`, `V09-G01..G04`). | Ninguno. | Mantener política estricta de solo lectura sin exposición de secretos. |
+| **Playwright** | **Validado** | Suites reales Chromium con `SGO_ADMIN_PASSWORD`: V09 Inteligencia Espacial / Multi-IA / Asistente (`tests_playwright_v09_inteligencia_espacial_multi_ia.py`, **20/20**), Correcciones Post-V07 (`tests_playwright_correcciones_post_v07.py`, **24/24**), Iconografía M06 y `0` KPI (`tests_playwright_m06_iconografia_filtros.py`, **14/14**), más verificación de tarjetas M06 IA (`SIM-INVALID`/`SIM-QUOTA`/`SIM-VALID`). | `tests_playwright_v09_inteligencia_espacial_multi_ia.py` (20/20), `tests_playwright_correcciones_post_v07.py` (24/24), `tests_playwright_m06_iconografia_filtros.py` (14/14). | Ninguno. | Ejecutar suites ante cambios en M03, M06, Multi-IA o Asistente. |
+| **Documentación y trazabilidad** | **Validado** | Política permanente en `AGENTS.md`, `PRODUCT.md`, `DESIGN.md`, hallazgos (`HAL-072`), estados (`Sección 27`), matriz (`v1.9`), `.gitignore` y `HANDOFF.md` (`v2.6`) conciliados al 18/11/2026. | Verificación cruzada, escaneo de secretos y `git diff --check`. | Ninguno. | Aplicar el ciclo obligatorio en cada modificación futura. |
 
 ---
 
