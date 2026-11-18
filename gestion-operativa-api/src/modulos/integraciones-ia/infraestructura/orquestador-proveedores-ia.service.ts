@@ -29,9 +29,12 @@ export interface ResultadoOrquestacionChatIa {
   ok: boolean;
   usarModoDeterministico: boolean;
   proveedor?: CodigoProveedorIa;
+  nombreProveedor?: string;
   configuracionId?: string;
   aliasConfiguracion?: string;
   modeloUtilizado?: string;
+  prioridadUtilizada?: number;
+  prioridadInicialIntentada?: number;
   texto?: string;
   tokensEntrada: number;
   tokensSalida: number;
@@ -41,6 +44,7 @@ export interface ResultadoOrquestacionChatIa {
   huboRecuperacion: boolean;
   trazaFailover: PasoTrazaFailoverIa[];
   motivoFallback?: string;
+  motivoFallbackSanitizado?: string;
 }
 
 @Injectable()
@@ -259,6 +263,8 @@ export class OrquestadorProveedoresIaService {
         trazaFailover: [],
         motivoFallback:
           'No existen credenciales de IA activas autorizadas para el asistente; se respondió con el motor estructurado local.',
+        motivoFallbackSanitizado:
+          'Sin proveedores de IA externos activos autorizados para el asistente.',
       };
     }
 
@@ -273,6 +279,8 @@ export class OrquestadorProveedoresIaService {
 
     const traza: PasoTrazaFailoverIa[] = [];
     let huboFailover = false;
+    const prioridadInicialIntentada = ordenadas[0]?.config.prioridad ?? 1;
+    let ultimoTipoErrorSanitizado: TipoErrorProveedorIa | 'cooldown' | 'presupuesto' | null = null;
     const ahoraMs = Date.now();
 
     for (let idx = 0; idx < ordenadas.length; idx++) {
@@ -281,6 +289,7 @@ export class OrquestadorProveedoresIaService {
 
       // 1) Evaluar estado de salud y ventana de enfriamiento
       if (cfg.estadoSalud === 'credencial_invalida' || cfg.estadoSalud === 'deshabilitado') {
+        ultimoTipoErrorSanitizado = ultimoTipoErrorSanitizado || 'credencial_invalida';
         traza.push({
           configuracionId: cfg.id,
           alias: cfg.alias,
@@ -304,6 +313,9 @@ export class OrquestadorProveedoresIaService {
         const expiraMs = cfg.enfriamientoHastaIso ? new Date(cfg.enfriamientoHastaIso).getTime() : 0;
         if (expiraMs > ahoraMs) {
           const restSeg = Math.ceil((expiraMs - ahoraMs) / 1000);
+          ultimoTipoErrorSanitizado =
+            ultimoTipoErrorSanitizado ||
+            (cfg.estadoSalud === 'cuota_agotada_confirmada' ? 'cuota_agotada' : 'cooldown');
           traza.push({
             configuracionId: cfg.id,
             alias: cfg.alias,
@@ -335,6 +347,7 @@ export class OrquestadorProveedoresIaService {
       });
 
       if (!reserva.reservado) {
+        ultimoTipoErrorSanitizado = ultimoTipoErrorSanitizado || 'presupuesto';
         this.integracionesIa.actualizarRuntimeConfig(contexto.organizacionId, cfg.id, {
           estadoSalud: 'presupuesto_local_alcanzado',
           ultimoError: reserva.motivo,
@@ -386,17 +399,22 @@ export class OrquestadorProveedoresIaService {
         });
       }
 
-      // 3) Construir lista de modelos a probar en esta credencial (principal + alternos no deshabilitados)
+      // 3) Construir lista de modelos de texto/chat a probar en esta credencial (principal + alternos no deshabilitados)
       const deshabilitados = new Set(cfg.modelosDeshabilitados || []);
       const candidatosModelos = [
         cfg.modeloPrincipal,
         ...(cfg.modelosAlternativos || []),
       ]
-        .filter((m): m is string => Boolean(m && m.trim() && !deshabilitados.has(m)))
+        .filter(
+          (m): m is string =>
+            Boolean(m && m.trim() && !deshabilitados.has(m) && !m.toLowerCase().includes('-tts')),
+        )
         .filter((m, pos, arr) => arr.indexOf(m) === pos);
 
       if (candidatosModelos.length === 0 && cfg.modelosDisponibles.length > 0) {
-        const altCatalogo = cfg.modelosDisponibles.find((m) => m.soportaTexto && !deshabilitados.has(m.id));
+        const altCatalogo = cfg.modelosDisponibles.find(
+          (m) => m.soportaTexto !== false && !deshabilitados.has(m.id) && !m.id.toLowerCase().includes('-tts'),
+        );
         if (altCatalogo) candidatosModelos.push(altCatalogo.id);
       }
 
@@ -464,9 +482,12 @@ export class OrquestadorProveedoresIaService {
               ok: true,
               usarModoDeterministico: false,
               proveedor: cfg.proveedor,
+              nombreProveedor: adaptador.nombreMostrar,
               configuracionId: cfg.id,
               aliasConfiguracion: cfg.alias,
               modeloUtilizado: resChat.modeloUtilizado,
+              prioridadUtilizada: cfg.prioridad,
+              prioridadInicialIntentada,
               texto: resChat.texto,
               tokensEntrada: resChat.tokensEntrada,
               tokensSalida: resChat.tokensSalida,
@@ -482,8 +503,9 @@ export class OrquestadorProveedoresIaService {
             tipoError: 'servicio_indisponible' as TipoErrorProveedorIa,
             mensaje: 'Error no especificado del proveedor.',
           };
+          ultimoTipoErrorSanitizado = errInfo.tipoError;
 
-          // 4a) Error lógico de la petición (HTTP 400): NO realizar failover inútil entre credenciales
+          // 4a) Error lógico de la petición (HTTP 400 genérico): registrar fallo real sin falsificar estado "disponible" y permitir failover si hay otro proveedor
           if (errInfo.tipoError === 'solicitud_invalida') {
             await this.integracionesIa.registrarResultadoRuntime(contexto, cfg.id, {
               exito: false,
@@ -492,8 +514,9 @@ export class OrquestadorProveedoresIaService {
               tokensSalida: 0,
               modelo: modeloId,
               funcionalidad,
-              nuevoEstadoSalud: 'disponible',
+              nuevoEstadoSalud: 'error_conexion',
               mensajeError: errInfo.mensaje,
+              esFailover: idx < ordenadas.length - 1,
             });
             traza.push({
               configuracionId: cfg.id,
@@ -501,10 +524,15 @@ export class OrquestadorProveedoresIaService {
               proveedor: cfg.proveedor,
               modelo: modeloId,
               prioridad: cfg.prioridad,
-              resultado: 'error_solicitud',
-              motivo: `Error lógico de solicitud (no aplica failover): ${errInfo.mensaje}`,
+              resultado: idx < ordenadas.length - 1 ? 'failover' : 'error_solicitud',
+              motivo: `Error de solicitud en proveedor (${errInfo.mensaje})`,
               latenciaMs: resChat.latenciaMs,
             });
+            if (idx < ordenadas.length - 1) {
+              huboFailover = true;
+              falloCredencialParaContinuar = true;
+              break;
+            }
             return {
               ok: false,
               usarModoDeterministico: true,
@@ -516,6 +544,8 @@ export class OrquestadorProveedoresIaService {
               huboRecuperacion: false,
               trazaFailover: traza,
               motivoFallback: errInfo.mensaje,
+              motivoFallbackSanitizado:
+                'El proveedor IA configurado rechazó la solicitud; se respondió mediante consulta local.',
             };
           }
 
@@ -610,6 +640,17 @@ export class OrquestadorProveedoresIaService {
       entidadClave: { intentos: traza.length },
     });
 
+    const motivoFallbackSanitizado =
+      ultimoTipoErrorSanitizado === 'cuota_agotada'
+        ? 'Proveedor IA con cuota o créditos agotados; se respondió mediante consulta local.'
+        : ultimoTipoErrorSanitizado === 'credencial_invalida'
+          ? 'Credencial IA inválida o rechazada; se respondió mediante consulta local.'
+          : ultimoTipoErrorSanitizado === 'limite_temporal' || ultimoTipoErrorSanitizado === 'cooldown'
+            ? 'Proveedor IA en enfriamiento por límite temporal; se respondió mediante consulta local.'
+            : ultimoTipoErrorSanitizado === 'presupuesto'
+              ? 'Límite operativo local alcanzado; se respondió mediante consulta local.'
+              : 'Proveedores IA temporalmente no disponibles; se respondió mediante consulta local.';
+
     return {
       ok: false,
       usarModoDeterministico: true,
@@ -621,7 +662,8 @@ export class OrquestadorProveedoresIaService {
       huboRecuperacion: false,
       trazaFailover: traza,
       motivoFallback:
-        'Todas las credenciales habilitadas presentaron indisponibilidad o límite temporal; se usó el motor estructurado local.',
+        'Todas las credenciales habilitadas presentaron indisponibilidad, cuota agotada o límite temporal; se usó el motor estructurado local.',
+      motivoFallbackSanitizado,
     };
   }
 }

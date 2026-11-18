@@ -22,6 +22,7 @@ import { RolesGuard } from '@modulos/autenticacion/infraestructura/roles.guard';
 import { ContextoUsuario } from '@compartido/tipos/comunes';
 import {
   AsistenteLogisticoService,
+  ContextoConversacionAsistenteDto,
   ContextoEspacialAsistenteDto,
 } from './asistente-logistico.service';
 
@@ -63,12 +64,81 @@ export class ContextoEspacialBodyDto implements ContextoEspacialAsistenteDto {
   numeroIngreso?: string;
 }
 
+export class DimensionesContextoBodyDto {
+  @IsOptional()
+  @IsNumber()
+  anchoM?: number;
+
+  @IsOptional()
+  @IsNumber()
+  largoM?: number;
+
+  @IsOptional()
+  @IsNumber()
+  areaM2?: number;
+
+  @IsOptional()
+  @IsNumber()
+  cantidadCeldas?: number;
+}
+
+export class ContextoConversacionBodyDto implements ContextoConversacionAsistenteDto {
+  @IsOptional()
+  @IsString()
+  ultimoAlmacenId?: string;
+
+  @IsOptional()
+  @IsString()
+  ultimoAlmacenCodigo?: string;
+
+  @IsOptional()
+  @IsString()
+  ultimoAlmacenNombre?: string;
+
+  @IsOptional()
+  @IsNumber()
+  ultimoPisoNumero?: number;
+
+  @IsOptional()
+  @IsString()
+  ultimaZonaId?: string;
+
+  @IsOptional()
+  @IsString()
+  ultimaZonaNombre?: string;
+
+  @IsOptional()
+  @IsString()
+  ultimoIngresoCodigo?: string;
+
+  @IsOptional()
+  @IsString()
+  ultimoMovimientoId?: string;
+
+  @IsOptional()
+  @IsString()
+  ultimoExpedienteId?: string;
+
+  @IsOptional()
+  @IsString()
+  ultimoClienteNombre?: string;
+
+  @IsOptional()
+  @IsString()
+  ultimaIntencion?: string;
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => DimensionesContextoBodyDto)
+  ultimasDimensiones?: DimensionesContextoBodyDto;
+}
+
 export class MensajeHistorialBodyDto {
   @IsIn(['user', 'assistant'])
   role!: 'user' | 'assistant';
 
   @IsString()
-  @MaxLength(1500)
+  @MaxLength(4000)
   content!: string;
 }
 
@@ -81,6 +151,11 @@ export class ConsultarAsistenteLogisticoDto {
   @ValidateNested()
   @Type(() => ContextoEspacialBodyDto)
   contextoEspacial?: ContextoEspacialBodyDto;
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => ContextoConversacionBodyDto)
+  contextoConversacion?: ContextoConversacionBodyDto;
 
   @IsOptional()
   @IsBoolean()
@@ -113,6 +188,7 @@ export class AsistenteLogisticoController {
     return this.asistente.consultar(contexto, {
       consulta: dto.consulta,
       contextoEspacial: dto.contextoEspacial,
+      contextoConversacion: dto.contextoConversacion,
       preferirModoLocal: dto.preferirModoLocal,
       historialReciente: dto.historialReciente,
     });

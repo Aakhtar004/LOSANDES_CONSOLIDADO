@@ -124,6 +124,9 @@ export interface EstadoConfiguracionProveedorIaDto {
   modeloSeleccionado: string | null;
   modelosDisponibles: ModeloIaDisponible[];
   estadoConexion: 'sin_configurar' | 'configurado' | 'validado' | 'error';
+  estadoSalud?: EstadoSaludCredencialIa;
+  prioridadPrincipal?: number | null;
+  funcionesAutorizadas?: FuncionalidadIa[];
   ultimoMensajeValidacion: string | null;
   fechaUltimaValidacion: string | null;
   versionFila: number;
@@ -150,16 +153,17 @@ const NOTA_SALDO_NO_DISPONIBLE = 'Saldo externo no disponible para consulta auto
 
 @Injectable()
 export class IntegracionesIaService {
-  // Overlay runtime en memoria para reflejar métricas/salud incluso cuando quien invoca el chatbot es un Operador sin RLS de escritura en configuraciones_ia_organizacion
+  // Overlay runtime en memoria para reflejar métricas/salud cuando quien invoca el chatbot es un Operador sin RLS de escritura en configuraciones_ia_organizacion
   private readonly runtimeConfigPorOrg = new Map<string, Map<string, Partial<ConfiguracionCredencialIaDto>>>();
   private readonly runtimeEventosPorOrg = new Map<string, EventoAuditoriaIaDto[]>();
+  private readonly runtimeDirtyOrg = new Set<string>();
   private readonly alertasEmitidasTs = new Map<string, number>();
 
   constructor(
     private readonly db: ContextoTransaccionalService,
     private readonly dbRaw: DatabaseProvider,
     private readonly catalogo: CatalogoAdaptadoresIaService,
-  ) {}
+  ) { }
 
   esAdministradorIa(contexto: ContextoUsuario): boolean {
     const roles = (contexto.roles || []).map((r) => r.toLowerCase());
@@ -268,16 +272,16 @@ export class IntegracionesIaService {
       prioridad: proveedor === 'google' ? 1 : proveedor === 'openai' ? 2 : 3,
       habilitado: Boolean(row.habilitado),
       autorizadoDatosEmpresariales: Boolean(row.habilitado),
-      funcionesAutorizadas: ['extraccion_m06'],
+      funcionesAutorizadas: ['chatbot', 'extraccion_m06'],
       estadoConexion: row.estado_conexion || 'configurado',
       estadoSalud:
         !row.habilitado
           ? 'deshabilitado'
           : row.estado_conexion === 'error'
-          ? 'error_conexion'
-          : row.estado_conexion === 'validado'
-          ? 'disponible'
-          : 'validacion_pendiente',
+            ? 'error_conexion'
+            : row.estado_conexion === 'validado'
+              ? 'disponible'
+              : 'validacion_pendiente',
       ultimoMensajeValidacion: row.ultimo_mensaje_validacion || null,
       ultimoError: row.estado_conexion === 'error' ? row.ultimo_mensaje_validacion || 'Error de conexión' : null,
       fechaUltimaValidacion: row.fecha_ultima_validacion ? new Date(row.fecha_ultima_validacion).toISOString() : null,
@@ -411,6 +415,9 @@ export class IntegracionesIaService {
             modeloSeleccionado: principalM06?.modeloPrincipal || row.modelo_seleccionado || null,
             modelosDisponibles: meta.modelosCatalogo,
             estadoConexion: principalM06?.estadoConexion || row.estado_conexion || 'sin_configurar',
+            estadoSalud: principalM06?.estadoSalud || (Boolean(row.habilitado) ? 'disponible' : 'deshabilitado'),
+            prioridadPrincipal: principalM06?.prioridad ?? null,
+            funcionesAutorizadas: principalM06?.funcionesAutorizadas || ['chatbot', 'extraccion_m06'],
             ultimoMensajeValidacion: esAdmin
               ? principalM06?.ultimoMensajeValidacion || row.ultimo_mensaje_validacion || null
               : null,
@@ -440,6 +447,66 @@ export class IntegracionesIaService {
   // CENTRO ADMINISTRATIVO MULTI-IA (EXCLUSIVO ADMINISTRADOR)
   // ============================================================================
 
+  private async sincronizarRuntimePendienteAdmin(contexto: ContextoUsuario) {
+    if (!this.runtimeDirtyOrg.has(contexto.organizacionId)) return;
+    const mapOrg = this.runtimeConfigPorOrg.get(contexto.organizacionId);
+    const runtimeEv = this.runtimeEventosPorOrg.get(contexto.organizacionId) || [];
+    if ((!mapOrg || mapOrg.size === 0) && runtimeEv.length === 0) {
+      this.runtimeDirtyOrg.delete(contexto.organizacionId);
+      return;
+    }
+
+    try {
+      await this.db.ejecutarEnTransaccion(contexto, async (cliente) => {
+        const res = await cliente.query(
+          `SELECT * FROM operacion.configuraciones_ia_organizacion WHERE organizacion_id = $1 FOR UPDATE`,
+          [contexto.organizacionId],
+        );
+        for (const row of res.rows) {
+          const meta = this.extraerMetadatosFila(row);
+          let huboCambio = false;
+          for (let i = 0; i < meta.configuraciones.length; i++) {
+            const c = meta.configuraciones[i];
+            const patch = mapOrg?.get(c.id);
+            if (patch) {
+              meta.configuraciones[i] = {
+                ...c,
+                ...patch,
+                consumo: patch.consumo ? { ...c.consumo, ...patch.consumo } : c.consumo,
+              };
+              huboCambio = true;
+            }
+          }
+          const evProv = runtimeEv.filter((e) => !e.proveedor || e.proveedor === row.proveedor);
+          if (evProv.length > 0) {
+            huboCambio = true;
+          }
+          if (huboCambio) {
+            await this.persistirCambioEnProveedor(
+              cliente,
+              contexto,
+              row.proveedor as CodigoProveedorIa,
+              row,
+              (m) => {
+                m.configuraciones = meta.configuraciones;
+                if (evProv.length > 0) {
+                  const mapa = new Map<string, EventoAuditoriaIaDto>();
+                  for (const ev of [...evProv, ...m.eventosAuditoria]) mapa.set(ev.id, ev);
+                  m.eventosAuditoria = Array.from(mapa.values())
+                    .sort((a, b) => b.fechaIso.localeCompare(a.fechaIso))
+                    .slice(0, 120);
+                }
+              },
+            );
+          }
+        }
+      });
+      this.runtimeDirtyOrg.delete(contexto.organizacionId);
+    } catch {
+      // Conservar runtime hasta siguiente intento
+    }
+  }
+
   async listarCredencialesAdministrativas(
     contexto: ContextoUsuario,
   ): Promise<{
@@ -447,6 +514,7 @@ export class IntegracionesIaService {
     eventosAuditoria: EventoAuditoriaIaDto[];
   }> {
     this.verificarPermisoAdministracion(contexto);
+    await this.sincronizarRuntimePendienteAdmin(contexto);
     return this.db.ejecutarConsultaSegura(contexto, async (cliente) => {
       const res = await cliente.query(
         `SELECT * FROM operacion.configuraciones_ia_organizacion WHERE organizacion_id = $1`,
@@ -573,10 +641,10 @@ export class IntegracionesIaService {
           val.clasificacionValidacion === 'credencial_invalida' || val.clasificacionValidacion === 'sin_permisos'
             ? 'credencial_invalida'
             : val.clasificacionValidacion === 'cuota_agotada'
-            ? 'cuota_agotada_confirmada'
-            : val.clasificacionValidacion === 'limite_temporal'
-            ? 'limite_temporal_alcanzado'
-            : 'error_conexion';
+              ? 'cuota_agotada_confirmada'
+              : val.clasificacionValidacion === 'limite_temporal'
+                ? 'limite_temporal_alcanzado'
+                : 'error_conexion';
       }
     }
 
@@ -815,10 +883,10 @@ export class IntegracionesIaService {
             val.clasificacionValidacion === 'credencial_invalida'
               ? 'credencial_invalida'
               : val.clasificacionValidacion === 'cuota_agotada'
-              ? 'cuota_agotada_confirmada'
-              : val.clasificacionValidacion === 'limite_temporal'
-              ? 'limite_temporal_alcanzado'
-              : 'error_conexion';
+                ? 'cuota_agotada_confirmada'
+                : val.clasificacionValidacion === 'limite_temporal'
+                  ? 'limite_temporal_alcanzado'
+                  : 'error_conexion';
         }
       }
 
@@ -865,12 +933,12 @@ export class IntegracionesIaService {
         dto.apiKey
           ? 'ACTUALIZACION_CREDENCIAL'
           : dto.habilitado !== undefined && dto.habilitado !== actual.habilitado
-          ? dto.habilitado
-            ? 'ACTIVACION_CREDENCIAL'
-            : 'DESACTIVACION_CREDENCIAL'
-          : dto.limites
-          ? 'CAMBIO_LIMITE'
-          : 'CAMBIO_MODELO';
+            ? dto.habilitado
+              ? 'ACTIVACION_CREDENCIAL'
+              : 'DESACTIVACION_CREDENCIAL'
+            : dto.limites
+              ? 'CAMBIO_LIMITE'
+              : 'CAMBIO_MODELO';
 
       const evento: EventoAuditoriaIaDto = {
         id: crypto.randomUUID(),
@@ -1061,12 +1129,12 @@ export class IntegracionesIaService {
             check.tipoError === 'credencial_invalida'
               ? 'credencial_invalida'
               : check.tipoError === 'cuota_agotada'
-              ? 'cuota_agotada_confirmada'
-              : check.tipoError === 'limite_temporal'
-              ? 'limite_temporal_alcanzado'
-              : check.tipoError === 'modelo_incompatible'
-              ? 'modelo_incompatible'
-              : 'error_conexion';
+                ? 'cuota_agotada_confirmada'
+                : check.tipoError === 'limite_temporal'
+                  ? 'limite_temporal_alcanzado'
+                  : check.tipoError === 'modelo_incompatible'
+                    ? 'modelo_incompatible'
+                    : 'error_conexion';
         }
       } else {
         const val = await adaptador.validarCredencialYListarModelos(apiKey);
@@ -1080,10 +1148,10 @@ export class IntegracionesIaService {
             val.clasificacionValidacion === 'credencial_invalida'
               ? 'credencial_invalida'
               : val.clasificacionValidacion === 'cuota_agotada'
-              ? 'cuota_agotada_confirmada'
-              : val.clasificacionValidacion === 'limite_temporal'
-              ? 'limite_temporal_alcanzado'
-              : 'error_conexion';
+                ? 'cuota_agotada_confirmada'
+                : val.clasificacionValidacion === 'limite_temporal'
+                  ? 'limite_temporal_alcanzado'
+                  : 'error_conexion';
         }
       }
 
@@ -1293,11 +1361,13 @@ export class IntegracionesIaService {
           modelosDisponibles = [];
           modeloSeleccionado = null;
           estadoSalud =
-            val.clasificacionValidacion === 'credencial_invalida'
+            val.clasificacionValidacion === 'credencial_invalida' || val.clasificacionValidacion === 'sin_permisos'
               ? 'credencial_invalida'
               : val.clasificacionValidacion === 'cuota_agotada'
-              ? 'cuota_agotada_confirmada'
-              : 'error_conexion';
+                ? 'cuota_agotada_confirmada'
+                : val.clasificacionValidacion === 'limite_temporal'
+                  ? 'limite_temporal_alcanzado'
+                  : 'error_conexion';
         }
       }
 
@@ -1314,9 +1384,11 @@ export class IntegracionesIaService {
       const habilitadoFinal =
         dto.habilitado !== undefined
           ? Boolean(dto.habilitado)
-          : principal
-          ? Boolean(principal.habilitado)
-          : Boolean(tieneCredencial && estadoConexion === 'validado');
+          : Boolean(dto.apiKey?.trim() && estadoConexion === 'validado')
+            ? true
+            : principal
+              ? Boolean(principal.habilitado)
+              : Boolean(tieneCredencial && estadoConexion === 'validado');
 
       if (!habilitadoFinal) {
         estadoSalud = 'deshabilitado';
@@ -1367,6 +1439,9 @@ export class IntegracionesIaService {
           versionFila: 1,
         };
       } else if (principal) {
+        const funcionesUnificadas: FuncionalidadIa[] = Array.from(
+          new Set<FuncionalidadIa>([...(principal.funcionesAutorizadas || []), 'extraccion_m06', 'chatbot']),
+        );
         principal = {
           ...principal,
           mascaraVisible: nuevoCifrado ? nuevoCifrado.mascaraVisible : principal.mascaraVisible,
@@ -1375,16 +1450,35 @@ export class IntegracionesIaService {
           fechaCatalogoModelos: fechaUltimaValidacion || principal.fechaCatalogoModelos,
           habilitado: habilitadoFinal,
           autorizadoDatosEmpresariales: habilitadoFinal ? true : principal.autorizadoDatosEmpresariales,
+          funcionesAutorizadas: funcionesUnificadas,
           estadoConexion,
           estadoSalud,
           ultimoMensajeValidacion,
           ultimoError: estadoConexion === 'error' ? ultimoMensajeValidacion : null,
           fechaUltimaValidacion,
+          enfriamientoHastaIso: estadoSalud === 'disponible' ? null : principal.enfriamientoHastaIso,
           fechaModificacion: ahoraIso,
           administradorResponsableId: contexto.usuarioId,
           administradorResponsableNombre: contexto.nombreCompleto || contexto.correo,
         };
       }
+
+      const evConfig: EventoAuditoriaIaDto = {
+        id: crypto.randomUUID(),
+        fechaIso: ahoraIso,
+        categoria: 'administrativo',
+        tipoEvento: dto.validarAlGuardar ? 'VALIDACION_CREDENCIAL' : 'CONFIGURACION_PROVEEDOR',
+        configuracionId: principal?.id,
+        aliasConfiguracion: principal?.alias,
+        proveedor,
+        modelo: modeloSeleccionado || undefined,
+        actorId: contexto.usuarioId,
+        actorNombre: contexto.nombreCompleto || contexto.correo,
+        resultado: estadoConexion === 'error' ? 'fallido' : 'exitoso',
+        detalle:
+          ultimoMensajeValidacion ||
+          `Configuración rápida de ${adaptador.nombreMostrar} actualizada (habilitado=${habilitadoFinal}).`,
+      };
 
       await this.persistirCambioEnProveedor(
         cliente,
@@ -1403,6 +1497,7 @@ export class IntegracionesIaService {
           if (modelosDisponibles.length > 0) {
             m.modelosCatalogo = modelosDisponibles;
           }
+          m.eventosAuditoria = [evConfig, ...m.eventosAuditoria].slice(0, 120);
         },
       );
       if (principal) this.limpiarRuntimeConfig(contexto.organizacionId, principal.id);
@@ -1472,21 +1567,47 @@ export class IntegracionesIaService {
       );
 
       const resultado = await adaptador.verificarDisponibilidadModelo(apiKey, modeloEvaluar);
+      const saludProbe: EstadoSaludCredencialIa = resultado.disponible
+        ? cfg.habilitado
+          ? 'disponible'
+          : 'deshabilitado'
+        : resultado.tipoError === 'credencial_invalida'
+          ? 'credencial_invalida'
+          : resultado.tipoError === 'cuota_agotada'
+            ? 'cuota_agotada_confirmada'
+            : resultado.tipoError === 'limite_temporal'
+              ? 'limite_temporal_alcanzado'
+              : resultado.tipoError === 'modelo_incompatible'
+                ? 'modelo_incompatible'
+                : 'error_conexion';
+      const evProbe: EventoAuditoriaIaDto = {
+        id: crypto.randomUUID(),
+        fechaIso: new Date().toISOString(),
+        categoria: 'administrativo',
+        tipoEvento: 'PRUEBA_CONEXION',
+        configuracionId: cfg.id,
+        aliasConfiguracion: cfg.alias,
+        proveedor,
+        modelo: modeloEvaluar,
+        actorId: contexto.usuarioId,
+        actorNombre: contexto.nombreCompleto || contexto.correo,
+        resultado: resultado.disponible ? 'exitoso' : 'fallido',
+        detalle: resultado.mensaje,
+      };
       await this.persistirCambioEnProveedor(cliente, contexto, proveedor, row, (m) => {
         if (m.configuraciones[0]) {
           m.configuraciones[0] = {
             ...m.configuraciones[0],
             estadoConexion: resultado.disponible ? 'validado' : 'error',
-            estadoSalud: resultado.disponible
-              ? m.configuraciones[0].habilitado
-                ? 'disponible'
-                : 'deshabilitado'
-              : 'modelo_incompatible',
+            estadoSalud: saludProbe,
             ultimoMensajeValidacion: resultado.mensaje,
+            ultimoError: resultado.disponible ? null : resultado.mensaje,
             fechaUltimaValidacion: new Date().toISOString(),
           };
         }
+        m.eventosAuditoria = [evProbe, ...m.eventosAuditoria].slice(0, 120);
       });
+      this.limpiarRuntimeConfig(contexto.organizacionId, cfg.id);
 
       return {
         disponible: resultado.disponible,
@@ -1798,10 +1919,12 @@ export class IntegracionesIaService {
       tipoEvento: datos.esRecuperacion
         ? 'RECUPERACION_PROVEEDOR'
         : datos.esFailover
-        ? 'FAILOVER_PROVEEDOR'
-        : datos.exito
-        ? 'EJECUCION_EXITOSA'
-        : 'ERROR_PROVEEDOR',
+          ? 'FAILOVER_PROVEEDOR'
+          : datos.exito
+            ? datos.funcionalidad === 'chatbot'
+              ? 'CONSULTA_CHATBOT'
+              : 'EXTRACCION_M06'
+            : 'ERROR_PROVEEDOR',
       configuracionId: cfgActual.id,
       aliasConfiguracion: cfgActual.alias,
       proveedor: cfgActual.proveedor,
@@ -1811,17 +1934,17 @@ export class IntegracionesIaService {
       resultado: datos.esRecuperacion
         ? 'recuperado'
         : datos.esFailover
-        ? 'failover'
-        : datos.exito
-        ? 'exitoso'
-        : 'fallido',
+          ? 'failover'
+          : datos.exito
+            ? 'exitoso'
+            : 'fallido',
       latenciaMs: datos.latenciaMs,
       tokensEntrada: datos.tokensEntrada,
       tokensSalida: datos.tokensSalida,
       costoEstimadoUsd: datos.costoEstimadoUsd,
       detalle: datos.exito
-        ? `Consulta ${datos.funcionalidad} atendida por «${cfgActual.alias}» (${datos.modelo}) en ${datos.latenciaMs} ms.`
-        : `Fallo en «${cfgActual.alias}» (${datos.modelo}): ${datos.mensajeError || 'Error'}`,
+        ? `${datos.funcionalidad === 'chatbot' ? 'Consulta conversacional' : 'Extracción documental M06'} atendida por «${cfgActual.alias}» (${datos.modelo}) en ${datos.latenciaMs} ms.`
+        : `Fallo (${datos.funcionalidad}) en «${cfgActual.alias}» (${datos.modelo}): ${datos.mensajeError || 'Error'}`,
     };
     this.registrarEventoRuntime(contexto.organizacionId, evento);
 
@@ -1857,8 +1980,10 @@ export class IntegracionesIaService {
           }
         });
       } catch {
-        // Conservado en runtime de forma segura
+        this.runtimeDirtyOrg.add(contexto.organizacionId);
       }
+    } else {
+      this.runtimeDirtyOrg.add(contexto.organizacionId);
     }
   }
 

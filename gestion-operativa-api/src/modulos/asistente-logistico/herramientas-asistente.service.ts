@@ -470,23 +470,30 @@ export class HerramientasAsistenteService {
   async obtenerCapacidadPiso(
     contexto: ContextoUsuario,
     params: { almacenCodigoOId?: string; numeroPiso?: number; nivelEdificioId?: string },
-  ): Promise<{ almacenCodigo: string; almacenNombre: string; almacenId: string; piso: MetricasPisoEspacialDto | null }> {
+  ): Promise<{
+    almacenCodigo: string;
+    almacenNombre: string;
+    almacenId: string;
+    piso: MetricasPisoEspacialDto | null;
+    pisosDisponibles: Array<{ pisoNumero: number; nombre: string }>;
+  }> {
     this.asegurarPermisoModulo(contexto, 'M03');
     const target = await this.resolverAlmacenTarget(contexto, params.almacenCodigoOId);
     if (!target) {
-      return { almacenCodigo: '', almacenNombre: '', almacenId: '', piso: null };
+      return { almacenCodigo: '', almacenNombre: '', almacenId: '', piso: null, pisosDisponibles: [] };
     }
-    const filtro = params.nivelEdificioId || (params.numeroPiso ? String(params.numeroPiso) : undefined);
-    const met = await this.inteligenciaEspacial.calcularMetricasAlmacen(contexto, target.id, filtro);
-    const piso =
-      met.pisos.find((p) => (params.numeroPiso ? p.pisoNumero === params.numeroPiso : true)) ||
-      met.pisos[0] ||
-      null;
+    const met = await this.inteligenciaEspacial.calcularMetricasAlmacen(contexto, target.id);
+    const piso = params.nivelEdificioId
+      ? met.pisos.find((p) => p.nivelEdificioId === params.nivelEdificioId) || null
+      : params.numeroPiso !== undefined
+        ? met.pisos.find((p) => p.pisoNumero === params.numeroPiso) || null
+        : met.pisos[0] || null;
     return {
       almacenId: target.id,
       almacenCodigo: target.codigo,
       almacenNombre: target.nombre,
       piso,
+      pisosDisponibles: met.pisos.map((p) => ({ pisoNumero: p.pisoNumero, nombre: p.nombre })),
     };
   }
 

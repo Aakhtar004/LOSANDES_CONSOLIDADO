@@ -517,7 +517,6 @@ export default function LayoutSistema({ children }: { children: React.ReactNode 
 
           {/* Acciones de Cabecera */}
           <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
-            <AsistenteLogisticoDrawer />
             {/* Selector de Tema */}
             <button
               type="button"
@@ -659,6 +658,9 @@ export default function LayoutSistema({ children }: { children: React.ReactNode 
           {children}
         </main>
       </div>
+
+      {/* Asistente Flotante Global V09 (montado una sola vez en todo el shell autenticado, fuera de cabecera) */}
+      <AsistenteLogisticoDrawer />
     </div>
   );
 }

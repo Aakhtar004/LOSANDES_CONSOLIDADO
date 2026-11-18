@@ -102,6 +102,7 @@ export interface ProveedorExtraccionIA {
   verificarDisponibilidadModelo(
     apiKey: string,
     modeloId: string,
+    soloCatalogo?: boolean,
   ): Promise<{ disponible: boolean; mensaje: string; tipoError?: TipoErrorProveedorIa }>;
   extraerInformacionGeneralIngreso(
     apiKey: string,
@@ -335,6 +336,14 @@ function clasificarErrorHttpProveedor(
   const textoError = JSON.stringify(data || {}).toLowerCase();
   const codigoInterno = data?.error?.code || data?.error?.type || `HTTP_${statusCode}`;
 
+  if (statusCode === 402) {
+    return {
+      tipoError: 'cuota_agotada',
+      httpStatus: 402,
+      codigoError: String(codigoInterno),
+      mensaje: `Créditos o saldo prepago agotados en la cuenta de ${proveedor.toUpperCase()} (HTTP 402 · RESOURCE_EXHAUSTED). Verifique su plan o facturación en la consola del proveedor.`,
+    };
+  }
   if (statusCode === 401) {
     return {
       tipoError: 'credencial_invalida',
@@ -344,6 +353,19 @@ function clasificarErrorHttpProveedor(
     };
   }
   if (statusCode === 403) {
+    if (
+      textoError.includes('prepayment credits') ||
+      textoError.includes('credits are depleted') ||
+      textoError.includes('billing') ||
+      textoError.includes('insufficient_quota')
+    ) {
+      return {
+        tipoError: 'cuota_agotada',
+        httpStatus: statusCode,
+        codigoError: String(codigoInterno),
+        mensaje: `Créditos o cuota agotados en ${proveedor.toUpperCase()} (HTTP ${statusCode}). Verifique la facturación de su cuenta.`,
+      };
+    }
     if (textoError.includes('api key') || textoError.includes('invalid') || textoError.includes('unauthenticated')) {
       return {
         tipoError: 'credencial_invalida',
@@ -362,6 +384,8 @@ function clasificarErrorHttpProveedor(
   if (statusCode === 429) {
     const esCuotaAgotada =
       textoError.includes('insufficient_quota') ||
+      textoError.includes('prepayment credits') ||
+      textoError.includes('credits are depleted') ||
       textoError.includes('billing') ||
       textoError.includes('credit balance') ||
       textoError.includes('exceeded your current quota') ||
@@ -371,7 +395,7 @@ function clasificarErrorHttpProveedor(
         tipoError: 'cuota_agotada',
         httpStatus: 429,
         codigoError: String(codigoInterno),
-        mensaje: `Cuota o saldo de cuenta agotado en ${proveedor.toUpperCase()} (HTTP 429).`,
+        mensaje: `Cuota o saldo de cuenta agotado en ${proveedor.toUpperCase()} (HTTP 429 · RESOURCE_EXHAUSTED).`,
       };
     }
     return {
@@ -382,12 +406,33 @@ function clasificarErrorHttpProveedor(
       mensaje: `Límite temporal de solicitudes (rate limit) en ${proveedor.toUpperCase()} (HTTP 429).`,
     };
   }
-  if (statusCode === 404 || (statusCode === 400 && textoError.includes('model'))) {
+  if (
+    statusCode === 404 ||
+    (statusCode === 400 &&
+      (textoError.includes('model') ||
+        textoError.includes('modality') ||
+        textoError.includes('not supported') ||
+        textoError.includes('audio')))
+  ) {
     return {
       tipoError: 'modelo_incompatible',
       httpStatus: statusCode,
       codigoError: String(codigoInterno),
-      mensaje: `El modelo seleccionado no está disponible o fue retirado en ${proveedor.toUpperCase()} (HTTP ${statusCode}).`,
+      mensaje: `El modelo seleccionado no está disponible o no soporta chat estructurado en ${proveedor.toUpperCase()} (HTTP ${statusCode}).`,
+    };
+  }
+  if (
+    statusCode === 400 &&
+    (textoError.includes('resource_exhausted') ||
+      textoError.includes('prepayment credits') ||
+      textoError.includes('credits are depleted') ||
+      textoError.includes('billing'))
+  ) {
+    return {
+      tipoError: 'cuota_agotada',
+      httpStatus: statusCode,
+      codigoError: String(codigoInterno),
+      mensaje: `Créditos o cuota agotados en ${proveedor.toUpperCase()} (HTTP ${statusCode}).`,
     };
   }
   if (statusCode >= 500) {
@@ -638,16 +683,40 @@ function evaluarSimulacionChatControlada(
   }
 
   if (limpia.startsWith('SIM-VALID-')) {
-    const ultimaUser = [...mensajes].reverse().find((m) => m.role === 'user')?.content || '';
+    const ultimoUser = [...mensajes].reverse().find((m) => m.role === 'user')?.content || '';
     const tokensEstIn = Math.max(20, Math.ceil(mensajes.reduce((acc, m) => acc + m.content.length, 0) / 4));
-    const respuesta = `[${proveedor.toUpperCase()} · ${modeloId}] Resumen verificado basado exclusivamente en datos operativos del sistema: ${ultimaUser.slice(0, 120)}`;
+    let respuesta = '';
+
+    // Extraer el resumen operativo si viene en el prompt estructurado para no inventar ni agregar etiquetas técnicas artificiales
+    const matchResumen = ultimoUser.match(
+      /Resumen verificado[^:]*:\n([\s\S]*?)(?:\n\nDetalle JSON estructurado:|\n\nJSON de soporte:|$)/i,
+    );
+    const matchPregunta = ultimoUser.match(/Pregunta del usuario:\s*([^\n]+)/i);
+    const preguntaOriginal = (matchPregunta?.[1] || ultimoUser).trim();
+    const resumenOperativo = matchResumen?.[1]?.trim();
+
+    if (resumenOperativo) {
+      respuesta = resumenOperativo;
+    } else if (/hola|buenos?\s*d[ií]as|buenas/i.test(preguntaOriginal)) {
+      respuesta =
+        '¡Hola! Soy el Asistente Logístico de Los Andes de América. Puedo ayudarte a localizar ingresos, consultar saldos, revisar expedientes y PDFs en M06, o verificar espacios libres en los almacenes. ¿Qué deseas consultar?';
+    } else if (/ay[uú]dame\s+a\s+(?:encontrar|buscar|localizar|ubicar)|c[oó]mo\s+(?:puedo\s+)?(?:encontrar|buscar|localizar|ubicar)/i.test(preguntaOriginal)) {
+      respuesta =
+        'Con gusto te ayudo a encontrar esa mercancía. Indícame el número de ingreso o código de declaración (por ejemplo `TEST-PW-...`), el nombre del cliente o el producto para ubicarlo en el plano y revisar su expediente.';
+    } else if (/qu[eé]\s+(?:otra\s+)?informaci[oó]n|qu[eé]\s+puedes\s+hacer|ayudarme|c[oó]mo\s+funciona/i.test(preguntaOriginal)) {
+      respuesta =
+        'Puedo ayudarte a localizar mercancías por código o cliente, verificar saldos activos y salidas parciales o completas, abrir expedientes y documentos PDF en M06, consultar la ocupación real de cada piso o zona y buscar espacios continuos libres para estiba. ¿Quieres consultar un ingreso o revisar disponibilidad de espacio?';
+    } else {
+      respuesta = `Consulta procesada con respaldo conversacional sobre los datos verificados de Los Andes de América: ${preguntaOriginal.slice(0, 140)}`;
+    }
+
     return {
       ok: true,
       proveedor,
       modeloUtilizado: modeloId,
       texto: respuesta,
       tokensEntrada: tokensEstIn,
-      tokensSalida: Math.max(15, Math.ceil(respuesta.length / 4)),
+      tokensSalida: Math.max(18, Math.ceil(respuesta.length / 4)),
       latenciaMs: 18,
     };
   }
@@ -718,13 +787,17 @@ class AdaptadorGoogleGemini implements ProveedorExtraccionIA {
       if (res.statusCode >= 200 && res.statusCode < 300 && Array.isArray(res.data?.models)) {
         const modelos: ModeloIaDisponible[] = res.data.models
           .filter((m: any) => {
-            const name: string = m.name || '';
+            const name: string = String(m.name || '').toLowerCase();
             const methods: string[] = m.supportedGenerationMethods || [];
             return (
               name.includes('gemini') &&
               methods.includes('generateContent') &&
               !name.includes('embedding') &&
-              !name.includes('vision-only')
+              !name.includes('vision-only') &&
+              !name.includes('-tts') &&
+              !name.includes('image-generation') &&
+              !name.includes('robotics') &&
+              !name.includes('computer-use')
             );
           })
           .map((m: any) => {
@@ -799,7 +872,7 @@ class AdaptadorGoogleGemini implements ProveedorExtraccionIA {
     }
   }
 
-  async verificarDisponibilidadModelo(apiKey: string, modeloId: string) {
+  async verificarDisponibilidadModelo(apiKey: string, modeloId: string, soloCatalogo = false) {
     if (modeloId.includes('deprecated') || modeloId.includes('retirado')) {
       return {
         disponible: false,
@@ -824,12 +897,40 @@ class AdaptadorGoogleGemini implements ProveedorExtraccionIA {
       };
     }
     const existe = val.modelosDisponibles.some((m) => m.id === modeloId);
+    if (!existe) {
+      return {
+        disponible: false,
+        tipoError: 'modelo_incompatible' as TipoErrorProveedorIa,
+        mensaje: `El modelo «${modeloId}» no figura entre los modelos habilitados para esta credencial.`,
+      };
+    }
+    if (soloCatalogo) {
+      return {
+        disponible: true,
+        mensaje: `El modelo «${modeloId}» figura en el catálogo de Google Gemini.`,
+      };
+    }
+
+    // Sondeo real liviano de generación para verificar que no existan bloqueos de saldo/cuota (ej. HTTP 402/429) ni rechazo del modelo
+    const pruebaGen = await this.generarRespuestaAsistente(
+      apiKey,
+      modeloId,
+      [{ role: 'user', content: 'Responde únicamente OK.' }],
+      { temperatura: 0, maxTokens: 64 },
+    );
+    if (!pruebaGen.ok) {
+      return {
+        disponible: false,
+        tipoError: pruebaGen.errorClasificado?.tipoError || ('servicio_indisponible' as TipoErrorProveedorIa),
+        mensaje:
+          pruebaGen.errorClasificado?.mensaje ||
+          `El modelo «${modeloId}» figura en el catálogo pero rechazó la prueba de generación en Google Gemini.`,
+      };
+    }
+
     return {
-      disponible: existe,
-      tipoError: existe ? undefined : ('modelo_incompatible' as TipoErrorProveedorIa),
-      mensaje: existe
-        ? `El modelo «${modeloId}» se encuentra activo y disponible en Google Gemini.`
-        : `El modelo «${modeloId}» no figura entre los modelos habilitados para esta credencial.`,
+      disponible: true,
+      mensaje: `El modelo «${modeloId}» respondió correctamente y se encuentra activo para chat y extracción en Google Gemini.`,
     };
   }
 
@@ -854,7 +955,7 @@ class AdaptadorGoogleGemini implements ProveedorExtraccionIA {
       };
     }
 
-    const disp = await this.verificarDisponibilidadModelo(apiKey, modeloId);
+    const disp = await this.verificarDisponibilidadModelo(apiKey, modeloId, true);
     if (!disp.disponible) {
       throw new BadRequestException(disp.mensaje);
     }
@@ -920,7 +1021,8 @@ class AdaptadorGoogleGemini implements ProveedorExtraccionIA {
           parts: [{ text: m.content }],
         }));
 
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modeloId)}:generateContent?key=${encodeURIComponent(apiKey.trim())}`;
+      const modelPath = modeloId.replace(/^models\//, '');
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelPath)}:generateContent?key=${encodeURIComponent(apiKey.trim())}`;
       const res = await peticionHttpsJson(url, {
         method: 'POST',
         timeoutMs: 20000,
@@ -936,14 +1038,25 @@ class AdaptadorGoogleGemini implements ProveedorExtraccionIA {
 
       const latenciaMs = Date.now() - inicio;
       if (res.statusCode >= 200 && res.statusCode < 300) {
-        const texto = res.data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+        const parts: any[] = Array.isArray(res.data?.candidates?.[0]?.content?.parts)
+          ? res.data.candidates[0].content.parts
+          : [];
+        const textoPartes = parts
+          .filter((p) => !p?.thought && typeof p?.text === 'string')
+          .map((p) => p.text)
+          .join('');
+        const texto = textoPartes || parts[0]?.text || '';
+        const promptTok = Number(res.data?.usageMetadata?.promptTokenCount || 0);
+        const candTok = Number(res.data?.usageMetadata?.candidatesTokenCount || 0);
+        const thoughtTok = Number(res.data?.usageMetadata?.thoughtsTokenCount || 0);
+        const salidaTok = candTok + thoughtTok;
         return {
           ok: true,
           proveedor: 'google',
-          modeloUtilizado: modeloId,
+          modeloUtilizado: modelPath,
           texto,
-          tokensEntrada: Number(res.data?.usageMetadata?.promptTokenCount || 0),
-          tokensSalida: Number(res.data?.usageMetadata?.candidatesTokenCount || 0),
+          tokensEntrada: promptTok,
+          tokensSalida: salidaTok,
           latenciaMs,
         };
       }
@@ -1122,7 +1235,7 @@ class AdaptadorOpenAI implements ProveedorExtraccionIA {
     }
   }
 
-  async verificarDisponibilidadModelo(apiKey: string, modeloId: string) {
+  async verificarDisponibilidadModelo(apiKey: string, modeloId: string, soloCatalogo = false) {
     if (modeloId.includes('deprecated') || modeloId.includes('retirado')) {
       return {
         disponible: false,
@@ -1133,12 +1246,34 @@ class AdaptadorOpenAI implements ProveedorExtraccionIA {
     const val = await this.validarCredencialYListarModelos(apiKey);
     if (!val.valido) return { disponible: false, mensaje: val.mensaje };
     const existe = val.modelosDisponibles.some((m) => m.id === modeloId);
+    if (!existe) {
+      return {
+        disponible: false,
+        tipoError: 'modelo_incompatible' as TipoErrorProveedorIa,
+        mensaje: `El modelo «${modeloId}» no está habilitado para esta cuenta de OpenAI.`,
+      };
+    }
+    if (soloCatalogo) {
+      return { disponible: true, mensaje: `El modelo «${modeloId}» figura en OpenAI.` };
+    }
+    const pruebaGen = await this.generarRespuestaAsistente(
+      apiKey,
+      modeloId,
+      [{ role: 'user', content: 'Responde únicamente OK.' }],
+      { temperatura: 0, maxTokens: 16 },
+    );
+    if (!pruebaGen.ok) {
+      return {
+        disponible: false,
+        tipoError: pruebaGen.errorClasificado?.tipoError || ('servicio_indisponible' as TipoErrorProveedorIa),
+        mensaje:
+          pruebaGen.errorClasificado?.mensaje ||
+          `El modelo «${modeloId}» rechazó la prueba de generación en OpenAI.`,
+      };
+    }
     return {
-      disponible: existe,
-      tipoError: existe ? undefined : ('modelo_incompatible' as TipoErrorProveedorIa),
-      mensaje: existe
-        ? `El modelo «${modeloId}» está disponible en OpenAI.`
-        : `El modelo «${modeloId}» no está habilitado para esta cuenta de OpenAI.`,
+      disponible: true,
+      mensaje: `El modelo «${modeloId}» respondió correctamente y está disponible en OpenAI.`,
     };
   }
 
@@ -1163,7 +1298,7 @@ class AdaptadorOpenAI implements ProveedorExtraccionIA {
       };
     }
 
-    const disp = await this.verificarDisponibilidadModelo(apiKey, modeloId);
+    const disp = await this.verificarDisponibilidadModelo(apiKey, modeloId, true);
     if (!disp.disponible) {
       throw new BadRequestException(disp.mensaje);
     }
@@ -1409,7 +1544,7 @@ class AdaptadorAnthropic implements ProveedorExtraccionIA {
     }
   }
 
-  async verificarDisponibilidadModelo(apiKey: string, modeloId: string) {
+  async verificarDisponibilidadModelo(apiKey: string, modeloId: string, soloCatalogo = false) {
     if (modeloId.includes('deprecated') || modeloId.includes('retirado')) {
       return {
         disponible: false,
@@ -1420,12 +1555,34 @@ class AdaptadorAnthropic implements ProveedorExtraccionIA {
     const val = await this.validarCredencialYListarModelos(apiKey);
     if (!val.valido) return { disponible: false, mensaje: val.mensaje };
     const existe = val.modelosDisponibles.some((m) => m.id === modeloId);
+    if (!existe) {
+      return {
+        disponible: false,
+        tipoError: 'modelo_incompatible' as TipoErrorProveedorIa,
+        mensaje: `El modelo «${modeloId}» no figura en la cuenta de Anthropic Claude.`,
+      };
+    }
+    if (soloCatalogo) {
+      return { disponible: true, mensaje: `El modelo «${modeloId}» figura en Anthropic Claude.` };
+    }
+    const pruebaGen = await this.generarRespuestaAsistente(
+      apiKey,
+      modeloId,
+      [{ role: 'user', content: 'Responde únicamente OK.' }],
+      { temperatura: 0, maxTokens: 16 },
+    );
+    if (!pruebaGen.ok) {
+      return {
+        disponible: false,
+        tipoError: pruebaGen.errorClasificado?.tipoError || ('servicio_indisponible' as TipoErrorProveedorIa),
+        mensaje:
+          pruebaGen.errorClasificado?.mensaje ||
+          `El modelo «${modeloId}» rechazó la prueba de generación en Anthropic Claude.`,
+      };
+    }
     return {
-      disponible: existe,
-      tipoError: existe ? undefined : ('modelo_incompatible' as TipoErrorProveedorIa),
-      mensaje: existe
-        ? `El modelo «${modeloId}» está activo en Anthropic Claude.`
-        : `El modelo «${modeloId}» no figura en la cuenta de Anthropic Claude.`,
+      disponible: true,
+      mensaje: `El modelo «${modeloId}» respondió correctamente y está activo en Anthropic Claude.`,
     };
   }
 
@@ -1450,7 +1607,7 @@ class AdaptadorAnthropic implements ProveedorExtraccionIA {
       };
     }
 
-    const disp = await this.verificarDisponibilidadModelo(apiKey, modeloId);
+    const disp = await this.verificarDisponibilidadModelo(apiKey, modeloId, true);
     if (!disp.disponible) {
       throw new BadRequestException(disp.mensaje);
     }

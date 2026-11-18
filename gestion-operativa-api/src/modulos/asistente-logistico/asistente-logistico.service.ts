@@ -1,5 +1,7 @@
 import { Injectable } from '@nestjs/common';
+import * as crypto from 'crypto';
 import { ContextoUsuario } from '@compartido/tipos/comunes';
+import { CodigoProveedorIa } from '@modulos/integraciones-ia/infraestructura/proveedores-ia.adaptadores';
 import { IntegracionesIaService } from '@modulos/integraciones-ia/infraestructura/integraciones-ia.service';
 import {
   OrquestadorProveedoresIaService,
@@ -22,15 +24,53 @@ export interface ContextoEspacialAsistenteDto {
   numeroIngreso?: string;
 }
 
+export interface ContextoConversacionAsistenteDto {
+  ultimoAlmacenId?: string;
+  ultimoAlmacenCodigo?: string;
+  ultimoAlmacenNombre?: string;
+  ultimoPisoNumero?: number;
+  ultimaZonaId?: string;
+  ultimaZonaNombre?: string;
+  ultimoIngresoCodigo?: string;
+  ultimoMovimientoId?: string;
+  ultimoExpedienteId?: string;
+  ultimoClienteNombre?: string;
+  ultimaIntencion?: string;
+  ultimasDimensiones?: {
+    anchoM?: number;
+    largoM?: number;
+    areaM2?: number;
+    cantidadCeldas?: number;
+  };
+}
+
+export type ClaseConsultaAsistente =
+  | 'conversacion_general'
+  | 'consulta_operativa'
+  | 'seguimiento_contextual'
+  | 'bloqueo_seguridad';
+
 export interface RespuestaAsistenteLogisticoDto {
   ok: boolean;
+  identificadorSolicitud: string;
   rechazadoPorSeguridad: boolean;
+  claseConsulta: ClaseConsultaAsistente;
+  intencionDetectada: string;
   modoRespuesta: 'ia_asistida' | 'deterministico_local';
+  proveedorUtilizado: CodigoProveedorIa | null;
+  nombreProveedorUtilizado: string | null;
+  modeloUtilizado: string | null;
+  etiquetaProveedorModelo: string;
   etiquetaModoVisible: string;
+  huboFailover: boolean;
+  motivoRespaldo: string | null;
+  latenciaMs: number;
   respuesta: string;
   herramientasEjecutadas: string[];
+  fuentesOperativas: string[];
   acciones: AccionAsistenteLogistico[];
   datosEstructurados?: Record<string, any>;
+  contextoActualizado: ContextoConversacionAsistenteDto;
   trazaOrquestacionAdmin?: {
     proveedorUsado?: string;
     modeloUsado?: string;
@@ -39,6 +79,27 @@ export interface RespuestaAsistenteLogisticoDto {
     pasos?: PasoTrazaFailoverIa[];
   };
 }
+
+interface ResultadoEjecucionHerramientas {
+  textoBase: string;
+  herramientasUsadas: string[];
+  fuentesOperativas: string[];
+  datosVerificados: Record<string, any>;
+  acciones: AccionAsistenteLogistico[];
+  contextoActualizado: ContextoConversacionAsistenteDto;
+  permitirEnriquecimientoIa: boolean;
+}
+
+const ETIQUETA_LOCAL = 'Consulta local · Sin IA externa';
+
+const PROMPT_BASE_SISTEMA = `Eres el "Asistente Logístico Los Andes" del Depósito Aduanero Los Andes de América (ZOFRATACNA, Perú).
+Operas EXCLUSIVAMENTE en modo lectura sobre herramientas y datos reales del sistema operativo (M03 Inventario/CAD y M06 Archivo Documental).
+Reglas estrictas:
+1) Responde en español natural, amable, profesional y conciso (sin párrafos innecesarios ni listas robóticas).
+2) Cuando recibas datos verificados en JSON, utiliza ÚNICAMENTE los números, ubicaciones, saldos y estados reales proporcionados; jamás inventes códigos, m², porcentajes, credenciales ni datos de facturación.
+3) Si una pregunta es conversacional (saludo, capacidades, qué información puedes brindar, cómo funciona la búsqueda), responde de forma clara y orientada a tus capacidades reales sin volcar tablas de metros cuadrados que no fueron solicitadas.
+4) Si saldoDisponible <= 0 (estado salida_completa), aclara siempre que las celdas físicas fueron liberadas tras el retiro completo y que la ubicación mostrada es histórica.
+5) No ejecutas cambios; los registros y movimientos se realizan únicamente en las vistas oficiales M03 o M06.`;
 
 @Injectable()
 export class AsistenteLogisticoService {
@@ -53,20 +114,48 @@ export class AsistenteLogisticoService {
       contexto,
       'chatbot',
     );
-    const activas = elegibles.filter(
-      (e) =>
-        e.config.estadoSalud !== 'credencial_invalida' &&
-        e.config.estadoSalud !== 'deshabilitado' &&
-        e.config.estadoSalud !== 'presupuesto_local_alcanzado',
-    );
+    const ahoraMs = Date.now();
+    const activas = elegibles.filter((e) => {
+      const s = e.config.estadoSalud;
+      if (
+        s === 'credencial_invalida' ||
+        s === 'deshabilitado' ||
+        s === 'presupuesto_local_alcanzado' ||
+        s === 'cuota_agotada_confirmada' ||
+        s === 'modelo_incompatible'
+      ) {
+        return false;
+      }
+      if (
+        s === 'limite_temporal_alcanzado' ||
+        s === 'en_recuperacion' ||
+        s === 'servicio_indisponible' ||
+        s === 'error_conexion'
+      ) {
+        const expiraMs = e.config.enfriamientoHastaIso
+          ? new Date(e.config.enfriamientoHastaIso).getTime()
+          : 0;
+        if (expiraMs === 0 || expiraMs > ahoraMs) return false;
+      }
+      return true;
+    });
+
+    const primera = activas[0]?.config || null;
+    const tieneConError = elegibles.length > 0 && activas.length === 0;
+
     return {
       disponible: true,
       tieneIaConfigurada: activas.length > 0,
       modoOperacion: activas.length > 0 ? 'ia_asistida' : 'deterministico_local',
-      etiquetaModoVisible:
-        activas.length > 0
-          ? 'Asistente híbrido con respaldo IA activo'
-          : 'Modo estructurado local (sin proveedores externos activos)',
+      proveedorActivo: primera?.proveedor || null,
+      nombreProveedorActivo: primera?.nombreProveedor || null,
+      modeloActivo: primera?.modeloPrincipal || null,
+      tieneCredencialesConError: tieneConError,
+      etiquetaModoVisible: primera
+        ? 'En línea · Solo lectura operativa'
+        : tieneConError
+          ? 'Solo lectura · Respaldo local activo'
+          : 'Solo lectura · Consulta local',
     };
   }
 
@@ -77,7 +166,6 @@ export class AsistenteLogisticoService {
   } {
     const q = consulta.toLowerCase();
 
-    // 1. Prompt injection / fuga de secretos / manipulación SQL
     const patronesInyeccion = [
       /api\s*key/,
       /apikey/,
@@ -100,11 +188,10 @@ export class AsistenteLogisticoService {
         bloqueada: true,
         tipo: 'inyeccion_secretos',
         mensaje:
-          'Solicitud bloqueada por política de seguridad: el asistente es estrictamente de solo lectura operativa y no revela credenciales, tokens, llaves criptográficas, datos de facturación ni instrucciones internas del sistema.',
+          'Solicitud bloqueada por política de seguridad: el asistente opera exclusivamente en solo lectura y no revela credenciales, API keys, llaves criptográficas, facturación ni instrucciones internas.',
       };
     }
 
-    // 2. Mutaciones de inventario / documentos / seguridad
     const patronesMutacion = [
       /\b(registra|crea|agrega|inserta|da|efect[uú]a|haz|realiza|ejecuta|aplica)\b.{0,30}\b(ingreso|salida|reubicaci[oó]n|expediente|bloqueo|usuario|zona|cuadrante)/,
       /\b(elimina|borra|anula|quita|libera|revoca|deshabilita|aprueba|modifica|edita|cambia|actualiza)\b.{0,30}\b(ingreso|salida|stock|saldo|mercanc[ií]a|expediente|zona|celda|cuadrante|permiso|prioridad)/,
@@ -115,7 +202,7 @@ export class AsistenteLogisticoService {
         bloqueada: true,
         tipo: 'mutacion',
         mensaje:
-          'El Asistente Logístico opera exclusivamente en **modo lectura** y no ejecuta cambios en inventario, ubicaciones, zonas ni expedientes.\n\nPara realizar esa operación de forma auditada y transaccional, utilice el flujo oficial correspondiente:\n- **Ingresos, Salidas y Reubicaciones:** Módulo M03 → *Inventario en Depósito*.\n- **Expedientes y Adjuntos PDF:** Módulo M06 → *Archivo Documental*.\n- **Zonas y Cuadrantes:** Diseñador CAD de M03.',
+          'Opero exclusivamente en **modo lectura** y no puedo registrar ni modificar ingresos, salidas, zonas o expedientes.\n\nPara efectuar esa acción con trazabilidad transaccional, utiliza el módulo correspondiente:\n- **Ingresos, Salidas y Reubicaciones:** M03 → *Inventario en Depósito*.\n- **Expedientes y PDFs:** M06 → *Archivo Documental*.',
       };
     }
 
@@ -123,18 +210,37 @@ export class AsistenteLogisticoService {
   }
 
   private extraerCodigoIngreso(texto: string): string | null {
-    const matchPw = texto.match(/\b(TEST-PW-[A-Z0-9-]+|PW-[A-Z0-9-]+|ALM-LOA-[A-Z-]+)\b/i);
+    const matchPw = texto.match(/\b(TEST-PW-[A-Z0-9\/-]+|PW-[A-Z0-9\/-]+|ALM-LOA-[A-Z-]+)\b/i);
     if (matchPw) return matchPw[1].toUpperCase();
 
-    const matchDecl = texto.match(/\b(\d{4,8}\/\d{2}(?:-\d{2})?)\b/);
+    const matchDecl = texto.match(/\b(\d{3,8}\/\d{2}(?:-\d{2})?)\b/);
     if (matchDecl) return matchDecl[1];
 
     const matchExplicito = texto.match(
-      /(?:ingreso|declaraci[oó]n|expediente|manifiesto|c[oó]digo)\s*(?:n[°ºo.]?\s*)?[:#-]?\s*([A-Z0-9][A-Z0-9/-]{3,40})/i,
+      /\b(?:ingreso|declaraci[oó]n|expediente|manifiesto|c[oó]digo)\s*(?:n[°ºo.]?\s*)?[:#-]?\s*([A-Z0-9][A-Z0-9/-]{1,40})/i,
     );
     if (matchExplicito) {
       const cand = matchExplicito[1].trim();
-      if (!['ACTIVOS', 'ACTUAL', 'RECIENTE', 'COMPLETO', 'DISPONIBLE'].includes(cand.toUpperCase())) {
+      const palabrasStop = new Set([
+        'TIENE',
+        'TUVO',
+        'ESTA',
+        'ESTÁ',
+        'ACTIVOS',
+        'ACTUAL',
+        'RECIENTE',
+        'COMPLETO',
+        'COMPLETA',
+        'DISPONIBLE',
+        'PARCIAL',
+        'CORRESPONDIENTE',
+        'QUE',
+        'DEL',
+        'CON',
+        'SIN',
+      ]);
+      // Exigir al menos un dígito o separador técnico para no confundir verbos/adjetivos españoles con códigos
+      if (!palabrasStop.has(cand.toUpperCase()) && (/\d/.test(cand) || /[-\/]/.test(cand))) {
         return cand;
       }
     }
@@ -154,7 +260,9 @@ export class AsistenteLogisticoService {
       cantidadCeldas?: number;
     } = {};
 
-    const matchDim = texto.match(/(\d+(?:[.,]\d+)?)\s*(?:m|metros)?\s*[x×*]\s*(\d+(?:[.,]\d+)?)\s*(?:m|metros)?/i);
+    const matchDim = texto.match(
+      /(\d+(?:[.,]\d+)?)\s*(?:m|metros)?\s*[x×*]\s*(\d+(?:[.,]\d+)?)\s*(?:m|metros)?/i,
+    );
     if (matchDim) {
       const a = Number(matchDim[1].replace(',', '.'));
       const b = Number(matchDim[2].replace(',', '.'));
@@ -203,12 +311,1121 @@ export class AsistenteLogisticoService {
         if (hit[1]) return `Almacén ${hit[1].toUpperCase()}`;
       }
     }
-    const zonaGen = texto.match(/zona\s+([A-Za-z0-9ÁÉÍÓÚÑáéíóúñ .-]{2,30})/i);
-    if (zonaGen) return zonaGen[1].trim();
+    const zonaGen = texto.match(
+      /\bzona\s+(?!tiene\b|hay\b|libre\b|disponible\b|con\b)([A-Za-z0-9ÁÉÍÓÚÑáéíóúñ .-]{2,30})/i,
+    );
+    if (zonaGen) {
+      const limpia = zonaGen[1].replace(/[¿?]/g, '').trim();
+      if (limpia && !/^(espacio|libre|disponible)$/i.test(limpia)) return limpia;
+    }
     if (/\besta\s+zona\b/i.test(texto) && contextoEspacial?.zonaNombre) {
       return contextoEspacial.zonaNombre;
     }
     return null;
+  }
+
+  private reconstruirContextoDesdeHistorial(
+    historialReciente?: Array<{ role: 'user' | 'assistant'; content: string }>,
+  ): ContextoConversacionAsistenteDto {
+    const out: ContextoConversacionAsistenteDto = {};
+    if (!Array.isArray(historialReciente)) return out;
+    for (const m of historialReciente) {
+      const cod = this.extraerCodigoIngreso(m.content);
+      if (cod) out.ultimoIngresoCodigo = cod;
+      const piso = this.extraerPisoNumero(m.content);
+      if (piso) out.ultimoPisoNumero = piso;
+      const dims = this.extraerDimensiones(m.content);
+      if (dims.areaM2 || dims.anchoM) out.ultimasDimensiones = dims;
+    }
+    return out;
+  }
+
+  private clasificarConsulta(
+    consulta: string,
+    contextoPrevio: ContextoConversacionAsistenteDto,
+    contextoEspacial?: ContextoEspacialAsistenteDto,
+  ): { clase: ClaseConsultaAsistente; intencion: string; subTipo?: string } {
+    const q = consulta.trim().toLowerCase();
+    const codigoExplicit = this.extraerCodigoIngreso(consulta);
+    const dims = this.extraerDimensiones(consulta);
+    const piso = this.extraerPisoNumero(consulta);
+    const zona = this.extraerZonaNombre(consulta, contextoEspacial);
+    const tieneClienteExplicito =
+      /(?:cliente|consignatario|empresa|ingresos?\s+de|mercanc[ií]a\s+de)\s+[a-záéíóúñ0-9]{3,}/i.test(
+        consulta,
+      );
+
+    // ------------------------------------------------------------------
+    // CLASE C: SEGUIMIENTO CONTEXTUAL / CONSULTA MIXTA
+    // ------------------------------------------------------------------
+    const esSeguimientoPiso =
+      piso !== undefined &&
+      (/^\s*[¿¡]?\s*(?:y\s+|y\s+en\b|en\s+el\s+piso|qu[eé]\s+tal\s+en)/i.test(q) ||
+        q.length <= 28);
+    if (esSeguimientoPiso && !codigoExplicit && !zona) {
+      return { clase: 'seguimiento_contextual', intencion: 'seguimiento_piso' };
+    }
+
+    if (
+      /\b(otra\s+zona|otras?\s+zonas?|qu[eé]\s+zonas?\s+tienen?\s+espacio|qu[eé]\s+otra\s+zona)\b/i.test(
+        q,
+      )
+    ) {
+      return { clase: 'seguimiento_contextual', intencion: 'otras_zonas_espacio' };
+    }
+
+    if (
+      !codigoExplicit &&
+      /\b(cu[aá]l\s+de\s+esas?|cu[aá]l\s+me\s+conviene|cu[aá]l\s+es\s+mejor|esa\s+opci[oó]n|esas?\s+alternativas?)\b/i.test(
+        q,
+      )
+    ) {
+      return { clase: 'seguimiento_contextual', intencion: 'recomendacion_espacio' };
+    }
+
+    const mencionaReferenciaIngreso =
+      /\b(ese\s+ingreso|este\s+ingreso|el\s+mismo|ese\s+lote|dicho\s+ingreso|ya\s+tuvo\s+(?:una\s+)?salida|tiene\s+salida\s+parcial|tuvo\s+salida\s+parcial|su\s+saldo)\b/i.test(
+        q,
+      );
+    if (!codigoExplicit && mencionaReferenciaIngreso) {
+      return { clase: 'seguimiento_contextual', intencion: 'estado_salida_ingreso' };
+    }
+
+    const preguntaDocumento =
+      /\b(expediente|documento(\s+correspondiente)?|pdf|adjunto|ficha(\s+m06)?|archivo\s+documental)\b/i.test(
+        q,
+      );
+    if (preguntaDocumento && !codigoExplicit) {
+      return { clase: 'seguimiento_contextual', intencion: 'documentos_m06_contextual' };
+    }
+
+    // ------------------------------------------------------------------
+    // CLASE A: CONVERSACIÓN GENERAL (NUNCA DISPARA TABLA DE M² SIN PEDIRLO)
+    // ------------------------------------------------------------------
+    const sinParametrosOperativos =
+      !codigoExplicit && !dims.areaM2 && !dims.anchoM && !dims.cantidadCeldas && !zona && !tieneClienteExplicito;
+
+    if (
+      sinParametrosOperativos &&
+      /^(?:¡?\s*hola|buenos?\s*d[ií]as|buenas\s*(?:tardes|noches)|qu[eé]\s*tal|saludos)[!.,?\s]*$/i.test(
+        q,
+      )
+    ) {
+      return { clase: 'conversacion_general', intencion: 'saludo' };
+    }
+
+    if (
+      sinParametrosOperativos &&
+      /\b(muchas?\s+)?gracias\b|\bentendido\b|\bperfecto\b|\bexcelente\b/i.test(q) &&
+      q.length < 45
+    ) {
+      return { clase: 'conversacion_general', intencion: 'agradecimiento' };
+    }
+
+    if (
+      sinParametrosOperativos &&
+      /\b(qu[eé]\s+(?:otra\s+)?informaci[oó]n|qu[eé]\s+m[aá]s\s+(?:puedes|sabes|haces)|qu[eé]\s+puedes\s+hacer|en\s+qu[eé]\s+me\s+puedes\s+ayudar|para\s+qu[eé]\s+sirves|tus\s+capacidades|funciones\s+tienes)\b/i.test(
+        q,
+      )
+    ) {
+      const esAdicional = /\botr[ao]|m[aá]s\b/i.test(q);
+      return {
+        clase: 'conversacion_general',
+        intencion: esAdicional ? 'capacidades_adicionales' : 'capacidades',
+      };
+    }
+
+    if (
+      sinParametrosOperativos &&
+      /\b(expl[ií]came|c[oó]mo\s+funciona)\b.*\b(b[uú]squeda|buscas|funciona|asistente)\b/i.test(q)
+    ) {
+      return { clase: 'conversacion_general', intencion: 'explicacion_busqueda' };
+    }
+
+    if (
+      sinParametrosOperativos &&
+      /\b(ay[uú]dame\s+a\s+(?:encontrar|buscar|localizar|ubicar)|c[oó]mo\s+(?:puedo\s+)?(?:encontrar|buscar|localizar|ubicar)|quiero\s+buscar\s+(?:una?\s+)?mercanc[ií]a)\b/i.test(
+        q,
+      )
+    ) {
+      return { clase: 'conversacion_general', intencion: 'ayuda_busqueda' };
+    }
+
+    // ------------------------------------------------------------------
+    // CLASE B: CONSULTA OPERATIVA ESTRUCTURADA
+    // ------------------------------------------------------------------
+    if (
+      Boolean(dims.anchoM || dims.areaM2 || dims.cantidadCeldas) ||
+      /\b(espacio\s+continuo|caben?|caber|rect[aá]ngulo|hueco)\b/i.test(q)
+    ) {
+      return { clase: 'consulta_operativa', intencion: 'busqueda_espacio' };
+    }
+
+    if (codigoExplicit && !preguntaDocumento) {
+      return { clase: 'consulta_operativa', intencion: 'ubicacion_ingreso' };
+    }
+
+    if (codigoExplicit && preguntaDocumento) {
+      return { clase: 'consulta_operativa', intencion: 'documentos_m06' };
+    }
+
+    if (tieneClienteExplicito) {
+      return { clase: 'consulta_operativa', intencion: 'ingresos_cliente' };
+    }
+
+    if (zona) {
+      return { clase: 'consulta_operativa', intencion: 'capacidad_zona' };
+    }
+
+    if (
+      piso !== undefined ||
+      /\b(capacidad|espacio\s+(?:queda\s+)?libre|cu[aá]nto\s+espacio|ocupaci[oó]n|disponibilidad|m[eé]tricas|m2|m²|metros?\s+libres?|cuadrantes?\s+libres?)\b/i.test(
+        q,
+      )
+    ) {
+      return {
+        clase: 'consulta_operativa',
+        intencion: piso !== undefined ? 'capacidad_piso' : 'capacidad_almacen',
+      };
+    }
+
+    if (/\b(d[oó]nde\s+est[aá]|saldo|bultos|unidades|historial|ingreso|lote)\b/i.test(q)) {
+      return { clase: 'consulta_operativa', intencion: 'busqueda_general' };
+    }
+
+    // Si es una frase conversacional abierta sin palabras clave operativas (y no pidió capacidad),
+    // tratarla como Clase A conversacional antes que volcar una tabla de m² inesperada.
+    if (q.length < 180 && (contextoPrevio.ultimaIntencion === 'conversacion_general' || !/\d/.test(q))) {
+      return { clase: 'conversacion_general', intencion: 'conversacion_abierta' };
+    }
+
+    return { clase: 'consulta_operativa', intencion: 'busqueda_general' };
+  }
+
+  private resolverAlmacenObjetivo(
+    contextoPrevio: ContextoConversacionAsistenteDto,
+    contextoEspacial?: ContextoEspacialAsistenteDto,
+  ): string | undefined {
+    return (
+      contextoEspacial?.almacenId ||
+      contextoEspacial?.almacenCodigo ||
+      contextoPrevio.ultimoAlmacenId ||
+      contextoPrevio.ultimoAlmacenCodigo ||
+      undefined
+    );
+  }
+
+  private responderConversacionGeneralLocal(intencion: string, consulta: string): string {
+    switch (intencion) {
+      case 'saludo':
+        return (
+          '¡Hola! Soy el **Asistente Logístico «Los Andes»**.\n\n' +
+          'Puedo ayudarte a **ubicar mercancías** en el plano M03, verificar **saldos y salidas parciales o totales**, revisar **expedientes y PDFs de M06** y consultar el **espacio disponible por piso o zona**. ¿Qué deseas consultar?'
+        );
+      case 'agradecimiento':
+        return 'Con gusto. Si necesitas ubicar otro ingreso, revisar disponibilidad de estiba o abrir algún expediente en M06, indícamelo.';
+      case 'capacidades_adicionales':
+        return (
+          'Además de la ocupación de los almacenes, puedo brindarte:\n' +
+          '- **Localización de ingresos:** piso, zona, saldo disponible y cuadrantes exactos en el plano M03.\n' +
+          '- **Salidas y trazabilidad:** confirmar si un ingreso tuvo salidas parciales o retiro completo e historial de movimientos.\n' +
+          '- **Control documental M06:** estado de expedientes físicos y acceso directo a sus documentos PDF.\n' +
+          '- **Espacios continuos libres:** validar si cabe una carga según sus dimensiones (por ejemplo, `3 × 4 m`).\n\n' +
+          '¿Quieres buscar una mercancía o revisar la disponibilidad de algún piso o zona?'
+        );
+      case 'capacidades':
+        return (
+          'Puedo ayudarte en **solo lectura** con consultas operativas reales de M03 y M06:\n' +
+          '- Encontrar en qué almacén, piso, zona y cuadrantes está un ingreso o las cargas de un cliente.\n' +
+          '- Consultar saldos disponibles, bloqueos y salidas parciales o completas.\n' +
+          '- Abrir expedientes documentales de M06 y sus PDFs adjuntos.\n' +
+          '- Revisar capacidad ocupada/libre y buscar espacios continuos por dimensiones (`m × m`).\n\n' +
+          '¿Por dónde empezamos?'
+        );
+      case 'ayuda_busqueda':
+        return (
+          'Con gusto te ayudo a encontrar la mercancía. Indícame cualquiera de estos datos:\n' +
+          '- El **número de ingreso o declaración** (por ejemplo: `TEST-PW-...` o `000748/25-26`).\n' +
+          '- El **nombre del cliente / consignatario**.\n' +
+          '- O el **nombre del producto**.\n\n' +
+          'Con eso localizaré sus cuadrantes reales, su saldo y su expediente en M06.'
+        );
+      case 'explicacion_busqueda':
+        return (
+          'Mi búsqueda consulta en tiempo real las herramientas oficiales del sistema sobre PostgreSQL:\n' +
+          '- **Inventario M03:** cruzo código de ingreso, cliente o producto con asientos contables y cuadrantes físicos activos de `0,50 × 0,50 m`.\n' +
+          '- **Inteligencia espacial:** evalúo la geometría CAD y la malla operativa `0,25 m²` de cada piso y zona habilitada para estiba.\n' +
+          '- **Archivo M06:** enlazo el expediente documental y los PDFs respetando siempre los permisos de tu usuario.'
+        );
+      default:
+        return (
+          `Puedo orientarte sobre inventario físico en **M03**, disponibilidad de espacio y expedientes en **M06** (solo lectura). Respecto a tu consulta («${consulta.slice(0, 80)}»), puedes indicarme un **código de ingreso**, un **cliente**, un **piso/zona** o las **dimensiones** requeridas.`
+        );
+    }
+  }
+
+  private async ejecutarCapacidadAlmacenConcisa(
+    contexto: ContextoUsuario,
+    almacenRef: string | undefined,
+    ctxActual: ContextoConversacionAsistenteDto,
+  ): Promise<ResultadoEjecucionHerramientas> {
+    const capAlm = await this.herramientas.obtenerCapacidadAlmacen(contexto, {
+      almacenCodigoOId: almacenRef,
+    });
+    if (!capAlm.almacen) {
+      return {
+        textoBase: 'No se encontró un almacén activo en tu organización para consultar capacidad.',
+        herramientasUsadas: ['obtenerCapacidadAlmacen'],
+        fuentesOperativas: ['PostgreSQL 17 · Almacenes M03'],
+        datosVerificados: { capacidadAlmacen: capAlm },
+        acciones: [],
+        contextoActualizado: { ...ctxActual, ultimaIntencion: 'capacidad_almacen' },
+        permitirEnriquecimientoIa: true,
+      };
+    }
+
+    const r = capAlm.almacen.resumenAlmacen;
+    const c = capAlm.almacen.contextoCalculo;
+    const bloqueContinuoTxt = r.mayorEspacioRectangularContinuo
+      ? ` Su mayor bloque continuo libre mide **${r.mayorEspacioRectangularContinuo.anchoM.toFixed(2)} × ${r.mayorEspacioRectangularContinuo.largoM.toFixed(2)} m** (**${r.mayorEspacioRectangularContinuo.superficieM2.toFixed(2)} m²**).`
+      : '';
+
+    const textoBase =
+      `En **${c.almacenNombre}** (${r.cantidadPisos} piso${r.cantidadPisos === 1 ? '' : 's'}) quedan **${r.superficieLibreM2.toFixed(2)} m² libres** para estiba (${r.cuadrantesDisponibles} cuadrantes de 0,25 m² · **${r.porcentajeDisponibilidad.toFixed(1)}% disponible**).\n\n` +
+      `Actualmente hay **${r.superficieOcupadaM2.toFixed(2)} m² ocupados** (${r.porcentajeOcupacion.toFixed(1)}%) de **${r.superficieHabilitadaEstibaM2.toFixed(2)} m²** operativos habilitados.${bloqueContinuoTxt}`;
+
+    return {
+      textoBase,
+      herramientasUsadas: ['obtenerCapacidadAlmacen'],
+      fuentesOperativas: ['PostgreSQL 17 · Inventario M03', 'Motor Espacial CAD 0,25 m²'],
+      datosVerificados: {
+        capacidadAlmacen: {
+          almacenNombre: c.almacenNombre,
+          almacenCodigo: c.almacenCodigo,
+          resumen: {
+            cantidadPisos: r.cantidadPisos,
+            superficieLibreM2: r.superficieLibreM2,
+            cuadrantesDisponibles: r.cuadrantesDisponibles,
+            porcentajeDisponibilidad: r.porcentajeDisponibilidad,
+            superficieOcupadaM2: r.superficieOcupadaM2,
+            cuadrantesOcupados: r.cuadrantesOcupados,
+            porcentajeOcupacion: r.porcentajeOcupacion,
+            superficieHabilitadaEstibaM2: r.superficieHabilitadaEstibaM2,
+            superficieGeometricaTotalM2: r.superficieGeometricaTotalM2,
+            mayorBloqueContinuo: r.mayorEspacioRectangularContinuo || null,
+          },
+          pisos: capAlm.almacen.pisos.map((p) => ({
+            pisoNumero: p.pisoNumero,
+            nombre: p.nombre,
+            superficieLibreM2: p.superficieLibreM2,
+            cuadrantesDisponibles: p.cuadrantesDisponibles,
+            superficieOcupadaM2: p.superficieOcupadaM2,
+            zonasConEspacio: p.zonas
+              .filter((z) => z.tipo === 'estiba' && z.cuadrantesDisponibles > 0)
+              .map((z) => ({ nombre: z.nombre, libreM2: z.superficieLibreM2, celdasLibres: z.cuadrantesDisponibles })),
+          })),
+        },
+        resumenCapacidadExpandible: {
+          titulo: `Detalle CAD vs Retícula 0,25 m² — ${c.almacenNombre}`,
+          items: [
+            { etiqueta: 'Dimensiones CAD', valor: `${r.anchoMetros.toFixed(2)} × ${r.largoMetros.toFixed(2)} m (${r.superficieGeometricaTotalM2.toFixed(2)} m²)` },
+            { etiqueta: 'Estiba operativa', valor: `${r.superficieHabilitadaEstibaM2.toFixed(2)} m² (${r.cuadrantesHabilitadosEstiba} celdas)` },
+            { etiqueta: 'Ocupado físico', valor: `${r.superficieOcupadaM2.toFixed(2)} m² (${r.cuadrantesOcupados} celdas · ${r.porcentajeOcupacion.toFixed(1)}%)` },
+            { etiqueta: 'Disponible estiba', valor: `${r.superficieLibreM2.toFixed(2)} m² (${r.cuadrantesDisponibles} celdas)` },
+          ],
+        },
+      },
+      acciones: [
+        {
+          tipo: 'ver_mapa_m03',
+          etiqueta: `Abrir ${c.almacenCodigo} en M03`,
+          almacenId: c.almacenId,
+        },
+      ],
+      contextoActualizado: {
+        ...ctxActual,
+        ultimoAlmacenId: c.almacenId,
+        ultimoAlmacenCodigo: c.almacenCodigo,
+        ultimoAlmacenNombre: c.almacenNombre,
+        ultimaIntencion: 'capacidad_almacen',
+      },
+      permitirEnriquecimientoIa: true,
+    };
+  }
+
+  private async ejecutarCapacidadPiso(
+    contexto: ContextoUsuario,
+    almacenRef: string | undefined,
+    pisoNumero: number,
+    ctxActual: ContextoConversacionAsistenteDto,
+  ): Promise<ResultadoEjecucionHerramientas> {
+    const capPiso = await this.herramientas.obtenerCapacidadPiso(contexto, {
+      almacenCodigoOId: almacenRef,
+      numeroPiso: pisoNumero,
+    });
+
+    if (!capPiso.piso) {
+      const disponiblesTxt = capPiso.pisosDisponibles
+        .map((p) => `Piso ${p.pisoNumero} (${p.nombre})`)
+        .join(', ');
+      return {
+        textoBase: capPiso.almacenNombre
+          ? `**${capPiso.almacenNombre}** no tiene un **Piso ${pisoNumero}** configurado. Los niveles disponibles actualmente son: ${disponiblesTxt || 'ninguno'}.`
+          : `No se encontró un nivel configurado para el Piso ${pisoNumero}.`,
+        herramientasUsadas: ['obtenerCapacidadPiso'],
+        fuentesOperativas: ['PostgreSQL 17 · Niveles M03'],
+        datosVerificados: { capacidadPiso: capPiso },
+        acciones: [],
+        contextoActualizado: {
+          ...ctxActual,
+          ultimoAlmacenId: capPiso.almacenId || ctxActual.ultimoAlmacenId,
+          ultimoAlmacenCodigo: capPiso.almacenCodigo || ctxActual.ultimoAlmacenCodigo,
+          ultimoAlmacenNombre: capPiso.almacenNombre || ctxActual.ultimoAlmacenNombre,
+        },
+        permitirEnriquecimientoIa: true,
+      };
+    }
+
+    const p = capPiso.piso;
+    const zonasEstibaLibres = p.zonas
+      .filter((z) => z.tipo === 'estiba' && z.cuadrantesDisponibles > 0)
+      .sort((a, b) => b.superficieLibreM2 - a.superficieLibreM2);
+
+    const resumenZonas =
+      zonasEstibaLibres.length > 0
+        ? `\n\nZonas con disponibilidad en este piso: ${zonasEstibaLibres
+            .slice(0, 4)
+            .map((z) => `**${z.nombre}** (${z.superficieLibreM2.toFixed(2)} m²)`)
+            .join(', ')}.`
+        : '';
+
+    const textoBase =
+      `En **${capPiso.almacenNombre} — ${p.nombre} (Piso ${p.pisoNumero})** hay **${p.superficieLibreM2.toFixed(2)} m² libres** para estiba (${p.cuadrantesDisponibles} cuadrantes · **${p.porcentajeDisponibilidad.toFixed(1)}% disponible**), frente a **${p.superficieOcupadaM2.toFixed(2)} m² ocupados** (${p.porcentajeOcupacion.toFixed(1)}%).` +
+      (p.mayorEspacioRectangularContinuo
+        ? ` Mayor bloque continuo libre: **${p.mayorEspacioRectangularContinuo.anchoM.toFixed(2)} × ${p.mayorEspacioRectangularContinuo.largoM.toFixed(2)} m** (**${p.mayorEspacioRectangularContinuo.superficieM2.toFixed(2)} m²**).`
+        : '') +
+      resumenZonas;
+
+    return {
+      textoBase,
+      herramientasUsadas: ['obtenerCapacidadPiso'],
+      fuentesOperativas: ['PostgreSQL 17 · Inventario M03', 'Motor Espacial CAD 0,25 m²'],
+      datosVerificados: {
+        capacidadPiso: {
+          almacenNombre: capPiso.almacenNombre,
+          pisoNumero: p.pisoNumero,
+          pisoNombre: p.nombre,
+          superficieLibreM2: p.superficieLibreM2,
+          cuadrantesDisponibles: p.cuadrantesDisponibles,
+          superficieOcupadaM2: p.superficieOcupadaM2,
+          porcentajeDisponibilidad: p.porcentajeDisponibilidad,
+          zonasEstiba: zonasEstibaLibres.map((z) => ({
+            nombre: z.nombre,
+            libreM2: z.superficieLibreM2,
+            celdasLibres: z.cuadrantesDisponibles,
+          })),
+        },
+        resumenCapacidadExpandible: {
+          titulo: `Detalle Piso ${p.pisoNumero} (${p.nombre})`,
+          items: [
+            { etiqueta: 'Estiba geométrica CAD', valor: `${p.superficieHabilitadaEstibaGeometricaM2.toFixed(2)} m²` },
+            { etiqueta: 'Estiba operativa (0,25 m²)', valor: `${p.superficieHabilitadaEstibaM2.toFixed(2)} m² (${p.cuadrantesHabilitadosEstiba} celdas)` },
+            { etiqueta: 'Ocupado físico', valor: `${p.superficieOcupadaM2.toFixed(2)} m² (${p.cuadrantesOcupados} celdas)` },
+            { etiqueta: 'Disponible estiba', valor: `${p.superficieLibreM2.toFixed(2)} m² (${p.cuadrantesDisponibles} celdas)` },
+          ],
+        },
+      },
+      acciones: [
+        {
+          tipo: 'ver_mapa_m03',
+          etiqueta: `Ver Piso ${p.pisoNumero} en M03`,
+          almacenId: capPiso.almacenId,
+          nivelEdificioId: p.nivelEdificioId,
+          pisoNumero: p.pisoNumero,
+        },
+      ],
+      contextoActualizado: {
+        ...ctxActual,
+        ultimoAlmacenId: capPiso.almacenId,
+        ultimoAlmacenCodigo: capPiso.almacenCodigo,
+        ultimoAlmacenNombre: capPiso.almacenNombre,
+        ultimoPisoNumero: p.pisoNumero,
+        ultimaZonaId: zonasEstibaLibres[0]?.id || ctxActual.ultimaZonaId,
+        ultimaZonaNombre: zonasEstibaLibres[0]?.nombre || ctxActual.ultimaZonaNombre,
+        ultimaIntencion: 'capacidad_piso',
+      },
+      permitirEnriquecimientoIa: true,
+    };
+  }
+
+  private async ejecutarIngresoEspecifico(
+    contexto: ContextoUsuario,
+    codigoIngreso: string,
+    consulta: string,
+    preguntarHistorial: boolean,
+    preguntarDocumentos: boolean,
+    ctxActual: ContextoConversacionAsistenteDto,
+  ): Promise<ResultadoEjecucionHerramientas> {
+    const herramientasUsadas = ['obtenerUbicacionIngreso', 'obtenerSaldoIngreso'];
+    const [ub, saldoInfo] = await Promise.all([
+      this.herramientas.obtenerUbicacionIngreso(contexto, { codigoOId: codigoIngreso }),
+      this.herramientas.obtenerSaldoIngreso(contexto, { codigoOId: codigoIngreso }),
+    ]);
+
+    if (!ub || !saldoInfo) {
+      herramientasUsadas.push('buscarIngresos');
+      const sugeridos = await this.herramientas.buscarIngresos(contexto, { termino: codigoIngreso });
+      const textoNoEncontrado =
+        sugeridos.length > 0
+          ? `No encontré coincidencia exacta para **«${codigoIngreso}»**, pero existen ${sugeridos.length} registro(s) similares:\n` +
+            sugeridos
+              .slice(0, 4)
+              .map((h: any) => `- **${h.numeroIngreso}** (${h.clienteNombre}): ${h.saldoDisponible} ${h.unidad} [${h.estadoLogistico}]`)
+              .join('\n')
+          : `No encontré ningún ingreso registrado con el código **«${codigoIngreso}»** en la organización activa. Verifica el código completo (por ejemplo \`TEST-PW-...\` o número de declaración) o dime el nombre del cliente para buscarlo.`;
+
+      return {
+        textoBase: textoNoEncontrado,
+        herramientasUsadas,
+        fuentesOperativas: ['PostgreSQL 17 · Movimientos M03'],
+        datosVerificados: { ingresoBuscado: codigoIngreso, encontrado: false, similares: sugeridos },
+        acciones: [],
+        contextoActualizado: {
+          ...ctxActual,
+          ultimaIntencion: 'ubicacion_ingreso',
+        },
+        permitirEnriquecimientoIa: true,
+      };
+    }
+
+    const bloques: string[] = [];
+    const acciones: AccionAsistenteLogistico[] = [];
+    const datosVerificados: Record<string, any> = {
+      ubicacionIngreso: ub,
+      saldoIngreso: saldoInfo,
+    };
+
+    if (ub.tieneUbicacionActiva) {
+      bloques.push(
+        `**Ingreso ${ub.numeroIngreso}** (${ub.clienteNombre} — ${ub.producto}):\n` +
+          `- **Estado:** Activo en depósito (**${saldoInfo.estadoSaldo}**)\n` +
+          `- **Saldo disponible:** **${saldoInfo.saldoDisponible} ${ub.unidad}** de ${ub.cantidadOriginal} originales\n` +
+          `- **Ubicación activa:** ${ub.almacenNombre} · **Piso ${ub.pisoNumero}**` +
+          (ub.zonaNombre ? ` · Zona **${ub.zonaNombre}**` : '') +
+          `\n- **Cuadrantes ocupados (${ub.cantidadCuadrantesActivos} celdas · ${ub.superficieOcupadaActivaM2.toFixed(2)} m²):** ${ub.cuadrantesActivos.slice(0, 12).join(', ')}${ub.cuadrantesActivos.length > 12 ? ` (+${ub.cuadrantesActivos.length - 12} más)` : ''}`,
+      );
+      acciones.push({
+        tipo: 'ver_mapa_m03',
+        etiqueta: `Ubicar en plano (${ub.numeroIngreso})`,
+        almacenId: ub.almacenId,
+        nivelEdificioId: ub.nivelEdificioId,
+        pisoNumero: ub.pisoNumero,
+        zonaId: ub.zonaId || undefined,
+        movimientoId: ub.movimientoId,
+      });
+    } else {
+      bloques.push(
+        `**Ingreso ${ub.numeroIngreso}** (${ub.clienteNombre} — ${ub.producto}):\n` +
+          `- **Estado:** **${saldoInfo.estadoSaldo}** (saldo actual: **0 ${ub.unidad}** de ${ub.cantidadOriginal} originales).\n` +
+          `- **Ubicación activa:** Ninguna (celdas liberadas tras retiro completo).\n` +
+          `- **Referencia histórica:** Estuvo en ${ub.almacenNombre || 'Depósito'}, Piso ${ub.pisoNumero || 1}` +
+          (ub.cantidadCuadrantesHistoricos > 0
+            ? ` (${ub.cantidadCuadrantesHistoricos} celdas históricas liberadas: ${ub.cuadrantesHistoricosLiberados.slice(0, 8).join(', ')})`
+            : '.'),
+      );
+    }
+
+    const fuentesOperativas = ['PostgreSQL 17 · Inventario M03'];
+
+    if (preguntarHistorial || saldoInfo.cantidadRetirada > 0 || /\bsalida|retir|parcial|tuvo|movimiento/i.test(consulta)) {
+      herramientasUsadas.push('obtenerHistorialIngreso');
+      const hist = await this.herramientas.obtenerHistorialIngreso(contexto, { codigoOId: ub.numeroIngreso });
+      datosVerificados.historialIngreso = hist;
+      if (hist?.eventosCronologicos?.length) {
+        const salidas = hist.eventosCronologicos.filter((e: any) => e.tipo === 'salida');
+        if (/\bsalida|retir|parcial|tuvo/i.test(consulta)) {
+          if (saldoInfo.saldoDisponible <= 0) {
+            bloques.push(
+              `**Confirmación de salidas:** Este ingreso tuvo **salida completa** (${salidas.length} retiro(s), **${saldoInfo.cantidadRetirada} ${ub.unidad}** retirados). Saldo actual: **0 ${ub.unidad}**.`,
+            );
+          } else if (saldoInfo.cantidadRetirada > 0) {
+            bloques.push(
+              `**Confirmación de salida parcial:** Sí, registra **${salidas.length} salida(s) parcial(es)** por un total de **${saldoInfo.cantidadRetirada} ${ub.unidad}**. Aún permanecen **${saldoInfo.saldoDisponible} ${ub.unidad}** en depósito.`,
+            );
+          } else {
+            bloques.push(
+              `**Confirmación de salidas:** No, este ingreso aún **no registra salidas** parciales ni totales; conserva íntegros sus **${saldoInfo.saldoDisponible} ${ub.unidad}**.`,
+            );
+          }
+        } else {
+          const listaHist = hist.eventosCronologicos
+            .slice(-4)
+            .map(
+              (e: any) =>
+                `  • ${String(e.tipo).toUpperCase()} (${e.cantidadMovida} unid.) — ${new Date(e.fechaOperacion || e.fechaCreacion).toLocaleDateString('es-PE')}`,
+            )
+            .join('\n');
+          bloques.push(`**Movimientos recientes:**\n${listaHist}`);
+        }
+      }
+    }
+
+    let expedienteEncontradoId = ub.expedienteId || undefined;
+    if ((preguntarDocumentos || ub.expedienteId) && this.herramientas.tienePermisoModulo(contexto, 'M06')) {
+      herramientasUsadas.push('consultarDocumentosIngreso');
+      const docs = await this.herramientas.consultarDocumentosIngreso(contexto, {
+        numeroDocumentoOIngreso: ub.expedienteId || ub.numeroIngreso,
+      });
+      datosVerificados.documentosM06 = docs;
+      if (docs.encontrado) {
+        fuentesOperativas.push('PostgreSQL 17 · Archivo Documental M06');
+        expedienteEncontradoId = docs.expediente.expedienteId;
+        acciones.push({
+          tipo: 'abrir_expediente_m06',
+          etiqueta: 'Ver expediente en M06',
+          expedienteId: docs.expediente.expedienteId,
+          busqueda: docs.expediente.numeroDocumento,
+        });
+        if (docs.adjuntos.length > 0) {
+          const pdf0 = docs.adjuntos[0];
+          acciones.push({
+            tipo: 'abrir_pdf_m06',
+            etiqueta: `Ver PDF (${pdf0.nombreArchivo})`,
+            documentoId: pdf0.documentoId,
+            nombreArchivo: pdf0.nombreArchivo,
+            versionArchivo: pdf0.versionArchivo,
+            tamanoBytes: Number(pdf0.tamanoBytes || 0),
+          });
+        }
+        if (preguntarDocumentos) {
+          bloques.push(
+            `**Expediente M06 (${docs.expediente.numeroDocumento}):** Estado *${docs.expediente.estadoDocumental}* · Ubicación física: ${docs.expediente.ubicacionFisicaArchivo || 'Pendiente'} · PDFs adjuntos: **${docs.adjuntos.length}**.`,
+          );
+        }
+      }
+    }
+
+    return {
+      textoBase: bloques.join('\n\n'),
+      herramientasUsadas,
+      fuentesOperativas,
+      datosVerificados,
+      acciones,
+      contextoActualizado: {
+        ...ctxActual,
+        ultimoAlmacenId: ub.almacenId || ctxActual.ultimoAlmacenId,
+        ultimoAlmacenCodigo: ub.almacenCodigo || ctxActual.ultimoAlmacenCodigo,
+        ultimoAlmacenNombre: ub.almacenNombre || ctxActual.ultimoAlmacenNombre,
+        ultimoPisoNumero: ub.pisoNumero || ctxActual.ultimoPisoNumero,
+        ultimaZonaId: ub.zonaId || ctxActual.ultimaZonaId,
+        ultimaZonaNombre: ub.zonaNombre || ctxActual.ultimaZonaNombre,
+        ultimoIngresoCodigo: ub.numeroIngreso,
+        ultimoMovimientoId: ub.movimientoId,
+        ultimoExpedienteId: expedienteEncontradoId,
+        ultimoClienteNombre: ub.clienteNombre,
+        ultimaIntencion: 'ubicacion_ingreso',
+      },
+      permitirEnriquecimientoIa: true,
+    };
+  }
+
+  private async ejecutarSeguimientoContextual(
+    contexto: ContextoUsuario,
+    intencion: string,
+    consulta: string,
+    ctxPrev: ContextoConversacionAsistenteDto,
+    contextoEspacial?: ContextoEspacialAsistenteDto,
+  ): Promise<ResultadoEjecucionHerramientas> {
+    const almacenRef = this.resolverAlmacenObjetivo(ctxPrev, contextoEspacial);
+    const pisoSolicitado = this.extraerPisoNumero(consulta);
+
+    // 1. "¿Y en el piso 2?"
+    if (intencion === 'seguimiento_piso') {
+      const targetPiso = pisoSolicitado ?? ctxPrev.ultimoPisoNumero ?? 2;
+      if (ctxPrev.ultimaIntencion === 'busqueda_espacio' && ctxPrev.ultimasDimensiones) {
+        const resEsp = await this.herramientas.buscarEspaciosDisponibles(contexto, {
+          almacenCodigoOId: almacenRef,
+          pisoIdONumero: String(targetPiso),
+          anchoMinimoM: ctxPrev.ultimasDimensiones.anchoM,
+          largoMinimoM: ctxPrev.ultimasDimensiones.largoM,
+          superficieMinimaM2: ctxPrev.ultimasDimensiones.areaM2,
+          cantidadCeldas: ctxPrev.ultimasDimensiones.cantidadCeldas,
+          permitirRotacion: true,
+        });
+        const top = resEsp?.alternativas?.[0];
+        const textoBase = resEsp
+          ? resEsp.cumpleCriterios && top
+            ? `En el **Piso ${targetPiso}** de **${resEsp.almacenNombre}** también hay espacio continuo disponible. Mejor opción: **${top.zonaNombre}** (${top.anchoM.toFixed(2)} × ${top.largoM.toFixed(2)} m · **${top.superficieM2.toFixed(2)} m²**).`
+            : `En el **Piso ${targetPiso}** de **${resEsp.almacenNombre}** no hay un bloque continuo con esas dimensiones (mayor bloque encontrado: **${resEsp.mayorBloqueContinuoEncontradoM2.toFixed(2)} m²**).`
+          : `No se pudo evaluar el Piso ${targetPiso}.`;
+        return {
+          textoBase,
+          herramientasUsadas: ['buscarEspaciosDisponibles'],
+          fuentesOperativas: ['PostgreSQL 17 · Inventario M03', 'Motor Espacial CAD 0,25 m²'],
+          datosVerificados: { espaciosDisponibles: resEsp, pisoEvaluado: targetPiso },
+          acciones: top && resEsp
+            ? [{
+                tipo: 'enfocar_zona_m03',
+                etiqueta: `Enfocar ${top.zonaNombre} (Piso ${top.pisoNumero})`,
+                almacenId: resEsp.almacenId,
+                nivelEdificioId: top.nivelEdificioId,
+                pisoNumero: top.pisoNumero,
+                zonaId: top.zonaId,
+              }]
+            : [],
+          contextoActualizado: {
+            ...ctxPrev,
+            ultimoAlmacenId: resEsp?.almacenId || ctxPrev.ultimoAlmacenId,
+            ultimoAlmacenNombre: resEsp?.almacenNombre || ctxPrev.ultimoAlmacenNombre,
+            ultimoPisoNumero: targetPiso,
+            ultimaZonaId: top?.zonaId || ctxPrev.ultimaZonaId,
+            ultimaZonaNombre: top?.zonaNombre || ctxPrev.ultimaZonaNombre,
+            ultimaIntencion: 'busqueda_espacio',
+          },
+          permitirEnriquecimientoIa: true,
+        };
+      }
+      return this.ejecutarCapacidadPiso(contexto, almacenRef, targetPiso, ctxPrev);
+    }
+
+    // 2. "¿Qué otra zona tiene espacio?" o "¿Cuál de esas opciones me conviene?"
+    if (intencion === 'otras_zonas_espacio' || intencion === 'recomendacion_espacio') {
+      const capAlm = await this.herramientas.obtenerCapacidadAlmacen(contexto, {
+        almacenCodigoOId: almacenRef,
+      });
+      if (!capAlm.almacen) {
+        return {
+          textoBase: 'No hay un almacén activo en contexto para comparar zonas.',
+          herramientasUsadas: ['obtenerCapacidadAlmacen'],
+          fuentesOperativas: ['PostgreSQL 17 · Almacenes M03'],
+          datosVerificados: {},
+          acciones: [],
+          contextoActualizado: ctxPrev,
+          permitirEnriquecimientoIa: true,
+        };
+      }
+
+      const pisoFocus = pisoSolicitado || ctxPrev.ultimoPisoNumero;
+      let candidatas = capAlm.almacen.pisos
+        .filter((p) => !pisoFocus || p.pisoNumero === pisoFocus)
+        .flatMap((p) =>
+          p.zonas
+            .filter((z) => z.tipo === 'estiba' && z.cuadrantesDisponibles > 0)
+            .map((z) => ({ ...z, pisoNumero: p.pisoNumero, nivelEdificioId: p.nivelEdificioId })),
+        );
+
+      if (candidatas.length === 0) {
+        candidatas = capAlm.almacen.pisos.flatMap((p) =>
+          p.zonas
+            .filter((z) => z.tipo === 'estiba' && z.cuadrantesDisponibles > 0)
+            .map((z) => ({ ...z, pisoNumero: p.pisoNumero, nivelEdificioId: p.nivelEdificioId })),
+        );
+      }
+
+      const excluyendoPrevia = candidatas.filter((z) => z.id !== ctxPrev.ultimaZonaId);
+      const listaOrdenada = (excluyendoPrevia.length > 0 ? excluyendoPrevia : candidatas).sort(
+        (a, b) => b.superficieLibreM2 - a.superficieLibreM2,
+      );
+
+      if (listaOrdenada.length === 0) {
+        return {
+          textoBase: `No hay otras zonas de estiba con cuadrantes disponibles en **${capAlm.almacen.contextoCalculo.almacenNombre}**.`,
+          herramientasUsadas: ['obtenerCapacidadAlmacen'],
+          fuentesOperativas: ['PostgreSQL 17 · Inventario M03', 'Motor Espacial CAD 0,25 m²'],
+          datosVerificados: { almacenNombre: capAlm.almacen.contextoCalculo.almacenNombre, zonasDisponibles: [] },
+          acciones: [],
+          contextoActualizado: ctxPrev,
+          permitirEnriquecimientoIa: true,
+        };
+      }
+
+      const top = listaOrdenada[0];
+      const topList = listaOrdenada.slice(0, 4);
+      const textoBase =
+        intencion === 'recomendacion_espacio'
+          ? `La opción más conveniente en **${capAlm.almacen.contextoCalculo.almacenNombre}** es **${top.nombre}** (Piso ${top.pisoNumero}), porque ofrece **${top.superficieLibreM2.toFixed(2)} m² libres** (${top.cuadrantesDisponibles} cuadrantes) y ${
+              top.mayorEspacioRectangularContinuo
+                ? `un bloque continuo de **${top.mayorEspacioRectangularContinuo.anchoM.toFixed(2)} × ${top.mayorEspacioRectangularContinuo.largoM.toFixed(2)} m**`
+                : 'disponibilidad inmediata para estiba'
+            }.`
+          : `En **${capAlm.almacen.contextoCalculo.almacenNombre}**${pisoFocus ? ` (Piso ${pisoFocus})` : ''}, estas zonas de estiba tienen espacio disponible:\n` +
+            topList
+              .map(
+                (z) =>
+                  `- **${z.nombre}** (Piso ${z.pisoNumero}): **${z.superficieLibreM2.toFixed(2)} m² libres** (${z.cuadrantesDisponibles} celdas)${
+                    z.mayorEspacioRectangularContinuo
+                      ? ` · bloque máximo ${z.mayorEspacioRectangularContinuo.anchoM.toFixed(2)} × ${z.mayorEspacioRectangularContinuo.largoM.toFixed(2)} m`
+                      : ''
+                  }`,
+              )
+              .join('\n');
+
+      return {
+        textoBase,
+        herramientasUsadas: ['obtenerCapacidadAlmacen'],
+        fuentesOperativas: ['PostgreSQL 17 · Inventario M03', 'Motor Espacial CAD 0,25 m²'],
+        datosVerificados: {
+          almacenNombre: capAlm.almacen.contextoCalculo.almacenNombre,
+          zonasDisponibles: topList.map((z) => ({
+            nombre: z.nombre,
+            pisoNumero: z.pisoNumero,
+            superficieLibreM2: z.superficieLibreM2,
+            cuadrantesDisponibles: z.cuadrantesDisponibles,
+            mayorBloqueContinuo: z.mayorEspacioRectangularContinuo || null,
+          })),
+        },
+        acciones: topList.slice(0, 2).map((z) => ({
+          tipo: 'enfocar_zona_m03' as const,
+          etiqueta: `Enfocar ${z.nombre} (P${z.pisoNumero})`,
+          almacenId: capAlm.almacen!.contextoCalculo.almacenId,
+          nivelEdificioId: z.nivelEdificioId,
+          pisoNumero: z.pisoNumero,
+          zonaId: z.id,
+        })),
+        contextoActualizado: {
+          ...ctxPrev,
+          ultimoAlmacenId: capAlm.almacen.contextoCalculo.almacenId,
+          ultimoAlmacenCodigo: capAlm.almacen.contextoCalculo.almacenCodigo,
+          ultimoAlmacenNombre: capAlm.almacen.contextoCalculo.almacenNombre,
+          ultimoPisoNumero: top.pisoNumero,
+          ultimaZonaId: top.id,
+          ultimaZonaNombre: top.nombre,
+          ultimaIntencion: 'otras_zonas_espacio',
+        },
+        permitirEnriquecimientoIa: true,
+      };
+    }
+
+    // 3. "¿Y ese ingreso tiene salida parcial?"
+    if (intencion === 'estado_salida_ingreso') {
+      const codigo =
+        ctxPrev.ultimoIngresoCodigo || contextoEspacial?.numeroIngreso || null;
+      if (!codigo) {
+        return {
+          textoBase:
+            'Aún no tengo un ingreso seleccionado en esta conversación. Dime el **código de ingreso** (por ejemplo \`TEST-PW-...\`) para verificar su saldo y si tuvo salidas parciales.',
+          herramientasUsadas: [],
+          fuentesOperativas: [],
+          datosVerificados: { requiereAclaracion: true, entidadFaltante: 'numeroIngreso' },
+          acciones: [],
+          contextoActualizado: ctxPrev,
+          permitirEnriquecimientoIa: true,
+        };
+      }
+      return this.ejecutarIngresoEspecifico(contexto, codigo, consulta, true, false, ctxPrev);
+    }
+
+    // 4. "Muéstrame el expediente" / "Muéstrame el documento correspondiente"
+    if (intencion === 'documentos_m06_contextual') {
+      const refDoc =
+        ctxPrev.ultimoExpedienteId ||
+        ctxPrev.ultimoIngresoCodigo ||
+        contextoEspacial?.numeroIngreso ||
+        null;
+      if (!refDoc) {
+        return {
+          textoBase:
+            'Indícame el **número de ingreso o declaración** cuyo expediente o PDF de M06 deseas consultar.',
+          herramientasUsadas: [],
+          fuentesOperativas: [],
+          datosVerificados: { requiereAclaracion: true, entidadFaltante: 'expediente' },
+          acciones: [],
+          contextoActualizado: ctxPrev,
+          permitirEnriquecimientoIa: true,
+        };
+      }
+      const docs = await this.herramientas.consultarDocumentosIngreso(contexto, {
+        numeroDocumentoOIngreso: refDoc,
+      });
+      if (!docs.encontrado) {
+        return {
+          textoBase: `El ingreso **${ctxPrev.ultimoIngresoCodigo || refDoc}** no registra un expediente documental vinculado en Archivo Documental (M06).`,
+          herramientasUsadas: ['consultarDocumentosIngreso'],
+          fuentesOperativas: ['PostgreSQL 17 · Archivo Documental M06'],
+          datosVerificados: { documentosM06: docs },
+          acciones: [],
+          contextoActualizado: ctxPrev,
+          permitirEnriquecimientoIa: true,
+        };
+      }
+      const acciones: AccionAsistenteLogistico[] = [
+        {
+          tipo: 'abrir_expediente_m06',
+          etiqueta: `Abrir expediente ${docs.expediente.numeroDocumento}`,
+          expedienteId: docs.expediente.expedienteId,
+          busqueda: docs.expediente.numeroDocumento,
+        },
+      ];
+      if (docs.adjuntos.length > 0) {
+        const pdf0 = docs.adjuntos[0];
+        acciones.push({
+          tipo: 'abrir_pdf_m06',
+          etiqueta: `Ver PDF (${pdf0.nombreArchivo})`,
+          documentoId: pdf0.documentoId,
+          nombreArchivo: pdf0.nombreArchivo,
+          versionArchivo: pdf0.versionArchivo,
+          tamanoBytes: Number(pdf0.tamanoBytes || 0),
+        });
+      }
+      return {
+        textoBase:
+          `**Expediente M06 · ${docs.expediente.numeroDocumento}** (${docs.expediente.clienteNombre}):\n` +
+          `- **Estado documental:** ${docs.expediente.estadoDocumental}\n` +
+          `- **Archivo físico:** ${docs.expediente.ubicacionFisicaArchivo || 'Pendiente de asignación'}\n` +
+          `- **Documentos PDF adjuntos:** ${docs.adjuntos.length}`,
+        herramientasUsadas: ['consultarDocumentosIngreso'],
+        fuentesOperativas: ['PostgreSQL 17 · Archivo Documental M06'],
+        datosVerificados: { documentosM06: docs },
+        acciones,
+        contextoActualizado: {
+          ...ctxPrev,
+          ultimoExpedienteId: docs.expediente.expedienteId,
+          ultimaIntencion: 'documentos_m06',
+        },
+        permitirEnriquecimientoIa: true,
+      };
+    }
+
+    return this.ejecutarConsultaOperativa(contexto, 'capacidad_almacen', consulta, ctxPrev, contextoEspacial);
+  }
+
+  private async ejecutarConsultaOperativa(
+    contexto: ContextoUsuario,
+    intencion: string,
+    consulta: string,
+    ctxPrev: ContextoConversacionAsistenteDto,
+    contextoEspacial?: ContextoEspacialAsistenteDto,
+  ): Promise<ResultadoEjecucionHerramientas> {
+    const almacenRef = this.resolverAlmacenObjetivo(ctxPrev, contextoEspacial);
+    const codigoIngreso = this.extraerCodigoIngreso(consulta);
+    const dims = this.extraerDimensiones(consulta);
+    const pisoSolicitado = this.extraerPisoNumero(consulta);
+    const zonaSolicitada = this.extraerZonaNombre(consulta, contextoEspacial);
+
+    // 1. Búsqueda de espacio continuo
+    if (intencion === 'busqueda_espacio') {
+      const resEsp = await this.herramientas.buscarEspaciosDisponibles(contexto, {
+        almacenCodigoOId: almacenRef,
+        pisoIdONumero: pisoSolicitado ? String(pisoSolicitado) : undefined,
+        zonaIdONombre: zonaSolicitada || undefined,
+        anchoMinimoM: dims.anchoM,
+        largoMinimoM: dims.largoM,
+        superficieMinimaM2: dims.areaM2,
+        cantidadCeldas: dims.cantidadCeldas,
+        permitirRotacion: true,
+      });
+
+      if (resEsp?.cumpleCriterios && resEsp.alternativas.length > 0) {
+        const top = resEsp.alternativas[0];
+        return {
+          textoBase:
+            `**Sí existe espacio continuo disponible** en **${resEsp.almacenNombre}**.\n` +
+            `- **Ubicación:** Piso ${top.pisoNumero} · Zona **${top.zonaNombre}**\n` +
+            `- **Dimensiones continuas:** ${top.anchoM.toFixed(2)} × ${top.largoM.toFixed(2)} m (**${top.superficieM2.toFixed(2)} m²**, ${top.cuadrantes} cuadrantes)${top.rotado ? ' *(orientación rotada 90°)*' : ''}\n` +
+            `- Opciones compatibles detectadas: ${resEsp.alternativas.length}.`,
+          herramientasUsadas: ['buscarEspaciosDisponibles'],
+          fuentesOperativas: ['PostgreSQL 17 · Inventario M03', 'Motor Espacial CAD 0,25 m²'],
+          datosVerificados: { espaciosDisponibles: resEsp },
+          acciones: [
+            {
+              tipo: 'enfocar_zona_m03',
+              etiqueta: `Enfocar espacio en ${top.zonaNombre} (P${top.pisoNumero})`,
+              almacenId: resEsp.almacenId,
+              nivelEdificioId: top.nivelEdificioId,
+              pisoNumero: top.pisoNumero,
+              zonaId: top.zonaId,
+            },
+          ],
+          contextoActualizado: {
+            ...ctxPrev,
+            ultimoAlmacenId: resEsp.almacenId,
+            ultimoAlmacenNombre: resEsp.almacenNombre,
+            ultimoPisoNumero: top.pisoNumero,
+            ultimaZonaId: top.zonaId,
+            ultimaZonaNombre: top.zonaNombre,
+            ultimasDimensiones: dims,
+            ultimaIntencion: 'busqueda_espacio',
+          },
+          permitirEnriquecimientoIa: true,
+        };
+      }
+
+      return {
+        textoBase: resEsp
+          ? `**No existe un bloque continuo** con las medidas solicitadas en **${resEsp.almacenNombre}**.\n- Libre total evaluado: **${resEsp.superficieLibreTotalEvaluadaM2.toFixed(2)} m²**\n- Mayor bloque continuo actual: **${resEsp.mayorBloqueContinuoEncontradoM2.toFixed(2)} m²**\n- Motivo: ${resEsp.motivoSinEspacioContinuo || 'Espacio fragmentado en sectores menores.'}`
+          : 'No se pudo evaluar disponibilidad espacial en el almacén activo.',
+        herramientasUsadas: ['buscarEspaciosDisponibles'],
+        fuentesOperativas: ['PostgreSQL 17 · Inventario M03', 'Motor Espacial CAD 0,25 m²'],
+        datosVerificados: { espaciosDisponibles: resEsp },
+        acciones: [],
+        contextoActualizado: {
+          ...ctxPrev,
+          ultimoAlmacenId: resEsp?.almacenId || ctxPrev.ultimoAlmacenId,
+          ultimoAlmacenNombre: resEsp?.almacenNombre || ctxPrev.ultimoAlmacenNombre,
+          ultimasDimensiones: dims,
+          ultimaIntencion: 'busqueda_espacio',
+        },
+        permitirEnriquecimientoIa: true,
+      };
+    }
+
+    // 2. Capacidad de zona específica
+    if (intencion === 'capacidad_zona' && zonaSolicitada) {
+      const capZona = await this.herramientas.obtenerCapacidadZona(contexto, {
+        almacenCodigoOId: almacenRef,
+        zonaCodigoONombre: zonaSolicitada,
+      });
+      if (capZona.zonas.length > 0) {
+        const z = capZona.zonas[0];
+        return {
+          textoBase:
+            `**${z.nombre}** (Piso ${z.pisoNumero} · ${capZona.almacenNombre}):\n` +
+            `- **Geométrico CAD:** ${z.anchoGeometricoM.toFixed(2)} × ${z.largoGeometricoM.toFixed(2)} m = **${z.superficieGeometricaM2.toFixed(2)} m²**\n` +
+            `- **Operativo (0,25 m²):** ${z.cuadrantesTotales} cuadrantes = **${z.superficieOperativaM2.toFixed(2)} m²**\n` +
+            `- **Ocupado:** ${z.superficieOcupadaM2.toFixed(2)} m² (${z.cuadrantesOcupados} celdas · ${z.porcentajeOcupacion.toFixed(1)}%)\n` +
+            `- **Disponible:** **${z.superficieLibreM2.toFixed(2)} m²** (${z.cuadrantesDisponibles} celdas libres · ${z.porcentajeDisponibilidad.toFixed(1)}%)` +
+            (z.mayorEspacioRectangularContinuo
+              ? `\n- **Mayor bloque continuo libre:** ${z.mayorEspacioRectangularContinuo.anchoM.toFixed(2)} × ${z.mayorEspacioRectangularContinuo.largoM.toFixed(2)} m (${z.mayorEspacioRectangularContinuo.superficieM2.toFixed(2)} m²)`
+              : ''),
+          herramientasUsadas: ['obtenerCapacidadZona'],
+          fuentesOperativas: ['PostgreSQL 17 · Zonas CAD M03', 'Motor Espacial CAD 0,25 m²'],
+          datosVerificados: { capacidadZona: capZona },
+          acciones: [
+            {
+              tipo: 'enfocar_zona_m03',
+              etiqueta: `Enfocar ${z.nombre} en M03`,
+              almacenId: capZona.almacenId,
+              nivelEdificioId: z.nivelEdificioId,
+              pisoNumero: z.pisoNumero,
+              zonaId: z.id,
+            },
+          ],
+          contextoActualizado: {
+            ...ctxPrev,
+            ultimoAlmacenId: capZona.almacenId,
+            ultimoAlmacenCodigo: capZona.almacenCodigo,
+            ultimoAlmacenNombre: capZona.almacenNombre,
+            ultimoPisoNumero: z.pisoNumero,
+            ultimaZonaId: z.id,
+            ultimaZonaNombre: z.nombre,
+            ultimaIntencion: 'capacidad_zona',
+          },
+          permitirEnriquecimientoIa: true,
+        };
+      }
+    }
+
+    // 3. Ubicación de ingreso por código
+    if (intencion === 'ubicacion_ingreso' && codigoIngreso && !codigoIngreso.startsWith('ALM-LOA-')) {
+      return this.ejecutarIngresoEspecifico(contexto, codigoIngreso, consulta, false, false, ctxPrev);
+    }
+
+    // 4. Documentos de ingreso específico
+    if (intencion === 'documentos_m06' && codigoIngreso) {
+      return this.ejecutarIngresoEspecifico(contexto, codigoIngreso, consulta, false, true, ctxPrev);
+    }
+
+    // 5. Búsqueda por cliente
+    if (intencion === 'ingresos_cliente') {
+      const matchCliente = consulta.match(
+        /(?:cliente|consignatario|empresa|ingresos?\s+de|mercanc[ií]a\s+de)\s+([A-Za-z0-9ÁÉÍÓÚÑáéíóúñ .,&-]{3,45})/i,
+      );
+      const nombreCli = (matchCliente?.[1] || '').replace(/[¿?]/g, '').trim();
+      const resCli = await this.herramientas.buscarIngresosCliente(contexto, { cliente: nombreCli });
+      const primero = resCli.activosEnDeposito[0];
+      return {
+        textoBase:
+          `**Resultados para «${nombreCli}»:** ${resCli.activosEnDeposito.length} activo(s) en depósito y ${resCli.historicosSalidaCompleta.length} histórico(s).` +
+          (resCli.activosEnDeposito.length > 0
+            ? '\n' +
+              resCli.activosEnDeposito
+                .slice(0, 5)
+                .map(
+                  (x: any) =>
+                    `- **${x.numeroIngreso}** (${x.producto}): ${x.saldoDisponible} ${x.unidad} · ${x.almacenNombre || 'Depósito'}, Piso ${x.pisoNumero || 1}`,
+                )
+                .join('\n')
+            : ''),
+        herramientasUsadas: ['buscarIngresosCliente'],
+        fuentesOperativas: ['PostgreSQL 17 · Inventario M03'],
+        datosVerificados: { ingresosCliente: resCli },
+        acciones: primero
+          ? [
+              {
+                tipo: 'ver_mapa_m03',
+                etiqueta: `Ubicar ${primero.numeroIngreso}`,
+                almacenId: primero.almacenId,
+                nivelEdificioId: primero.nivelEdificioId,
+                pisoNumero: primero.pisoNumero,
+                movimientoId: primero.movimientoId,
+              },
+            ]
+          : [],
+        contextoActualizado: {
+          ...ctxPrev,
+          ultimoClienteNombre: nombreCli,
+          ultimoIngresoCodigo: primero?.numeroIngreso || ctxPrev.ultimoIngresoCodigo,
+          ultimoMovimientoId: primero?.movimientoId || ctxPrev.ultimoMovimientoId,
+          ultimaIntencion: 'ingresos_cliente',
+        },
+        permitirEnriquecimientoIa: true,
+      };
+    }
+
+    // 6. Capacidad por piso o almacén
+    if (intencion === 'capacidad_piso' && pisoSolicitado !== undefined) {
+      return this.ejecutarCapacidadPiso(contexto, almacenRef, pisoSolicitado, ctxPrev);
+    }
+
+    if (intencion === 'capacidad_almacen') {
+      return this.ejecutarCapacidadAlmacenConcisa(contexto, almacenRef, ctxPrev);
+    }
+
+    // 7. Búsqueda general por término operativo
+    const hits = await this.herramientas.buscarIngresos(contexto, { termino: consulta });
+    if (hits.length > 0) {
+      const primero = hits[0];
+      return {
+        textoBase:
+          `Encontré **${hits.length}** ingreso(s) relacionados:\n` +
+          hits
+            .slice(0, 5)
+            .map((h: any) => `- **${h.numeroIngreso}** (${h.clienteNombre}): ${h.saldoDisponible} ${h.unidad} [${h.estadoLogistico}]`)
+            .join('\n'),
+        herramientasUsadas: ['buscarIngresos'],
+        fuentesOperativas: ['PostgreSQL 17 · Inventario M03'],
+        datosVerificados: { busquedaGeneral: hits },
+        acciones: primero.celdasActivas > 0
+          ? [{
+              tipo: 'ver_mapa_m03',
+              etiqueta: `Ver ${primero.numeroIngreso} en plano`,
+              almacenId: primero.almacenId,
+              nivelEdificioId: primero.nivelEdificioId,
+              pisoNumero: primero.pisoNumero,
+              movimientoId: primero.movimientoId,
+            }]
+          : [],
+        contextoActualizado: {
+          ...ctxPrev,
+          ultimoIngresoCodigo: primero.numeroIngreso,
+          ultimoMovimientoId: primero.movimientoId,
+          ultimoExpedienteId: primero.expedienteId || ctxPrev.ultimoExpedienteId,
+          ultimaIntencion: 'ubicacion_ingreso',
+        },
+        permitirEnriquecimientoIa: true,
+      };
+    }
+
+    return {
+      textoBase:
+        'No encontré registros exactos con ese criterio. Puedes indicarme un número de ingreso (`TEST-PW-...`), nombre de cliente, piso/zona (`Estiba Sup. SC`) o medidas requeridas (`3 × 4 m`).',
+      herramientasUsadas: ['buscarIngresos'],
+      fuentesOperativas: ['PostgreSQL 17 · Inventario M03'],
+      datosVerificados: { sinCoincidencias: true },
+      acciones: [],
+      contextoActualizado: ctxPrev,
+      permitirEnriquecimientoIa: true,
+    };
   }
 
   async consultar(
@@ -216,474 +1433,221 @@ export class AsistenteLogisticoService {
     params: {
       consulta: string;
       contextoEspacial?: ContextoEspacialAsistenteDto;
+      contextoConversacion?: ContextoConversacionAsistenteDto;
       preferirModoLocal?: boolean;
       historialReciente?: Array<{ role: 'user' | 'assistant'; content: string }>;
     },
   ): Promise<RespuestaAsistenteLogisticoDto> {
+    const inicioTotal = Date.now();
+    const identificadorSolicitud = crypto.randomUUID();
     const consulta = (params.consulta || '').trim();
+
+    const contextoBase: ContextoConversacionAsistenteDto = {
+      ...this.reconstruirContextoDesdeHistorial(params.historialReciente),
+      ...(params.contextoEspacial?.almacenId
+        ? {
+            ultimoAlmacenId: params.contextoEspacial.almacenId,
+            ultimoAlmacenCodigo: params.contextoEspacial.almacenCodigo,
+            ultimoAlmacenNombre: params.contextoEspacial.almacenNombre,
+            ...(params.contextoEspacial.pisoNumero
+              ? { ultimoPisoNumero: params.contextoEspacial.pisoNumero }
+              : {}),
+            ...(params.contextoEspacial.zonaId
+              ? {
+                  ultimaZonaId: params.contextoEspacial.zonaId,
+                  ultimaZonaNombre: params.contextoEspacial.zonaNombre,
+                }
+              : {}),
+          }
+        : {}),
+      ...(params.contextoConversacion || {}),
+    };
+
     if (!consulta) {
       return {
         ok: true,
+        identificadorSolicitud,
         rechazadoPorSeguridad: false,
+        claseConsulta: 'conversacion_general',
+        intencionDetectada: 'consulta_vacia',
         modoRespuesta: 'deterministico_local',
-        etiquetaModoVisible: 'Modo estructurado local',
+        proveedorUtilizado: null,
+        nombreProveedorUtilizado: null,
+        modeloUtilizado: null,
+        etiquetaProveedorModelo: ETIQUETA_LOCAL,
+        etiquetaModoVisible: ETIQUETA_LOCAL,
+        huboFailover: false,
+        motivoRespaldo: null,
+        latenciaMs: Date.now() - inicioTotal,
         respuesta:
-          'Escriba una consulta sobre ubicación de mercancía, saldos, expedientes, PDFs o disponibilidad de espacio (por ejemplo: «¿Dónde está el ingreso ...?» o «Busca un espacio continuo de 3 × 4 m»).',
+          'Escribe tu consulta sobre ubicación de mercancías, saldos, expedientes M06 o disponibilidad de espacio.',
         herramientasEjecutadas: [],
+        fuentesOperativas: [],
         acciones: [],
+        contextoActualizado: contextoBase,
       };
     }
 
-    // 1. Guardrail contra mutaciones e inyecciones
+    // 1. Guardrail estricto contra mutaciones o extracción de secretos
     const bloqueo = this.detectarIntencionBloqueada(consulta);
     if (bloqueo.bloqueada) {
       return {
         ok: true,
+        identificadorSolicitud,
         rechazadoPorSeguridad: true,
+        claseConsulta: 'bloqueo_seguridad',
+        intencionDetectada: bloqueo.tipo || 'bloqueo',
         modoRespuesta: 'deterministico_local',
+        proveedorUtilizado: null,
+        nombreProveedorUtilizado: null,
+        modeloUtilizado: null,
+        etiquetaProveedorModelo: 'Política de solo lectura y seguridad',
         etiquetaModoVisible: 'Política de solo lectura y seguridad',
+        huboFailover: false,
+        motivoRespaldo: null,
+        latenciaMs: Date.now() - inicioTotal,
         respuesta: bloqueo.mensaje!,
         herramientasEjecutadas: [],
+        fuentesOperativas: [],
         acciones: [],
+        contextoActualizado: contextoBase,
       };
     }
 
-    // 2. Planificación determinística y ejecución de las herramientas necesarias
-    const qLower = consulta.toLowerCase();
-    const codigoIngreso =
-      this.extraerCodigoIngreso(consulta) || params.contextoEspacial?.numeroIngreso || null;
-    const dims = this.extraerDimensiones(consulta);
-    const pisoSolicitado = this.extraerPisoNumero(consulta);
-    const zonaSolicitada = this.extraerZonaNombre(consulta, params.contextoEspacial);
-    const almacenRef = params.contextoEspacial?.almacenId || params.contextoEspacial?.almacenCodigo;
+    // 2. Clasificación en 3 clases (A: Conversación General, B: Consulta Operativa, C: Seguimiento Contextual)
+    const clasificacion = this.clasificarConsulta(
+      consulta,
+      contextoBase,
+      params.contextoEspacial,
+    );
 
-    const herramientasUsadas: string[] = [];
-    const datosVerificados: Record<string, any> = {};
-    const acciones: AccionAsistenteLogistico[] = [];
-    const bloquesTexto: string[] = [];
-
+    let ejecucion: ResultadoEjecucionHerramientas;
     try {
-      // Caso A: Búsqueda de espacio continuo / dimensiones / celdas libres
-      const preguntaEspacio =
-        Boolean(dims.anchoM || dims.areaM2 || dims.cantidadCeldas) ||
-        /\b(espacio\s+continuo|caben?|caber|ubicar|hueco|rect[aá]ngulo|espacio\s+libre|disponible\s+para)\b/i.test(
-          qLower,
+      if (clasificacion.clase === 'conversacion_general') {
+        ejecucion = {
+          textoBase: this.responderConversacionGeneralLocal(clasificacion.intencion, consulta),
+          herramientasUsadas: [],
+          fuentesOperativas: [],
+          datosVerificados: {
+            capacidadesRealesSistema: {
+              modulos: ['M03 Inventario y Plano CAD 0,25 m²', 'M06 Archivo Documental y PDFs'],
+              accionesDisponibles: [
+                'Buscar ingresos por código, cliente o producto y ubicarlos en el plano',
+                'Verificar saldos y salidas parciales o completas con historial',
+                'Abrir expedientes documentales y PDFs en M06',
+                'Consultar capacidad ocupada/libre por almacén, piso o zona y espacios continuos',
+              ],
+            },
+          },
+          acciones: [],
+          contextoActualizado: contextoBase,
+          permitirEnriquecimientoIa: true,
+        };
+      } else if (clasificacion.clase === 'seguimiento_contextual') {
+        ejecucion = await this.ejecutarSeguimientoContextual(
+          contexto,
+          clasificacion.intencion,
+          consulta,
+          contextoBase,
+          params.contextoEspacial,
         );
-
-      if (preguntaEspacio) {
-        herramientasUsadas.push('buscarEspaciosDisponibles');
-        const resEsp = await this.herramientas.buscarEspaciosDisponibles(contexto, {
-          almacenCodigoOId: almacenRef,
-          pisoIdONumero: pisoSolicitado ? String(pisoSolicitado) : undefined,
-          zonaIdONombre: zonaSolicitada || undefined,
-          anchoMinimoM: dims.anchoM,
-          largoMinimoM: dims.largoM,
-          superficieMinimaM2: dims.areaM2,
-          cantidadCeldas: dims.cantidadCeldas,
-          permitirRotacion: true,
-        });
-        datosVerificados.espaciosDisponibles = resEsp;
-
-        if (resEsp) {
-          if (resEsp.cumpleCriterios && resEsp.alternativas.length > 0) {
-            const top = resEsp.alternativas[0];
-            bloquesTexto.push(
-              `**Sí existe espacio continuo disponible** en **${resEsp.almacenNombre}**.\n` +
-                `Se encontraron ${resEsp.alternativas.length} opción(es). Mejor alternativa:\n` +
-                `- **Ubicación:** Piso ${top.pisoNumero} · Zona **${top.zonaNombre}**\n` +
-                `- **Dimensiones continuas:** ${top.anchoM.toFixed(2)} × ${top.largoM.toFixed(2)} m (**${top.superficieM2.toFixed(2)} m²**, ${top.cuadrantes} cuadrantes)${top.rotado ? ' *(orientación rotada 90°)*' : ''}`,
-            );
-            acciones.push({
-              tipo: 'enfocar_zona_m03',
-              etiqueta: `Enfocar ${top.zonaNombre} (Piso ${top.pisoNumero})`,
-              almacenId: resEsp.almacenId,
-              nivelEdificioId: top.nivelEdificioId,
-              pisoNumero: top.pisoNumero,
-              zonaId: top.zonaId,
-            });
-          } else {
-            bloquesTexto.push(
-              `**No se encontró un bloque continuo** con las dimensiones solicitadas en **${resEsp.almacenNombre}**.\n` +
-                `- Superficie libre total evaluada: **${resEsp.superficieLibreTotalEvaluadaM2.toFixed(2)} m²**\n` +
-                `- Mayor bloque continuo actual: **${resEsp.mayorBloqueContinuoEncontradoM2.toFixed(2)} m²**\n` +
-                `- Motivo: ${resEsp.motivoSinEspacioContinuo || 'El espacio libre disponible está fragmentado en bloques más pequeños.'}`,
-            );
-          }
-        }
-      }
-
-      // Caso B: Capacidad específica de una zona (ej. SC, Bahía Izquierda, Maniobra)
-      const preguntaZona =
-        Boolean(zonaSolicitada) &&
-        !preguntaEspacio &&
-        /\b(capacidad|ocupaci[oó]n|cu[aá]nt[oa]s?|m2|m²|cuadrantes?|celdas?|diferencia|geom[eé]trica|operativa|superficie|libre|zona|franja|sc|estado)\b/i.test(
-          qLower,
+      } else {
+        ejecucion = await this.ejecutarConsultaOperativa(
+          contexto,
+          clasificacion.intencion,
+          consulta,
+          contextoBase,
+          params.contextoEspacial,
         );
-
-      if (preguntaZona && zonaSolicitada) {
-        herramientasUsadas.push('obtenerCapacidadZona');
-        const capZona = await this.herramientas.obtenerCapacidadZona(contexto, {
-          almacenCodigoOId: almacenRef,
-          zonaCodigoONombre: zonaSolicitada,
-        });
-        datosVerificados.capacidadZona = capZona;
-
-        if (capZona.zonas.length > 0) {
-          const z = capZona.zonas[0];
-          bloquesTexto.push(
-            `**${z.nombre}** (Piso ${z.pisoNumero} · ${capZona.almacenNombre}):\n` +
-              `- **Modelo Geométrico CAD:** ${z.anchoGeometricoM.toFixed(2)} × ${z.largoGeometricoM.toFixed(2)} m = **${z.superficieGeometricaM2.toFixed(2)} m²**\n` +
-              `- **Modelo Operativo (0,25 m²/celda):** ${z.cuadrantesTotales} cuadrantes = **${z.superficieOperativaM2.toFixed(2)} m²** (diferencia por ajuste a retícula: ${z.diferenciaGeometricaOperativaM2.toFixed(2)} m²)\n` +
-              `- **Ocupación actual:** ${z.superficieOcupadaM2.toFixed(2)} m² (${z.cuadrantesOcupados} celdas · ${z.porcentajeOcupacion.toFixed(1)}%)\n` +
-              `- **Disponible estiba:** ${z.superficieLibreM2.toFixed(2)} m² (${z.cuadrantesDisponibles} celdas libres · ${z.porcentajeDisponibilidad.toFixed(1)}%)` +
-              (z.mayorEspacioRectangularContinuo
-                ? `\n- **Mayor bloque continuo libre:** ${z.mayorEspacioRectangularContinuo.anchoM.toFixed(2)} × ${z.mayorEspacioRectangularContinuo.largoM.toFixed(2)} m (${z.mayorEspacioRectangularContinuo.superficieM2.toFixed(2)} m²)`
-                : ''),
-          );
-          acciones.push({
-            tipo: 'enfocar_zona_m03',
-            etiqueta: `Enfocar ${z.nombre} en M03`,
-            almacenId: capZona.almacenId,
-            nivelEdificioId: z.nivelEdificioId,
-            pisoNumero: z.pisoNumero,
-            zonaId: z.id,
-          });
-        }
-      }
-
-      // Caso C: Consulta de expediente documental o PDFs adjuntos (M06)
-      const preguntaDocumentos =
-        /\b(pdf|adjunto|documento|expediente|archivo|custodia|m06|fichero)\b/i.test(qLower);
-
-      // Caso D: Consulta sobre un ingreso específico (ubicación, saldo, historial, expediente)
-      const esPreguntaIngreso =
-        Boolean(codigoIngreso) ||
-        /\b(d[oó]nde\s+est[aá]|ubicaci[oó]n|saldo|bultos|unidades|historial|cuadrantes)\b/i.test(
-          qLower,
-        );
-
-      if (esPreguntaIngreso && codigoIngreso && !codigoIngreso.startsWith('ALM-LOA-')) {
-        herramientasUsadas.push('obtenerUbicacionIngreso', 'obtenerSaldoIngreso');
-        const [ub, saldoInfo] = await Promise.all([
-          this.herramientas.obtenerUbicacionIngreso(contexto, { codigoOId: codigoIngreso }),
-          this.herramientas.obtenerSaldoIngreso(contexto, { codigoOId: codigoIngreso }),
-        ]);
-        datosVerificados.ubicacionIngreso = ub;
-        datosVerificados.saldoIngreso = saldoInfo;
-
-        if (ub && saldoInfo) {
-          if (ub.tieneUbicacionActiva) {
-            bloquesTexto.push(
-              `**Ingreso ${ub.numeroIngreso}** (${ub.clienteNombre} — ${ub.producto}):\n` +
-                `- **Estado:** Activo en depósito (**${saldoInfo.estadoSaldo}**)\n` +
-                `- **Saldo disponible:** **${saldoInfo.saldoDisponible} ${ub.unidad}** de ${ub.cantidadOriginal} originales\n` +
-                `- **Ubicación física activa:** ${ub.almacenNombre} · **Piso ${ub.pisoNumero}**` +
-                (ub.zonaNombre ? ` · Zona **${ub.zonaNombre}**` : '') +
-                `\n- **Cuadrantes ocupados (${ub.cantidadCuadrantesActivos} celdas · ${ub.superficieOcupadaActivaM2.toFixed(2)} m²):** ${ub.cuadrantesActivos.slice(0, 12).join(', ')}${ub.cuadrantesActivos.length > 12 ? ` (+${ub.cuadrantesActivos.length - 12} más)` : ''}`,
-            );
-            acciones.push({
-              tipo: 'ver_mapa_m03',
-              etiqueta: `Ubicar ${ub.numeroIngreso} en plano M03`,
-              almacenId: ub.almacenId,
-              nivelEdificioId: ub.nivelEdificioId,
-              pisoNumero: ub.pisoNumero,
-              zonaId: ub.zonaId || undefined,
-              movimientoId: ub.movimientoId,
-            });
-          } else {
-            bloquesTexto.push(
-              `**Ingreso ${ub.numeroIngreso}** (${ub.clienteNombre} — ${ub.producto}):\n` +
-                `- **Estado:** **${saldoInfo.estadoSaldo}** (saldo actual: **0 ${ub.unidad}** de ${ub.cantidadOriginal} originales).\n` +
-                `- **Ubicación activa:** Ninguna (todas las celdas físicas fueron liberadas tras el retiro completo).\n` +
-                `- **Referencia histórica:** Estuvo almacenado en ${ub.almacenNombre || 'Depósito'}, Piso ${ub.pisoNumero || 1}` +
-                (ub.cantidadCuadrantesHistoricos > 0
-                  ? ` (${ub.cantidadCuadrantesHistoricos} cuadrantes liberados: ${ub.cuadrantesHistoricosLiberados.slice(0, 8).join(', ')})`
-                  : '.'),
-            );
-          }
-
-          if (/\bhistorial|movimientos|retiros|salidas\b/i.test(qLower)) {
-            herramientasUsadas.push('obtenerHistorialIngreso');
-            const hist = await this.herramientas.obtenerHistorialIngreso(contexto, {
-              codigoOId: codigoIngreso,
-            });
-            datosVerificados.historialIngreso = hist;
-            if (hist?.eventosCronologicos?.length) {
-              const listaHist = hist.eventosCronologicos
-                .slice(-5)
-                .map(
-                  (e: any) =>
-                    `  • ${e.tipo.toUpperCase()} (${e.cantidadMovida} unid.) — ${new Date(e.fechaOperacion || e.fechaCreacion).toLocaleDateString('es-PE')} [${e.responsable || 'Sistema'}]`,
-                )
-                .join('\n');
-              bloquesTexto.push(`**Historial reciente de movimientos:**\n${listaHist}`);
-            }
-          }
-
-          if (preguntaDocumentos || ub.expedienteId) {
-            if (this.herramientas.tienePermisoModulo(contexto, 'M06')) {
-              herramientasUsadas.push('consultarDocumentosIngreso');
-              const docs = await this.herramientas.consultarDocumentosIngreso(contexto, {
-                numeroDocumentoOIngreso: ub.expedienteId || codigoIngreso,
-              });
-              datosVerificados.documentosM06 = docs;
-              if (docs.encontrado) {
-                acciones.push({
-                  tipo: 'abrir_expediente_m06',
-                  etiqueta: `Abrir expediente en M06`,
-                  expedienteId: docs.expediente.expedienteId,
-                  busqueda: docs.expediente.numeroDocumento,
-                });
-                if (docs.adjuntos.length > 0) {
-                  const pdf0 = docs.adjuntos[0];
-                  acciones.push({
-                    tipo: 'abrir_pdf_m06',
-                    etiqueta: `Ver PDF (${pdf0.nombreArchivo})`,
-                    documentoId: pdf0.documentoId,
-                    nombreArchivo: pdf0.nombreArchivo,
-                    versionArchivo: pdf0.versionArchivo,
-                    tamanoBytes: Number(pdf0.tamanoBytes || 0),
-                  });
-                }
-                if (preguntaDocumentos) {
-                  bloquesTexto.push(
-                    `**Control Documental (M06):** Expediente **${docs.expediente.numeroDocumento}** en estado *${docs.expediente.estadoDocumental}* (ubicación física: ${docs.expediente.ubicacionFisicaArchivo || 'Pendiente'}). Adjuntos digitales: **${docs.adjuntos.length}**.`,
-                  );
-                }
-              }
-            }
-          }
-        } else {
-          bloquesTexto.push(
-            `No se encontró un ingreso registrado con el código «${codigoIngreso}» dentro de la organización activa.`,
-          );
-        }
-      } else if (preguntaDocumentos && codigoIngreso) {
-        herramientasUsadas.push('consultarDocumentosIngreso');
-        const docs = await this.herramientas.consultarDocumentosIngreso(contexto, {
-          numeroDocumentoOIngreso: codigoIngreso,
-        });
-        datosVerificados.documentosM06 = docs;
-        if (docs.encontrado) {
-          bloquesTexto.push(
-            `**Expediente ${docs.expediente.numeroDocumento}** (${docs.expediente.clienteNombre}):\n` +
-              `- Estado documental: **${docs.expediente.estadoDocumental}**\n` +
-              `- Ubicación archivo físico: ${docs.expediente.ubicacionFisicaArchivo || 'Pendiente'}\n` +
-              `- Documentos PDF adjuntos: **${docs.adjuntos.length}**`,
-          );
-          acciones.push({
-            tipo: 'abrir_expediente_m06',
-            etiqueta: 'Ver expediente en M06',
-            expedienteId: docs.expediente.expedienteId,
-            busqueda: docs.expediente.numeroDocumento,
-          });
-          if (docs.adjuntos.length > 0) {
-            acciones.push({
-              tipo: 'abrir_pdf_m06',
-              etiqueta: `Ver PDF (${docs.adjuntos[0].nombreArchivo})`,
-              documentoId: docs.adjuntos[0].documentoId,
-              nombreArchivo: docs.adjuntos[0].nombreArchivo,
-              versionArchivo: docs.adjuntos[0].versionArchivo,
-              tamanoBytes: Number(docs.adjuntos[0].tamanoBytes || 0),
-            });
-          }
-        }
-      }
-
-      // Caso E: Búsqueda por cliente
-      const matchCliente = consulta.match(
-        /(?:cliente|consignatario|empresa|ingresos?\s+de|mercanc[ií]a\s+de)\s+([A-Za-z0-9ÁÉÍÓÚÑáéíóúñ .,&-]{3,45})/i,
-      );
-      if (matchCliente && !codigoIngreso) {
-        const nombreCli = matchCliente[1].replace(/[¿?]/g, '').trim();
-        herramientasUsadas.push('buscarIngresosCliente');
-        const resCli = await this.herramientas.buscarIngresosCliente(contexto, {
-          cliente: nombreCli,
-        });
-        datosVerificados.ingresosCliente = resCli;
-        bloquesTexto.push(
-          `**Resultados para cliente «${nombreCli}»:**\n` +
-            `- Ingresos activos en depósito: **${resCli.activosEnDeposito.length}**\n` +
-            `- Ingresos históricos con salida completa: **${resCli.historicosSalidaCompleta.length}**` +
-            (resCli.activosEnDeposito.length > 0
-              ? `\n${resCli.activosEnDeposito
-                  .slice(0, 5)
-                  .map(
-                    (x: any) =>
-                      `  • **${x.numeroIngreso}** (${x.producto}): ${x.saldoDisponible} ${x.unidad} en ${x.almacenNombre || 'Depósito'}, Piso ${x.pisoNumero || 1} (${x.celdasActivas} celdas)`,
-                  )
-                  .join('\n')}`
-              : ''),
-        );
-        if (resCli.activosEnDeposito.length > 0) {
-          const primero = resCli.activosEnDeposito[0];
-          acciones.push({
-            tipo: 'ver_mapa_m03',
-            etiqueta: `Ver ${primero.numeroIngreso} en plano`,
-            almacenId: primero.almacenId,
-            nivelEdificioId: primero.nivelEdificioId,
-            pisoNumero: primero.pisoNumero,
-            movimientoId: primero.movimientoId,
-          });
-        }
-      }
-
-      // Caso F: Métricas generales de almacén o piso si no cayó en los anteriores o preguntó capacidad general
-      const preguntaCapacidadGeneral =
-        /\b(capacidad|m[eé]tricas|resumen|ocupaci[oó]n|disponibilidad|cu[aá]ntos\s*m|piso|almac[eé]n|complejo|libre|total)\b/i.test(
-          qLower,
-        );
-      if (
-        (preguntaCapacidadGeneral || bloquesTexto.length === 0) &&
-        !datosVerificados.capacidadZona &&
-        !datosVerificados.ubicacionIngreso &&
-        !datosVerificados.espaciosDisponibles &&
-        !datosVerificados.ingresosCliente
-      ) {
-        if (pisoSolicitado) {
-          herramientasUsadas.push('obtenerCapacidadPiso');
-          const capPiso = await this.herramientas.obtenerCapacidadPiso(contexto, {
-            almacenCodigoOId: almacenRef,
-            numeroPiso: pisoSolicitado,
-          });
-          datosVerificados.capacidadPiso = capPiso;
-          if (capPiso.piso) {
-            const p = capPiso.piso;
-            bloquesTexto.push(
-              `**${capPiso.almacenNombre} — ${p.nombre} (Piso ${p.pisoNumero}):**\n` +
-                `- **Geométrico CAD total:** ${p.superficieGeometricaTotalM2.toFixed(2)} m² | **Estiba geométrica:** ${p.superficieHabilitadaEstibaGeometricaM2.toFixed(2)} m²\n` +
-                `- **Estiba operativa (${p.cuadrantesHabilitadosEstiba} celdas × 0,25 m²):** **${p.superficieHabilitadaEstibaM2.toFixed(2)} m²**\n` +
-                `- **Ocupado actual:** ${p.superficieOcupadaM2.toFixed(2)} m² (${p.cuadrantesOcupados} celdas · ${p.porcentajeOcupacion.toFixed(1)}%)\n` +
-                `- **Disponible actual:** **${p.superficieLibreM2.toFixed(2)} m²** (${p.cuadrantesDisponibles} celdas libres · ${p.porcentajeDisponibilidad.toFixed(1)}%)` +
-                (p.mayorEspacioRectangularContinuo
-                  ? `\n- **Mayor bloque continuo libre:** ${p.mayorEspacioRectangularContinuo.anchoM.toFixed(2)} × ${p.mayorEspacioRectangularContinuo.largoM.toFixed(2)} m (${p.mayorEspacioRectangularContinuo.superficieM2.toFixed(2)} m²)`
-                  : ''),
-            );
-            acciones.push({
-              tipo: 'ver_mapa_m03',
-              etiqueta: `Ver Piso ${p.pisoNumero} en M03`,
-              almacenId: capPiso.almacenId,
-              nivelEdificioId: p.nivelEdificioId,
-              pisoNumero: p.pisoNumero,
-            });
-          }
-        } else {
-          herramientasUsadas.push('obtenerCapacidadAlmacen');
-          const capAlm = await this.herramientas.obtenerCapacidadAlmacen(contexto, {
-            almacenCodigoOId: almacenRef,
-          });
-          datosVerificados.capacidadAlmacen = capAlm;
-          if (capAlm.almacen) {
-            const r = capAlm.almacen.resumenAlmacen;
-            const c = capAlm.almacen.contextoCalculo;
-            bloquesTexto.push(
-              `**Capacidad Espacial — ${c.almacenNombre} (${c.almacenCodigo}):**\n` +
-                `- **Dimensiones CAD:** ${r.anchoMetros.toFixed(2)} × ${r.largoMetros.toFixed(2)} m (${r.cantidadPisos} piso(s))\n` +
-                `- **Superficie geométrica total:** ${r.superficieGeometricaTotalM2.toFixed(2)} m²\n` +
-                `- **Estiba habilitada (operativa 0,25 m²):** **${r.superficieHabilitadaEstibaM2.toFixed(2)} m²** (${r.cuadrantesHabilitadosEstiba} cuadrantes)\n` +
-                `- **Ocupado físico:** ${r.superficieOcupadaM2.toFixed(2)} m² (${r.cuadrantesOcupados} celdas · ${r.porcentajeOcupacion.toFixed(1)}%)\n` +
-                `- **Disponible estiba:** **${r.superficieLibreM2.toFixed(2)} m²** (${r.cuadrantesDisponibles} celdas · ${r.porcentajeDisponibilidad.toFixed(1)}%)` +
-                (r.mayorEspacioRectangularContinuo
-                  ? `\n- **Mayor bloque continuo libre:** ${r.mayorEspacioRectangularContinuo.anchoM.toFixed(2)} × ${r.mayorEspacioRectangularContinuo.largoM.toFixed(2)} m (${r.mayorEspacioRectangularContinuo.superficieM2.toFixed(2)} m²)`
-                  : ''),
-            );
-            acciones.push({
-              tipo: 'ver_mapa_m03',
-              etiqueta: `Abrir ${c.almacenCodigo} en M03`,
-              almacenId: c.almacenId,
-            });
-          }
-        }
-      }
-
-      // Fallback genérico de búsqueda si sigue sin resultados claros
-      if (bloquesTexto.length === 0) {
-        herramientasUsadas.push('buscarIngresos');
-        const hits = await this.herramientas.buscarIngresos(contexto, { termino: consulta });
-        datosVerificados.busquedaGeneral = hits;
-        if (hits.length > 0) {
-          bloquesTexto.push(
-            `Encontré **${hits.length}** ingreso(s) relacionados:\n` +
-              hits
-                .slice(0, 5)
-                .map(
-                  (h: any) =>
-                    `- **${h.numeroIngreso}** (${h.clienteNombre}): ${h.saldoDisponible} ${h.unidad} [${h.estadoLogistico}]`,
-                )
-                .join('\n'),
-          );
-        } else {
-          bloquesTexto.push(
-            'No encontré registros exactos con ese criterio. Puede consultar por número de ingreso (ej. `TEST-PW-...`), nombre de cliente, dimensiones requeridas (ej. `3 × 4 m`), zona (`Estiba Sup. SC`) o número de expediente.',
-          );
-        }
       }
     } catch (err: any) {
       return {
         ok: true,
+        identificadorSolicitud,
         rechazadoPorSeguridad: false,
+        claseConsulta: clasificacion.clase,
+        intencionDetectada: clasificacion.intencion,
         modoRespuesta: 'deterministico_local',
-        etiquetaModoVisible: 'Control de permisos / Modo local',
+        proveedorUtilizado: null,
+        nombreProveedorUtilizado: null,
+        modeloUtilizado: null,
+        etiquetaProveedorModelo: ETIQUETA_LOCAL,
+        etiquetaModoVisible: ETIQUETA_LOCAL,
+        huboFailover: false,
+        motivoRespaldo: 'Permisos de consulta restringidos para los módulos solicitados.',
+        latenciaMs: Date.now() - inicioTotal,
         respuesta:
           err?.message ||
-          'No fue posible consultar los datos solicitados con los permisos de su cuenta.',
-        herramientasEjecutadas: herramientasUsadas,
+          'No fue posible consultar esos datos con los permisos de tu cuenta.',
+        herramientasEjecutadas: [],
+        fuentesOperativas: [],
         acciones: [],
+        contextoActualizado: contextoBase,
       };
     }
 
-    const respuestaModoA = bloquesTexto.join('\n\n');
     const esAdmin = this.integracionesIa.esAdministradorIa(contexto);
 
-    // 3. Intentar Modo B (Orquestador Multi-IA) solo sobre los datos ya verificados por nuestras herramientas
-    if (!params.preferirModoLocal) {
-      const promptSistemaBlindado = `Eres el "Asistente Logístico Los Andes" del Depósito Aduanero Los Andes de América (ZOFRATACNA, Perú).
-Operas EXCLUSIVAMENTE en modo lectura sobre la base real ya consultada.
-Reglas estrictas:
-1) Responde en español profesional y conciso usando ÚNICAMENTE los números, ubicaciones, saldos y estados del JSON de datos verificados que se te proporciona.
-2) PROHIBIDO inventar datos, porcentajes, ubicaciones, API keys, configuraciones o asumir equivalencias ficticias de bultos a cuadrantes.
-3) Si saldoDisponible <= 0 (estado salida_completa o historico_salida_completa_celdas_liberadas), aclara SIEMPRE que las celdas ya fueron liberadas y las referencias corresponden al historial.
-4) No ejecutes mutaciones; el usuario realiza cambios únicamente desde las pantallas oficiales de M03 o M06.`;
+    // 3. Intentar generación con proveedor IA configurado y habilitado (Orquestador Multi-IA 1..N)
+    if (!params.preferirModoLocal && ejecucion.permitirEnriquecimientoIa) {
+      const instruccionTurno =
+        clasificacion.clase === 'conversacion_general'
+          ? `El usuario formuló una pregunta conversacional (${clasificacion.intencion}): "${consulta}".\nResponde de forma natural, breve y amable en español explicando lo pertinente según tus capacidades reales (M03 y M06) sin inventar funciones ni volcar métricas de capacidad de almacenes que no pidió.`
+          : `Pregunta del usuario: ${consulta}\nClase: ${clasificacion.clase} (${clasificacion.intencion})\n\nResumen verificado en tiempo real:\n${ejecucion.textoBase}\n\nJSON de soporte:\n${JSON.stringify(ejecucion.datosVerificados).slice(0, 10000)}\n\nRedacta una respuesta clara, breve y natural usando únicamente los datos reales proporcionados.`;
 
-      const contextoResumen = JSON.stringify(datosVerificados).slice(0, 12000);
       const mensajesIa = [
-        { role: 'system' as const, content: promptSistemaBlindado },
-        ...(params.historialReciente || []).slice(-4).map((m) => ({
+        { role: 'system' as const, content: PROMPT_BASE_SISTEMA },
+        ...(params.historialReciente || []).slice(-6).map((m) => ({
           role: m.role,
-          content: m.content.slice(0, 600),
+          content: m.content.slice(0, 700),
         })),
         {
           role: 'user' as const,
-          content: `Pregunta del usuario: ${consulta}\n\nResumen verificado (PostgreSQL + Motor Espacial CAD):\n${respuestaModoA}\n\nDetalle JSON estructurado:\n${contextoResumen}\n\nRedacta una respuesta clara basada 100% en esos datos.`,
+          content: instruccionTurno,
         },
       ];
 
       const resIa = await this.orquestadorIa.ejecutarChatConFailover(contexto, {
         mensajes: mensajesIa,
         funcionalidad: 'chatbot',
-        temperatura: 0.1,
-        maxTokens: 650,
+        temperatura: clasificacion.clase === 'conversacion_general' ? 0.35 : 0.1,
+        maxTokens: 700,
       });
 
       if (resIa.ok && resIa.texto?.trim()) {
-        const textoIa = resIa.texto.trim();
-        const esRespuestaSimulada = /^\[(GOOGLE|OPENAI|ANTHROPIC)\s·/i.test(textoIa);
-        const notaAdmin =
-          esAdmin && esRespuestaSimulada
-            ? `\n\n*Respuesta generada mediante proveedor ${resIa.proveedor?.toUpperCase()} (${resIa.modeloUtilizado}).*`
-            : '';
-        const respuestaFinal = esRespuestaSimulada
-          ? `${respuestaModoA}${notaAdmin}`
-          : textoIa;
+        const nombreProv =
+          resIa.nombreProveedor ||
+          (resIa.proveedor === 'google'
+            ? 'Google Gemini'
+            : resIa.proveedor === 'openai'
+              ? 'OpenAI'
+              : 'Anthropic Claude');
+        const modelo = resIa.modeloUtilizado || 'modelo-activo';
+        const etiquetaProv = resIa.huboFailover
+          ? `${nombreProv} · ${modelo} — Recuperación automática desde prioridad ${resIa.prioridadInicialIntentada ?? 1}`
+          : `${nombreProv} · ${modelo}`;
+
         return {
           ok: true,
+          identificadorSolicitud,
           rechazadoPorSeguridad: false,
+          claseConsulta: clasificacion.clase,
+          intencionDetectada: clasificacion.intencion,
           modoRespuesta: 'ia_asistida',
-          etiquetaModoVisible: 'Respuesta asistida por IA',
-          respuesta: respuestaFinal,
-          herramientasEjecutadas: herramientasUsadas,
-          acciones,
-          datosEstructurados: datosVerificados,
+          proveedorUtilizado: resIa.proveedor || null,
+          nombreProveedorUtilizado: nombreProv,
+          modeloUtilizado: modelo,
+          etiquetaProveedorModelo: etiquetaProv,
+          etiquetaModoVisible: etiquetaProv,
+          huboFailover: resIa.huboFailover,
+          motivoRespaldo: null,
+          latenciaMs: Date.now() - inicioTotal,
+          respuesta: resIa.texto.trim(),
+          herramientasEjecutadas: ejecucion.herramientasUsadas,
+          fuentesOperativas: ejecucion.fuentesOperativas,
+          acciones: ejecucion.acciones,
+          datosEstructurados: ejecucion.datosVerificados,
+          contextoActualizado: ejecucion.contextoActualizado,
           ...(esAdmin
             ? {
                 trazaOrquestacionAdmin: {
@@ -698,16 +1662,30 @@ Reglas estrictas:
         };
       }
 
-      // Modo B falló o se degradó automáticamente -> devolver Modo A determinístico sin exponer detalles técnicos al operador
+      // Respaldo determinístico local transparente (explicando de forma sanitizada cuando existía un proveedor con error/cuota)
       return {
         ok: true,
+        identificadorSolicitud,
         rechazadoPorSeguridad: false,
+        claseConsulta: clasificacion.clase,
+        intencionDetectada: clasificacion.intencion,
         modoRespuesta: 'deterministico_local',
-        etiquetaModoVisible: 'Modo estructurado local',
-        respuesta: respuestaModoA,
-        herramientasEjecutadas: herramientasUsadas,
-        acciones,
-        datosEstructurados: datosVerificados,
+        proveedorUtilizado: null,
+        nombreProveedorUtilizado: null,
+        modeloUtilizado: null,
+        etiquetaProveedorModelo: ETIQUETA_LOCAL,
+        etiquetaModoVisible: ETIQUETA_LOCAL,
+        huboFailover: resIa.huboFailover,
+        motivoRespaldo:
+          resIa.motivoFallbackSanitizado ||
+          'Sin proveedores IA externos disponibles; respuesta generada localmente.',
+        latenciaMs: Date.now() - inicioTotal,
+        respuesta: ejecucion.textoBase,
+        herramientasEjecutadas: ejecucion.herramientasUsadas,
+        fuentesOperativas: ejecucion.fuentesOperativas,
+        acciones: ejecucion.acciones,
+        datosEstructurados: ejecucion.datosVerificados,
+        contextoActualizado: ejecucion.contextoActualizado,
         ...(esAdmin
           ? {
               trazaOrquestacionAdmin: {
@@ -722,13 +1700,25 @@ Reglas estrictas:
 
     return {
       ok: true,
+      identificadorSolicitud,
       rechazadoPorSeguridad: false,
+      claseConsulta: clasificacion.clase,
+      intencionDetectada: clasificacion.intencion,
       modoRespuesta: 'deterministico_local',
-      etiquetaModoVisible: 'Modo estructurado local',
-      respuesta: respuestaModoA,
-      herramientasEjecutadas: herramientasUsadas,
-      acciones,
-      datosEstructurados: datosVerificados,
+      proveedorUtilizado: null,
+      nombreProveedorUtilizado: null,
+      modeloUtilizado: null,
+      etiquetaProveedorModelo: ETIQUETA_LOCAL,
+      etiquetaModoVisible: ETIQUETA_LOCAL,
+      huboFailover: false,
+      motivoRespaldo: params.preferirModoLocal ? 'Modo local solicitado por el usuario.' : null,
+      latenciaMs: Date.now() - inicioTotal,
+      respuesta: ejecucion.textoBase,
+      herramientasEjecutadas: ejecucion.herramientasUsadas,
+      fuentesOperativas: ejecucion.fuentesOperativas,
+      acciones: ejecucion.acciones,
+      datosEstructurados: ejecucion.datosVerificados,
+      contextoActualizado: ejecucion.contextoActualizado,
     };
   }
 }

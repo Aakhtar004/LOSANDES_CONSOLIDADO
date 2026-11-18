@@ -142,6 +142,9 @@ export interface EstadoConfiguracionProveedorIa {
   modeloSeleccionado: string | null;
   modelosDisponibles: ModeloIaDisponible[];
   estadoConexion: 'sin_configurar' | 'configurado' | 'validado' | 'error';
+  estadoSalud?: string;
+  prioridadPrincipal?: number | null;
+  funcionesAutorizadas?: FuncionalidadIa[];
   ultimoMensajeValidacion: string | null;
   fechaUltimaValidacion: string | null;
   versionFila: number;
@@ -641,25 +644,26 @@ export function PanelIntegracionesIa() {
       const claveIngresada = apiKeysInput[proveedor]?.trim();
       const res = claveIngresada
         ? await ClienteApi.put<EstadoConfiguracionProveedorIa>(
-            `/configuracion/integraciones-ia/${proveedor}`,
-            {
-              apiKey: claveIngresada,
-              habilitado: habilitadosLocal[proveedor] ?? false,
-              modeloSeleccionado: modelosSeleccionados[proveedor] || null,
-              validarAlGuardar: true,
-            },
-          )
+          `/configuracion/integraciones-ia/${proveedor}`,
+          {
+            apiKey: claveIngresada,
+            habilitado: habilitadosLocal[proveedor] ?? true,
+            modeloSeleccionado: modelosSeleccionados[proveedor] || null,
+            validarAlGuardar: true,
+          },
+        )
         : await ClienteApi.post<EstadoConfiguracionProveedorIa>(
-            `/configuracion/integraciones-ia/${proveedor}/validar`,
-            {},
-          );
+          `/configuracion/integraciones-ia/${proveedor}/validar`,
+          {},
+        );
 
       if (claveIngresada) {
         setApiKeysInput((prev) => ({ ...prev, [proveedor]: '' }));
       }
 
       if (res.estadoConexion === 'validado') {
-        setMensajeExito(res.ultimoMensajeValidacion || `Credencial de ${NOMBRES_PROVEEDOR[proveedor]} validada.`);
+        setHabilitadosLocal((prev) => ({ ...prev, [proveedor]: res.habilitado }));
+        setMensajeExito(res.ultimoMensajeValidacion || `Credencial de ${NOMBRES_PROVEEDOR[proveedor]} validada y sincronizada con la bóveda.`);
       } else {
         setErrorGeneral(res.ultimoMensajeValidacion || `Validación rechazada en ${NOMBRES_PROVEEDOR[proveedor]}.`);
       }
@@ -895,11 +899,10 @@ export function PanelIntegracionesIa() {
                 aria-selected={activa}
                 data-testid={`tab-ia-${tab.id}`}
                 onClick={() => setPestanaActiva(tab.id)}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
-                  activa
-                    ? 'bg-slate-900 text-white shadow-sm'
-                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                }`}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${activa
+                  ? 'bg-slate-900 text-white shadow-sm'
+                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                  }`}
               >
                 <Icono className="h-3.5 w-3.5" />
                 {tab.etiqueta}
@@ -1053,11 +1056,10 @@ export function PanelIntegracionesIa() {
             {validacionPrevia && (
               <div
                 data-testid="badge-v9-resultado-validacion"
-                className={`mt-3 rounded-lg border px-3 py-2 text-xs ${
-                  validacionPrevia.valido
-                    ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                    : 'border-red-200 bg-red-50 text-red-800'
-                }`}
+                className={`mt-3 rounded-lg border px-3 py-2 text-xs ${validacionPrevia.valido
+                  ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                  : 'border-red-200 bg-red-50 text-red-800'
+                  }`}
               >
                 <strong>{validacionPrevia.valido ? 'Validada:' : 'Observación:'}</strong>{' '}
                 {validacionPrevia.mensaje} — <em>{validacionPrevia.notaSaldoExterno}</em>
@@ -1303,21 +1305,31 @@ export function PanelIntegracionesIa() {
                         <Sparkles className="h-5 w-5" />
                       </div>
                       <div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <h4 className="text-base font-bold text-slate-900">{p.nombreProveedor}</h4>
                           <span data-testid={`estado-proveedor-ia-${p.proveedor}`}>
                             {renderBadgeEstado(p.estadoConexion)}
                           </span>
+                          {p.estadoSalud && ETIQUETAS_SALUD[p.estadoSalud] && p.estadoSalud !== 'disponible' && p.tieneCredencial && (
+                            <span
+                              className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold ${ETIQUETAS_SALUD[p.estadoSalud].clase}`}
+                            >
+                              {ETIQUETAS_SALUD[p.estadoSalud].texto}
+                            </span>
+                          )}
                         </div>
                         <p className="mt-0.5 text-xs text-slate-500">
                           {p.tieneCredencial ? (
                             <>
-                              Credencial principal:{' '}
+                              Fuente única Bóveda{p.prioridadPrincipal ? ` #${p.prioridadPrincipal}` : ''}:{' '}
                               <span
                                 className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-slate-700"
                                 data-testid={`mascara-key-${p.proveedor}`}
                               >
                                 {p.mascaraVisible || 'Configurada'}
+                              </span>
+                              <span className="ml-2 text-[11px] text-slate-500">
+                                · Ámbitos: Asistente Logístico + M06
                               </span>
                             </>
                           ) : (
@@ -1346,11 +1358,10 @@ export function PanelIntegracionesIa() {
 
                   {p.ultimoMensajeValidacion && (
                     <div
-                      className={`mt-3 rounded-lg border px-3 py-2 text-xs ${
-                        p.estadoConexion === 'error'
-                          ? 'border-red-200 bg-red-50 text-red-700'
-                          : 'border-slate-200 bg-slate-50 text-slate-700'
-                      }`}
+                      className={`mt-3 rounded-lg border px-3 py-2 text-xs ${p.estadoConexion === 'error'
+                        ? 'border-red-200 bg-red-50 text-red-700'
+                        : 'border-slate-200 bg-slate-50 text-slate-700'
+                        }`}
                       data-testid={`mensaje-validacion-${p.proveedor}`}
                     >
                       {p.ultimoMensajeValidacion}
@@ -1563,11 +1574,10 @@ export function PanelIntegracionesIa() {
                                     : [...c.modelosAlternativos, m.id];
                                   actualizarModelosCredencial(c, c.modeloPrincipal || '', nuevos);
                                 }}
-                                className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold ${
-                                  marcado
-                                    ? 'border-indigo-300 bg-indigo-50 text-indigo-700'
-                                    : 'border-slate-200 bg-slate-50 text-slate-600'
-                                }`}
+                                className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold ${marcado
+                                  ? 'border-indigo-300 bg-indigo-50 text-indigo-700'
+                                  : 'border-slate-200 bg-slate-50 text-slate-600'
+                                  }`}
                               >
                                 {marcado ? '✓ ' : '+ '}
                                 {m.nombre}
@@ -1676,11 +1686,10 @@ export function PanelIntegracionesIa() {
                     onDragOver={(e) => e.preventDefault()}
                     onDrop={() => soltarEnPrioridad(idx)}
                     data-testid={`fila-v9-credencial-${c.id}`}
-                    className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3.5 transition-colors ${
-                      idArrastrando === c.id
-                        ? 'border-indigo-400 bg-indigo-50/40'
-                        : 'border-slate-200 bg-slate-50/60'
-                    }`}
+                    className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3.5 transition-colors ${idArrastrando === c.id
+                      ? 'border-indigo-400 bg-indigo-50/40'
+                      : 'border-slate-200 bg-slate-50/60'
+                      }`}
                   >
                     <div className="flex items-center gap-3">
                       <GripVertical className="h-4 w-4 cursor-grab text-slate-400" />
@@ -2026,13 +2035,12 @@ export function PanelIntegracionesIa() {
                       </td>
                       <td className="py-2 pr-3">
                         <span
-                          className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
-                            ev.resultado === 'exitoso' || ev.resultado === 'recuperado'
-                              ? 'bg-emerald-50 text-emerald-700'
-                              : ev.resultado === 'failover'
+                          className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${ev.resultado === 'exitoso' || ev.resultado === 'recuperado'
+                            ? 'bg-emerald-50 text-emerald-700'
+                            : ev.resultado === 'failover'
                               ? 'bg-amber-50 text-amber-800'
                               : 'bg-red-50 text-red-700'
-                          }`}
+                            }`}
                         >
                           {ev.resultado}
                         </span>

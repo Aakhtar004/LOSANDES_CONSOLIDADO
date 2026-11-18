@@ -10735,7 +10735,7 @@ function ContenidoInventarioDeposito() {
         }
 
         .v4-intake-panel {
-          padding: 16px;
+          padding: 12px 14px 64px;
           position: relative;
           min-width: 0;
         }
@@ -10745,20 +10745,20 @@ function ContenidoInventarioDeposito() {
           gap: 7px;
           justify-content: space-between;
           border-bottom: 1px solid #e1e8f4;
-          padding-bottom: 13px;
+          padding-bottom: 8px;
         }
         .dark .v4-aside-heading {
           border-color: #334155;
         }
         .v4-aside-heading h2 {
           font-size: 14px;
-          line-height: 1.35;
-          margin: 0 0 4px;
+          line-height: 1.3;
+          margin: 0 0 3px;
         }
         .v4-aside-heading small {
           font-size: 11px;
           color: #687a92;
-          line-height: 1.5;
+          line-height: 1.4;
           display: block;
         }
         .v4-mode-pill {
@@ -10771,10 +10771,10 @@ function ContenidoInventarioDeposito() {
           font-weight: 800;
         }
         .v4-demo-status {
-          margin: 12px 0;
-          padding: 10px 11px;
+          margin: 8px 0;
+          padding: 7px 10px;
           font-size: 11px;
-          line-height: 1.4;
+          line-height: 1.35;
           color: #446381;
           background: #f3f7ff;
           border: 1px solid #e0eafb;
@@ -10783,12 +10783,12 @@ function ContenidoInventarioDeposito() {
         .v4-fields {
           display: grid;
           grid-template-columns: 1fr 1fr;
-          gap: 11px;
+          gap: 8px;
         }
         .v4-field {
           display: flex;
           flex-direction: column;
-          gap: 5px;
+          gap: 4px;
           font-size: 11px;
           font-weight: 650;
           color: #435774;
@@ -10814,7 +10814,7 @@ function ContenidoInventarioDeposito() {
           width: 100%;
           border-radius: 8px;
           border: 1px solid #d4dfed;
-          padding: 9px 10px;
+          padding: 7px 9px;
           font-size: 12px;
           background: var(--surface);
           color: var(--ink);
@@ -10832,14 +10832,14 @@ function ContenidoInventarioDeposito() {
         }
 
         .v4-selection-info {
-          margin-top: 14px;
+          margin-top: 10px;
           background: #f6f9ff;
           border: 1px solid #dce8fb;
-          padding: 12px;
+          padding: 9px 10px;
           border-radius: 11px;
           display: grid;
           grid-template-columns: 1fr 1fr;
-          gap: 9px;
+          gap: 7px;
         }
         .dark .v4-selection-info {
           background: #1e293b;
@@ -10891,8 +10891,8 @@ function ContenidoInventarioDeposito() {
         .v4-form-actions {
           display: flex;
           gap: 8px;
-          justify-content: flex-end;
-          margin-top: 13px;
+          justify-content: flex-start;
+          margin-top: 10px;
           flex-wrap: wrap;
         }
         .v4-warning {

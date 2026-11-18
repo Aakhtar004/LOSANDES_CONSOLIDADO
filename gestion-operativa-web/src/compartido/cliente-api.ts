@@ -98,8 +98,9 @@ export class ClienteApi {
     return this.peticion<T>(url, { method: 'GET' });
   }
 
-  static post<T>(endpoint: string, body?: any): Promise<T> {
+  static post<T>(endpoint: string, body?: any, opcionesExtra: RequestInit = {}): Promise<T> {
     return this.peticion<T>(urlSinDobleBarra(endpoint), {
+      ...opcionesExtra,
       method: 'POST',
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });

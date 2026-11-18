@@ -113,6 +113,52 @@ def sql_readonly(sql_query: str) -> str:
     return res.stdout.strip()
 
 
+def snapshot_config_ia(org_id: str) -> list:
+    raw = sql_readonly(
+        f"SELECT COALESCE(json_agg(row_to_json(t)), '[]'::json)::text "
+        f"FROM (SELECT * FROM operacion.configuraciones_ia_organizacion WHERE organizacion_id = '{org_id}') t;"
+    )
+    return json.loads(raw or "[]")
+
+
+def restaurar_config_ia(org_id: str, snapshot_rows: list):
+    def q_sql(val):
+        if val is None:
+            return "NULL"
+        if isinstance(val, bool):
+            return "true" if val else "false"
+        if isinstance(val, (int, float)):
+            return str(val)
+        if isinstance(val, (dict, list)):
+            s = json.dumps(val, ensure_ascii=False).replace("'", "''")
+            return f"'{s}'"
+        s = str(val).replace("'", "''")
+        return f"'{s}'"
+
+    partes = [f"BEGIN; DELETE FROM operacion.configuraciones_ia_organizacion WHERE organizacion_id = '{org_id}';"]
+    for r in snapshot_rows:
+        partes.append(
+            "INSERT INTO operacion.configuraciones_ia_organizacion ("
+            "id, organizacion_id, proveedor, nombre_proveedor, habilitado, "
+            "credencial_cifrada, vector_inicializacion, etiqueta_autenticacion, "
+            "mascara_visible, modelo_seleccionado, modelos_disponibles, "
+            "estado_conexion, ultimo_mensaje_validacion, fecha_ultima_validacion, "
+            "usuario_creacion_id, fecha_creacion, usuario_modificacion_id, fecha_modificacion, version_fila"
+            f") VALUES ("
+            f"{q_sql(r.get('id'))}, {q_sql(r.get('organizacion_id'))}, {q_sql(r.get('proveedor'))}, "
+            f"{q_sql(r.get('nombre_proveedor'))}, {q_sql(r.get('habilitado'))}, "
+            f"{q_sql(r.get('credencial_cifrada'))}, {q_sql(r.get('vector_inicializacion'))}, "
+            f"{q_sql(r.get('etiqueta_autenticacion'))}, {q_sql(r.get('mascara_visible'))}, "
+            f"{q_sql(r.get('modelo_seleccionado'))}, {q_sql(r.get('modelos_disponibles'))}::jsonb, "
+            f"{q_sql(r.get('estado_conexion'))}, {q_sql(r.get('ultimo_mensaje_validacion'))}, "
+            f"{q_sql(r.get('fecha_ultima_validacion'))}, {q_sql(r.get('usuario_creacion_id'))}, "
+            f"{q_sql(r.get('fecha_creacion'))}, {q_sql(r.get('usuario_modificacion_id'))}, "
+            f"{q_sql(r.get('fecha_modificacion'))}, {q_sql(r.get('version_fila', 1))});"
+        )
+    partes.append("COMMIT;")
+    exec_psql_stdin("\n".join(partes))
+
+
 def crear_usuario_temp_no_admin(org_id: str, correo: str, clave: str, nombre_rol: str):
     hasher = PasswordHasher(time_cost=3, memory_cost=65536, parallelism=1, type=Type.ID)
     huella = hasher.hash(clave)
@@ -151,6 +197,7 @@ def limpiar_usuario_temp(uid: str, rid: str):
         return
     sql = f"""
     BEGIN;
+    DELETE FROM operacion.destinatarios_notificaciones WHERE usuario_id = '{uid}';
     DELETE FROM seguridad.eventos_seguridad WHERE actor_usuario_id = '{uid}';
     DELETE FROM operacion.preferencias_usuarios WHERE usuario_id = '{uid}';
     DELETE FROM seguridad.sesiones_usuarios WHERE usuario_id = '{uid}';
@@ -224,6 +271,7 @@ def ejecutar_suite():
     assert st_login in (200, 201), f"Login API admin fallido: {st_login} {login_data}"
     admin_token = login_data["token"]
     org_id = login_data.get("organizacionActivaId") or login_data["organizaciones"][0]["id"]
+    ia_snapshot = snapshot_config_ia(org_id)
 
     # Usuarios temporales para validar RBAC estricto (Operador y Gerencia sin Administracion)
     op_email = f"pw.v09.op.{TS}@losandes.pe"
@@ -739,6 +787,7 @@ def ejecutar_suite():
             limpiar_usuario_temp(op_uid, op_rid)
             limpiar_usuario_temp(ger_uid, ger_rid)
             sql_cleanup_pw_v09(INGRESO_PW_CODE, admin_token, org_id)
+            restaurar_config_ia(org_id, ia_snapshot)
             browser.close()
 
     print("\n=================================================================")

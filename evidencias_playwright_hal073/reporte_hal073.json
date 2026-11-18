@@ -1,0 +1,360 @@
+{
+  "fecha": "2026-11-18T17:47:45",
+  "resumen": {
+    "total": 43,
+    "aprobados": 43,
+    "fallidos": 0
+  },
+  "latencias_ui_ms": {
+    "muestras": 12,
+    "mediana_ms": 164.0,
+    "promedio_ms": 255.8,
+    "max_ms": 808
+  },
+  "resultados": [
+    {
+      "codigo": "A11",
+      "grupo": "Botón Flotante",
+      "titulo": "No visible en pantalla de login (/iniciar-sesion)",
+      "estado": "APROBADO",
+      "detalle": "count en /iniciar-sesion = 0",
+      "captura": null
+    },
+    {
+      "codigo": "A01",
+      "grupo": "Botón Flotante",
+      "titulo": "Launcher visible y abajo-derecha en Inicio",
+      "estado": "APROBADO",
+      "detalle": "count=1, visible=True, in_header=0, box={'x': 1796.171875, 'y': 1026, 'width': 107.828125, 'height': 38}",
+      "captura": "D:\\PY_LOSANDES_CONSOLIDADO\\evidencias_playwright_hal073\\01_cerrado_a01.png"
+    },
+    {
+      "codigo": "A02",
+      "grupo": "Botón Flotante",
+      "titulo": "Launcher visible y abajo-derecha en M00 Ingresos y Egresos",
+      "estado": "APROBADO",
+      "detalle": "count=1, visible=True, in_header=0, box={'x': 1796.171875, 'y': 1026, 'width': 107.828125, 'height': 38}",
+      "captura": null
+    },
+    {
+      "codigo": "A03",
+      "grupo": "Botón Flotante",
+      "titulo": "Launcher visible y abajo-derecha en M01 Gastos",
+      "estado": "APROBADO",
+      "detalle": "count=1, visible=True, in_header=0, box={'x': 1796.171875, 'y': 1026, 'width': 107.828125, 'height': 38}",
+      "captura": null
+    },
+    {
+      "codigo": "A04",
+      "grupo": "Botón Flotante",
+      "titulo": "Launcher visible y abajo-derecha en M02 Asistencia",
+      "estado": "APROBADO",
+      "detalle": "count=1, visible=True, in_header=0, box={'x': 1796.171875, 'y': 1026, 'width': 107.828125, 'height': 38}",
+      "captura": null
+    },
+    {
+      "codigo": "A05",
+      "grupo": "Botón Flotante",
+      "titulo": "Launcher visible y abajo-derecha en M03 Depósito",
+      "estado": "APROBADO",
+      "detalle": "count=1, visible=True, in_header=0, box={'x': 1796.171875, 'y': 1026, 'width': 107.828125, 'height': 38}",
+      "captura": "D:\\PY_LOSANDES_CONSOLIDADO\\evidencias_playwright_hal073\\01_cerrado_a05.png"
+    },
+    {
+      "codigo": "A06",
+      "grupo": "Botón Flotante",
+      "titulo": "Launcher visible y abajo-derecha en M04 Acceso",
+      "estado": "APROBADO",
+      "detalle": "count=1, visible=True, in_header=0, box={'x': 1796.171875, 'y': 1026, 'width': 107.828125, 'height': 38}",
+      "captura": null
+    },
+    {
+      "codigo": "A07",
+      "grupo": "Botón Flotante",
+      "titulo": "Launcher visible y abajo-derecha en M05 Expedientes SUNAT",
+      "estado": "APROBADO",
+      "detalle": "count=1, visible=True, in_header=0, box={'x': 1796.171875, 'y': 1026, 'width': 107.828125, 'height': 38}",
+      "captura": null
+    },
+    {
+      "codigo": "A08",
+      "grupo": "Botón Flotante",
+      "titulo": "Launcher visible y abajo-derecha en M06 Archivo Documental",
+      "estado": "APROBADO",
+      "detalle": "count=1, visible=True, in_header=0, box={'x': 1796.171875, 'y': 1026, 'width': 107.828125, 'height': 38}",
+      "captura": null
+    },
+    {
+      "codigo": "A09",
+      "grupo": "Botón Flotante",
+      "titulo": "Launcher visible y abajo-derecha en Auditoría",
+      "estado": "APROBADO",
+      "detalle": "count=1, visible=True, in_header=0, box={'x': 1796.171875, 'y': 1026, 'width': 107.828125, 'height': 38}",
+      "captura": null
+    },
+    {
+      "codigo": "A10",
+      "grupo": "Botón Flotante",
+      "titulo": "Launcher visible y abajo-derecha en Configuración IA",
+      "estado": "APROBADO",
+      "detalle": "count=1, visible=True, in_header=0, box={'x': 1796.171875, 'y': 1026, 'width': 107.828125, 'height': 38}",
+      "captura": null
+    },
+    {
+      "codigo": "A12",
+      "grupo": "Botón Flotante",
+      "titulo": "No se duplica y desapareció botón convencional del header",
+      "estado": "APROBADO",
+      "detalle": "sin_duplicados=True, header_sin_boton=True",
+      "captura": null
+    },
+    {
+      "codigo": "A13",
+      "grupo": "Botón Flotante",
+      "titulo": "No cubre botones críticos ni controles del mapa",
+      "estado": "APROBADO",
+      "detalle": "sin_solapamiento_controles_criticos=True",
+      "captura": null
+    },
+    {
+      "codigo": "A15",
+      "grupo": "Botón Flotante",
+      "titulo": "Se minimiza a burbuja y se expande conservando conversación",
+      "estado": "APROBADO",
+      "detalle": "min_ok=True, exp_ok=True, map_width_diff=0 (True)",
+      "captura": "D:\\PY_LOSANDES_CONSOLIDADO\\evidencias_playwright_hal073\\03_desktop_1920_minimizado.png"
+    },
+    {
+      "codigo": "A14",
+      "grupo": "Botón Flotante",
+      "titulo": "Persiste conversación y estado tras navegar entre módulos",
+      "estado": "APROBADO",
+      "detalle": "persiste_m06=True, persiste_inicio=True, kpis_m06=0",
+      "captura": null
+    },
+    {
+      "codigo": "B01",
+      "grupo": "Accesibilidad y Teclado",
+      "titulo": "Shift+Enter inserta salto de línea y Escape cierra la ventana flotante",
+      "estado": "APROBADO",
+      "detalle": "multiline='Linea 1\\nLinea 2', cerrado_con_Escape=True",
+      "captura": null
+    },
+    {
+      "codigo": "B02",
+      "grupo": "Temas Claro y Oscuro",
+      "titulo": "Ventana flotante renderiza correctamente en modo oscuro y claro",
+      "estado": "APROBADO",
+      "detalle": "dark_class_activa=True",
+      "captura": "D:\\PY_LOSANDES_CONSOLIDADO\\evidencias_playwright_hal073\\04_desktop_tema_oscuro_abierto.png"
+    },
+    {
+      "codigo": "B03",
+      "grupo": "Estado Cargando",
+      "titulo": "Indicador sutil de carga y cancelación segura en vuelo",
+      "estado": "APROBADO",
+      "detalle": "mensaje_cancelacion='Consulta cancelada por el usuario.\\nConsulta local · Sin IA externa'",
+      "captura": null
+    },
+    {
+      "codigo": "B-1920x1080",
+      "grupo": "UX Responsive",
+      "titulo": "Ventana flotante adaptada y sin overflow en 1920x1080",
+      "estado": "APROBADO",
+      "detalle": "cabe_viewport=True, overflow_x=False, box={'x': 1504, 'y': 464, 'width': 400, 'height': 600}",
+      "captura": null
+    },
+    {
+      "codigo": "B-1366x768",
+      "grupo": "UX Responsive",
+      "titulo": "Ventana flotante adaptada y sin overflow en 1366x768",
+      "estado": "APROBADO",
+      "detalle": "cabe_viewport=True, overflow_x=False, box={'x': 950, 'y': 152, 'width': 400, 'height': 600}",
+      "captura": "D:\\PY_LOSANDES_CONSOLIDADO\\evidencias_playwright_hal073\\05_responsive_1366x768_abierto.png"
+    },
+    {
+      "codigo": "B-1024x768",
+      "grupo": "UX Responsive",
+      "titulo": "Ventana flotante adaptada y sin overflow en 1024x768",
+      "estado": "APROBADO",
+      "detalle": "cabe_viewport=True, overflow_x=False, box={'x': 608, 'y': 152, 'width': 400, 'height': 600}",
+      "captura": null
+    },
+    {
+      "codigo": "B-768x1024",
+      "grupo": "UX Responsive",
+      "titulo": "Ventana flotante adaptada y sin overflow en 768x1024",
+      "estado": "APROBADO",
+      "detalle": "cabe_viewport=True, overflow_x=False, box={'x': 352, 'y': 408, 'width': 400, 'height': 600}",
+      "captura": null
+    },
+    {
+      "codigo": "B-390x844",
+      "grupo": "UX Responsive",
+      "titulo": "Ventana flotante adaptada y sin overflow en 390x844",
+      "estado": "APROBADO",
+      "detalle": "cabe_viewport=True, overflow_x=False, box={'x': 8, 'y': 236, 'width': 374, 'height': 600}",
+      "captura": "D:\\PY_LOSANDES_CONSOLIDADO\\evidencias_playwright_hal073\\05_responsive_390x844_abierto.png"
+    },
+    {
+      "codigo": "D00",
+      "grupo": "Diagnóstico Real IA",
+      "titulo": "Sondeo real en Probar modelo detecta HTTP 402/cuota agotada sin falsificar estado Disponible",
+      "estado": "APROBADO",
+      "detalle": "diagnostico_honesto_http402=True",
+      "captura": "D:\\PY_LOSANDES_CONSOLIDADO\\evidencias_playwright_hal073\\09_panel_ia_diagnostico_402.png"
+    },
+    {
+      "codigo": "C01",
+      "grupo": "Conversación Natural",
+      "titulo": "«Hola» responde naturalmente sin volcar tablas de m²",
+      "estado": "APROBADO",
+      "detalle": "badge='Google Gemini · gemini-2.5-flash', ms=99",
+      "captura": null
+    },
+    {
+      "codigo": "C02",
+      "grupo": "Conversación Natural",
+      "titulo": "«¿Qué puedes hacer?» describe capacidades reales",
+      "estado": "APROBADO",
+      "detalle": "badge='Google Gemini · gemini-2.5-flash', ms=92",
+      "captura": null
+    },
+    {
+      "codigo": "C03",
+      "grupo": "Conversación Natural",
+      "titulo": "«¿Qué otra información me puedes brindar?» NO vuelca métricas de almacén",
+      "estado": "APROBADO",
+      "detalle": "badge='Google Gemini · gemini-2.5-flash', sin_volcado_m2=True, ms=101",
+      "captura": null
+    },
+    {
+      "codigo": "C04",
+      "grupo": "Conversación Natural",
+      "titulo": "«Ayúdame a encontrar una mercancía» solicita código/cliente con naturalidad",
+      "estado": "APROBADO",
+      "detalle": "badge='Google Gemini · gemini-2.5-flash', ms=91",
+      "captura": null
+    },
+    {
+      "codigo": "C05",
+      "grupo": "Consulta Operativa",
+      "titulo": "«¿Cuánto espacio queda libre?» consulta PostgreSQL/Espacial de forma concisa",
+      "estado": "APROBADO",
+      "detalle": "badge='Google Gemini · gemini-2.5-flash', ms=422",
+      "captura": null
+    },
+    {
+      "codigo": "C06",
+      "grupo": "Seguimiento Contextual",
+      "titulo": "«¿Y en el piso 2?» mantiene el almacén activo y consulta Piso 2",
+      "estado": "APROBADO",
+      "detalle": "badge='Google Gemini · gemini-2.5-flash', ms=135",
+      "captura": null
+    },
+    {
+      "codigo": "C07",
+      "grupo": "Seguimiento Contextual",
+      "titulo": "«¿Qué otra zona tiene espacio?» lista zonas disponibles con botón de enfoque",
+      "estado": "APROBADO",
+      "detalle": "btn_enfocar_zona=True, badge='Google Gemini · gemini-2.5-flash', ms=193",
+      "captura": null
+    },
+    {
+      "codigo": "C08",
+      "grupo": "Consulta Operativa",
+      "titulo": "Búsqueda de ingreso inexistente (1234) y real en depósito",
+      "estado": "APROBADO",
+      "detalle": "btn_mapa=True, badge='Google Gemini · gemini-2.5-flash', ms=355",
+      "captura": null
+    },
+    {
+      "codigo": "C09",
+      "grupo": "Seguimiento Contextual",
+      "titulo": "«¿Y ese ingreso tiene salida parcial?» resuelve el ingreso previo y confirma salida parcial (15/40, quedan 25)",
+      "estado": "APROBADO",
+      "detalle": "badge='Google Gemini · gemini-2.5-flash', ms=385",
+      "captura": null
+    },
+    {
+      "codigo": "C10",
+      "grupo": "Seguimiento Contextual",
+      "titulo": "«Muéstrame el expediente» resuelve M06 del ingreso previo con botón de apertura",
+      "estado": "APROBADO",
+      "detalle": "btn_m06=True, badge='Google Gemini · gemini-2.5-flash', ms=110",
+      "captura": "D:\\PY_LOSANDES_CONSOLIDADO\\evidencias_playwright_hal073\\10_grupo_c_conversacion_contexto.png"
+    },
+    {
+      "codigo": "C11",
+      "grupo": "Integración M06",
+      "titulo": "Acción «Abrir expediente» navega a M06 sin tarjetas KPI",
+      "estado": "APROBADO",
+      "detalle": "url=http://localhost:3000/archivo-documental?expedienteId=d99180d6-848e-4f04-baa5-96ff489267ca&accion=consultar&busqueda=TEST-PW-HAL073-42010%2F26",
+      "captura": null
+    },
+    {
+      "codigo": "D01",
+      "grupo": "Consumo y Observabilidad",
+      "titulo": "Solicitudes y tokens reales incrementados en panel administrativo tras consultas",
+      "estado": "APROBADO",
+      "detalle": "solicitudes_exitosas=11, tokens_totales=10005",
+      "captura": "D:\\PY_LOSANDES_CONSOLIDADO\\evidencias_playwright_hal073\\11_grupo_d_consumo_observabilidad.png"
+    },
+    {
+      "codigo": "D02",
+      "grupo": "Seguridad Operador",
+      "titulo": "Operador recibe respuesta IA con modelo transparente sin alias privados, API keys ni acceso administrativo",
+      "estado": "APROBADO",
+      "detalle": "admin_http=403, chat_http=201, badge='Google Gemini · gemini-2.5-flash'",
+      "captura": null
+    },
+    {
+      "codigo": "E01",
+      "grupo": "Failover",
+      "titulo": "Modelo no disponible -> conmuta a OpenAI (P2)",
+      "estado": "APROBADO",
+      "detalle": "badge='OpenAI · gpt-4o-mini — Recuperación automática desde prioridad 1'",
+      "captura": null
+    },
+    {
+      "codigo": "E02",
+      "grupo": "Failover",
+      "titulo": "Cuota agotada -> conmuta a OpenAI (P2)",
+      "estado": "APROBADO",
+      "detalle": "badge='OpenAI · gpt-4o-mini — Recuperación automática desde prioridad 1'",
+      "captura": null
+    },
+    {
+      "codigo": "E03",
+      "grupo": "Failover",
+      "titulo": "Rate limit temporal -> conmuta a OpenAI (P2)",
+      "estado": "APROBADO",
+      "detalle": "badge='OpenAI · gpt-4o-mini — Recuperación automática desde prioridad 1'",
+      "captura": "D:\\PY_LOSANDES_CONSOLIDADO\\evidencias_playwright_hal073\\12_grupo_e_failover_openai.png"
+    },
+    {
+      "codigo": "E04",
+      "grupo": "Failover",
+      "titulo": "Timeout de red -> conmuta a OpenAI (P2)",
+      "estado": "APROBADO",
+      "detalle": "badge='OpenAI · gpt-4o-mini — Recuperación automática desde prioridad 1'",
+      "captura": null
+    },
+    {
+      "codigo": "E05",
+      "grupo": "Failover",
+      "titulo": "Credencial inválida -> conmuta a OpenAI (P2)",
+      "estado": "APROBADO",
+      "detalle": "badge='OpenAI · gpt-4o-mini — Recuperación automática desde prioridad 1'",
+      "captura": null
+    },
+    {
+      "codigo": "E07",
+      "grupo": "Respaldo Local",
+      "titulo": "Todos los proveedores indisponibles -> «Consulta local · Sin IA externa» con respuesta operativa real",
+      "estado": "APROBADO",
+      "detalle": "badge='Consulta local · Sin IA externa', nota='Sin proveedores de IA externos activos autorizados para el asistente.'",
+      "captura": "D:\\PY_LOSANDES_CONSOLIDADO\\evidencias_playwright_hal073\\13_grupo_e_respaldo_local.png"
+    }
+  ]
+}

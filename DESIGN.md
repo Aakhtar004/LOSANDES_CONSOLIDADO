@@ -1,6 +1,6 @@
 # DESIGN.md — Design System Corporativo V07–V09 (Los Andes de América)
 
-**Versión:** V09 (`HAL-072`, Inteligencia Espacial M03, Centro Multi-IA y Asistente sobre tokens V07 y rendimiento V08)
+**Versión:** V09 (`HAL-073` Asistente Flotante Global + Conversación Natural y `HAL-072` Inteligencia Espacial M03/Multi-IA sobre tokens V07 y rendimiento V08)
 **Fecha:** 18 de noviembre de 2026
 **Modo Dominante:** `Operate` (Interfaces empresariales WMS, CAD y gestión operativa de alta densidad y claridad)
 **Skills Coordinadas:** `ui-ux-pro-max` (`2.15.0`), `impeccable` (`4.9.1`, sin hooks ni telemetría) y `design-taste-frontend` (`2.5.1` adaptada a WMS empresarial)
@@ -81,14 +81,17 @@ Auditoría ejecutada con Chromium real (`1440×900`, `capturar_antes.py`) y aná
 
 ---
 
-## 5. Directrices Espaciales, Centro Multi-IA y Asistente V09 (`HAL-072`)
+## 5. Directrices Espaciales, Centro Multi-IA y Asistente Flotante Global V09 (`HAL-072` + `HAL-073`)
 
-1. **M03 Inteligencia Espacial Sobre Pliegue (`<= 420px`):**
+1. **M03 Inteligencia Espacial Sobre Pliegue (`<= 420px`) y Holgura Inferior:**
    - La barra compacta `#v9SpatialMetricsBar` (`.v9-metrics-bar`) reemplaza notas redundantes sin expandir cabeceras ni empujar el lienzo `#v4MapCanvas` (verificado en `y = 402.4px` a `1440×900`).
+   - `.v4-intake-panel` incorpora holgura inferior (`padding-bottom: 64px` y `.v4-form-actions` alineado a `flex-start`) para evitar cualquier colisión visual entre `#v4SubmitIngreso` y el lanzador flotante global del ángulo inferior derecho.
    - `#v9MapModeSelector` ofrece tres capas livianas (`Ocupación` ámbar `#efb151`, `Disponibilidad` verde/ámbar, `Mediciones` con cotas de zonas y medición libre CAD `#modeMeasure`) conservando el caché estático offscreen de V08.
    - Panel lateral organizado en 3 pestañas (`#tabSideRegistro`, `#tabSideCapacidad`, `#tabSideBuscador`) con comparativa explícita entre modelo geométrico CAD continuo y malla operativa `0,25 m²` (`53,9 m²` vs `49 m² / 196` celdas en `Franja Superior de Estiba SC`).
 2. **Centro Administrativo Multi-IA (`/configuracion/integraciones-ia`):**
-   - Organización en 5 pestañas (`Proveedores y API Keys`, `Modelos`, `Prioridades y Failover`, `Límites y Consumo` con 16 indicadores + aviso explícito `"Saldo externo no disponible para consulta automática"`, y `Registro y Auditoría`) preservando intactas las 3 tarjetas rápidas compatibles con M06.
+   - Organización en 5 pestañas (`Proveedores y API Keys`, `Modelos`, `Prioridades y Failover`, `Límites y Consumo` con 16 indicadores + aviso explícito `"Saldo externo no disponible para consulta automática"`, y `Registro y Auditoría`) sincronizadas en una fuente única con las 3 tarjetas rápidas compatibles con M06 (`ámbitos: Asistente Logístico + M06`).
    - Bloqueo visual (`alerta-solo-admin-ia`) y HTTP `403` absoluto para cualquier rol distinto de Administración (incluyendo Operadores y `Gerencia` sin rol administrativo).
-3. **Asistente Logístico «Los Andes» (`AsistenteLogisticoDrawer`):**
-   - Botón `#btnAbrirAsistenteLosAndes` integrado en la cabecera del Shell y cajón lateral portalizado (`document.body`, `data-testid="panel-asistente-los-andes"`) no bloqueante respecto al mapa M03 ni tablas, con sincronización `sgo-m03-contexto`, indicador discreto de modo local/IA y enlaces directos a plano M03, expediente M06 y `VisorPdfModal`.
+3. **Asistente Flotante Global «Los Andes» (`AsistenteLogisticoDrawer`, `HAL-073`):**
+   - Montado una sola vez en `(sistema)/layout.tsx` (fuera de `<header>` y oculto en `/iniciar-sesion`) en posición fija inferior derecha (`[data-testid="btn-abrir-asistente"]`, `id="btnAbrirAsistenteLosAndes"`).
+   - **Cuatro estados definidos:** `cerrado` (botón pill minimalista), `abierto` (ventana flotante `400×600 px` con esquinas redondeadas en desktop y bottom sheet responsivo sin overflow en móvil `390×844`), `minimizado` (burbuja compacta que preserva historial y ancho del plano M03 `diff=0px`), y `cargando` (indicador sutil `[data-testid="indicador-carga-asistente"]` con cancelación segura vía `AbortController` `[data-testid="btn-cancelar-consulta-asistente"]`).
+   - **Claridad conversacional y transparencia por mensaje:** Cada respuesta incluye `[data-testid="badge-proveedor-modelo-mensaje"]` (`Google Gemini · <modelo>`, `OpenAI · <modelo> — Recuperación automática desde prioridad 1`, o `Consulta local · Sin IA externa` con motivo sanitizado en respaldo), bloque colapsable `<details>` para desgloses de capacidad sin saturar el flujo conversacional, accesibilidad teclado (`Enter` envía, `Shift+Enter` nueva línea, `Escape` cierra y devuelve foco) y sincronización `sgo-m03-contexto` hacia plano M03, expediente M06 y `VisorPdfModal`.
