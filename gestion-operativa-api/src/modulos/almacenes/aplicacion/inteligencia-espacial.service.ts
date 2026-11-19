@@ -1424,4 +1424,46 @@ export class InteligenciaEspacialService {
       indiceFragmentacionPorcentaje: Math.max(0, indice),
     };
   }
+
+  /**
+   * Conversión matemática bidireccional entre cuadrículas de 0.50 m y 0.10 m (10 cm)
+   * 1 cuadrante de 0.50 x 0.50 m (0.25 m²) equivale exactamente a un bloque de 5 x 5 (25 microceldas de 0.10 m).
+   */
+  convertirCuadrante50a10(col50: number, row50: number): {
+    minCol10: number;
+    maxCol10: number;
+    minRow10: number;
+    maxRow10: number;
+    totalSubceldas: number;
+  } {
+    const factor = 5; // 0.50 m / 0.10 m = 5
+    const minCol10 = col50 * factor;
+    const maxCol10 = minCol10 + factor - 1;
+    const minRow10 = row50 * factor;
+    const maxRow10 = minRow10 + factor - 1;
+    return {
+      minCol10,
+      maxCol10,
+      minRow10,
+      maxRow10,
+      totalSubceldas: factor * factor, // 25
+    };
+  }
+
+  convertirCuadrante10a50(col10: number, row10: number): {
+    col50: number;
+    row50: number;
+    subCol: number;
+    subRow: number;
+  } {
+    const factor = 5;
+    const col50 = Math.floor(col10 / factor);
+    const row50 = Math.floor(row10 / factor);
+    return {
+      col50,
+      row50,
+      subCol: col10 % factor,
+      subRow: row10 % factor,
+    };
+  }
 }

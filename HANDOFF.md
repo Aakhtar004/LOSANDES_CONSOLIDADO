@@ -1,18 +1,22 @@
 # Resumen de Traspaso y Continuidad Operativa (HANDOFF)
 
 **Proyecto:** Sistema de Gestión Operativa — Los Andes de América
-**Versión:** 2.8 (HAL-073 + Reinicio de Servicios, Indicador Visible de Modelo Activo/Inactivo y Modificación de Tamaño de Ventana sobre V09 `HAL-072`)
+**Versión:** 2.9 (HAL-074 — Benchmark Motores 2D 1M Celdas 10×10 cm, Canvas 2D Ratificado 9.225/10, Run-Length Horizontal Batching y LOD Adaptativo en M03 sobre V10 `feature/m03-cuadricula-precision-canvas-v10`)
 **Fecha de actualización:** 19 de noviembre de 2026
-**Rama activa:** `feature/m03-inteligencia-espacial-asistente-v09`
-**Último commit base previo:** `b097069` (HAL-073 base; commit local de cierre con indicador de modelo activo, redimensionado de ventana y limpieza de avisos pendiente en esta entrega, **sin `git push`**)
-**Estado actual del proyecto:** Monolito modular (`gestion-operativa-api` NestJS 10 en puerto `4000` + `gestion-operativa-web` Next.js 15 en puerto `3000` + `Base_Datos_Gestion_Operativa_v06` PostgreSQL 17 en puerto `5433`) todos activos, compilando con `0` errores TypeScript en API/Web (`pnpm exec tsc --noEmit` y `pnpm run build` en API exit `0`, `impeccable detect` exit `0`). **Fase `HAL-073` ampliada y certificada al 100% en Chromium real (`tests_playwright_hal073_asistente_flotante_ia.py`: `45/45` APROBADOS, mediana `254.0 ms`; `tests_playwright_v09_inteligencia_espacial_multi_ia.py`: `20/20`; regresiones vigentes Post-V07: `24/24`, Iconografía M06 y `0` KPIs: `14/14`):**
-1. **Asistente Flotante Global, Indicador de Modelo IA Activo y Modificación de Tamaño (`asistente-logistico.service.ts`, `asistente-logistico-drawer.tsx`, `layout.tsx`, `cliente-api.ts`, `inventario-deposito/page.tsx`):**
-   - `GET /api/v1/asistente-logistico/estado` ampliado con `iaActiva`, `estadoSaludModelo`, `etiquetaEstadoIa`, `etiquetaModeloEnUso` y `etiquetaModoVisible` (conservando RBAC sin revelar alias privados, llaves ni facturación).
-   - Ventana flotante con barra dedicada `[data-testid="barra-estado-modelo-ia"]` mostrando si la IA está activa (`IA Activa` verde) o en respaldo (`IA Inactiva · Respaldo local` / `Modo local` ámbar/neutro) y el modelo exacto en uso (`Google Gemini · gemini-3-flash-preview (Inactiva → Consulta local)` o `Google Gemini · gemini-2.5-flash`), actualizándose tras cada consulta (`cargarEstado()`), más burbuja minimizada con píldora `IA Activa` / `Local`.
-   - Controles de tamaño desktop/tablet: presets `Compacto` (`360×480 px` `S`), `Estándar` (`400×600 px` `M`), `Ampliado` (`540×720 px` `L`), botón ciclo en cabecera (`[data-testid="btn-cambiar-tamano-asistente"]`) y arrastre libre desde el vértice superior izquierdo (`[data-testid="handle-resize-asistente"]`) persistidos acotadamente en `sessionStorage`.
-2. **Motor Conversacional Natural de 3 Clases y Contrato V09 (`asistente-logistico.service.ts`, `herramientas-asistente.service.ts`, `asistente-logistico.controller.ts`):** Enrutador explícito (`conversacion_general`, `consulta_operativa`, `seguimiento_contextual`), `extraerCodigoIngreso` preciso (`/26`) y `obtenerCapacidadPiso` sin fallback silencioso.
-3. **Diagnóstico Real HTTP 402 Google Gemini, Unificación Bóveda↔M06 y Limpieza de Avisos (`proveedores-ia.adaptadores.ts`, `orquestador-proveedores-ia.service.ts`, `integraciones-ia.service.ts`, `panel-integraciones-ia.tsx`):** Credencial real `"gemini 1"` (`AQ.…••••••••0rQg`, `gemini-3-flash-preview`) preservada íntegra en BD y diagnosticada honestamente (`HTTP 402 RESOURCE_EXHAUSTED`), junto con limpieza de `15` notificaciones residuales `TEST-PW-*` y purga automática en `finally:` de ambas suites Playwright.
-4. **Inteligencia Espacial M03 y Centro Multi-IA (`HAL-072` V09):** Todos los controles V09 (`InteligenciaEspacialService`, `Franja Superior de Estiba SC` `53,90 m²` vs `49,00 m² / 196` celdas, RBAC exclusivo Administración, bóveda AES-256-GCM y failover `1..N`) permanecen intactos y revalidados **20/20** tras los cambios finales.
+**Rama activa:** `feature/m03-cuadricula-precision-canvas-v10`
+**Último commit local:** `63e0a0d` (en rama experimental previa; commit local de cierre con optimizaciones M03 y utilidades espaciales pendiente en esta entrega, **sin `git push`**)
+**Estado actual del proyecto:** Monolito modular (`gestion-operativa-api` NestJS 10 en puerto `4000` + `gestion-operativa-web` Next.js 15 en puerto `3000` + `Base_Datos_Gestion_Operativa_v06` PostgreSQL 17 en puerto `5433`) todos activos y operativos, compilando con `0` errores TypeScript en API/Web (`pnpm exec tsc --noEmit` en Web y `pnpm run build` en API exit `0`). **Fases del Benchmark y Migración Gradual V10 validadas al 100% en Chromium real (`15/15` verificaciones benchmark Playwright + `24/24` Regresión Post-V07 + `20/20` V09 Inteligencia Espacial + `45/45` HAL-073 Asistente Flotante):**
+1. **Benchmark Riguroso de 1M de Celdas (10 × 10 cm, 100 × 100 m, 3 pisos) en `benchmarks/renderizadores-1m/`:**
+   - Comparación estadística experimental (5 repeticiones × 4 densidades × 3 motores = 60 corridas con interacción real de puntero, zoom, pan y dibujo CAD).
+   - **PixiJS v8:** Descartado por cuello de botella GPU severo (6–7 FPS, 133–166 ms frame time, p95 de 417.5 ms a 100k) debido a la sobrecarga continua de triangulación y *vertex buffer uploads* ante celdas dinámicas.
+   - **Canvas 2D Nativo:** Ganador técnico indiscutible con **9.225 / 10** en la matriz ponderada oficial, sosteniendo picos de **60.2 FPS**, latencia de zoom de **0.20 ms**, latencia de pan de **0.04 ms**, y consumo de memoria constante de **13.6 MB** con TypedArray (`Uint8Array`).
+2. **Optimizaciones Gráficas Integradas en M03 (`page.tsx`):**
+   - *Run-Length Horizontal Batching:* Agrupación de celdas adyacentes por fila en el renderizado base de offscreen canvas para celdas ocupadas (#efb151), grupos y vacíos, reduciendo en >85% las llamadas a `fillRect`.
+   - *LOD Adaptativo de Malla:* Cuadrícula adaptativa en zoom (`stepGrid=1` en zoom nominal, `2` en zoom medio, `10` en zoom panorámico), eliminando muaré visual y aliviando el hilo de pintado.
+3. **Backend Espacial (`inteligencia-espacial.service.ts`):**
+   - Utilidades matemáticas bidireccionales `convertirCuadrante50a10` y `convertirCuadrante10a50` para interoperabilidad de microceldas sin mutaciones destructivas en PostgreSQL.
+4. **Documentación Oficial del Benchmark en `docs/benchmark/`:**
+   - 6 entregables normativos: `AUDITORIA_INICIAL.md`, `METODOLOGIA.md`, `RESULTADOS.md`, `COMPARATIVA_MOTORES.md`, `ARQUITECTURA_RECOMENDADA.md`, `PLAN_MIGRACION.md`, junto con evidencias fotográficas y datos JSON.
 
 ---
 

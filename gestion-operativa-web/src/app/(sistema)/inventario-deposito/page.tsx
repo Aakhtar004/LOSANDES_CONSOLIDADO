@@ -3092,39 +3092,60 @@ function ContenidoInventarioDeposito() {
         bctx.fillStyle = 'rgba(255, 255, 255, 0.70)';
         bctx.fillRect(0, 0, COLS * size, ROWS * size);
 
-        // Celdas fuera de perímetro, zonas con color y ocupación permanente (#efb151)
-        for (let i = 0; i < TOTAL; i++) {
-          const g = mapeoGruposPorCelda[i];
-          const ocupante = mapaOcupacionNivel.get(i);
-          const permitido = celdasPermitidasNivel[i] === 1;
-          if (!permitido || g || ocupante) {
-            const r = Math.floor(i / COLS);
-            const c = i % COLS;
-            const x = c * size;
-            const y = r * size;
+        // Celdas fuera de perímetro, zonas con color y ocupación permanente (#efb151) con Run-Length Batching
+        for (let r = 0; r < ROWS; r++) {
+          const rowOffset = r * COLS;
+          let currentFill: string | null = null;
+          let runStartCol = -1;
+          let runLength = 0;
+
+          for (let c = 0; c < COLS; c++) {
+            const idx = rowOffset + c;
+            const g = mapeoGruposPorCelda[idx];
+            const ocupante = mapaOcupacionNivel.get(idx);
+            const permitido = celdasPermitidasNivel[idx] === 1;
+            let fill: string | null = null;
+
             if (ocupante) {
-              bctx.fillStyle = '#efb151';
+              fill = '#efb151';
             } else if (!permitido) {
-              bctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+              fill = 'rgba(255, 255, 255, 0.08)';
             } else if (g) {
-              bctx.fillStyle = TYPES[g.type as TipoFuncionCelda]?.light || '#edf1f8';
+              fill = TYPES[g.type as TipoFuncionCelda]?.light || '#edf1f8';
             }
-            bctx.fillRect(x + 0.3, y + 0.3, size - 0.6, size - 0.6);
+
+            if (fill === currentFill) {
+              runLength++;
+            } else {
+              if (currentFill !== null) {
+                bctx.fillStyle = currentFill;
+                bctx.fillRect(runStartCol * size + 0.3, r * size + 0.3, runLength * size - 0.6, size - 0.6);
+              }
+              currentFill = fill;
+              runStartCol = c;
+              runLength = 1;
+            }
+          }
+
+          if (currentFill !== null) {
+            bctx.fillStyle = currentFill;
+            bctx.fillRect(runStartCol * size + 0.3, r * size + 0.3, runLength * size - 0.6, size - 0.6);
           }
         }
 
-        // Malla agrupada en un único path (COLS+1 verticales + ROWS+1 horizontales)
+        // Malla agrupada en un único path con LOD adaptativo (10 celdas si sz<4, 2 si sz<7, 1 nominal)
         bctx.strokeStyle = '#d6e0f0';
         bctx.lineWidth = 0.65;
         bctx.beginPath();
         const totalW = COLS * size;
         const totalH = ROWS * size;
-        for (let c = 0; c <= COLS; c++) {
+        const stepGrid = size < 4 ? 10 : (size < 7 ? 2 : 1);
+        for (let c = 0; c <= COLS; c += stepGrid) {
           const gx = c * size;
           bctx.moveTo(gx, 0);
           bctx.lineTo(gx, totalH);
         }
-        for (let r = 0; r <= ROWS; r++) {
+        for (let r = 0; r <= ROWS; r += stepGrid) {
           const gy = r * size;
           bctx.moveTo(0, gy);
           bctx.lineTo(totalW, gy);
@@ -3780,28 +3801,56 @@ function ContenidoInventarioDeposito() {
         bctx.fillStyle = 'rgba(250,252,255,.66)';
         bctx.fillRect(0, 0, wPx, hPx);
 
-        for (let i = 0; i < TOTAL; i++) {
-          const g = mapeoGruposPorCelda[i];
-          const hide = g && capasOcultas.has(g.id);
-          const permitido = celdasPermitidasNivel[i] === 1;
-          if (!permitido || (g && !hide)) {
-            const r = Math.floor(i / COLS);
-            const c = i % COLS;
-            bctx.fillStyle = !permitido ? 'rgba(245,248,255,.08)' : TYPES[g!.type]?.light || '#eaf0fa';
-            bctx.fillRect(c * sz + 0.4, r * sz + 0.4, sz - 0.8, sz - 0.8);
+        // Celdas en modo CAD con Run-Length Horizontal Batching
+        for (let r = 0; r < ROWS; r++) {
+          const rowOffset = r * COLS;
+          let currentFill: string | null = null;
+          let runStartCol = -1;
+          let runLength = 0;
+
+          for (let c = 0; c < COLS; c++) {
+            const idx = rowOffset + c;
+            const g = mapeoGruposPorCelda[idx];
+            const hide = g && capasOcultas.has(g.id);
+            const permitido = celdasPermitidasNivel[idx] === 1;
+            let fill: string | null = null;
+
+            if (!permitido) {
+              fill = 'rgba(245,248,255,.08)';
+            } else if (g && !hide) {
+              fill = TYPES[g.type]?.light || '#eaf0fa';
+            }
+
+            if (fill === currentFill) {
+              runLength++;
+            } else {
+              if (currentFill !== null) {
+                bctx.fillStyle = currentFill;
+                bctx.fillRect(runStartCol * sz + 0.4, r * sz + 0.4, runLength * sz - 0.8, sz - 0.8);
+              }
+              currentFill = fill;
+              runStartCol = c;
+              runLength = 1;
+            }
+          }
+
+          if (currentFill !== null) {
+            bctx.fillStyle = currentFill;
+            bctx.fillRect(runStartCol * sz + 0.4, r * sz + 0.4, runLength * sz - 0.8, sz - 0.8);
           }
         }
 
-        // Malla agrupada (COLS+1 verticales + ROWS+1 horizontales)
+        // Malla CAD con LOD dinámico (10 si sz<4, 2 si sz<7, 1 nominal)
         bctx.strokeStyle = '#dde6f4';
         bctx.lineWidth = 0.7;
         bctx.beginPath();
-        for (let c = 0; c <= COLS; c++) {
+        const stepGridCad = sz < 4 ? 10 : (sz < 7 ? 2 : 1);
+        for (let c = 0; c <= COLS; c += stepGridCad) {
           const gx = c * sz;
           bctx.moveTo(gx, 0);
           bctx.lineTo(gx, hPx);
         }
-        for (let r = 0; r <= ROWS; r++) {
+        for (let r = 0; r <= ROWS; r += stepGridCad) {
           const gy = r * sz;
           bctx.moveTo(0, gy);
           bctx.lineTo(wPx, gy);

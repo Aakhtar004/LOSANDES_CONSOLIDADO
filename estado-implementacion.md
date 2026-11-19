@@ -1,8 +1,8 @@
 # Estado de Implementación
 
 **Última actualización:** 19 de noviembre de 2026
-**Rama activa:** `feature/m03-inteligencia-espacial-asistente-v09` (creada desde `648a6f6`, continuidad sobre V08 / HAL-071)
-**Fase actual:** **FASE V09 + HAL-073 — ASISTENTE FLOTANTE GLOBAL REDIMENSIONABLE, INDICADOR DE MODELO IA ACTIVO/INACTIVO, CONVERSACIÓN NATURAL DE 3 CLASES Y ENRUTAMIENTO MULTI-IA REAL VALIDADOS (`45/45` HAL-073 + `20/20` V09 + `24/24` Regresión Post-V07 + `14/14` M06 Iconografía + `0` Errores TypeScript/Build API y Web)**
+**Rama activa:** `feature/m03-cuadricula-precision-canvas-v10` (creada desde `experiment/benchmark-renderizadores-1m-v01` / `63e0a0d`, continuidad sobre V09 / HAL-073)
+**Fase actual:** **FASE V10 + HAL-074 — BENCHMARK DE MOTORES GRÁFICOS (1M CELDAS, 10×10 CM), RATIFICACIÓN TÉCNICA DE CANVAS 2D (9.225/10), RUN-LENGTH HORIZONTAL BATCHING Y LOD ADAPTATIVO EN M03 VALIDADOS (`15/15` Benchmark + `24/24` Regresión Post-V07 + `20/20` V09 Inteligencia Espacial + `0` Errores TypeScript/Build API y Web)**
 
 ---
 
@@ -12,6 +12,7 @@
 
 | Módulo / Funcionalidad | Estado Verificable | Evidencia Real Comprobada | Observaciones / Pendientes Reales |
 |---|---|---|---|
+| **M03 — Benchmark Gráfico (1M Celdas, 10×10 cm), Run-Length Batching y LOD Adaptativo (`HAL-074`)** | **Validado** | Evaluación empírica de Canvas 2D nativo vs Konva.js v9.3 vs PixiJS v8.23 sobre 1,000,000 de celdas lógicas (100×100 m, 3 pisos). PixiJS descartado por cuello de botella GPU (6–7 FPS, 166 ms). Canvas 2D ratificado como ganador indiscutible (9.225/10, 60.2 FPS p95, 0.20 ms latencia zoom). Incorporado batching horizontal de ocupación (#efb151) y LOD de malla en M03 (`page.tsx`), más utilidades bidireccionales `convertirCuadrante50a10` / `convertirCuadrante10a50` en backend NestJS. | Validado con `15/15` verificaciones benchmark, `24/24` en `tests_playwright_correcciones_post_v07.py` y `20/20` en `tests_playwright_v09_inteligencia_espacial_multi_ia.py`. |
 | **Infraestructura & PostgreSQL 17** | **Validado** | Migraciones `01` a `14` en `manifiesto.json`, RLS activo en las 72 tablas del sistema, separación `conexion_autenticacion` / `conexion_operativa`, respaldos verificados (`2e2b7e0`), resolución de chunk dev 645.js en Next.js 15 mediante purga y reconstrucción limpia (`HAL-071`). | Entorno real Docker Desktop (`5433`), API (`4000`) y Web (`3000`) activos; 14 expedientes residuales de prueba (`TEST-PW-P01-6...`) conservados intactos y pendientes de limpieza selectiva no destructiva. |
 | **Autenticación, Sesiones & Seguridad** | **Validado** | Login Argon2id, cookies HttpOnly, bloqueo por fuerza bruta, cifrado autenticado AES-256-GCM para credenciales externas de IA (`HAL-061`), sanitización de credenciales con fallo rápido obligatorio en scripts Python (`SGO_ADMIN_PASSWORD`, `HAL-050`), erradicación definitiva de fallback `git show` en suites Playwright (`HAL-060`). | Requiere rotación de contraseña de `administrador@losandes.pe` en entornos operativos por exposición histórica en commits previos. |
 | **Auditoría Transversal & Notificaciones Outbox** | **Validado** | Triggers JSONB con redacción `[REDACTADO]` en 70 tablas auditables (incluyendo `informacion_general_ingresos`, `procesamientos_pdf_ingresos` y `configuraciones_ia_organizacion` en Migración 14), Outbox worker cada 5s, validado en `tests_playwright_m03_m06_unificado_pdf_ia.py` (`GRP-G02`). | Sin pendientes críticos. |
