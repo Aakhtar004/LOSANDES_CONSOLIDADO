@@ -4,7 +4,7 @@
 **Versión:** 2.11 (HAL-076 — Motor Canvas CAD V11 de Alto Rendimiento, Spatial Tiling 64×64, TypedArray Uint8Array 1M Celdas 0.95MB, Run-Length Horizontal Batching O(N), LOD Adaptativo con Histéresis, HUD de Telemetría en Vivo, Feature Flag No Destructivo, Evaluación Offscreen Workers, Verificación Matemática y Geométrica de 10 cm, 11 Documentos Normativos y Cero Regresiones en M03/M06: 47/47 Tests Playwright Aprobados)
 **Fecha de actualización:** 19 de noviembre de 2026
 **Rama activa:** `feature/m03-canvas-cad-optimizado-v11` (creada desde `feature/m03-cuadricula-precision-canvas-v10` / `bce6e11`)
-**Último commit local:** Pendiente de commit atómico en `feature/m03-canvas-cad-optimizado-v11` (sin `git push` sin autorización expresa)
+**Último commit local:** `0f361f2` (`feat(m03): arquitectura motor canvas cad v11 de alto rendimiento, spatial tiling y precision 10cm (HAL-076)`, consolidado localmente en rama aislada sin `git push`)
 **Estado actual del proyecto:** Monolito modular (`gestion-operativa-api` NestJS 10 en puerto `4000` + `gestion-operativa-web` Next.js 15 en puerto `3000` + `Base_Datos_Gestion_Operativa_v06` PostgreSQL 17 en puerto `5433` + servidor preview benchmark en puerto `5174`) todos activos y operativos, compilando con `0` errores TypeScript en API/Web (`pnpm exec tsc --noEmit` en Web y API con exit `0`). **Misión HAL-076 completada con éxito rotundo:**
 1. **Arquitectura Canvas CAD V11 Modular (`gestion-operativa-web/src/compartido/canvas-v11/`):**
    - `motor-geometria-10cm.ts`: Geometría afín métrica en centímetros, proyección bidireccional mundo $\leftrightarrow$ pantalla, indexación 1D/2D para 1,000,000 de microceldas y viewport culling estricto.
