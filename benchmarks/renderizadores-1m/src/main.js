@@ -5,6 +5,7 @@
 
 import { WarehouseDataset, CELL_METERS, GRID_SIZE, CELL_STATE } from './state.js';
 import { Canvas2DRenderer } from './renderers/canvas2d.js';
+import { Canvas2DV11Renderer } from './renderers/canvas2d_v11.js';
 import { KonvaRenderer } from './renderers/konva.js';
 import { PixiRenderer } from './renderers/pixi.js';
 
@@ -52,6 +53,7 @@ class BenchmarkController {
     // Inicializar renderizadores
     this.renderers = {
       canvas2d: new Canvas2DRenderer(this.canvas2dEl),
+      canvas2d_v11: new Canvas2DV11Renderer(this.canvas2dEl),
       konva: new KonvaRenderer(this.konvaContainerEl),
       pixi: new PixiRenderer(this.pixiContainerEl)
     };
@@ -72,7 +74,10 @@ class BenchmarkController {
   }
 
   updateVisibility() {
-    this.canvas2dEl.style.display = this.activeRendererName === 'canvas2d' ? 'block' : 'none';
+    this.canvas2dEl.style.display =
+      (this.activeRendererName === 'canvas2d' || this.activeRendererName === 'canvas2d_v11')
+        ? 'block'
+        : 'none';
     this.konvaContainerEl.style.display = this.activeRendererName === 'konva' ? 'block' : 'none';
     this.pixiContainerEl.style.display = this.activeRendererName === 'pixi' ? 'block' : 'none';
   }

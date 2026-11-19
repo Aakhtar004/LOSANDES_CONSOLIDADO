@@ -20,6 +20,7 @@ import {
   AlertTriangle,
   Info,
 } from 'lucide-react';
+import { MotorCapasV11, PanelDiagnosticoV11, MetricTelemetryV11 } from '@/compartido/canvas-v11';
 
 // ============================================================================
 // MODELOS DE DATOS V05 — GEOMETRÍA, PISOS, CUADRANTES E INVENTARIO REAL
@@ -949,6 +950,26 @@ function ContenidoInventarioDeposito() {
     colFin: number;
   } | null>(null);
   const arrastreMedicionOpRef = useRef<{ filaInicio: number; colInicio: number } | null>(null);
+
+  // Feature Flag y Diagnóstico Motor Canvas CAD V11 (HAL-076)
+  const [motorV11Activo, setMotorV11Activo] = useState<boolean>(false);
+  const [panelDiagnosticoVisible, setPanelDiagnosticoVisible] = useState<boolean>(false);
+  const motorV11Ref = useRef<MotorCapasV11 | null>(null);
+  const [telemetriaV11, setTelemetriaV11] = useState<MetricTelemetryV11>({
+    fps: 60,
+    frameTimeMs: 16.67,
+    drawCallsEfectivas: 0,
+    celdasLogicasVisibles: 0,
+    tilesVisibles: 0,
+    cacheHitRatio: 100,
+    memoriaAproxMb: 18.4,
+    isIdle: true,
+    nivelLod: 2,
+    batchingActivo: true,
+    dirtyRenderingActivo: true,
+    tilingActivo: true,
+  });
+
   const [busqAnchoM, setBusqAnchoM] = useState<string>('');
   const [busqLargoM, setBusqLargoM] = useState<string>('');
   const [busqSuperficieM2, setBusqSuperficieM2] = useState<string>('');
@@ -3042,6 +3063,70 @@ function ContenidoInventarioDeposito() {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
+    // RUTA OPTIMIZADA V11 (FEATURE FLAG EXPERIMENTAL HAL-076)
+    if (motorV11Activo) {
+      if (!motorV11Ref.current || motorV11Ref.current.geometria.anchoMetros !== almacenActivo.width) {
+        motorV11Ref.current = new MotorCapasV11(almacenActivo.width, almacenActivo.length);
+      }
+      const motor = motorV11Ref.current;
+      motor.setViewport({
+        scale: size / 5,
+        panX: PAD_OP,
+        panY: PAD_OP,
+        viewportW: wPx,
+        viewportH: hPx,
+        dpr: window.devicePixelRatio || 1,
+      });
+
+      // Sincronizar zonas CAD
+      motor.setZonas(
+        gruposNivelActual.map((g) => {
+          let minC = Infinity, maxC = -Infinity, minR = Infinity, maxR = -Infinity;
+          (g.cells || []).forEach((idx) => {
+            const c = idx % COLS;
+            const r = Math.floor(idx / COLS);
+            if (c < minC) minC = c;
+            if (c > maxC) maxC = c;
+            if (r < minR) minR = r;
+            if (r > maxR) maxR = r;
+          });
+          return {
+            id: g.id,
+            nombre: g.name,
+            tipo: g.type,
+            colInicio: minC !== Infinity ? minC : 0,
+            colFin: maxC !== -Infinity ? maxC : 0,
+            rowInicio: minR !== Infinity ? minR : 0,
+            rowFin: maxR !== -Infinity ? maxR : 0,
+            color: 'rgba(241, 245, 249, 0.6)',
+          };
+        })
+      );
+
+      // Sincronizar ocupación de cuadrantes
+      for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < COLS; c++) {
+          const idx = r * COLS + c;
+          const estaOcupado = Boolean(mapaOcupacionNivel.get(idx));
+          motor.setOcupacionCuadrante50(c, r, estaOcupado);
+        }
+      }
+
+      // Sincronizar selección
+      const seleccionados10: number[] = [];
+      celdasSeleccionadasOp.forEach((idx50) => {
+        const col50 = idx50 % COLS;
+        const row50 = Math.floor(idx50 / COLS);
+        const microceldas = motor.geometria.obtenerMicroceldasDeCuadrante50(col50, row50);
+        microceldas.forEach((m) => seleccionados10.push(m.index10));
+      });
+      motor.setSeleccion(seleccionados10);
+
+      motor.render(ctx);
+      setTelemetriaV11(motor.getTelemetry());
+      return;
+    }
+
     // 1. Obtener o reconstruir capa base estática en Offscreen Canvas
     let cache = cacheBaseOpRef.current;
     const baseValida =
@@ -3458,6 +3543,7 @@ function ContenidoInventarioDeposito() {
     metricasPisoActivo,
     espacioCandidatoEnfocado,
     medicionOp,
+    motorV11Activo,
   ]);
 
   useLayoutEffect(() => {
@@ -5673,6 +5759,32 @@ function ContenidoInventarioDeposito() {
               }}
             >
               🔍 Buscar espacio
+            </button>
+            <button
+              type="button"
+              id="btnToggleV11Engine"
+              data-testid="btn-toggle-v11"
+              className={`btn ${motorV11Activo ? 'bg-indigo-600 text-white font-semibold' : ''}`}
+              style={{ padding: '1px 5px', fontSize: '10px', height: '22px', whiteSpace: 'nowrap' }}
+              onClick={() => {
+                const nuevo = !motorV11Activo;
+                setMotorV11Activo(nuevo);
+                if (nuevo) setPanelDiagnosticoVisible(true);
+              }}
+              title="Alternar entre motor Canvas V10 y nuevo motor optimizado V11"
+            >
+              {motorV11Activo ? '⚡ V11' : '⚙️ V11'}
+            </button>
+            <button
+              type="button"
+              id="btnToggleV11Hud"
+              data-testid="btn-toggle-v11-hud"
+              className={`btn ${panelDiagnosticoVisible ? 'bg-slate-700 text-white' : ''}`}
+              style={{ padding: '1px 5px', fontSize: '10px', height: '22px', whiteSpace: 'nowrap' }}
+              onClick={() => setPanelDiagnosticoVisible(!panelDiagnosticoVisible)}
+              title="Mostrar u ocultar HUD de diagnóstico y telemetría V11"
+            >
+              📊 HUD
             </button>
           </div>
         </div>
@@ -10539,8 +10651,10 @@ function ContenidoInventarioDeposito() {
           display: flex;
           align-items: center;
           justify-content: space-between;
-          gap: 8px;
-          flex-wrap: wrap;
+          gap: 6px;
+          flex-wrap: nowrap;
+          overflow: hidden;
+          padding: 2px 8px;
         }
         .v9-metric-items {
           display: flex;
@@ -12253,6 +12367,39 @@ function ContenidoInventarioDeposito() {
           }
         }
       `}</style>
+
+      {/* PANEL DE DIAGNÓSTICO EXPERIMENTAL V11 (HAL-076) */}
+      {panelDiagnosticoVisible && (
+        <PanelDiagnosticoV11
+          telemetria={telemetriaV11}
+          onToggleBatching={(activo) => {
+            if (motorV11Ref.current) {
+              motorV11Ref.current.enableBatching = activo;
+              motorV11Ref.current.scheduler.invalidate('all');
+              renderLienzoOperativo();
+            }
+          }}
+          onToggleDirtyRendering={(activo) => {
+            if (motorV11Ref.current) {
+              motorV11Ref.current.enableDirtyRendering = activo;
+            }
+          }}
+          onToggleTiling={(activo) => {
+            if (motorV11Ref.current) {
+              motorV11Ref.current.enableTiling = activo;
+              motorV11Ref.current.scheduler.invalidate('all');
+              renderLienzoOperativo();
+            }
+          }}
+          onToggleCulling={(activo) => {
+            if (motorV11Ref.current) {
+              motorV11Ref.current.enableCulling = activo;
+              motorV11Ref.current.scheduler.invalidate('all');
+              renderLienzoOperativo();
+            }
+          }}
+        />
+      )}
     </div>
   );
 }

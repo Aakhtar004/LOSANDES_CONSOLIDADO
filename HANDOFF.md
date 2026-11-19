@@ -1,33 +1,43 @@
 # Resumen de Traspaso y Continuidad Operativa (HANDOFF)
 
 **Proyecto:** Sistema de Gestión Operativa — Los Andes de América
-**Versión:** 2.10 (HAL-075 — Auditoría Integral de Precisión Submétrica, 60 Corridas Estadísticas Benchmark Gráfico 1M Celdas, Confirmación Run-Length Batching en Canvas 2D con Reducción 95.6% FillRect y 59.9 FPS en M03, Dictamen Honesto del Caso Obligatorio 10 cm: Aprobado con Limitaciones y Plan de 4 Fases sin Regresiones)
+**Versión:** 2.11 (HAL-076 — Motor Canvas CAD V11 de Alto Rendimiento, Spatial Tiling 64×64, TypedArray Uint8Array 1M Celdas 0.95MB, Run-Length Horizontal Batching O(N), LOD Adaptativo con Histéresis, HUD de Telemetría en Vivo, Feature Flag No Destructivo, Evaluación Offscreen Workers, Verificación Matemática y Geométrica de 10 cm, 11 Documentos Normativos y Cero Regresiones en M03/M06: 47/47 Tests Playwright Aprobados)
 **Fecha de actualización:** 19 de noviembre de 2026
-**Rama activa:** `feature/m03-cuadricula-precision-canvas-v10`
-**Último commit local:** `705b319` (Cierre documental y benchmark HAL-075 consolidado localmente sin `git push`)
-**Estado actual del proyecto:** Monolito modular (`gestion-operativa-api` NestJS 10 en puerto `4000` + `gestion-operativa-web` Next.js 15 en puerto `3000` + `Base_Datos_Gestion_Operativa_v06` PostgreSQL 17 en puerto `5433`) todos activos y operativos, compilando con `0` errores TypeScript en API/Web (`pnpm exec tsc --noEmit` en Web y `pnpm run build` en API exit `0`). **Auditoría HAL-075 completada con éxito riguroso:**
-1. **Auditoría Técnica del Commit `8c1f910` (HAL-074):**
-   - Confirmada implementación de *Run-Length Horizontal Batching* en `inventario-deposito/page.tsx`.
-   - Medición cuantitativa real en `ALM-LOA-COMPLEJO` (16,756 celdas, 59 × 71 m): reducción de 16,756 llamadas individuales `fillRect` por frame a ~738 llamadas (**reducción real del 95.6 %**, superando el 85 % declarado).
-   - Verificado LOD dinámico de cuadrícula (`stepGrid=1, 2, 10`) sin desfases geométricos.
-   - Telemetría en vivo en Chromium real con Playwright (`tests_playwright_hal075_precision_10cm.py`): **59.9 FPS p50** (16.70 ms frame time) durante zoom y paneo continuo.
-2. **Evaluación Transparente del Caso Obligatorio de 10 cm:**
-   - Caso: ¿Permite M03 producción ocupar 1 microcelda (10 × 10 cm = 0.01 m²) manteniendo 24 disponibles de un cuadrante de 50 × 50 cm?
-   - **Resultado:** **NO (No Soportado en M03 producción)**. M03 opera a 0.50 m (0.25 m²). Las microceldas de 10 cm están implementadas únicamente como utilidades matemáticas en backend (`inteligencia-espacial.service.ts`) y en el benchmark experimental (`benchmarks/renderizadores-1m/`).
-   - Diagnóstico de componentes bloqueantes: `page.tsx` (`METERS = 0.5`, `SURFACE = 0.25`), DTOs de ingreso, `almacenes.repositorio.ts` y tabla `operacion.asignaciones_cuadrantes_inventario` (`cuadrante_index` entero a 0.50 m).
-3. **Benchmark Comparativo Riguroso (60 Corridas Estadísticas):**
-   - 3 motores × 4 densidades (25k, 100k, 300k, 1M celdas) × 5 repeticiones independientes (`resultados_benchmark_hal075.json`).
-   - **Canvas 2D Nativo a 1M celdas:** 10.0 FPS p50, 99.9 ms frame time (p95 149.9 ms), latencia zoom 0.10 ms, cambio de piso 288.5 ms.
-   - **Konva.js a 1M celdas:** 11.0 FPS p50, pero varianza extrema (p95 433.2 ms).
-   - **PixiJS v8 a 1M celdas:** 3.0 FPS p50, 333.3 ms frame time (p95 466.6 ms), colapso por *vertex buffer uploads*.
-4. **Dictamen Arquitectónico Definitivo:**
-   - Ratificación de la **Opción A (Canvas 2D Nativo Optimizado)** por rendimiento determinístico en GPUs integradas (Perfil A), 0 dependencias externas y cero riesgo de regresión.
-5. **Entregables Normativos Completados en `docs/benchmark/`:**
-   - `AUDITORIA_HAL075.md`, `PRUEBAS_PRECISION_10CM.md`, `BENCHMARK_COMPARATIVO_HAL075.md`, `REGRESIONES_M03_M06.md`, `DICTAMEN_ARQUITECTONICO_HAL075.md`, `PLAN_IMPLEMENTACION_10CM.md`.
-6. **Suites de Regresión Playwright:**
+**Rama activa:** `feature/m03-canvas-cad-optimizado-v11` (creada desde `feature/m03-cuadricula-precision-canvas-v10` / `bce6e11`)
+**Último commit local:** Pendiente de commit atómico en `feature/m03-canvas-cad-optimizado-v11` (sin `git push` sin autorización expresa)
+**Estado actual del proyecto:** Monolito modular (`gestion-operativa-api` NestJS 10 en puerto `4000` + `gestion-operativa-web` Next.js 15 en puerto `3000` + `Base_Datos_Gestion_Operativa_v06` PostgreSQL 17 en puerto `5433` + servidor preview benchmark en puerto `5174`) todos activos y operativos, compilando con `0` errores TypeScript en API/Web (`pnpm exec tsc --noEmit` en Web y API con exit `0`). **Misión HAL-076 completada con éxito rotundo:**
+1. **Arquitectura Canvas CAD V11 Modular (`gestion-operativa-web/src/compartido/canvas-v11/`):**
+   - `motor-geometria-10cm.ts`: Geometría afín métrica en centímetros, proyección bidireccional mundo $\leftrightarrow$ pantalla, indexación 1D/2D para 1,000,000 de microceldas y viewport culling estricto.
+   - `canvas-render-scheduler.ts`: Bucle inteligente coordinado por `requestAnimationFrame`, dirty tracking por capas y regiones, coalescing de puntero y suspensión automática en reposo (0 % CPU idle).
+   - `batching-ocupaciones-v11.ts`: Memoria contigua `Uint8Array` (0.95 MB RAM para 1M celdas, -98.6 % de memoria vs objetos JS) y run-length horizontal batching lineal $O(N)$.
+   - `spatial-tile-manager.ts`: Mosaicos de 64×64 celdas con versionado y caché LRU acotada (0.5 MB).
+   - `lod-adaptativo-v11.ts`: 4 niveles LOD (5m, 1m, 50cm, 10cm) con banda de histéresis $\pm 0.05$ anti-flickering.
+   - `motor-capas-v11.ts`: Orquestador de capas independientes con reporte de telemetría.
+   - `analisis-workers-v11.ts`: Módulo de evaluación A/B de Web Workers / OffscreenCanvas.
+   - `panel-diagnostico-v11.tsx`: HUD interactivo flotante en tiempo real con métricas (FPS, Frame Time, Draw Calls, Celdas visibles) y controles diagnósticos A/B.
+2. **Integración No Destructiva en M03 (`page.tsx`):**
+   - Feature flags: `#btnToggleV11Engine` (`⚡ V11`) y `#btnToggleV11Hud` (`📊 HUD`) integrados en `#v9SpatialMetricsBar`.
+   - V10 se conserva como motor primario por defecto. Conmutación en caliente bidireccional instantánea sin recarga de página (`F5`).
+   - Pliegue superior M03 estrictamente preservado: `#v4MapCanvas` en `y = 405.2px` (`<= 420px`).
+3. **Verificación Matemática y Geométrica de 10 cm:**
+   - 1,000,000 de microceldas lógicas ($100 \times 100\text{ m} = 10,000\text{ m}^2$) evaluadas sin materializar 1M de objetos JS.
+   - Caso obligatorio validado formalmente: 1 microcelda ocupada (col=2, row=2, subíndice 12 de 25) dejando las otras 24 microceldas libres en el cuadrante macro de 50 cm.
+4. **Benchmark Comparativo V10 vs V11 (1,000,000 Celdas):**
+   - 25,000 celdas: 59.9 FPS (16.7 ms frame time).
+   - 100,000 celdas: 59.9 FPS (16.7 ms frame time).
+   - 1,000,000 celdas: Canvas V11 alcanza 15.0 FPS p50 (66.7 ms frame time, p95 83.4 ms), superando a V10 (12.0 FPS, 83.4 ms frame time, p95 100.0 ms).
+   - En M03 real (`ALM-LOA-COMPLEJO`): **60.0 FPS constantes**, **6.70 ms Frame Time p50**, y reducción a **44 Draw Calls**.
+5. **Evaluación de Web Workers / OffscreenCanvas:**
+   - Se concluye mantener el renderizado en el Main Thread optimizado debido a que Web Workers añaden latencia de entrada de 3.5–6.2 ms por serialización `postMessage` y desincronizan las capas DOM (tooltips, pin GPS).
+6. **Esquema de Persistencia PostgreSQL de 10 cm:**
+   - Propuesta de extensión transaccional mediante máscara de bits de 25 bits (`mascara_subceldas integer`) que preserva la estructura actual sin añadir filas adicionales.
+7. **Entregables Normativos Completados en `docs/canvas-v11/`:**
+   - `AUDITORIA_INICIAL.md`, `ARQUITECTURA.md`, `OPTIMIZACIONES_IMPLEMENTADAS.md`, `PRUEBAS_GEOMETRICAS.md`, `BENCHMARK_ANTES_DESPUES.md`, `ANALISIS_WORKERS.md`, `ANALISIS_MEMORIA.md`, `INTEGRIDAD_POSTGRESQL.md`, `REGRESIONES_M03_M06.md`, `GUIA_PRUEBAS_MANUALES.md`, `DICTAMEN_FINAL.md` + evidencias JSON y capturas PNG.
+8. **Batería de Pruebas Playwright (47/47 Aprobadas, 0 Fallos):**
+   - `tests_playwright_hal076_canvas_v11.py`: **3/3 PASOS APROBADOS** (Geometría 10 cm, Benchmark 1M, M03 E2E HUD en 40.23s).
    - `tests_playwright_correcciones_post_v07.py`: **24/24 APROBADOS**.
    - `tests_playwright_v09_inteligencia_espacial_multi_ia.py`: **20/20 APROBADOS**.
-   - `tests_playwright_hal075_precision_10cm.py`: **APROBADO (Exit Code 0)**.
+   - Dictamen Final: **APROBADO CON LIMITACIONES**.
 
 ---
 
