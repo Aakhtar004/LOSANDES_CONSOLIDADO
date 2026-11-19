@@ -510,6 +510,14 @@ def main():
 
             resp_hola, badge_hola, _, lat_hola = enviar_pregunta_ui(page, "Hola")
             latencias_ui_ms.append(lat_hola)
+            page.wait_for_timeout(300)
+            est_inactivo_txt = page.locator("[data-testid='badge-estado-ia-activa']").inner_text().strip()
+            mod_inactivo_txt = page.locator("[data-testid='texto-modelo-ia-en-uso']").inner_text().strip()
+            ia_inactiva_ok = (
+                "inactiva" in est_inactivo_txt.lower()
+                and ("gemini" in mod_inactivo_txt.lower() or "consulta local" in mod_inactivo_txt.lower())
+            )
+            capturar(page, "02_desktop_1920_m03_abierto.png")
 
             # Minimizar
             page.locator("[data-testid='btn-minimizar-asistente']").click()
@@ -557,6 +565,43 @@ def main():
                 "Persiste conversación y estado tras navegar entre módulos",
                 pers_m06 and pers_ini and kpi_m06_cnt == 0,
                 f"persiste_m06={pers_m06}, persiste_inicio={pers_ini}, kpis_m06={kpi_m06_cnt}",
+            )
+
+            # A17: Modificación de tamaño de la ventana flotante (Compacto, Ampliado, arrastre libre y Estándar)
+            page.locator("[data-testid='btn-tamano-compacto']").click()
+            page.wait_for_timeout(220)
+            box_comp = page.locator("[data-testid='panel-asistente-los-andes']").bounding_box()
+            comp_ok = bool(box_comp and 350 <= box_comp["width"] <= 370 and 470 <= box_comp["height"] <= 490)
+
+            page.locator("[data-testid='btn-tamano-ampliado']").click()
+            page.wait_for_timeout(220)
+            box_amp = page.locator("[data-testid='panel-asistente-los-andes']").bounding_box()
+            amp_ok = bool(box_amp and box_amp["width"] >= 530 and box_amp["height"] >= 700)
+
+            h_box = page.locator("[data-testid='handle-resize-asistente']").bounding_box()
+            drag_ok = False
+            if h_box:
+                hx = h_box["x"] + h_box["width"] / 2
+                hy = h_box["y"] + h_box["height"] / 2
+                page.mouse.move(hx, hy)
+                page.mouse.down()
+                page.mouse.move(hx - 60, hy - 40, steps=6)
+                page.mouse.up()
+                page.wait_for_timeout(200)
+                box_drag = page.locator("[data-testid='panel-asistente-los-andes']").bounding_box()
+                tam_attr = page.locator("[data-testid='panel-asistente-los-andes']").get_attribute("data-tamano-asistente")
+                drag_ok = bool(box_drag and box_amp and box_drag["width"] >= box_amp["width"] + 45 and tam_attr == "personalizado")
+
+            page.locator("[data-testid='btn-tamano-estandar']").click()
+            page.wait_for_timeout(220)
+            box_std = page.locator("[data-testid='panel-asistente-los-andes']").bounding_box()
+            std_ok = bool(box_std and 395 <= box_std["width"] <= 405 and 595 <= box_std["height"] <= 605)
+            registrar(
+                "A17",
+                "Botón Flotante",
+                "Permite modificar tamaño entre Compacto/Ampliado/Estándar y arrastrar borde interactivo",
+                comp_ok and amp_ok and drag_ok and std_ok,
+                f"comp={box_comp}, amp={box_amp}, drag_ok={drag_ok}, std={box_std}",
             )
 
             # =====================================================================
@@ -782,6 +827,17 @@ def main():
             # C1: Hola
             t1, b1, n1, ms1 = enviar_pregunta_ui(page, "Hola")
             latencias_ui_ms.append(ms1)
+            page.wait_for_timeout(250)
+            est_activo_txt = page.locator("[data-testid='badge-estado-ia-activa']").inner_text().strip()
+            mod_activo_txt = page.locator("[data-testid='texto-modelo-ia-en-uso']").inner_text().strip()
+            ia_activa_ok = "ia activa" in est_activo_txt.lower() and "gemini-2.5-flash" in mod_activo_txt.lower()
+            registrar(
+                "A16",
+                "Transparencia IA",
+                "Muestra modelo en uso y si la IA está activa (respaldo local vs IA Activa)",
+                ia_inactiva_ok and ia_activa_ok,
+                f"inactiva=('{est_inactivo_txt}', '{mod_inactivo_txt}'), activa=('{est_activo_txt}', '{mod_activo_txt}')",
+            )
             c1_ok = ("los andes" in t1.lower() or "hola" in t1.lower()) and "Google Gemini ·" in b1 and "superficie geométrica" not in t1.lower()
             registrar("C01", "Conversación Natural", "«Hola» responde naturalmente sin volcar tablas de m²", c1_ok, f"badge='{b1}', ms={ms1}")
 
@@ -1067,6 +1123,16 @@ def main():
 
         restaurar_config_ia(org_id, ia_snapshot)
         print(f"  [SNAPSHOT] Restauradas íntegramente {len(ia_snapshot)} fila(s) reales de configuraciones_ia_organizacion.")
+        try:
+            exec_psql_stdin(
+                "BEGIN;\n"
+                "DELETE FROM operacion.destinatarios_notificaciones WHERE notificacion_id IN (SELECT id FROM operacion.notificaciones WHERE titulo LIKE '%TEST-PW-%' OR mensaje LIKE '%TEST-PW-%');\n"
+                "DELETE FROM operacion.notificaciones WHERE titulo LIKE '%TEST-PW-%' OR mensaje LIKE '%TEST-PW-%';\n"
+                "DELETE FROM operacion.eventos_pendientes_notificacion WHERE titulo LIKE '%TEST-PW-%' OR mensaje LIKE '%TEST-PW-%';\n"
+                "COMMIT;\n"
+            )
+        except Exception as exc:
+            print(f"  [WARN] Error limpiando notificaciones TEST-PW: {exc}")
 
     # Resumen final y métricas de latencia
     aprobados = sum(1 for r in resultados if r["estado"] == "APROBADO")

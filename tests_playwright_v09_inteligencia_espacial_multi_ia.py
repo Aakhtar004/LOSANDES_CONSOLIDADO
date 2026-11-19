@@ -788,6 +788,16 @@ def ejecutar_suite():
             limpiar_usuario_temp(ger_uid, ger_rid)
             sql_cleanup_pw_v09(INGRESO_PW_CODE, admin_token, org_id)
             restaurar_config_ia(org_id, ia_snapshot)
+            try:
+                exec_psql_stdin(
+                    "BEGIN;\n"
+                    "DELETE FROM operacion.destinatarios_notificaciones WHERE notificacion_id IN (SELECT id FROM operacion.notificaciones WHERE titulo LIKE '%TEST-PW-%' OR mensaje LIKE '%TEST-PW-%');\n"
+                    "DELETE FROM operacion.notificaciones WHERE titulo LIKE '%TEST-PW-%' OR mensaje LIKE '%TEST-PW-%';\n"
+                    "DELETE FROM operacion.eventos_pendientes_notificacion WHERE titulo LIKE '%TEST-PW-%' OR mensaje LIKE '%TEST-PW-%';\n"
+                    "COMMIT;\n"
+                )
+            except Exception:
+                pass
             browser.close()
 
     print("\n=================================================================")

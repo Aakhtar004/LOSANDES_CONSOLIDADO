@@ -1,7 +1,7 @@
 # PRODUCT.md — Sistema de Gestión Operativa Los Andes de América
 
 **Versión:** V09 (`HAL-073` Asistente Flotante Global + Conversación Natural + Multi-IA Real sobre `HAL-072`, V08 `HAL-070` y Design System Corporativo V07)
-**Fecha:** 18 de noviembre de 2026
+**Fecha:** 19 de noviembre de 2026
 **Organización:** Los Andes de América S.A.C. (Almacenamiento Aduanero, Depósito Temporal/Franco y Control Documental)
 **Arquitectura:** Monolito Modular (`gestion-operativa-api` NestJS 10 + `gestion-operativa-web` Next.js 15 App Router / React 19 + `Base_Datos_Gestion_Operativa_v06` PostgreSQL 17 con RLS)
 
@@ -31,7 +31,7 @@ Plataforma web empresarial de operación logística, aduanera, administrativa y 
 | **M06** | `/archivo-documental` | Custodia documental, iconografía dinámica de flujo (verde ↓ / naranja ↑ / rojo ↑), filtro logístico (`activos` oculta salidas completas por defecto), PDFs versionados e inmutables, extracción PDF/IA y sincronización bidireccional `M06 ↔ M03`. |
 | **M07** | `/pendientes/clave-sol` | Pantalla informativa estática «Pendiente de implementación» (sin CRUD ni credenciales). |
 | **M08** | `/pendientes/simplificadas` | Pantalla informativa estática «Pendiente de implementación» (sin CRUD ni tablas). |
-| **Transversales** | `/auditoria`, `/notificaciones`, `/configuracion`, `/configuracion/integraciones-ia`, `/perfil`, Shell `Asistente «Los Andes»` | Auditoría JSONB inmutable, centro de avisos Outbox, **Centro Multi-IA exclusivo de Administración** (N API keys por proveedor cifradas AES-256-GCM con ámbitos unificados `['chatbot', 'extraccion_m06']` y sondeo real `HTTP 402/429/401`, prioridades `1..N`, failover y enfriamiento, 16 métricas locales, aviso explícito de saldo externo no disponible y bitácora) y **Asistente Logístico «Los Andes»** en lanzador flotante global abajo-derecha (`cerrado`, `abierto`, `minimizado`, `cargando` cancelable) con motor conversacional de 3 clases (`conversacion_general`, `consulta_operativa`, `seguimiento_contextual`), insignia transparente por mensaje y navegación a M03/M06/`VisorPdfModal`. |
+| **Transversales** | `/auditoria`, `/notificaciones`, `/configuracion`, `/configuracion/integraciones-ia`, `/perfil`, Shell `Asistente «Los Andes»` | Auditoría JSONB inmutable, centro de avisos Outbox, **Centro Multi-IA exclusivo de Administración** (N API keys por proveedor cifradas AES-256-GCM con ámbitos unificados `['chatbot', 'extraccion_m06']` y sondeo real `HTTP 402/429/401`, prioridades `1..N`, failover y enfriamiento, 16 métricas locales, aviso explícito de saldo externo no disponible y bitácora) y **Asistente Logístico «Los Andes»** en lanzador flotante global abajo-derecha redimensionable (`Compacto` / `Estándar` / `Ampliado` + arrastre libre), indicador continuo de modelo en uso y estado (`IA Activa` vs `IA Inactiva · Respaldo local`), motor conversacional de 3 clases (`conversacion_general`, `consulta_operativa`, `seguimiento_contextual`), insignia por mensaje y navegación a M03/M06/`VisorPdfModal`. |
 
 ## 4. Decisiones Irreversibles del Producto
 

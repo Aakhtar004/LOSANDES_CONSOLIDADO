@@ -21,6 +21,8 @@ import {
   Square,
   ChevronDown,
   MessageSquare,
+  Maximize2,
+  Minimize2,
 } from 'lucide-react';
 import { ClienteApi } from '@/compartido/cliente-api';
 import { VisorPdfModal, ArchivoPdfInfo } from '@/compartido/componentes/visor-pdf-modal';
@@ -99,14 +101,26 @@ interface MensajeAsistenteUi {
 
 interface EstadoAsistentePublico {
   disponible: boolean;
+  iaActiva?: boolean;
   tieneIaConfigurada: boolean;
   modoOperacion: 'ia_asistida' | 'deterministico_local';
   proveedorActivo?: string | null;
   nombreProveedorActivo?: string | null;
   modeloActivo?: string | null;
+  estadoSaludModelo?: string | null;
   tieneCredencialesConError?: boolean;
+  etiquetaEstadoIa?: string;
+  etiquetaModeloEnUso?: string;
   etiquetaModoVisible: string;
 }
+
+type TamanoVentanaAsistente = 'compacto' | 'estandar' | 'ampliado' | 'personalizado';
+
+const DIMENSIONES_TAMANO_ASISTENTE: Record<'compacto' | 'estandar' | 'ampliado', { ancho: number; alto: number; etiqueta: string; sigla: string }> = {
+  compacto: { ancho: 360, alto: 480, etiqueta: 'Compacto', sigla: 'S' },
+  estandar: { ancho: 400, alto: 600, etiqueta: 'Estándar', sigla: 'M' },
+  ampliado: { ancho: 540, alto: 720, etiqueta: 'Ampliado', sigla: 'L' },
+};
 
 interface RespuestaAsistenteApi {
   ok: boolean;
@@ -213,12 +227,19 @@ export function AsistenteLogisticoDrawer() {
   const [consultaInput, setConsultaInput] = useState('');
   const [enviando, setEnviando] = useState(false);
   const [archivoPdfVisor, setArchivoPdfVisor] = useState<ArchivoPdfInfo | null>(null);
+  const [tamanoVentana, setTamanoVentana] = useState<TamanoVentanaAsistente>('estandar');
+  const [dimensionesCustom, setDimensionesCustom] = useState<{ ancho: number; alto: number }>({
+    ancho: 400,
+    alto: 600,
+  });
+  const [arrastrandoTamano, setArrastrandoTamano] = useState(false);
 
   const listaScrollRef = useRef<HTMLDivElement | null>(null);
   const usuarioLeyendoArribaRef = useRef(false);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const botonLauncherRef = useRef<HTMLButtonElement | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
+  const asideVentanaRef = useRef<HTMLElement | null>(null);
 
   const claveSesion = useMemo(() => {
     if (!usuario?.id) return null;
@@ -267,10 +288,25 @@ export function AsistenteLogisticoDrawer() {
         if (parsed.estadoVista === 'abierto' || parsed.estadoVista === 'minimizado' || parsed.estadoVista === 'cerrado') {
           setEstadoVista(parsed.estadoVista);
         }
+        if (
+          parsed.tamanoVentana === 'compacto' ||
+          parsed.tamanoVentana === 'estandar' ||
+          parsed.tamanoVentana === 'ampliado' ||
+          parsed.tamanoVentana === 'personalizado'
+        ) {
+          setTamanoVentana(parsed.tamanoVentana);
+        }
+        if (parsed.dimensionesCustom?.ancho && parsed.dimensionesCustom?.alto) {
+          setDimensionesCustom({
+            ancho: Number(parsed.dimensionesCustom.ancho) || 400,
+            alto: Number(parsed.dimensionesCustom.alto) || 600,
+          });
+        }
       } else {
         setMensajes([]);
         setContextoConversacion({});
         setEstadoVista('cerrado');
+        setTamanoVentana('estandar');
       }
     } catch {
       setMensajes([]);
@@ -286,6 +322,8 @@ export function AsistenteLogisticoDrawer() {
         claveSesion,
         JSON.stringify({
           estadoVista,
+          tamanoVentana,
+          dimensionesCustom,
           mensajes: mensajes.slice(-30),
           contextoConversacion,
         }),
@@ -293,7 +331,7 @@ export function AsistenteLogisticoDrawer() {
     } catch {
       // Ignorar límites de almacenamiento
     }
-  }, [montado, claveSesion, estadoVista, mensajes, contextoConversacion]);
+  }, [montado, claveSesion, estadoVista, tamanoVentana, dimensionesCustom, mensajes, contextoConversacion]);
 
   const cargarEstado = useCallback(async () => {
     try {
@@ -302,9 +340,12 @@ export function AsistenteLogisticoDrawer() {
     } catch {
       setEstadoPublico({
         disponible: true,
+        iaActiva: false,
         tieneIaConfigurada: false,
         modoOperacion: 'deterministico_local',
-        etiquetaModoVisible: 'Solo lectura · Consulta local',
+        etiquetaEstadoIa: 'IA Inactiva · Modo local',
+        etiquetaModeloEnUso: 'Consulta local · Sin IA externa',
+        etiquetaModoVisible: 'IA inactiva · Solo lectura · Consulta local',
       });
     }
   }, []);
@@ -401,16 +442,16 @@ export function AsistenteLogisticoDrawer() {
       const payloadContexto =
         pathname.startsWith('/inventario-deposito') && contextoVivo
           ? {
-              almacenId: contextoVivo.almacenId || undefined,
-              almacenCodigo: contextoVivo.almacenCodigo || undefined,
-              almacenNombre: contextoVivo.almacenNombre || undefined,
-              nivelEdificioId: contextoVivo.pisoId || undefined,
-              pisoNumero: contextoVivo.pisoNumero || undefined,
-              zonaId: contextoVivo.zonaId || undefined,
-              zonaNombre: contextoVivo.zonaNombre || undefined,
-              movimientoId: contextoVivo.ingresoId || undefined,
-              numeroIngreso: contextoVivo.numeroIngreso || undefined,
-            }
+            almacenId: contextoVivo.almacenId || undefined,
+            almacenCodigo: contextoVivo.almacenCodigo || undefined,
+            almacenNombre: contextoVivo.almacenNombre || undefined,
+            nivelEdificioId: contextoVivo.pisoId || undefined,
+            pisoNumero: contextoVivo.pisoNumero || undefined,
+            zonaId: contextoVivo.zonaId || undefined,
+            zonaNombre: contextoVivo.zonaNombre || undefined,
+            movimientoId: contextoVivo.ingresoId || undefined,
+            numeroIngreso: contextoVivo.numeroIngreso || undefined,
+          }
           : undefined;
 
       const historialReciente = mensajes.slice(-6).map((m) => ({
@@ -487,6 +528,7 @@ export function AsistenteLogisticoDrawer() {
     } finally {
       abortControllerRef.current = null;
       setEnviando(false);
+      cargarEstado();
     }
   };
 
@@ -579,6 +621,77 @@ export function AsistenteLogisticoDrawer() {
     return partes;
   })();
 
+  const ultimoMsgAsistente = [...mensajes].reverse().find((m) => m.role === 'assistant') || null;
+  const iaActivaLive = Boolean(estadoPublico?.iaActiva);
+  const tieneErrorIaLive = Boolean(estadoPublico?.tieneCredencialesConError);
+  const modeloConfiguradoRef = estadoPublico?.nombreProveedorActivo
+    ? `${estadoPublico.nombreProveedorActivo}${estadoPublico.modeloActivo ? ` · ${estadoPublico.modeloActivo}` : ''}`
+    : null;
+  const etiquetaEstadoIaLive = iaActivaLive
+    ? estadoPublico?.etiquetaEstadoIa || 'IA Activa'
+    : tieneErrorIaLive
+      ? estadoPublico?.etiquetaEstadoIa || 'IA Inactiva · Respaldo local'
+      : estadoPublico?.etiquetaEstadoIa || 'IA Inactiva · Modo local';
+  const modeloEnUsoLive = iaActivaLive
+    ? ultimoMsgAsistente?.modoRespuesta === 'ia_asistida' && ultimoMsgAsistente.modeloUtilizado
+      ? `${ultimoMsgAsistente.nombreProveedorUtilizado || estadoPublico?.nombreProveedorActivo || 'IA'} · ${ultimoMsgAsistente.modeloUtilizado}`
+      : estadoPublico?.etiquetaModeloEnUso || modeloConfiguradoRef || 'IA externa activa'
+    : estadoPublico?.etiquetaModeloEnUso ||
+      (modeloConfiguradoRef
+        ? `${modeloConfiguradoRef} (Inactiva → Consulta local)`
+        : 'Consulta local · Sin IA externa');
+
+  const dimVentanaActiva =
+    tamanoVentana === 'personalizado'
+      ? dimensionesCustom
+      : DIMENSIONES_TAMANO_ASISTENTE[tamanoVentana];
+
+  const seleccionarTamanoPreset = (nuevoTamano: 'compacto' | 'estandar' | 'ampliado') => {
+    setTamanoVentana(nuevoTamano);
+    setDimensionesCustom({
+      ancho: DIMENSIONES_TAMANO_ASISTENTE[nuevoTamano].ancho,
+      alto: DIMENSIONES_TAMANO_ASISTENTE[nuevoTamano].alto,
+    });
+  };
+
+  const alternarTamanoVentana = () => {
+    const orden: Array<'compacto' | 'estandar' | 'ampliado'> = ['compacto', 'estandar', 'ampliado'];
+    const actual = tamanoVentana === 'personalizado' ? 'estandar' : tamanoVentana;
+    const siguiente = orden[(orden.indexOf(actual) + 1) % orden.length];
+    seleccionarTamanoPreset(siguiente);
+  };
+
+  const iniciarArrastreTamano = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (e.button !== 0 || typeof window === 'undefined') return;
+    e.preventDefault();
+    const rect = asideVentanaRef.current?.getBoundingClientRect();
+    const anchoInicial = rect?.width || dimVentanaActiva.ancho;
+    const altoInicial = rect?.height || dimVentanaActiva.alto;
+    const inicioX = e.clientX;
+    const inicioY = e.clientY;
+    setArrastrandoTamano(true);
+
+    const alMover = (ev: PointerEvent) => {
+      const maxW = Math.min(760, Math.max(360, window.innerWidth - 32));
+      const maxH = Math.min(820, Math.max(460, window.innerHeight - 88));
+      const nuevoW = Math.round(Math.max(340, Math.min(maxW, anchoInicial + (inicioX - ev.clientX))));
+      const nuevoH = Math.round(Math.max(420, Math.min(maxH, altoInicial + (inicioY - ev.clientY))));
+      setTamanoVentana('personalizado');
+      setDimensionesCustom({ ancho: nuevoW, alto: nuevoH });
+    };
+
+    const alSoltar = () => {
+      setArrastrandoTamano(false);
+      window.removeEventListener('pointermove', alMover);
+      window.removeEventListener('pointerup', alSoltar);
+      window.removeEventListener('pointercancel', alSoltar);
+    };
+
+    window.addEventListener('pointermove', alMover);
+    window.addEventListener('pointerup', alSoltar);
+    window.addEventListener('pointercancel', alSoltar);
+  };
+
   return (
     <>
       {createPortal(
@@ -624,6 +737,19 @@ export function AsistenteLogisticoDrawer() {
                   <Bot className="h-4 w-4 text-[#efb151]" aria-hidden="true" />
                 )}
                 <span>Asistente Los Andes</span>
+                <span
+                  className={`inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-medium ${
+                    iaActivaLive ? 'bg-emerald-500/20 text-emerald-200' : 'bg-white/10 text-slate-200'
+                  }`}
+                >
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full ${
+                      iaActivaLive ? 'bg-emerald-400' : tieneErrorIaLive ? 'bg-amber-400' : 'bg-sky-400'
+                    }`}
+                    aria-hidden="true"
+                  />
+                  {iaActivaLive ? 'IA Activa' : 'Local'}
+                </span>
                 {mensajes.length > 0 && (
                   <span className="ds-tabular rounded-full bg-white/15 px-1.5 py-0.5 text-[10px] font-bold">
                     {mensajes.length}
@@ -644,17 +770,41 @@ export function AsistenteLogisticoDrawer() {
             </div>
           )}
 
-          {/* ESTADO ABIERTO: Ventana flotante minimalista no bloqueante (Desktop/Tablet abajo derecha, Móvil bottom sheet) */}
+          {/* ESTADO ABIERTO: Ventana flotante minimalista redimensionable (Desktop/Tablet abajo derecha, Móvil bottom sheet) */}
           {estadoVista === 'abierto' && (
             <aside
+              ref={asideVentanaRef}
               role="dialog"
               aria-modal="false"
               aria-label="Asistente Logístico Los Andes"
               data-testid="panel-asistente-los-andes"
               data-estado-asistente="abierto"
-              className="fixed bottom-2 inset-x-2 sm:inset-x-auto sm:bottom-4 sm:right-4 z-[45] flex h-[min(82dvh,600px)] sm:h-[min(600px,calc(100vh-5.5rem))] sm:w-[400px] flex-col overflow-hidden rounded-2xl border border-border bg-card text-card-foreground shadow-2xl transition-all duration-150"
-              style={{ marginBottom: 'env(safe-area-inset-bottom, 0px)' }}
+              data-tamano-asistente={tamanoVentana}
+              className={`fixed bottom-2 inset-x-2 sm:inset-x-auto sm:bottom-4 sm:right-4 z-[45] flex h-[min(82dvh,600px)] sm:w-[min(var(--asistente-w,400px),calc(100vw-2rem))] sm:h-[min(var(--asistente-h,600px),calc(100vh-5.5rem))] flex-col overflow-hidden rounded-2xl border border-border bg-card text-card-foreground shadow-2xl ${
+                arrastrandoTamano ? 'select-none transition-none' : 'transition-[box-shadow,border-color,width,height] duration-150'
+              }`}
+              style={
+                {
+                  marginBottom: 'env(safe-area-inset-bottom, 0px)',
+                  '--asistente-w': `${dimVentanaActiva.ancho}px`,
+                  '--asistente-h': `${dimVentanaActiva.alto}px`,
+                } as React.CSSProperties
+              }
             >
+              {/* Borde interactivo superior izquierdo para redimensionar arrastrando (solo desktop/tablet) */}
+              <button
+                type="button"
+                data-testid="handle-resize-asistente"
+                onPointerDown={iniciarArrastreTamano}
+                title="Arrastra para ajustar el tamaño de la ventana"
+                aria-label="Arrastrar para cambiar el tamaño del asistente"
+                className="hidden sm:flex absolute left-0 top-0 z-20 h-4 w-4 cursor-nwse-resize items-center justify-center rounded-tl-2xl text-white/55 hover:text-white focus-visible:outline-2 focus-visible:outline-white"
+              >
+                <svg width="8" height="8" viewBox="0 0 8 8" fill="none" aria-hidden="true">
+                  <path d="M1.5 6.5L6.5 1.5M1.5 3.5L3.5 1.5" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" />
+                </svg>
+              </button>
+
               {/* Encabezado corporativo */}
               <div className="flex items-center justify-between gap-2 border-b border-white/10 bg-[#0f1d35] px-4 py-3 text-white dark:bg-[#0b1322]">
                 <div className="flex min-w-0 items-center gap-2.5">
@@ -668,7 +818,7 @@ export function AsistenteLogisticoDrawer() {
                     <div className="mt-0.5 flex items-center gap-1.5">
                       <span
                         className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-                          estadoPublico?.tieneIaConfigurada ? 'bg-emerald-400' : 'bg-sky-400'
+                          iaActivaLive ? 'bg-emerald-400' : tieneErrorIaLive ? 'bg-amber-400' : 'bg-sky-400'
                         }`}
                         aria-hidden="true"
                       />
@@ -695,6 +845,21 @@ export function AsistenteLogisticoDrawer() {
                     <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
                   <button
+                    id="btnCambiarTamanoAsistente"
+                    type="button"
+                    data-testid="btn-cambiar-tamano-asistente"
+                    onClick={alternarTamanoVentana}
+                    title="Cambiar tamaño de ventana (Compacto / Estándar / Ampliado)"
+                    aria-label="Cambiar tamaño de la ventana del asistente"
+                    className="hidden sm:inline-flex rounded-lg p-1.5 text-slate-300 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-white"
+                  >
+                    {tamanoVentana === 'ampliado' ? (
+                      <Minimize2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    ) : (
+                      <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
+                  </button>
+                  <button
                     id="btnMinimizarAsistente"
                     type="button"
                     data-testid="btn-minimizar-asistente"
@@ -719,6 +884,69 @@ export function AsistenteLogisticoDrawer() {
                   >
                     <X className="h-4 w-4" aria-hidden="true" />
                   </button>
+                </div>
+              </div>
+
+              {/* Barra transparente de modelo IA en uso, estado activo/inactivo y selector rápido de tamaño */}
+              <div
+                data-testid="barra-estado-modelo-ia"
+                className="flex items-center justify-between gap-2 border-b border-border bg-muted/50 px-3.5 py-1.5 text-[11px] dark:bg-slate-900/80"
+              >
+                <div className="flex min-w-0 items-center gap-1.5">
+                  <span
+                    data-testid="badge-estado-ia-activa"
+                    className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                      iaActivaLive
+                        ? 'bg-emerald-100 text-emerald-900 dark:bg-emerald-950/70 dark:text-emerald-200'
+                        : tieneErrorIaLive
+                          ? 'bg-amber-100 text-amber-900 dark:bg-amber-950/70 dark:text-amber-200'
+                          : 'bg-slate-200 text-slate-800 dark:bg-slate-800 dark:text-slate-200'
+                    }`}
+                  >
+                    <span
+                      className={`h-1.5 w-1.5 rounded-full ${
+                        iaActivaLive ? 'bg-emerald-600 dark:bg-emerald-400' : tieneErrorIaLive ? 'bg-amber-600 dark:bg-amber-400' : 'bg-sky-600 dark:bg-sky-400'
+                      }`}
+                      aria-hidden="true"
+                    />
+                    {etiquetaEstadoIaLive}
+                  </span>
+                  <span
+                    data-testid="texto-modelo-ia-en-uso"
+                    title={`Modelo en uso: ${modeloEnUsoLive}`}
+                    className="truncate font-medium text-foreground/90 ds-tabular"
+                  >
+                    {modeloEnUsoLive}
+                  </span>
+                </div>
+
+                <div
+                  role="group"
+                  aria-label="Tamaño de ventana del asistente"
+                  className="hidden sm:inline-flex shrink-0 items-center gap-0.5 rounded-lg border border-border bg-background/80 p-0.5"
+                >
+                  {(['compacto', 'estandar', 'ampliado'] as const).map((preset) => {
+                    const conf = DIMENSIONES_TAMANO_ASISTENTE[preset];
+                    const activo = tamanoVentana === preset;
+                    return (
+                      <button
+                        key={preset}
+                        type="button"
+                        data-testid={`btn-tamano-${preset}`}
+                        onClick={() => seleccionarTamanoPreset(preset)}
+                        title={`Tamaño ${conf.etiqueta} (${conf.ancho}×${conf.alto} px)`}
+                        aria-label={`Tamaño ${conf.etiqueta}`}
+                        aria-pressed={activo}
+                        className={`rounded px-1.5 py-0.5 text-[10px] font-bold transition-colors ${
+                          activo
+                            ? 'bg-[#0f4c81] text-white dark:bg-[#0c4a6e]'
+                            : 'text-foreground/75 hover:bg-muted hover:text-foreground'
+                        }`}
+                      >
+                        {conf.sigla}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -774,9 +1002,8 @@ export function AsistenteLogisticoDrawer() {
                   mensajes.map((m) => (
                     <div
                       key={m.id}
-                      className={`flex flex-col ${
-                        m.role === 'user' ? 'items-end' : 'items-start'
-                      }`}
+                      className={`flex flex-col ${m.role === 'user' ? 'items-end' : 'items-start'
+                        }`}
                     >
                       <div
                         data-testid={
@@ -784,13 +1011,12 @@ export function AsistenteLogisticoDrawer() {
                             ? 'burbuja-asistente-respuesta'
                             : 'burbuja-asistente-usuario'
                         }
-                        className={`max-w-[92%] rounded-2xl px-3.5 py-2.5 text-xs ${
-                          m.role === 'user'
-                            ? 'bg-[#0f4c81] text-white shadow-xs dark:bg-[#1e3a61]'
-                            : m.rechazadoPorSeguridad
-                              ? 'border border-amber-300 bg-amber-50 text-amber-950 shadow-2xs dark:border-amber-700/60 dark:bg-amber-950/40 dark:text-amber-100'
-                              : 'border border-border bg-card text-foreground shadow-2xs'
-                        }`}
+                        className={`max-w-[92%] rounded-2xl px-3.5 py-2.5 text-xs ${m.role === 'user'
+                          ? 'bg-[#0f4c81] text-white shadow-xs dark:bg-[#1e3a61]'
+                          : m.rechazadoPorSeguridad
+                            ? 'border border-amber-300 bg-amber-50 text-amber-950 shadow-2xs dark:border-amber-700/60 dark:bg-amber-950/40 dark:text-amber-100'
+                            : 'border border-border bg-card text-foreground shadow-2xs'
+                          }`}
                       >
                         {m.role === 'user' ? (
                           <div className="whitespace-pre-wrap leading-relaxed">{m.contenido}</div>
@@ -842,11 +1068,10 @@ export function AsistenteLogisticoDrawer() {
                           <div className="mt-2 border-t border-border/60 pt-1.5">
                             <div
                               data-testid="badge-proveedor-modelo-mensaje"
-                              className={`inline-flex items-center gap-1.5 text-[10px] font-semibold ${
-                                m.modoRespuesta === 'ia_asistida'
-                                  ? 'text-[var(--ds-petroleo-700)] dark:text-sky-300'
-                                  : 'text-muted-foreground'
-                              }`}
+                              className={`inline-flex items-center gap-1.5 text-[10px] font-semibold ${m.modoRespuesta === 'ia_asistida'
+                                ? 'text-[var(--ds-petroleo-700)] dark:text-sky-300'
+                                : 'text-muted-foreground'
+                                }`}
                             >
                               {m.modoRespuesta === 'ia_asistida' ? (
                                 <Sparkles className="h-3 w-3 shrink-0" aria-hidden="true" />

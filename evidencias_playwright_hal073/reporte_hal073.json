@@ -1,15 +1,15 @@
 {
-  "fecha": "2026-11-18T17:47:45",
+  "fecha": "2026-11-19T01:42:45",
   "resumen": {
-    "total": 43,
-    "aprobados": 43,
+    "total": 45,
+    "aprobados": 45,
     "fallidos": 0
   },
   "latencias_ui_ms": {
     "muestras": 12,
-    "mediana_ms": 164.0,
-    "promedio_ms": 255.8,
-    "max_ms": 808
+    "mediana_ms": 254.0,
+    "promedio_ms": 442.2,
+    "max_ms": 1699
   },
   "resultados": [
     {
@@ -133,6 +133,14 @@
       "captura": null
     },
     {
+      "codigo": "A17",
+      "grupo": "Botón Flotante",
+      "titulo": "Permite modificar tamaño entre Compacto/Ampliado/Estándar y arrastrar borde interactivo",
+      "estado": "APROBADO",
+      "detalle": "comp={'x': 1544, 'y': 584, 'width': 360, 'height': 480}, amp={'x': 1364, 'y': 344, 'width': 540, 'height': 720}, drag_ok=True, std={'x': 1504, 'y': 464, 'width': 400, 'height': 600}",
+      "captura": null
+    },
+    {
       "codigo": "B01",
       "grupo": "Accesibilidad y Teclado",
       "titulo": "Shift+Enter inserta salto de línea y Escape cierra la ventana flotante",
@@ -205,11 +213,19 @@
       "captura": "D:\\PY_LOSANDES_CONSOLIDADO\\evidencias_playwright_hal073\\09_panel_ia_diagnostico_402.png"
     },
     {
+      "codigo": "A16",
+      "grupo": "Transparencia IA",
+      "titulo": "Muestra modelo en uso y si la IA está activa (respaldo local vs IA Activa)",
+      "estado": "APROBADO",
+      "detalle": "inactiva=('IA Inactiva · Respaldo local', 'Google Gemini · gemini-3-flash-preview (Inactiva → Consulta local)'), activa=('IA Activa', 'Google Gemini · gemini-2.5-flash')",
+      "captura": null
+    },
+    {
       "codigo": "C01",
       "grupo": "Conversación Natural",
       "titulo": "«Hola» responde naturalmente sin volcar tablas de m²",
       "estado": "APROBADO",
-      "detalle": "badge='Google Gemini · gemini-2.5-flash', ms=99",
+      "detalle": "badge='Google Gemini · gemini-2.5-flash', ms=218",
       "captura": null
     },
     {
@@ -217,7 +233,7 @@
       "grupo": "Conversación Natural",
       "titulo": "«¿Qué puedes hacer?» describe capacidades reales",
       "estado": "APROBADO",
-      "detalle": "badge='Google Gemini · gemini-2.5-flash', ms=92",
+      "detalle": "badge='Google Gemini · gemini-2.5-flash', ms=232",
       "captura": null
     },
     {
@@ -225,7 +241,7 @@
       "grupo": "Conversación Natural",
       "titulo": "«¿Qué otra información me puedes brindar?» NO vuelca métricas de almacén",
       "estado": "APROBADO",
-      "detalle": "badge='Google Gemini · gemini-2.5-flash', sin_volcado_m2=True, ms=101",
+      "detalle": "badge='Google Gemini · gemini-2.5-flash', sin_volcado_m2=True, ms=164",
       "captura": null
     },
     {
@@ -233,7 +249,7 @@
       "grupo": "Conversación Natural",
       "titulo": "«Ayúdame a encontrar una mercancía» solicita código/cliente con naturalidad",
       "estado": "APROBADO",
-      "detalle": "badge='Google Gemini · gemini-2.5-flash', ms=91",
+      "detalle": "badge='Google Gemini · gemini-2.5-flash', ms=173",
       "captura": null
     },
     {
@@ -241,7 +257,7 @@
       "grupo": "Consulta Operativa",
       "titulo": "«¿Cuánto espacio queda libre?» consulta PostgreSQL/Espacial de forma concisa",
       "estado": "APROBADO",
-      "detalle": "badge='Google Gemini · gemini-2.5-flash', ms=422",
+      "detalle": "badge='Google Gemini · gemini-2.5-flash', ms=663",
       "captura": null
     },
     {
@@ -249,7 +265,7 @@
       "grupo": "Seguimiento Contextual",
       "titulo": "«¿Y en el piso 2?» mantiene el almacén activo y consulta Piso 2",
       "estado": "APROBADO",
-      "detalle": "badge='Google Gemini · gemini-2.5-flash', ms=135",
+      "detalle": "badge='Google Gemini · gemini-2.5-flash', ms=214",
       "captura": null
     },
     {
@@ -257,7 +273,7 @@
       "grupo": "Seguimiento Contextual",
       "titulo": "«¿Qué otra zona tiene espacio?» lista zonas disponibles con botón de enfoque",
       "estado": "APROBADO",
-      "detalle": "btn_enfocar_zona=True, badge='Google Gemini · gemini-2.5-flash', ms=193",
+      "detalle": "btn_enfocar_zona=True, badge='Google Gemini · gemini-2.5-flash', ms=276",
       "captura": null
     },
     {
@@ -265,7 +281,7 @@
       "grupo": "Consulta Operativa",
       "titulo": "Búsqueda de ingreso inexistente (1234) y real en depósito",
       "estado": "APROBADO",
-      "detalle": "btn_mapa=True, badge='Google Gemini · gemini-2.5-flash', ms=355",
+      "detalle": "btn_mapa=True, badge='Google Gemini · gemini-2.5-flash', ms=498",
       "captura": null
     },
     {
@@ -273,7 +289,7 @@
       "grupo": "Seguimiento Contextual",
       "titulo": "«¿Y ese ingreso tiene salida parcial?» resuelve el ingreso previo y confirma salida parcial (15/40, quedan 25)",
       "estado": "APROBADO",
-      "detalle": "badge='Google Gemini · gemini-2.5-flash', ms=385",
+      "detalle": "badge='Google Gemini · gemini-2.5-flash', ms=465",
       "captura": null
     },
     {
@@ -281,7 +297,7 @@
       "grupo": "Seguimiento Contextual",
       "titulo": "«Muéstrame el expediente» resuelve M06 del ingreso previo con botón de apertura",
       "estado": "APROBADO",
-      "detalle": "btn_m06=True, badge='Google Gemini · gemini-2.5-flash', ms=110",
+      "detalle": "btn_m06=True, badge='Google Gemini · gemini-2.5-flash', ms=199",
       "captura": "D:\\PY_LOSANDES_CONSOLIDADO\\evidencias_playwright_hal073\\10_grupo_c_conversacion_contexto.png"
     },
     {
@@ -289,7 +305,7 @@
       "grupo": "Integración M06",
       "titulo": "Acción «Abrir expediente» navega a M06 sin tarjetas KPI",
       "estado": "APROBADO",
-      "detalle": "url=http://localhost:3000/archivo-documental?expedienteId=d99180d6-848e-4f04-baa5-96ff489267ca&accion=consultar&busqueda=TEST-PW-HAL073-42010%2F26",
+      "detalle": "url=http://localhost:3000/archivo-documental?expedienteId=6fcd4a03-f63c-4f75-bafd-7db417f366e1&accion=consultar&busqueda=TEST-PW-HAL073-70464%2F26",
       "captura": null
     },
     {

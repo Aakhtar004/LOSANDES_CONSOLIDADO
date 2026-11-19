@@ -140,22 +140,43 @@ export class AsistenteLogisticoService {
       return true;
     });
 
-    const primera = activas[0]?.config || null;
+    const primeraActiva = activas[0]?.config || null;
+    const primeraConfigurada = elegibles[0]?.config || null;
     const tieneConError = elegibles.length > 0 && activas.length === 0;
+    const iaActiva = activas.length > 0;
+    const refModelo = primeraActiva || primeraConfigurada;
+    const nombreProvRef = refModelo?.nombreProveedor || null;
+    const modeloRef = refModelo?.modeloPrincipal || null;
 
     return {
       disponible: true,
-      tieneIaConfigurada: activas.length > 0,
-      modoOperacion: activas.length > 0 ? 'ia_asistida' : 'deterministico_local',
-      proveedorActivo: primera?.proveedor || null,
-      nombreProveedorActivo: primera?.nombreProveedor || null,
-      modeloActivo: primera?.modeloPrincipal || null,
+      iaActiva,
+      tieneIaConfigurada: iaActiva,
+      modoOperacion: iaActiva ? 'ia_asistida' : 'deterministico_local',
+      proveedorActivo: refModelo?.proveedor || null,
+      nombreProveedorActivo: nombreProvRef,
+      modeloActivo: modeloRef,
+      estadoSaludModelo: primeraActiva
+        ? 'activo'
+        : primeraConfigurada
+          ? primeraConfigurada.estadoSalud
+          : 'sin_configurar',
       tieneCredencialesConError: tieneConError,
-      etiquetaModoVisible: primera
-        ? 'En línea · Solo lectura operativa'
-        : tieneConError
-          ? 'Solo lectura · Respaldo local activo'
-          : 'Solo lectura · Consulta local',
+      etiquetaEstadoIa: primeraActiva
+        ? 'IA Activa'
+        : primeraConfigurada
+          ? 'IA Inactiva · Respaldo local'
+          : 'IA Inactiva · Modo local',
+      etiquetaModeloEnUso: primeraActiva
+        ? `${primeraActiva.nombreProveedor} · ${primeraActiva.modeloPrincipal || 'modelo predeterminado'}`
+        : primeraConfigurada
+          ? `${primeraConfigurada.nombreProveedor} · ${primeraConfigurada.modeloPrincipal || 'configurado'} (Inactiva → Consulta local)`
+          : 'Consulta local · Sin IA externa',
+      etiquetaModoVisible: primeraActiva
+        ? `IA activa · ${primeraActiva.nombreProveedor} (${primeraActiva.modeloPrincipal || 'activo'}) · Solo lectura`
+        : primeraConfigurada
+          ? `IA inactiva (${primeraConfigurada.nombreProveedor} · ${primeraConfigurada.modeloPrincipal || 'configurado'}) · Consulta local`
+          : 'IA inactiva · Solo lectura · Consulta local',
     };
   }
 
