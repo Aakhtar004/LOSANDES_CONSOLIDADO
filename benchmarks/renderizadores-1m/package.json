@@ -1,0 +1,19 @@
+{
+  "name": "benchmark-renderizadores-1m",
+  "version": "1.0.0",
+  "description": "Benchmark de motores gráficos para cuadrícula 10x10cm (1M celdas) - LOSANDES_CONSOLIDADO",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5174 --host 127.0.0.1",
+    "build": "vite build",
+    "preview": "vite preview --port 5174",
+    "medir": "node scripts/medir.mjs"
+  },
+  "dependencies": {
+    "konva": "^9.3.18",
+    "pixi.js": "^8.6.6"
+  },
+  "devDependencies": {
+    "vite": "^6.0.7"
+  }
+}

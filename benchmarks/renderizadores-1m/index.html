@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Benchmark Motores Gráficos 1M Celdas — Los Andes de América</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body, html {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #0b0f19;
+      color: #f1f5f9;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      user-select: none;
+    }
+    .active-engine {
+      background-color: #2563eb !important;
+      color: #ffffff !important;
+      border-color: #60a5fa !important;
+    }
+    .active-tool {
+      background-color: #059669 !important;
+      color: #ffffff !important;
+      border-color: #34d399 !important;
+    }
+    .active-floor {
+      background-color: #7c3aed !important;
+      color: #ffffff !important;
+    }
+    .active-density {
+      background-color: #d97706 !important;
+      color: #ffffff !important;
+    }
+    .hud-glass {
+      background: rgba(15, 23, 42, 0.85);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(51, 65, 85, 0.6);
+    }
+  </style>
+</head>
+<body class="flex flex-col h-screen">
+
+  <!-- BARRA SUPERIOR DE CONTROL -->
+  <header class="hud-glass px-4 py-2 flex flex-wrap items-center justify-between gap-3 z-20 shadow-md">
+    <!-- Logotipo y Título -->
+    <div class="flex items-center gap-3">
+      <div class="w-8 h-8 rounded bg-blue-600 flex items-center justify-center font-black text-sm">LA</div>
+      <div>
+        <h1 class="text-sm font-bold tracking-tight text-white flex items-center gap-2">
+          BENCHMARK MOTORES GRÁFICOS 2D
+          <span class="text-xs px-2 py-0.5 rounded bg-blue-900/60 text-blue-300 font-normal border border-blue-700/50">1,000,000 celdas (10x10 cm)</span>
+        </h1>
+        <p class="text-xs text-slate-400">Plano Lógico: 100 x 100 m = 10,000 m² | 3 Pisos | Precisión CAD</p>
+      </div>
+    </div>
+
+    <!-- Selector de Motor Gráfico -->
+    <div class="flex items-center gap-1 bg-slate-900 p-1 rounded-lg border border-slate-700">
+      <span class="text-xs text-slate-400 px-2 font-semibold">MOTOR:</span>
+      <button data-renderer="canvas2d" id="btn-engine-canvas2d" class="active-engine px-3 py-1 text-xs font-semibold rounded bg-slate-800 hover:bg-slate-700 border border-transparent transition">Canvas 2D</button>
+      <button data-renderer="konva" id="btn-engine-konva" class="px-3 py-1 text-xs font-semibold rounded bg-slate-800 hover:bg-slate-700 border border-transparent transition">Konva.js</button>
+      <button data-renderer="pixi" id="btn-engine-pixi" class="px-3 py-1 text-xs font-semibold rounded bg-slate-800 hover:bg-slate-700 border border-transparent transition">PixiJS v8</button>
+    </div>
+
+    <!-- Selector de Herramientas -->
+    <div class="flex items-center gap-1 bg-slate-900 p-1 rounded-lg border border-slate-700">
+      <span class="text-xs text-slate-400 px-2 font-semibold">MODO:</span>
+      <button data-tool="pan" id="btn-tool-pan" class="active-tool px-2.5 py-1 text-xs font-medium rounded bg-slate-800 hover:bg-slate-700 border border-transparent">Mover</button>
+      <button data-tool="select" id="btn-tool-select" class="px-2.5 py-1 text-xs font-medium rounded bg-slate-800 hover:bg-slate-700 border border-transparent">Seleccionar</button>
+      <button data-tool="cad" id="btn-tool-cad" class="px-2.5 py-1 text-xs font-medium rounded bg-slate-800 hover:bg-slate-700 border border-transparent">Zona CAD</button>
+      <button data-tool="occupy" id="btn-tool-occupy" class="px-2.5 py-1 text-xs font-medium rounded bg-slate-800 hover:bg-slate-700 border border-transparent">Pintar</button>
+      <button data-tool="free" id="btn-tool-free" class="px-2.5 py-1 text-xs font-medium rounded bg-slate-800 hover:bg-slate-700 border border-transparent">Liberar</button>
+    </div>
+
+    <!-- Selector de Piso -->
+    <div class="flex items-center gap-1 bg-slate-900 p-1 rounded-lg border border-slate-700">
+      <span class="text-xs text-slate-400 px-2 font-semibold">PISO:</span>
+      <button data-floor="0" id="btn-floor-0" class="active-floor px-2.5 py-1 text-xs font-bold rounded bg-slate-800 hover:bg-slate-700">Piso 1</button>
+      <button data-floor="1" id="btn-floor-1" class="px-2.5 py-1 text-xs font-bold rounded bg-slate-800 hover:bg-slate-700">Piso 2</button>
+      <button data-floor="2" id="btn-floor-2" class="px-2.5 py-1 text-xs font-bold rounded bg-slate-800 hover:bg-slate-700">Piso 3</button>
+    </div>
+
+    <!-- Selector de Densidad de Ocupaciones -->
+    <div class="flex items-center gap-1 bg-slate-900 p-1 rounded-lg border border-slate-700">
+      <span class="text-xs text-slate-400 px-2 font-semibold">DENSIDAD:</span>
+      <button data-density="1000" id="btn-density-1k" class="px-2 py-1 text-xs font-medium rounded bg-slate-800 hover:bg-slate-700">1k</button>
+      <button data-density="10000" id="btn-density-10k" class="active-density px-2 py-1 text-xs font-medium rounded bg-slate-800 hover:bg-slate-700">10k</button>
+      <button data-density="50000" id="btn-density-50k" class="px-2 py-1 text-xs font-medium rounded bg-slate-800 hover:bg-slate-700">50k</button>
+      <button data-density="100000" id="btn-density-100k" class="px-2 py-1 text-xs font-medium rounded bg-slate-800 hover:bg-slate-700">100k</button>
+    </div>
+
+    <!-- Ajuste y Acciones -->
+    <div class="flex items-center gap-2">
+      <button id="btn-fit" class="px-3 py-1 bg-slate-800 hover:bg-slate-700 text-xs font-semibold rounded border border-slate-600 transition">Ajustar Plano</button>
+      <button id="btn-occupy-selection" class="px-2 py-1 bg-amber-700 hover:bg-amber-600 text-xs font-semibold rounded transition" title="Ocupar celdas seleccionadas">Ocupar Sel.</button>
+      <button id="btn-free-selection" class="px-2 py-1 bg-red-800 hover:bg-red-700 text-xs font-semibold rounded transition" title="Liberar celdas seleccionadas">Liberar Sel.</button>
+    </div>
+  </header>
+
+  <!-- LIENZO Y CONTENEDORES DE RENDERIZADO -->
+  <main id="viewport-container" class="relative flex-1 w-full h-full overflow-hidden bg-slate-950 cursor-grab">
+    
+    <!-- Motor A: Canvas 2D -->
+    <canvas id="canvas2d-viewport" class="absolute inset-0 w-full h-full block"></canvas>
+    
+    <!-- Motor B: Konva Container -->
+    <div id="konva-container" class="absolute inset-0 w-full h-full hidden"></div>
+    
+    <!-- Motor C: PixiJS Container -->
+    <div id="pixi-container" class="absolute inset-0 w-full h-full hidden"></div>
+
+    <!-- HUD FLOTANTE SUPERIOR DERECHO: TELEMETRÍA EN VIVO -->
+    <div class="hud-glass absolute top-4 right-4 p-3 rounded-xl shadow-2xl flex flex-col gap-2 w-72 text-xs border border-slate-700/70 z-10">
+      <div class="flex items-center justify-between border-b border-slate-700/60 pb-1.5">
+        <span class="font-bold text-slate-300">TELEMETRÍA DE RENDIMIENTO</span>
+        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+      </div>
+      <div class="flex justify-between items-center">
+        <span class="text-slate-400">Velocidad:</span>
+        <span id="hud-fps" class="font-mono text-emerald-400 font-bold">60.0 FPS</span>
+      </div>
+      <div class="flex justify-between items-center">
+        <span class="text-slate-400">Frame Time:</span>
+        <span id="hud-frame" class="font-mono text-slate-200">16.6 ms (p95: 16.7 ms)</span>
+      </div>
+      <div class="flex justify-between items-center">
+        <span class="text-slate-400">Ocupación Piso:</span>
+        <span id="hud-occupancy" class="font-mono text-amber-400">10,000 / 1,000,000 (1.00%)</span>
+      </div>
+      <div class="flex justify-between items-center">
+        <span class="text-slate-400">Memoria JS Heap:</span>
+        <span id="hud-memory" class="font-mono text-blue-300">N/A</span>
+      </div>
+      <div class="mt-1 pt-1 border-t border-slate-800 text-[10px] text-slate-400 leading-tight">
+        * Cuadrícula: LOD 10cm, 50cm, 1m, 5m<br>
+        * Rueda ratón: Zoom al cursor<br>
+        * Espacio + Arrastre: Paneo fluido
+      </div>
+    </div>
+
+    <!-- HUD FLOTANTE INFERIOR: COORDENADAS EXACTAS -->
+    <div class="hud-glass absolute bottom-4 left-4 px-3 py-1.5 rounded-lg shadow-lg text-xs font-mono text-slate-300 border border-slate-700/70 z-10 flex items-center gap-3">
+      <span id="hud-coords">X: 0.00m (0) | Y: 0.00m (0) | Zoom: 6.0px/m</span>
+    </div>
+  </main>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
