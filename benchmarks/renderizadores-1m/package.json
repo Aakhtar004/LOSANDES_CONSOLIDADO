@@ -1,0 +1,19 @@
+{
+  "name": "losandes-renderizadores-benchmark",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "bench": "node scripts/medir.mjs",
+    "bench:headful": "node scripts/medir.mjs --headed"
+  },
+  "dependencies": {
+    "konva": "^10.0.0",
+    "pixi.js": "^8.0.0"
+  },
+  "devDependencies": {
+    "vite": "^7.0.0",
+    "playwright": "^1.56.0"
+  }
+}
