@@ -46,8 +46,8 @@ class BenchmarkController {
     this.konvaContainerEl = document.getElementById('konva-container');
     this.pixiContainerEl = document.getElementById('pixi-container');
 
-    // Inicializar dataset con densidad inicial de 10,000 ocupaciones
-    this.dataset.generateDensity(10000);
+    // Inicializar dataset con densidad inicial de 25,000 ocupaciones (HAL-075)
+    this.dataset.generateDensity(25000);
 
     // Inicializar renderizadores
     this.renderers = {

@@ -93,6 +93,20 @@ export class WarehouseDataset {
       const palletW = 10; // 1 metro = 10 celdas
       const palletH = 12; // 1.2 metros = 12 celdas
       
+      if (target >= TOTAL_CELLS) {
+        for (let i = 0; i < TOTAL_CELLS; i++) {
+          grid[i] = (i % 7 === 0) ? CELL_STATE.RESERVADA : CELL_STATE.OCUPADA;
+        }
+        this.occupiedCountByFloor[f] = TOTAL_CELLS;
+        this.cadZones[f] = [
+          { id: `cad-${f}-1`, name: 'Franja A - Estiba Paletizada', x: 10, y: 10, w: 25, h: 40, color: '#3b82f6' },
+          { id: `cad-${f}-2`, name: 'Franja B - Carga General', x: 45, y: 10, w: 30, h: 40, color: '#10b981' },
+          { id: `cad-${f}-3`, name: 'Pasillo Principal Despacho', x: 10, y: 55, w: 80, h: 10, color: '#8b5cf6' },
+          { id: `cad-${f}-4`, name: 'Zona Cuarentena e Inspección', x: 10, y: 70, w: 35, h: 20, color: '#f59e0b' }
+        ];
+        continue;
+      }
+
       while (count < target) {
         const remaining = target - count;
         if (remaining < 20 || rng.next() < 0.15) {

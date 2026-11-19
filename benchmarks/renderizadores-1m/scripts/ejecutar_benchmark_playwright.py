@@ -16,7 +16,7 @@ OUTPUT_DIR = os.path.abspath("docs/benchmark/evidencias")
 os.makedirs(OUTPUT_DIR, exist_ok=True)
 
 ENGINES = ["canvas2d", "konva", "pixi"]
-DENSITIES = [1000, 10000, 50000, 100000]
+DENSITIES = [25000, 100000, 300000, 1000000]
 REPETITIONS = 5
 
 def run_benchmark():
@@ -288,11 +288,14 @@ def run_benchmark():
         results["verificaciones_funcionales"] = verificaciones_funcionales
         results["console_errors"] = console_errors
 
-        # Guardar archivo JSON completo de resultados
+        # Guardar archivo JSON completo de resultados HAL-075
+        json_path_75 = os.path.join(OUTPUT_DIR, "resultados_benchmark_hal075.json")
+        with open(json_path_75, "w", encoding="utf-8") as f:
+            json.dump(results, f, indent=2, ensure_ascii=False)
         json_path = os.path.join(OUTPUT_DIR, "resultados_benchmark.json")
         with open(json_path, "w", encoding="utf-8") as f:
             json.dump(results, f, indent=2, ensure_ascii=False)
-        print(f"\nResultados consolidados guardados en: {json_path}")
+        print(f"\nResultados consolidados guardados en: {json_path_75}")
 
         browser.close()
 
