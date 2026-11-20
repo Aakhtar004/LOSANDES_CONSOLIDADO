@@ -47,16 +47,53 @@ export interface ResultadoOrquestacionChatIa {
   motivoFallbackSanitizado?: string;
 }
 
+interface EstadoCircuitBreakerCred {
+  estado: 'cerrado' | 'abierto' | 'semiabierto';
+  fallosConsecutivos: number;
+  abiertoHastaMs: number;
+}
+
 @Injectable()
 export class OrquestadorProveedoresIaService {
-  // Mutex liviano por organización para evaluar presupuestos/límites atómicamente antes de invocar red externa
+  // Mutex liviano por organización para evaluar presupuestos/límites y concurrencia atómicamente antes de invocar red externa
   private readonly mutexPorOrganizacion = new Map<string, Promise<void>>();
   private readonly reservasEnVueloPorCred = new Map<string, number>();
+  private readonly circuitBreakerPorCred = new Map<string, EstadoCircuitBreakerCred>();
 
   constructor(
     private readonly integracionesIa: IntegracionesIaService,
     private readonly catalogo: CatalogoAdaptadoresIaService,
   ) {}
+
+  private actualizarCircuitBreaker(credencialId: string, exito: boolean, esTransitorio = false) {
+    const prev = this.circuitBreakerPorCred.get(credencialId) || {
+      estado: 'cerrado' as const,
+      fallosConsecutivos: 0,
+      abiertoHastaMs: 0,
+    };
+    if (exito) {
+      this.circuitBreakerPorCred.set(credencialId, {
+        estado: 'cerrado',
+        fallosConsecutivos: 0,
+        abiertoHastaMs: 0,
+      });
+      return;
+    }
+    const fallos = esTransitorio ? prev.fallosConsecutivos + 1 : prev.fallosConsecutivos;
+    if (fallos >= 3) {
+      this.circuitBreakerPorCred.set(credencialId, {
+        estado: 'abierto',
+        fallosConsecutivos: fallos,
+        abiertoHastaMs: Date.now() + 30000,
+      });
+    } else {
+      this.circuitBreakerPorCred.set(credencialId, {
+        estado: 'cerrado',
+        fallosConsecutivos: fallos,
+        abiertoHastaMs: 0,
+      });
+    }
+  }
 
   private async ejecutarEnMutexOrganizacion<T>(
     organizacionId: string,
@@ -279,13 +316,55 @@ export class OrquestadorProveedoresIaService {
 
     const traza: PasoTrazaFailoverIa[] = [];
     let huboFailover = false;
+    let politicaBloqueoOtroProveedor: string | null = null;
+    let failoverBloqueadoPorPolitica = false;
     const prioridadInicialIntentada = ordenadas[0]?.config.prioridad ?? 1;
     let ultimoTipoErrorSanitizado: TipoErrorProveedorIa | 'cooldown' | 'presupuesto' | null = null;
     const ahoraMs = Date.now();
 
     for (let idx = 0; idx < ordenadas.length; idx++) {
       const { config: cfg, apiKeyPlana } = ordenadas[idx];
+
+      if (politicaBloqueoOtroProveedor && cfg.proveedor !== politicaBloqueoOtroProveedor) {
+        traza.push({
+          configuracionId: cfg.id,
+          alias: cfg.alias,
+          proveedor: cfg.proveedor,
+          modelo: cfg.modeloPrincipal,
+          prioridad: cfg.prioridad,
+          resultado: 'omitido',
+          motivo: `Omitida porque la prioridad principal restringió el failover únicamente a «${politicaBloqueoOtroProveedor}».`,
+        });
+        continue;
+      }
+
       let estabaEnRecuperacion = false;
+
+      // 0) Circuit Breaker transitorio
+      const cb = this.circuitBreakerPorCred.get(cfg.id);
+      if (cb?.estado === 'abierto') {
+        if (cb.abiertoHastaMs > ahoraMs) {
+          ultimoTipoErrorSanitizado = ultimoTipoErrorSanitizado || 'servicio_indisponible';
+          traza.push({
+            configuracionId: cfg.id,
+            alias: cfg.alias,
+            proveedor: cfg.proveedor,
+            modelo: cfg.modeloPrincipal,
+            prioridad: cfg.prioridad,
+            resultado: 'omitido',
+            motivo: `Circuit Breaker abierto (${cb.fallosConsecutivos} fallos transitorios consecutivos).`,
+          });
+          if (cfg.permitirFailoverHaciaOtrosProveedores === false) {
+            politicaBloqueoOtroProveedor = cfg.proveedor;
+            failoverBloqueadoPorPolitica = true;
+          } else {
+            huboFailover = true;
+          }
+          continue;
+        }
+        cb.estado = 'semiabierto';
+        estabaEnRecuperacion = true;
+      }
 
       // 1) Evaluar estado de salud y ventana de enfriamiento
       if (cfg.estadoSalud === 'credencial_invalida' || cfg.estadoSalud === 'deshabilitado') {
@@ -299,7 +378,12 @@ export class OrquestadorProveedoresIaService {
           resultado: 'omitido',
           motivo: `Omitida por estado «${cfg.estadoSalud}».`,
         });
-        huboFailover = true;
+        if (cfg.permitirFailoverHaciaOtrosProveedores === false) {
+          politicaBloqueoOtroProveedor = cfg.proveedor;
+          failoverBloqueadoPorPolitica = true;
+        } else {
+          huboFailover = true;
+        }
         continue;
       }
 
@@ -325,7 +409,12 @@ export class OrquestadorProveedoresIaService {
             resultado: 'omitido',
             motivo: `En enfriamiento (${cfg.estadoSalud}) durante ${restSeg}s restantes.`,
           });
-          huboFailover = true;
+          if (cfg.permitirFailoverHaciaOtrosProveedores === false) {
+            politicaBloqueoOtroProveedor = cfg.proveedor;
+            failoverBloqueadoPorPolitica = true;
+          } else {
+            huboFailover = true;
+          }
           continue;
         }
         // Ventana de enfriamiento vencida -> intentar recuperación automática respetando la prioridad
@@ -335,13 +424,20 @@ export class OrquestadorProveedoresIaService {
         });
       }
 
-      // 2) Reserva atómica bajo mutex por organización
+      // 2) Reserva atómica bajo mutex por organización (presupuesto + concurrencia)
       const reserva = await this.ejecutarEnMutexOrganizacion(contexto.organizacionId, async () => {
+        const maxConcurrencia = Math.max(1, Number(cfg.limites.limiteConcurrencia ?? 5));
+        const prev = this.reservasEnVueloPorCred.get(cfg.id) || 0;
+        if (prev >= maxConcurrencia) {
+          return {
+            reservado: false,
+            motivo: `Límite de concurrencia alcanzado en «${cfg.alias}» (${prev}/${maxConcurrencia} solicitudes en vuelo).`,
+          };
+        }
         const evalLim = this.evaluarLimitesLocales(cfg);
         if (!evalLim.permitido) {
           return { reservado: false, motivo: evalLim.motivo || 'Límite local alcanzado.' };
         }
-        const prev = this.reservasEnVueloPorCred.get(cfg.id) || 0;
         this.reservasEnVueloPorCred.set(cfg.id, prev + 1);
         return { reservado: true, alertaUmbral: evalLim.alertaUmbral };
       });
@@ -437,17 +533,33 @@ export class OrquestadorProveedoresIaService {
       // 4) Invocar adaptador del proveedor sobre modelo principal / alternos
       try {
         const adaptador = this.catalogo.obtenerAdaptador(cfg.proveedor);
+        const opcionesConexion = this.integracionesIa.extraerOpcionesConexion(cfg);
         let falloCredencialParaContinuar = false;
 
         for (const modeloId of candidatosModelos) {
-          const resChat = await adaptador.generarRespuestaAsistente(
+          let resChat = await adaptador.generarRespuestaAsistente(
             apiKeyPlana,
             modeloId,
             params.mensajes,
-            { temperatura: params.temperatura, maxTokens: params.maxTokens },
+            { temperatura: params.temperatura, maxTokens: params.maxTokens, conexion: opcionesConexion },
           );
 
+          if (
+            !resChat.ok &&
+            (resChat.errorClasificado?.tipoError === 'timeout_red' ||
+              resChat.errorClasificado?.tipoError === 'servicio_indisponible')
+          ) {
+            await new Promise((r) => setTimeout(r, 200));
+            resChat = await adaptador.generarRespuestaAsistente(
+              apiKeyPlana,
+              modeloId,
+              params.mensajes,
+              { temperatura: params.temperatura, maxTokens: params.maxTokens, conexion: opcionesConexion },
+            );
+          }
+
           if (resChat.ok) {
+            this.actualizarCircuitBreaker(cfg.id, true);
             const costo = this.calcularCostoEstimadoUsd(
               cfg,
               resChat.modeloUtilizado,
@@ -568,13 +680,28 @@ export class OrquestadorProveedoresIaService {
             continue;
           }
 
-          // 4c) Fallo de credencial, cuota, rate limit, timeout o 5xx -> marcar estado, alertar Outbox y saltar a prioridad N+1
+          // 4c) Fallo de credencial, cuota, rate limit, timeout o 5xx -> marcar estado, alertar Outbox y evaluar failover
+          const esTransitorio =
+            errInfo.tipoError === 'timeout_red' || errInfo.tipoError === 'servicio_indisponible';
+          this.actualizarCircuitBreaker(cfg.id, false, esTransitorio);
+
           const mapeo = this.mapearTipoErrorASalud(errInfo.tipoError, cfg.limites);
           const segundosCooldown = errInfo.retryAfterSegundos ?? mapeo.enfriamientoSegundos;
           const enfriamientoIso =
             segundosCooldown && segundosCooldown > 0
               ? new Date(Date.now() + segundosCooldown * 1000).toISOString()
               : null;
+
+          const bloqueadoCruzado = cfg.permitirFailoverHaciaOtrosProveedores === false;
+          if (bloqueadoCruzado) {
+            politicaBloqueoOtroProveedor = cfg.proveedor;
+            const tieneOtraMismoProveedor = ordenadas
+              .slice(idx + 1)
+              .some((x) => x.config.proveedor === cfg.proveedor);
+            if (!tieneOtraMismoProveedor) {
+              failoverBloqueadoPorPolitica = true;
+            }
+          }
 
           await this.integracionesIa.registrarResultadoRuntime(contexto, cfg.id, {
             exito: false,
@@ -586,7 +713,7 @@ export class OrquestadorProveedoresIaService {
             nuevoEstadoSalud: mapeo.estadoSalud,
             enfriamientoHastaIso: enfriamientoIso,
             mensajeError: errInfo.mensaje,
-            esFailover: true,
+            esFailover: !bloqueadoCruzado,
           });
 
           if (mapeo.tipoAlertaOutbox) {
@@ -604,17 +731,38 @@ export class OrquestadorProveedoresIaService {
             });
           }
 
+          if (bloqueadoCruzado) {
+            this.integracionesIa.registrarEventoRuntime(contexto.organizacionId, {
+              id: crypto.randomUUID(),
+              fechaIso: new Date().toISOString(),
+              categoria: 'operativo',
+              tipoEvento: 'FAILOVER_BLOQUEADO_POLITICA',
+              configuracionId: cfg.id,
+              aliasConfiguracion: cfg.alias,
+              proveedor: cfg.proveedor,
+              modelo: modeloId,
+              actorId: contexto.usuarioId,
+              actorNombre: contexto.nombreCompleto || contexto.correo,
+              resultado: 'bloqueado',
+              detalle: `Failover hacia otros proveedores deshabilitado por política de «${cfg.alias}» (${adaptador.nombreMostrar}).`,
+            });
+          }
+
           traza.push({
             configuracionId: cfg.id,
             alias: cfg.alias,
             proveedor: cfg.proveedor,
             modelo: modeloId,
             prioridad: cfg.prioridad,
-            resultado: 'failover',
-            motivo: errInfo.mensaje,
+            resultado: bloqueadoCruzado ? 'omitido' : 'failover',
+            motivo: bloqueadoCruzado
+              ? `${errInfo.mensaje} (Failover hacia otros proveedores deshabilitado)`
+              : errInfo.mensaje,
             latenciaMs: resChat.latenciaMs,
           });
-          huboFailover = true;
+          if (!bloqueadoCruzado) {
+            huboFailover = true;
+          }
           falloCredencialParaContinuar = true;
           break;
         }
@@ -641,7 +789,9 @@ export class OrquestadorProveedoresIaService {
     });
 
     const motivoFallbackSanitizado =
-      ultimoTipoErrorSanitizado === 'cuota_agotada'
+      failoverBloqueadoPorPolitica
+        ? 'Failover entre proveedores bloqueado por política de la credencial; se respondió mediante consulta local.'
+        : ultimoTipoErrorSanitizado === 'cuota_agotada'
         ? 'Proveedor IA con cuota o créditos agotados; se respondió mediante consulta local.'
         : ultimoTipoErrorSanitizado === 'credencial_invalida'
           ? 'Credencial IA inválida o rechazada; se respondió mediante consulta local.'

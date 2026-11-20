@@ -7,6 +7,7 @@ import {
   Delete,
   Param,
   Body,
+  Query,
   UseGuards,
   Req,
   BadRequestException,
@@ -16,6 +17,7 @@ import {
   IsBoolean,
   IsIn,
   IsNumber,
+  IsObject,
   IsOptional,
   IsString,
   Min,
@@ -32,6 +34,7 @@ import {
   LimitesCredencialIaDto,
 } from '../infraestructura/integraciones-ia.service';
 import { CodigoProveedorIa } from '../infraestructura/proveedores-ia.adaptadores';
+import { AIProviderRegistry } from '../infraestructura/ai-provider-registry';
 
 export class LimitesCredencialBodyDto implements LimitesCredencialIaDto {
   @IsOptional()
@@ -74,11 +77,25 @@ export class LimitesCredencialBodyDto implements LimitesCredencialIaDto {
   @Min(1)
   @Max(86400)
   enfriamientoSegundosRateLimit?: number;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(1)
+  @Max(100)
+  limiteConcurrencia?: number | null;
 }
 
 export class DetectarFormatoIaDto {
   @IsString()
   apiKey!: string;
+
+  @IsOptional()
+  @IsString()
+  alias?: string;
+
+  @IsOptional()
+  @IsString()
+  proveedorSeleccionado?: string;
 
   @IsOptional()
   @IsString()
@@ -89,7 +106,7 @@ export class ValidarPreviaIaDto {
   @IsString()
   apiKey!: string;
 
-  @IsIn(['google', 'openai', 'anthropic'])
+  @IsString()
   proveedor!: CodigoProveedorIa;
 
   @IsBoolean()
@@ -97,11 +114,43 @@ export class ValidarPreviaIaDto {
 
   @IsOptional()
   @IsString()
+  alias?: string;
+
+  @IsOptional()
+  @IsString()
   modeloPrueba?: string;
+
+  @IsOptional()
+  @IsString()
+  endpointPersonalizado?: string;
+
+  @IsOptional()
+  @IsObject()
+  headersPersonalizados?: Record<string, string>;
+
+  @IsOptional()
+  @IsObject()
+  parametrosEspecificos?: Record<string, string>;
+
+  @IsOptional()
+  @IsBoolean()
+  permitirHostLocal?: boolean;
+
+  @IsOptional()
+  @IsString()
+  protocoloPersonalizado?: string;
+
+  @IsOptional()
+  @IsString()
+  metodoAutenticacionPersonalizado?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  confirmarDesajusteProveedor?: boolean;
 }
 
 export class AgregarCredencialIaDto {
-  @IsIn(['google', 'openai', 'anthropic'])
+  @IsString()
   proveedor!: CodigoProveedorIa;
 
   @IsString()
@@ -144,6 +193,38 @@ export class AgregarCredencialIaDto {
   @IsOptional()
   @IsBoolean()
   autorizacionValidacionExterna?: boolean;
+
+  @IsOptional()
+  @IsString()
+  endpointPersonalizado?: string | null;
+
+  @IsOptional()
+  @IsObject()
+  headersPersonalizados?: Record<string, string> | null;
+
+  @IsOptional()
+  @IsObject()
+  parametrosEspecificos?: Record<string, string> | null;
+
+  @IsOptional()
+  @IsBoolean()
+  permitirHostLocal?: boolean;
+
+  @IsOptional()
+  @IsString()
+  protocoloPersonalizado?: string | null;
+
+  @IsOptional()
+  @IsString()
+  metodoAutenticacionPersonalizado?: string | null;
+
+  @IsOptional()
+  @IsBoolean()
+  permitirFailoverHaciaOtrosProveedores?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  confirmarDesajusteProveedor?: boolean;
 }
 
 export class ActualizarCredencialIaDto {
@@ -190,6 +271,53 @@ export class ActualizarCredencialIaDto {
   @IsOptional()
   @IsBoolean()
   validarAlGuardar?: boolean;
+
+  @IsOptional()
+  @IsString()
+  endpointPersonalizado?: string | null;
+
+  @IsOptional()
+  @IsObject()
+  headersPersonalizados?: Record<string, string> | null;
+
+  @IsOptional()
+  @IsObject()
+  parametrosEspecificos?: Record<string, string> | null;
+
+  @IsOptional()
+  @IsBoolean()
+  permitirHostLocal?: boolean;
+
+  @IsOptional()
+  @IsString()
+  protocoloPersonalizado?: string | null;
+
+  @IsOptional()
+  @IsString()
+  metodoAutenticacionPersonalizado?: string | null;
+
+  @IsOptional()
+  @IsBoolean()
+  permitirFailoverHaciaOtrosProveedores?: boolean;
+}
+
+export class AgregarModeloManualIaDto {
+  @IsString()
+  id!: string;
+
+  @IsOptional()
+  @IsString()
+  nombre?: string;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(256)
+  limiteContextoTokens?: number | null;
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  capacidades?: string[];
 }
 
 export class ReordenarPrioridadesIaDto {
@@ -235,25 +363,50 @@ export class ProbarModeloIaDto {
 @Controller('configuracion/integraciones-ia')
 @UseGuards(AuthGuard, RolesGuard)
 export class IntegracionesIaController {
-  constructor(private readonly servicio: IntegracionesIaService) {}
+  constructor(
+    private readonly servicio: IntegracionesIaService,
+    private readonly registry: AIProviderRegistry,
+  ) {}
 
   private validarCodigoProveedor(proveedor: string): CodigoProveedorIa {
-    if (proveedor !== 'google' && proveedor !== 'openai' && proveedor !== 'anthropic') {
+    const limpio = (proveedor || '').trim().toLowerCase();
+    if (!this.registry.existe(limpio)) {
       throw new BadRequestException(
-        `Proveedor no válido (${proveedor}). Valores admitidos: google, openai, anthropic.`,
+        `Proveedor no válido (${proveedor}). Consulte GET /configuracion/integraciones-ia/proveedores.`,
       );
     }
-    return proveedor;
+    return limpio;
   }
 
   // ============================================================================
-  // RUTAS MULTI-IA ADMINISTRATIVAS V09 (SIEMPRE ANTES DE :proveedor)
+  // RUTAS MULTI-IA ADMINISTRATIVAS V09/HAL-077 (SIEMPRE ANTES DE :proveedor)
   // ============================================================================
 
   @Get()
   async listarConfiguraciones(@Req() req: any) {
     const contexto: ContextoUsuario = req.usuario;
     return this.servicio.listarConfiguracionesOrganizacion(contexto);
+  }
+
+  @Get('proveedores')
+  async listarCatalogoProveedores(@Req() req: any) {
+    const contexto: ContextoUsuario = req.usuario;
+    return this.servicio.listarProveedoresCatalogo(contexto);
+  }
+
+  @Get('modelos')
+  async listarCatalogoModelos(
+    @Req() req: any,
+    @Query('proveedor') proveedor?: string,
+    @Query('credencialId') credencialId?: string,
+    @Query('capacidad') capacidad?: string,
+  ) {
+    const contexto: ContextoUsuario = req.usuario;
+    return this.servicio.listarCatalogoModelos(contexto, {
+      proveedor,
+      credencialId,
+      capacidad,
+    });
   }
 
   @Get('credenciales')
@@ -265,7 +418,12 @@ export class IntegracionesIaController {
   @Post('detectar-formato')
   async detectarFormato(@Req() req: any, @Body() dto: DetectarFormatoIaDto) {
     const contexto: ContextoUsuario = req.usuario;
-    return this.servicio.detectarFormatoApiKey(contexto, dto.apiKey);
+    return this.servicio.detectarFormatoApiKey(
+      contexto,
+      dto.apiKey,
+      dto.alias,
+      dto.proveedorSeleccionado || dto.proveedorSugerido,
+    );
   }
 
   @Post('validar-previa')
@@ -276,6 +434,14 @@ export class IntegracionesIaController {
       apiKey: dto.apiKey,
       proveedorPropuesto: proveedor,
       autorizacionValidacionExterna: Boolean(dto.consentimientoVerificacionRemota),
+      alias: dto.alias,
+      endpointPersonalizado: dto.endpointPersonalizado,
+      headersPersonalizados: dto.headersPersonalizados,
+      parametrosEspecificos: dto.parametrosEspecificos,
+      permitirHostLocal: dto.permitirHostLocal,
+      protocoloPersonalizado: dto.protocoloPersonalizado,
+      metodoAutenticacionPersonalizado: dto.metodoAutenticacionPersonalizado,
+      confirmarDesajusteProveedor: dto.confirmarDesajusteProveedor,
     });
   }
 
@@ -295,6 +461,14 @@ export class IntegracionesIaController {
       limites: dto.limites,
       validarAlGuardar: dto.validarAlGuardar,
       autorizacionValidacionExterna: dto.autorizacionValidacionExterna,
+      endpointPersonalizado: dto.endpointPersonalizado,
+      headersPersonalizados: dto.headersPersonalizados,
+      parametrosEspecificos: dto.parametrosEspecificos,
+      permitirHostLocal: dto.permitirHostLocal,
+      protocoloPersonalizado: dto.protocoloPersonalizado,
+      metodoAutenticacionPersonalizado: dto.metodoAutenticacionPersonalizado,
+      permitirFailoverHaciaOtrosProveedores: dto.permitirFailoverHaciaOtrosProveedores,
+      confirmarDesajusteProveedor: dto.confirmarDesajusteProveedor,
     });
   }
 
@@ -322,7 +496,24 @@ export class IntegracionesIaController {
       funcionesAutorizadas: dto.funcionesAutorizadas,
       limites: dto.limites,
       validarAlGuardar: dto.validarAlGuardar,
+      endpointPersonalizado: dto.endpointPersonalizado,
+      headersPersonalizados: dto.headersPersonalizados,
+      parametrosEspecificos: dto.parametrosEspecificos,
+      permitirHostLocal: dto.permitirHostLocal,
+      protocoloPersonalizado: dto.protocoloPersonalizado,
+      metodoAutenticacionPersonalizado: dto.metodoAutenticacionPersonalizado,
+      permitirFailoverHaciaOtrosProveedores: dto.permitirFailoverHaciaOtrosProveedores,
     });
+  }
+
+  @Post('credenciales/:id/modelos-personalizados')
+  async agregarModeloManual(
+    @Req() req: any,
+    @Param('id') id: string,
+    @Body() dto: AgregarModeloManualIaDto,
+  ) {
+    const contexto: ContextoUsuario = req.usuario;
+    return this.servicio.agregarModeloPersonalizado(contexto, id, dto);
   }
 
   @Post('credenciales/:id/probar')

@@ -15,7 +15,11 @@ import {
   ModeloIaDisponible,
   ClasificacionValidacionIa,
   DeteccionFormatoApiKeyDto,
+  OpcionesConexionProveedorIa,
 } from './proveedores-ia.adaptadores';
+import { AIProviderRegistry, DefinicionProveedorIa } from './ai-provider-registry';
+import { CatalogoModelosIA } from './catalogo-modelos-ia.service';
+import { SeguridadEndpointIaUtil } from './seguridad-endpoint-ia.util';
 import { DatosGeneralesIngresoExtraidos } from '@modulos/archivo/infraestructura/extractor-pdf-declaracion.service';
 
 export type FuncionalidadIa = 'chatbot' | 'extraccion_m06';
@@ -43,6 +47,7 @@ export interface LimitesCredencialIaDto {
   umbralAdvertenciaPorcentaje?: number | null;
   paradaEstrictaPresupuesto?: boolean;
   enfriamientoSegundosRateLimit?: number;
+  limiteConcurrencia?: number | null;
 }
 
 export interface ConsumoCredencialIaDto {
@@ -94,6 +99,16 @@ export interface ConfiguracionCredencialIaDto {
   fechaCreacion: string;
   fechaModificacion: string;
   versionFila: number;
+  endpointPersonalizado?: string | null;
+  headersPersonalizados?: Record<string, string> | null;
+  parametrosEspecificos?: Record<string, string> | null;
+  permitirHostLocal?: boolean;
+  protocoloPersonalizado?: string | null;
+  metodoAutenticacionPersonalizado?: string | null;
+  permitirFailoverHaciaOtrosProveedores?: boolean;
+  modelosManuales?: ModeloIaDisponible[];
+  estadoCatalogo?: 'completo' | 'vacio_remoto' | 'no_soportado_manual';
+  notaCatalogo?: string | null;
 }
 
 export interface EventoAuditoriaIaDto {
@@ -141,6 +156,7 @@ export interface MetadatosModelosIaV2 {
   _v: 2;
   modelosCatalogo: ModeloIaDisponible[];
   configuraciones: ConfiguracionCredencialIaDto[];
+  configuracionesUniversales?: ConfiguracionCredencialIaDto[];
   eventosAuditoria: EventoAuditoriaIaDto[];
 }
 
@@ -163,7 +179,82 @@ export class IntegracionesIaService {
     private readonly db: ContextoTransaccionalService,
     private readonly dbRaw: DatabaseProvider,
     private readonly catalogo: CatalogoAdaptadoresIaService,
+    private readonly registry: AIProviderRegistry,
+    private readonly catalogoModelos: CatalogoModelosIA,
   ) { }
+
+  private esProveedorLegacy(proveedor: string): boolean {
+    return proveedor === 'google' || proveedor === 'openai' || proveedor === 'anthropic';
+  }
+
+  private resolverFilaAlmacenamientoProveedor(proveedor: string): 'google' | 'openai' | 'anthropic' {
+    if (proveedor === 'google') return 'google';
+    if (proveedor === 'anthropic') return 'anthropic';
+    return 'openai';
+  }
+
+  private obtenerTodasConfiguracionesMeta(meta: MetadatosModelosIaV2): ConfiguracionCredencialIaDto[] {
+    return [...meta.configuraciones, ...(meta.configuracionesUniversales || [])];
+  }
+
+  extraerOpcionesConexion(cfg: ConfiguracionCredencialIaDto): OpcionesConexionProveedorIa {
+    return {
+      endpointPersonalizado: cfg.endpointPersonalizado,
+      headersPersonalizados: cfg.headersPersonalizados,
+      parametrosEspecificos: cfg.parametrosEspecificos,
+      permitirHostLocal: Boolean(cfg.permitirHostLocal),
+      protocoloPersonalizado: cfg.protocoloPersonalizado,
+      metodoAutenticacionPersonalizado: cfg.metodoAutenticacionPersonalizado,
+    };
+  }
+
+  private async validarYPrepararOpcionesConexion(
+    proveedor: string,
+    opts?: OpcionesConexionProveedorIa,
+  ): Promise<OpcionesConexionProveedorIa> {
+    const def = this.registry.obtener(proveedor);
+    const permitirHostLocal = Boolean(opts?.permitirHostLocal);
+    if (permitirHostLocal && def && !def.permiteHostLocal) {
+      throw new BadRequestException(
+        `El proveedor «${def.nombre}» no autoriza conexiones locales ni localhost por seguridad.`,
+      );
+    }
+
+    const endpointRaw = opts?.endpointPersonalizado?.trim() || null;
+    if (endpointRaw) {
+      if (def && !def.endpointEditable && !def.requiereEndpointPersonalizado) {
+        const defBase = (def.endpointBasePorDefecto || '').replace(/\/+$/, '');
+        if (endpointRaw.replace(/\/+$/, '') !== defBase) {
+          throw new BadRequestException(
+            `El endpoint de «${def.nombre}» es fijo y no puede redirigirse a URLs arbitrarias.`,
+          );
+        }
+      }
+      await SeguridadEndpointIaUtil.validarEndpointSeguroIa(endpointRaw, { permitirHostLocal });
+    }
+
+    const headersLimpios = SeguridadEndpointIaUtil.sanitizarHeadersPersonalizados(
+      opts?.headersPersonalizados,
+    );
+
+    const paramsLimpios: Record<string, string> | null =
+      opts?.parametrosEspecificos && typeof opts.parametrosEspecificos === 'object'
+        ? Object.fromEntries(
+            Object.entries(opts.parametrosEspecificos)
+              .map(([k, v]) => [String(k).trim(), String(v ?? '').trim()])
+              .filter(([k, v]) => Boolean(k && v)),
+          )
+        : null;
+
+    return {
+      endpointPersonalizado: endpointRaw,
+      headersPersonalizados: Object.keys(headersLimpios).length > 0 ? headersLimpios : null,
+      parametrosEspecificos: paramsLimpios && Object.keys(paramsLimpios).length > 0 ? paramsLimpios : null,
+      permitirHostLocal,
+      protocoloPersonalizado: opts?.protocoloPersonalizado?.trim() || null,
+      metodoAutenticacionPersonalizado: opts?.metodoAutenticacionPersonalizado?.trim() || null,
+    };
+  }
 
   esAdministradorIa(contexto: ContextoUsuario): boolean {
     const roles = (contexto.roles || []).map((r) => r.toLowerCase());
@@ -241,6 +332,9 @@ export class IntegracionesIaService {
         _v: 2,
         modelosCatalogo: Array.isArray(raw.modelosCatalogo) ? raw.modelosCatalogo : [],
         configuraciones: Array.isArray(raw.configuraciones) ? raw.configuraciones : [],
+        configuracionesUniversales: Array.isArray(raw.configuracionesUniversales)
+          ? raw.configuracionesUniversales
+          : [],
         eventosAuditoria: Array.isArray(raw.eventosAuditoria) ? raw.eventosAuditoria : [],
       };
     }
@@ -248,7 +342,13 @@ export class IntegracionesIaService {
     const modelosCatalogo: ModeloIaDisponible[] = Array.isArray(raw) ? raw : [];
     const tieneCredencial = Boolean(row?.credencial_cifrada);
     if (!tieneCredencial) {
-      return { _v: 2, modelosCatalogo, configuraciones: [], eventosAuditoria: [] };
+      return {
+        _v: 2,
+        modelosCatalogo,
+        configuraciones: [],
+        configuracionesUniversales: [],
+        eventosAuditoria: [],
+      };
     }
 
     // Migración lógica al vuelo desde registro V08 (una fila por proveedor) sin perder configuración M06
@@ -477,7 +577,24 @@ export class IntegracionesIaService {
               huboCambio = true;
             }
           }
-          const evProv = runtimeEv.filter((e) => !e.proveedor || e.proveedor === row.proveedor);
+          const univs = meta.configuracionesUniversales || [];
+          for (let i = 0; i < univs.length; i++) {
+            const c = univs[i];
+            const patch = mapOrg?.get(c.id);
+            if (patch) {
+              univs[i] = {
+                ...c,
+                ...patch,
+                consumo: patch.consumo ? { ...c.consumo, ...patch.consumo } : c.consumo,
+              };
+              huboCambio = true;
+            }
+          }
+          const evProv = runtimeEv.filter(
+            (e) =>
+              !e.proveedor ||
+              this.resolverFilaAlmacenamientoProveedor(e.proveedor) === row.proveedor,
+          );
           if (evProv.length > 0) {
             huboCambio = true;
           }
@@ -489,6 +606,7 @@ export class IntegracionesIaService {
               row,
               (m) => {
                 m.configuraciones = meta.configuraciones;
+                m.configuracionesUniversales = univs;
                 if (evProv.length > 0) {
                   const mapa = new Map<string, EventoAuditoriaIaDto>();
                   for (const ev of [...evProv, ...m.eventosAuditoria]) mapa.set(ev.id, ev);
@@ -526,7 +644,7 @@ export class IntegracionesIaService {
 
       for (const row of res.rows) {
         const meta = this.extraerMetadatosFila(row);
-        for (const c of meta.configuraciones) {
+        for (const c of this.obtenerTodasConfiguracionesMeta(meta)) {
           todas.push(this.fusionarConRuntime(contexto.organizacionId, c));
         }
         if (meta.eventosAuditoria.length > 0) {
@@ -550,9 +668,60 @@ export class IntegracionesIaService {
     });
   }
 
-  detectarFormatoApiKey(contexto: ContextoUsuario, apiKey: string): DeteccionFormatoApiKeyDto {
+  listarProveedoresCatalogo(contexto: ContextoUsuario): DefinicionProveedorIa[] {
     this.verificarPermisoAdministracion(contexto);
-    return this.catalogo.detectarFormatoLocalApiKey(apiKey);
+    return this.registry.listarTodos();
+  }
+
+  async listarCatalogoModelos(
+    contexto: ContextoUsuario,
+    filtros?: { proveedor?: string; credencialId?: string; capacidad?: string },
+  ) {
+    this.verificarPermisoAdministracion(contexto);
+    const adminData = await this.listarCredencialesAdministrativas(contexto);
+    const items: Array<{
+      credencialId: string;
+      alias: string;
+      proveedor: string;
+      nombreProveedor: string;
+      estadoCatalogo: string;
+      notaCatalogo?: string | null;
+      modelos: ModeloIaDisponible[];
+    }> = [];
+
+    for (const c of adminData.configuraciones) {
+      if (filtros?.proveedor && c.proveedor !== filtros.proveedor) continue;
+      if (filtros?.credencialId && c.id !== filtros.credencialId) continue;
+
+      const combinados = this.catalogoModelos.combinarConModelosManuales(
+        (c.modelosDisponibles || []) as any[],
+        (c.modelosManuales || []) as any[],
+      );
+      const filtrados = filtros?.capacidad
+        ? combinados.filter((m) => (m.capacidadesLista || []).includes(filtros.capacidad as any))
+        : combinados;
+
+      items.push({
+        credencialId: c.id,
+        alias: c.alias,
+        proveedor: c.proveedor,
+        nombreProveedor: c.nombreProveedor,
+        estadoCatalogo: c.estadoCatalogo || (filtrados.length > 0 ? 'completo' : 'vacio_remoto'),
+        notaCatalogo: c.notaCatalogo || null,
+        modelos: filtrados as any[],
+      });
+    }
+    return { items };
+  }
+
+  detectarFormatoApiKey(
+    contexto: ContextoUsuario,
+    apiKey: string,
+    alias?: string,
+    proveedorSeleccionado?: string,
+  ): DeteccionFormatoApiKeyDto {
+    this.verificarPermisoAdministracion(contexto);
+    return this.catalogo.detectarFormatoLocalApiKey(apiKey, alias, proveedorSeleccionado);
   }
 
   async validarPreviaCredencial(
@@ -561,10 +730,20 @@ export class IntegracionesIaService {
       apiKey: string;
       proveedorPropuesto: CodigoProveedorIa;
       autorizacionValidacionExterna: boolean;
+      alias?: string;
+      endpointPersonalizado?: string;
+      headersPersonalizados?: Record<string, string>;
+      parametrosEspecificos?: Record<string, string>;
+      permitirHostLocal?: boolean;
+      protocoloPersonalizado?: string;
+      metodoAutenticacionPersonalizado?: string;
+      confirmarDesajusteProveedor?: boolean;
     },
   ) {
     this.verificarPermisoAdministracion(contexto);
-    if (!dto.apiKey || !dto.apiKey.trim()) {
+    const def = this.registry.obtener(dto.proveedorPropuesto);
+    const apiKeyLimpia = (dto.apiKey || '').trim() || (def && !def.requiereApiKey ? 'LOCAL' : '');
+    if (!apiKeyLimpia) {
       throw new BadRequestException('Debe ingresar una API key para validar.');
     }
     if (!dto.autorizacionValidacionExterna) {
@@ -572,13 +751,49 @@ export class IntegracionesIaService {
         'Por seguridad, autorice explícitamente el envío de la credencial al proveedor seleccionado antes de validarla.',
       );
     }
+
     const adaptador = this.catalogo.obtenerAdaptador(dto.proveedorPropuesto);
-    const val = await adaptador.validarCredencialYListarModelos(dto.apiKey.trim());
+    const opcionesConexion = await this.validarYPrepararOpcionesConexion(dto.proveedorPropuesto, {
+      endpointPersonalizado: dto.endpointPersonalizado,
+      headersPersonalizados: dto.headersPersonalizados,
+      parametrosEspecificos: dto.parametrosEspecificos,
+      permitirHostLocal: dto.permitirHostLocal,
+      protocoloPersonalizado: dto.protocoloPersonalizado,
+      metodoAutenticacionPersonalizado: dto.metodoAutenticacionPersonalizado,
+    });
+
+    if (apiKeyLimpia !== 'LOCAL' && !dto.confirmarDesajusteProveedor) {
+      const deteccion = this.catalogo.detectarFormatoLocalApiKey(
+        apiKeyLimpia,
+        dto.alias,
+        dto.proveedorPropuesto,
+      );
+      if (deteccion.advertenciaDesajuste?.hayDesajuste) {
+        return {
+          proveedorValidado: dto.proveedorPropuesto,
+          nombreProveedor: adaptador.nombreMostrar,
+          mascaraSugerida: CifradoCredencialesUtil.generarMascaraVisible(apiKeyLimpia),
+          valido: false,
+          estadoConexion: 'error' as const,
+          clasificacionValidacion: 'no_concluyente' as ClasificacionValidacionIa,
+          codigoError: 'DESAJUSTE_PROVEEDOR_NO_CONFIRMADO',
+          advertenciaDesajuste: deteccion.advertenciaDesajuste,
+          mensaje: deteccion.advertenciaDesajuste.mensaje,
+          modelosDisponibles: [],
+          modeloRecomendado: null,
+          saldoExternoDisponible: false as const,
+          notaSaldoExterno: NOTA_SALDO_NO_DISPONIBLE,
+        };
+      }
+    }
+
+    const val = await adaptador.validarCredencialYListarModelos(apiKeyLimpia, opcionesConexion);
     return {
       proveedorValidado: dto.proveedorPropuesto,
       nombreProveedor: adaptador.nombreMostrar,
-      mascaraSugerida: CifradoCredencialesUtil.generarMascaraVisible(dto.apiKey.trim()),
+      mascaraSugerida: CifradoCredencialesUtil.generarMascaraVisible(apiKeyLimpia),
       ...val,
+      mensaje: SeguridadEndpointIaUtil.redactarSecretosTexto(val.mensaje),
     };
   }
 
@@ -596,10 +811,20 @@ export class IntegracionesIaService {
       limites?: LimitesCredencialIaDto;
       validarAlGuardar?: boolean;
       autorizacionValidacionExterna?: boolean;
+      endpointPersonalizado?: string | null;
+      headersPersonalizados?: Record<string, string> | null;
+      parametrosEspecificos?: Record<string, string> | null;
+      permitirHostLocal?: boolean;
+      protocoloPersonalizado?: string | null;
+      metodoAutenticacionPersonalizado?: string | null;
+      permitirFailoverHaciaOtrosProveedores?: boolean;
+      confirmarDesajusteProveedor?: boolean;
     },
   ): Promise<ConfiguracionCredencialIaDto> {
     this.verificarPermisoAdministracion(contexto);
-    if (!dto.apiKey || !dto.apiKey.trim()) {
+    const def = this.registry.obtener(dto.proveedor);
+    const apiKeyLimpia = (dto.apiKey || '').trim() || (def && !def.requiereApiKey ? 'LOCAL' : '');
+    if (!apiKeyLimpia) {
       throw new BadRequestException('La API key es obligatoria.');
     }
     if (!dto.alias || !dto.alias.trim()) {
@@ -607,7 +832,26 @@ export class IntegracionesIaService {
     }
 
     const adaptador = this.catalogo.obtenerAdaptador(dto.proveedor);
-    const apiKeyLimpia = dto.apiKey.trim();
+    const opcionesConexion = await this.validarYPrepararOpcionesConexion(dto.proveedor, {
+      endpointPersonalizado: dto.endpointPersonalizado,
+      headersPersonalizados: dto.headersPersonalizados,
+      parametrosEspecificos: dto.parametrosEspecificos,
+      permitirHostLocal: dto.permitirHostLocal,
+      protocoloPersonalizado: dto.protocoloPersonalizado,
+      metodoAutenticacionPersonalizado: dto.metodoAutenticacionPersonalizado,
+    });
+
+    if (apiKeyLimpia !== 'LOCAL' && !dto.confirmarDesajusteProveedor) {
+      const deteccion = this.catalogo.detectarFormatoLocalApiKey(
+        apiKeyLimpia,
+        dto.alias,
+        dto.proveedor,
+      );
+      if (deteccion.advertenciaDesajuste?.hayDesajuste) {
+        throw new BadRequestException(deteccion.advertenciaDesajuste.mensaje);
+      }
+    }
+
     const cifrado = CifradoCredencialesUtil.cifrarCredencial(apiKeyLimpia);
     const idNuevo = crypto.randomUUID();
 
@@ -618,6 +862,8 @@ export class IntegracionesIaService {
     let ultimoMensajeValidacion: string | null = 'Credencial guardada pendiente de validación.';
     let ultimoError: string | null = null;
     let fechaUltimaValidacion: string | null = null;
+    let estadoCatalogo: 'completo' | 'vacio_remoto' | 'no_soportado_manual' | undefined;
+    let notaCatalogo: string | null = null;
 
     if (dto.validarAlGuardar !== false) {
       if (dto.autorizacionValidacionExterna === false) {
@@ -625,18 +871,25 @@ export class IntegracionesIaService {
           'Marque la autorización de validación o desmarque la validación automática.',
         );
       }
-      const val = await adaptador.validarCredencialYListarModelos(apiKeyLimpia);
+      const val = await adaptador.validarCredencialYListarModelos(apiKeyLimpia, opcionesConexion);
       estadoConexion = val.estadoConexion;
-      ultimoMensajeValidacion = val.mensaje;
+      ultimoMensajeValidacion = SeguridadEndpointIaUtil.redactarSecretosTexto(val.mensaje);
       fechaUltimaValidacion = new Date().toISOString();
+      estadoCatalogo = val.estadoCatalogo;
+      notaCatalogo = val.notaCatalogo || null;
       if (val.valido) {
         modelosDisponibles = val.modelosDisponibles;
         estadoSalud = 'disponible';
-        if (!modeloPrincipal || !modelosDisponibles.some((m) => m.id === modeloPrincipal)) {
-          modeloPrincipal = val.modeloRecomendado || modelosDisponibles[0]?.id || null;
+        if (
+          !modeloPrincipal ||
+          (modelosDisponibles.length > 0 &&
+            estadoCatalogo === 'completo' &&
+            !modelosDisponibles.some((m) => m.id === modeloPrincipal))
+        ) {
+          modeloPrincipal = val.modeloRecomendado || modelosDisponibles[0]?.id || modeloPrincipal;
         }
       } else {
-        ultimoError = val.mensaje;
+        ultimoError = ultimoMensajeValidacion;
         estadoSalud =
           val.clasificacionValidacion === 'credencial_invalida' || val.clasificacionValidacion === 'sin_permisos'
             ? 'credencial_invalida'
@@ -648,7 +901,12 @@ export class IntegracionesIaService {
       }
     }
 
-    if (modeloPrincipal && modelosDisponibles.length > 0 && !modelosDisponibles.some((m) => m.id === modeloPrincipal)) {
+    if (
+      modeloPrincipal &&
+      estadoCatalogo === 'completo' &&
+      modelosDisponibles.length > 0 &&
+      !modelosDisponibles.some((m) => m.id === modeloPrincipal)
+    ) {
       throw new BadRequestException(
         `El modelo «${modeloPrincipal}» no es compatible con la cuenta en ${adaptador.nombreMostrar}.`,
       );
@@ -669,6 +927,8 @@ export class IntegracionesIaService {
         : ['chatbot', 'extraccion_m06'];
 
     const ahoraIso = new Date().toISOString();
+    const filaDb = this.resolverFilaAlmacenamientoProveedor(dto.proveedor);
+    const esLegacy = this.esProveedorLegacy(dto.proveedor);
 
     const creada = await this.db.ejecutarEnTransaccion(contexto, async (cliente) => {
       // Bloquear filas existentes de la organización para calcular la siguiente prioridad de forma atómica
@@ -681,9 +941,9 @@ export class IntegracionesIaService {
       let maxPrioridad = 0;
       let rowProveedor: any = null;
       for (const r of todasRes.rows) {
-        if (r.proveedor === dto.proveedor) rowProveedor = r;
+        if (r.proveedor === filaDb) rowProveedor = r;
         const m = this.extraerMetadatosFila(r);
-        for (const c of m.configuraciones) {
+        for (const c of this.obtenerTodasConfiguracionesMeta(m)) {
           if (c.prioridad > maxPrioridad) maxPrioridad = c.prioridad;
         }
       }
@@ -694,7 +954,7 @@ export class IntegracionesIaService {
         alias: dto.alias.trim(),
         proveedor: dto.proveedor,
         nombreProveedor: adaptador.nombreMostrar,
-        mascaraVisible: cifrado.mascaraVisible,
+        mascaraVisible: apiKeyLimpia === 'LOCAL' ? 'SIN-CLAVE-LOCAL' : cifrado.mascaraVisible,
         tieneCredencial: true,
         modeloPrincipal,
         modelosAlternativos: Array.isArray(dto.modelosAlternativos) ? dto.modelosAlternativos : [],
@@ -723,6 +983,7 @@ export class IntegracionesIaService {
           umbralAdvertenciaPorcentaje: dto.limites?.umbralAdvertenciaPorcentaje ?? 80,
           paradaEstrictaPresupuesto: dto.limites?.paradaEstrictaPresupuesto ?? true,
           enfriamientoSegundosRateLimit: dto.limites?.enfriamientoSegundosRateLimit ?? 30,
+          limiteConcurrencia: dto.limites?.limiteConcurrencia ?? null,
         },
         consumo: this.crearConsumoInicial(),
         saldoExternoDisponible: false,
@@ -732,6 +993,16 @@ export class IntegracionesIaService {
         fechaCreacion: ahoraIso,
         fechaModificacion: ahoraIso,
         versionFila: 1,
+        endpointPersonalizado: opcionesConexion.endpointPersonalizado || null,
+        headersPersonalizados: opcionesConexion.headersPersonalizados || null,
+        parametrosEspecificos: opcionesConexion.parametrosEspecificos || null,
+        permitirHostLocal: Boolean(opcionesConexion.permitirHostLocal),
+        protocoloPersonalizado: opcionesConexion.protocoloPersonalizado || null,
+        metodoAutenticacionPersonalizado: opcionesConexion.metodoAutenticacionPersonalizado || null,
+        permitirFailoverHaciaOtrosProveedores: dto.permitirFailoverHaciaOtrosProveedores !== false,
+        modelosManuales: [],
+        estadoCatalogo: estadoCatalogo || (modelosDisponibles.length > 0 ? 'completo' : 'vacio_remoto'),
+        notaCatalogo,
       };
 
       const evento: EventoAuditoriaIaDto = {
@@ -746,19 +1017,24 @@ export class IntegracionesIaService {
         actorId: contexto.usuarioId,
         actorNombre: contexto.nombreCompleto || contexto.correo,
         resultado: estadoConexion === 'error' ? 'fallido' : 'exitoso',
-        detalle: `Registro de credencial «${nuevaCfg.alias}» (${nuevaCfg.mascaraVisible}) en prioridad ${nuevaCfg.prioridad}.`,
+        detalle: `Registro de credencial «${nuevaCfg.alias}» (${adaptador.nombreMostrar} · ${nuevaCfg.mascaraVisible}) en prioridad ${nuevaCfg.prioridad}.`,
       };
 
       await this.persistirCambioEnProveedor(
         cliente,
         contexto,
-        dto.proveedor,
+        filaDb,
         rowProveedor,
         (meta, boveda) => {
           boveda.boveda[nuevaCfg.id] = cifrado;
-          meta.configuraciones.push(nuevaCfg);
-          if (modelosDisponibles.length > 0) {
-            meta.modelosCatalogo = modelosDisponibles;
+          if (esLegacy) {
+            meta.configuraciones.push(nuevaCfg);
+            if (modelosDisponibles.length > 0) {
+              meta.modelosCatalogo = modelosDisponibles;
+            }
+          } else {
+            meta.configuracionesUniversales = meta.configuracionesUniversales || [];
+            meta.configuracionesUniversales.push(nuevaCfg);
           }
           meta.eventosAuditoria = [evento, ...meta.eventosAuditoria].slice(0, 120);
         },
@@ -795,6 +1071,13 @@ export class IntegracionesIaService {
       funcionesAutorizadas?: FuncionalidadIa[];
       limites?: LimitesCredencialIaDto;
       validarAlGuardar?: boolean;
+      endpointPersonalizado?: string | null;
+      headersPersonalizados?: Record<string, string> | null;
+      parametrosEspecificos?: Record<string, string> | null;
+      permitirHostLocal?: boolean;
+      protocoloPersonalizado?: string | null;
+      metodoAutenticacionPersonalizado?: string | null;
+      permitirFailoverHaciaOtrosProveedores?: boolean;
     },
   ): Promise<ConfiguracionCredencialIaDto> {
     this.verificarPermisoAdministracion(contexto);
@@ -808,13 +1091,23 @@ export class IntegracionesIaService {
       );
 
       let filaObjetivo: any = null;
+      let esUniversal = false;
       let indice = -1;
       for (const r of todasRes.rows) {
         const m = this.extraerMetadatosFila(r);
-        const idx = m.configuraciones.findIndex((c) => c.id === credencialId);
-        if (idx !== -1) {
+        const idxLeg = m.configuraciones.findIndex((c) => c.id === credencialId);
+        if (idxLeg !== -1) {
           filaObjetivo = r;
-          indice = idx;
+          indice = idxLeg;
+          esUniversal = false;
+          break;
+        }
+        const univs = m.configuracionesUniversales || [];
+        const idxUniv = univs.findIndex((c) => c.id === credencialId);
+        if (idxUniv !== -1) {
+          filaObjetivo = r;
+          indice = idxUniv;
+          esUniversal = true;
           break;
         }
       }
@@ -830,8 +1123,38 @@ export class IntegracionesIaService {
         filaObjetivo.etiqueta_autenticacion,
         filaObjetivo.id,
       );
-      const actual = this.fusionarConRuntime(contexto.organizacionId, meta.configuraciones[indice]);
+      const listaObjetivo = esUniversal
+        ? meta.configuracionesUniversales || []
+        : meta.configuraciones;
+      const actual = this.fusionarConRuntime(contexto.organizacionId, listaObjetivo[indice]);
       const adaptador = this.catalogo.obtenerAdaptador(actual.proveedor);
+
+      const opcionesConexion = await this.validarYPrepararOpcionesConexion(actual.proveedor, {
+        endpointPersonalizado:
+          dto.endpointPersonalizado !== undefined
+            ? dto.endpointPersonalizado
+            : actual.endpointPersonalizado,
+        headersPersonalizados:
+          dto.headersPersonalizados !== undefined
+            ? dto.headersPersonalizados
+            : actual.headersPersonalizados,
+        parametrosEspecificos:
+          dto.parametrosEspecificos !== undefined
+            ? dto.parametrosEspecificos
+            : actual.parametrosEspecificos,
+        permitirHostLocal:
+          dto.permitirHostLocal !== undefined
+            ? dto.permitirHostLocal
+            : actual.permitirHostLocal,
+        protocoloPersonalizado:
+          dto.protocoloPersonalizado !== undefined
+            ? dto.protocoloPersonalizado
+            : actual.protocoloPersonalizado,
+        metodoAutenticacionPersonalizado:
+          dto.metodoAutenticacionPersonalizado !== undefined
+            ? dto.metodoAutenticacionPersonalizado
+            : actual.metodoAutenticacionPersonalizado,
+      });
 
       let apiKeyPlanaParaValidar: string | null = null;
       let nuevoCifrado: ResultadoCifradoCredencial | null = null;
@@ -862,23 +1185,38 @@ export class IntegracionesIaService {
       let ultimoMensajeValidacion = actual.ultimoMensajeValidacion;
       let ultimoError = actual.ultimoError;
       let fechaUltimaValidacion = actual.fechaUltimaValidacion;
+      let estadoCatalogo = actual.estadoCatalogo;
+      let notaCatalogo = actual.notaCatalogo;
       let modeloPrincipal = dto.modeloPrincipal !== undefined ? dto.modeloPrincipal : actual.modeloPrincipal;
 
       if (apiKeyPlanaParaValidar && dto.validarAlGuardar) {
-        const val = await adaptador.validarCredencialYListarModelos(apiKeyPlanaParaValidar);
+        const val = await adaptador.validarCredencialYListarModelos(
+          apiKeyPlanaParaValidar,
+          opcionesConexion,
+        );
         estadoConexion = val.estadoConexion;
-        ultimoMensajeValidacion = val.mensaje;
+        ultimoMensajeValidacion = SeguridadEndpointIaUtil.redactarSecretosTexto(val.mensaje);
         fechaUltimaValidacion = ahoraIso;
+        estadoCatalogo = val.estadoCatalogo ?? estadoCatalogo;
+        notaCatalogo = val.notaCatalogo ?? notaCatalogo;
         if (val.valido) {
-          modelosDisponibles = val.modelosDisponibles;
+          modelosDisponibles = this.catalogoModelos.combinarConModelosManuales(
+            val.modelosDisponibles as any[],
+            (actual.modelosManuales || []) as any[],
+          ) as any[];
           fechaCatalogoModelos = ahoraIso;
           estadoSalud = 'disponible';
           ultimoError = null;
-          if (!modeloPrincipal || !modelosDisponibles.some((m) => m.id === modeloPrincipal)) {
-            modeloPrincipal = val.modeloRecomendado || modelosDisponibles[0]?.id || null;
+          if (
+            !modeloPrincipal ||
+            (estadoCatalogo === 'completo' &&
+              modelosDisponibles.length > 0 &&
+              !modelosDisponibles.some((m) => m.id === modeloPrincipal))
+          ) {
+            modeloPrincipal = val.modeloRecomendado || modelosDisponibles[0]?.id || modeloPrincipal;
           }
         } else {
-          ultimoError = val.mensaje;
+          ultimoError = ultimoMensajeValidacion;
           estadoSalud =
             val.clasificacionValidacion === 'credencial_invalida'
               ? 'credencial_invalida'
@@ -923,6 +1261,19 @@ export class IntegracionesIaService {
         fechaUltimaValidacion,
         enfriamientoHastaIso: estadoSalud === 'disponible' ? null : actual.enfriamientoHastaIso,
         limites: dto.limites ? { ...actual.limites, ...dto.limites } : actual.limites,
+        endpointPersonalizado: opcionesConexion.endpointPersonalizado ?? actual.endpointPersonalizado,
+        headersPersonalizados: opcionesConexion.headersPersonalizados ?? actual.headersPersonalizados,
+        parametrosEspecificos: opcionesConexion.parametrosEspecificos ?? actual.parametrosEspecificos,
+        permitirHostLocal: Boolean(opcionesConexion.permitirHostLocal),
+        protocoloPersonalizado: opcionesConexion.protocoloPersonalizado ?? actual.protocoloPersonalizado,
+        metodoAutenticacionPersonalizado:
+          opcionesConexion.metodoAutenticacionPersonalizado ?? actual.metodoAutenticacionPersonalizado,
+        permitirFailoverHaciaOtrosProveedores:
+          dto.permitirFailoverHaciaOtrosProveedores !== undefined
+            ? Boolean(dto.permitirFailoverHaciaOtrosProveedores)
+            : actual.permitirFailoverHaciaOtrosProveedores ?? true,
+        estadoCatalogo,
+        notaCatalogo,
         administradorResponsableId: contexto.usuarioId,
         administradorResponsableNombre: contexto.nombreCompleto || contexto.correo,
         fechaModificacion: ahoraIso,
@@ -958,21 +1309,147 @@ export class IntegracionesIaService {
       await this.persistirCambioEnProveedor(
         cliente,
         contexto,
-        actualizado.proveedor,
+        this.resolverFilaAlmacenamientoProveedor(actualizado.proveedor),
         filaObjetivo,
         (m, b) => {
           if (nuevoCifrado) {
             b.boveda[actualizado.id] = nuevoCifrado;
           }
-          m.configuraciones[indice] = actualizado;
-          if (modelosDisponibles.length > 0) {
-            m.modelosCatalogo = modelosDisponibles;
+          if (esUniversal) {
+            m.configuracionesUniversales = m.configuracionesUniversales || [];
+            m.configuracionesUniversales[indice] = actualizado;
+          } else {
+            m.configuraciones[indice] = actualizado;
+            if (modelosDisponibles.length > 0) {
+              m.modelosCatalogo = modelosDisponibles;
+            }
           }
           m.eventosAuditoria = [evento, ...m.eventosAuditoria].slice(0, 120);
         },
       );
 
       this.limpiarRuntimeConfig(contexto.organizacionId, actualizado.id);
+      return actualizado;
+    });
+  }
+
+  async agregarModeloPersonalizado(
+    contexto: ContextoUsuario,
+    credencialId: string,
+    dto: { id: string; nombre?: string; limiteContextoTokens?: number | null; capacidades?: string[] },
+  ): Promise<ConfiguracionCredencialIaDto> {
+    this.verificarPermisoAdministracion(contexto);
+    const idLimpio = (dto.id || '').trim();
+    if (!idLimpio) {
+      throw new BadRequestException('El identificador del modelo manual es obligatorio.');
+    }
+    const ahoraIso = new Date().toISOString();
+
+    return this.db.ejecutarEnTransaccion(contexto, async (cliente) => {
+      const todasRes = await cliente.query(
+        `SELECT * FROM operacion.configuraciones_ia_organizacion
+         WHERE organizacion_id = $1 FOR UPDATE`,
+        [contexto.organizacionId],
+      );
+
+      let filaObjetivo: any = null;
+      let esUniversal = false;
+      let indice = -1;
+      for (const r of todasRes.rows) {
+        const m = this.extraerMetadatosFila(r);
+        const iLeg = m.configuraciones.findIndex((c) => c.id === credencialId);
+        if (iLeg !== -1) {
+          filaObjetivo = r;
+          indice = iLeg;
+          esUniversal = false;
+          break;
+        }
+        const iUniv = (m.configuracionesUniversales || []).findIndex((c) => c.id === credencialId);
+        if (iUniv !== -1) {
+          filaObjetivo = r;
+          indice = iUniv;
+          esUniversal = true;
+          break;
+        }
+      }
+
+      if (!filaObjetivo || indice === -1) {
+        throw new NotFoundException('Credencial IA no encontrada.');
+      }
+
+      const meta = this.extraerMetadatosFila(filaObjetivo);
+      const actual = esUniversal ? (meta.configuracionesUniversales || [])[indice] : meta.configuraciones[indice];
+      const def = this.registry.obtener(actual.proveedor);
+      const capsPistas = Array.isArray(dto.capacidades)
+        ? {
+            chat: dto.capacidades.includes('chat'),
+            vision: dto.capacidades.includes('vision'),
+            razonamiento: dto.capacidades.includes('razonamiento'),
+            toolCalling: dto.capacidades.includes('tool_calling'),
+          }
+        : undefined;
+
+      const modeloNorm = this.catalogoModelos.normalizarModelo(
+        {
+          id: idLimpio,
+          nombre: (dto.nombre || idLimpio).trim(),
+          proveedor: actual.proveedor,
+          limiteContextoTokens: dto.limiteContextoTokens ?? null,
+          esManual: true,
+          origenCatalogo: 'manual',
+          fechaUltimaComprobacion: ahoraIso,
+          pistasCapacidades: capsPistas,
+        },
+        def,
+      );
+
+      const manualesPrev = (actual.modelosManuales || []).filter((m) => m.id !== idLimpio);
+      const nuevosManuales = [...manualesPrev, modeloNorm as any];
+      const modelosDisponibles = this.catalogoModelos.combinarConModelosManuales(
+        actual.modelosDisponibles as any[],
+        nuevosManuales as any[],
+      ) as any[];
+
+      const actualizado: ConfiguracionCredencialIaDto = {
+        ...actual,
+        modelosManuales: nuevosManuales,
+        modelosDisponibles,
+        modeloPrincipal: actual.modeloPrincipal || idLimpio,
+        fechaCatalogoModelos: ahoraIso,
+        fechaModificacion: ahoraIso,
+      };
+
+      const ev: EventoAuditoriaIaDto = {
+        id: crypto.randomUUID(),
+        fechaIso: ahoraIso,
+        categoria: 'administrativo',
+        tipoEvento: 'REGISTRO_MODELO_MANUAL',
+        configuracionId: actual.id,
+        aliasConfiguracion: actual.alias,
+        proveedor: actual.proveedor,
+        modelo: idLimpio,
+        actorId: contexto.usuarioId,
+        actorNombre: contexto.nombreCompleto || contexto.correo,
+        resultado: 'exitoso',
+        detalle: `Modelo manual «${idLimpio}» agregado a credencial «${actual.alias}».`,
+      };
+
+      await this.persistirCambioEnProveedor(
+        cliente,
+        contexto,
+        this.resolverFilaAlmacenamientoProveedor(actual.proveedor),
+        filaObjetivo,
+        (m) => {
+          if (esUniversal) {
+            m.configuracionesUniversales = m.configuracionesUniversales || [];
+            m.configuracionesUniversales[indice] = actualizado;
+          } else {
+            m.configuraciones[indice] = actualizado;
+          }
+          m.eventosAuditoria = [ev, ...m.eventosAuditoria].slice(0, 120);
+        },
+      );
+
       return actualizado;
     });
   }
@@ -1007,24 +1484,29 @@ export class IntegracionesIaService {
 
       for (const row of res.rows) {
         const meta = this.extraerMetadatosFila(row);
-        if (meta.configuraciones.length === 0) continue;
+        const univs = meta.configuracionesUniversales || [];
+        if (meta.configuraciones.length === 0 && univs.length === 0) continue;
 
         let tocada = false;
-        const nuevasCfgs = meta.configuraciones.map((c) => {
-          const nuevaPrio = mapaPrioridad.has(c.id) ? mapaPrioridad.get(c.id)! : siguienteExtra++;
-          if (c.prioridad !== nuevaPrio) {
-            tocada = true;
-          }
-          const updated = {
-            ...this.fusionarConRuntime(contexto.organizacionId, c),
-            prioridad: nuevaPrio,
-            fechaModificacion: ahoraIso,
-            administradorResponsableId: contexto.usuarioId,
-            administradorResponsableNombre: contexto.nombreCompleto || contexto.correo,
-          };
-          todasActualizadas.push(updated);
-          return updated;
-        });
+        const mapearLista = (arr: ConfiguracionCredencialIaDto[]) =>
+          arr.map((c) => {
+            const nuevaPrio = mapaPrioridad.has(c.id) ? mapaPrioridad.get(c.id)! : siguienteExtra++;
+            if (c.prioridad !== nuevaPrio) {
+              tocada = true;
+            }
+            const updated = {
+              ...this.fusionarConRuntime(contexto.organizacionId, c),
+              prioridad: nuevaPrio,
+              fechaModificacion: ahoraIso,
+              administradorResponsableId: contexto.usuarioId,
+              administradorResponsableNombre: contexto.nombreCompleto || contexto.correo,
+            };
+            todasActualizadas.push(updated);
+            return updated;
+          });
+
+        const nuevasCfgs = mapearLista(meta.configuraciones);
+        const nuevasUnivs = mapearLista(univs);
 
         if (tocada) {
           const ev: EventoAuditoriaIaDto = {
@@ -1036,7 +1518,7 @@ export class IntegracionesIaService {
             actorId: contexto.usuarioId,
             actorNombre: contexto.nombreCompleto || contexto.correo,
             resultado: 'exitoso',
-            detalle: `Reordenamiento transaccional de prioridades de credenciales (${nuevasCfgs.map((x) => `${x.alias}=#${x.prioridad}`).join(', ')}).`,
+            detalle: `Reordenamiento transaccional de prioridades (${[...nuevasCfgs, ...nuevasUnivs].map((x) => `${x.alias}=#${x.prioridad}`).join(', ')}).`,
           };
 
           await this.persistirCambioEnProveedor(
@@ -1046,6 +1528,7 @@ export class IntegracionesIaService {
             row,
             (m) => {
               m.configuraciones = nuevasCfgs;
+              m.configuracionesUniversales = nuevasUnivs;
               m.eventosAuditoria = [ev, ...m.eventosAuditoria].slice(0, 120);
             },
           );
@@ -1077,12 +1560,21 @@ export class IntegracionesIaService {
 
       let filaObj: any = null;
       let idxObj = -1;
+      let esUniversal = false;
       for (const r of res.rows) {
         const m = this.extraerMetadatosFila(r);
         const i = m.configuraciones.findIndex((c) => c.id === credencialId);
         if (i !== -1) {
           filaObj = r;
           idxObj = i;
+          esUniversal = false;
+          break;
+        }
+        const iu = (m.configuracionesUniversales || []).findIndex((c) => c.id === credencialId);
+        if (iu !== -1) {
+          filaObj = r;
+          idxObj = iu;
+          esUniversal = true;
           break;
         }
       }
@@ -1097,7 +1589,10 @@ export class IntegracionesIaService {
         filaObj.etiqueta_autenticacion,
         filaObj.id,
       );
-      const cfg = this.fusionarConRuntime(contexto.organizacionId, meta.configuraciones[idxObj]);
+      const cfgRaw = esUniversal
+        ? (meta.configuracionesUniversales || [])[idxObj]
+        : meta.configuraciones[idxObj];
+      const cfg = this.fusionarConRuntime(contexto.organizacionId, cfgRaw);
       const enc = boveda.boveda[cfg.id];
       if (!enc) {
         throw new BadRequestException('No existe secreto cifrado asociado a esta configuración.');
@@ -1110,19 +1605,34 @@ export class IntegracionesIaService {
       );
 
       const adaptador = this.catalogo.obtenerAdaptador(cfg.proveedor);
+      const opcionesCon = this.extraerOpcionesConexion(cfg);
       const modeloEvaluar = modeloOpcional || cfg.modeloPrincipal;
       let disponible = false;
       let mensaje = '';
       let modelosActualizados = cfg.modelosDisponibles;
       let estadoSalud: EstadoSaludCredencialIa = cfg.estadoSalud;
+      let estadoCatalogo = cfg.estadoCatalogo;
+      let notaCatalogo = cfg.notaCatalogo;
 
       if (modeloEvaluar) {
-        const check = await adaptador.verificarDisponibilidadModelo(apiKey, modeloEvaluar);
+        const check = await adaptador.verificarDisponibilidadModelo(
+          apiKey,
+          modeloEvaluar,
+          false,
+          opcionesCon,
+        );
         disponible = check.disponible;
-        mensaje = check.mensaje;
+        mensaje = SeguridadEndpointIaUtil.redactarSecretosTexto(check.mensaje);
         if (disponible) {
-          const val = await adaptador.validarCredencialYListarModelos(apiKey);
-          if (val.valido) modelosActualizados = val.modelosDisponibles;
+          const val = await adaptador.validarCredencialYListarModelos(apiKey, opcionesCon);
+          if (val.valido) {
+            modelosActualizados = this.catalogoModelos.combinarConModelosManuales(
+              val.modelosDisponibles as any[],
+              (cfg.modelosManuales || []) as any[],
+            ) as any[];
+            estadoCatalogo = val.estadoCatalogo ?? estadoCatalogo;
+            notaCatalogo = val.notaCatalogo ?? notaCatalogo;
+          }
           estadoSalud = cfg.habilitado ? 'disponible' : 'deshabilitado';
         } else {
           estadoSalud =
@@ -1137,11 +1647,16 @@ export class IntegracionesIaService {
                     : 'error_conexion';
         }
       } else {
-        const val = await adaptador.validarCredencialYListarModelos(apiKey);
+        const val = await adaptador.validarCredencialYListarModelos(apiKey, opcionesCon);
         disponible = val.valido;
-        mensaje = val.mensaje;
+        mensaje = SeguridadEndpointIaUtil.redactarSecretosTexto(val.mensaje);
+        estadoCatalogo = val.estadoCatalogo ?? estadoCatalogo;
+        notaCatalogo = val.notaCatalogo ?? notaCatalogo;
         if (val.valido) {
-          modelosActualizados = val.modelosDisponibles;
+          modelosActualizados = this.catalogoModelos.combinarConModelosManuales(
+            val.modelosDisponibles as any[],
+            (cfg.modelosManuales || []) as any[],
+          ) as any[];
           estadoSalud = cfg.habilitado ? 'disponible' : 'deshabilitado';
         } else {
           estadoSalud =
@@ -1162,6 +1677,8 @@ export class IntegracionesIaService {
         fechaCatalogoModelos: disponible ? ahoraIso : cfg.fechaCatalogoModelos,
         estadoConexion: disponible ? 'validado' : 'error',
         estadoSalud,
+        estadoCatalogo,
+        notaCatalogo,
         ultimoMensajeValidacion: mensaje,
         ultimoError: disponible ? null : mensaje,
         fechaUltimaValidacion: ahoraIso,
@@ -1187,11 +1704,16 @@ export class IntegracionesIaService {
       await this.persistirCambioEnProveedor(
         cliente,
         contexto,
-        actualizada.proveedor,
+        this.resolverFilaAlmacenamientoProveedor(actualizada.proveedor),
         filaObj,
         (m) => {
-          m.configuraciones[idxObj] = actualizada;
-          if (modelosActualizados.length > 0) m.modelosCatalogo = modelosActualizados;
+          if (esUniversal) {
+            m.configuracionesUniversales = m.configuracionesUniversales || [];
+            m.configuracionesUniversales[idxObj] = actualizada;
+          } else {
+            m.configuraciones[idxObj] = actualizada;
+            if (modelosActualizados.length > 0) m.modelosCatalogo = modelosActualizados;
+          }
           m.eventosAuditoria = [ev, ...m.eventosAuditoria].slice(0, 120);
         },
       );
@@ -1221,12 +1743,21 @@ export class IntegracionesIaService {
 
       let filaObj: any = null;
       let objetivo: ConfiguracionCredencialIaDto | null = null;
+      let esUniversal = false;
       for (const r of res.rows) {
         const m = this.extraerMetadatosFila(r);
         const found = m.configuraciones.find((c) => c.id === credencialId);
         if (found) {
           filaObj = r;
           objetivo = found;
+          esUniversal = false;
+          break;
+        }
+        const foundUniv = (m.configuracionesUniversales || []).find((c) => c.id === credencialId);
+        if (foundUniv) {
+          filaObj = r;
+          objetivo = foundUniv;
+          esUniversal = true;
           break;
         }
       }
@@ -1252,11 +1783,17 @@ export class IntegracionesIaService {
       await this.persistirCambioEnProveedor(
         cliente,
         contexto,
-        objetivo.proveedor,
+        this.resolverFilaAlmacenamientoProveedor(objetivo.proveedor),
         filaObj,
         (m, b) => {
           delete b.boveda[credencialId];
-          m.configuraciones = m.configuraciones.filter((c) => c.id !== credencialId);
+          if (esUniversal) {
+            m.configuracionesUniversales = (m.configuracionesUniversales || []).filter(
+              (c) => c.id !== credencialId,
+            );
+          } else {
+            m.configuraciones = m.configuraciones.filter((c) => c.id !== credencialId);
+          }
           m.eventosAuditoria = [ev, ...m.eventosAuditoria].slice(0, 120);
         },
       );
@@ -1633,7 +2170,18 @@ export class IntegracionesIaService {
         [contexto.organizacionId, proveedor],
       );
       if (rowRes.rows.length > 0) {
-        const meta = this.extraerMetadatosFila(rowRes.rows[0]);
+        const fila = rowRes.rows[0];
+        const meta = this.extraerMetadatosFila(fila);
+        const boveda = this.leerBoveda(
+          fila.credencial_cifrada,
+          fila.vector_inicializacion,
+          fila.etiqueta_autenticacion,
+          fila.id,
+        );
+        for (const c of meta.configuraciones) {
+          delete boveda.boveda[c.id];
+        }
+        const hayUniv = Object.keys(boveda.boveda).length > 0;
         const ev: EventoAuditoriaIaDto = {
           id: crypto.randomUUID(),
           fechaIso: ahoraIso,
@@ -1648,25 +2196,27 @@ export class IntegracionesIaService {
         await cliente.query(
           `UPDATE operacion.configuraciones_ia_organizacion
            SET habilitado = false,
-               credencial_cifrada = NULL,
+               credencial_cifrada = $3,
                vector_inicializacion = NULL,
                etiqueta_autenticacion = NULL,
                mascara_visible = NULL,
                modelo_seleccionado = NULL,
-               modelos_disponibles = $3::jsonb,
+               modelos_disponibles = $4::jsonb,
                estado_conexion = 'sin_configurar',
                ultimo_mensaje_validacion = 'Credencial revocada por el administrador.',
                fecha_ultima_validacion = now(),
-               usuario_modificacion_id = $4,
+               usuario_modificacion_id = $5,
                fecha_modificacion = now()
            WHERE organizacion_id = $1 AND proveedor = $2`,
           [
             contexto.organizacionId,
             proveedor,
+            hayUniv ? JSON.stringify(boveda) : null,
             JSON.stringify({
               _v: 2,
               modelosCatalogo: [],
               configuraciones: [],
+              configuracionesUniversales: meta.configuracionesUniversales || [],
               eventosAuditoria: [ev, ...meta.eventosAuditoria].slice(0, 120),
             }),
             contexto.usuarioId,
@@ -1724,6 +2274,7 @@ export class IntegracionesIaService {
           modelo,
           opciones.textoCabeceraResumen,
           opciones.datosBaseLocales,
+          this.extraerOpcionesConexion(config),
         );
         await this.registrarResultadoRuntime(contexto, config.id, {
           exito: true,
@@ -1743,7 +2294,9 @@ export class IntegracionesIaService {
           tokensSalida: 0,
           modelo,
           funcionalidad: 'extraccion_m06',
-          mensajeError: err?.message || 'Error en extracción IA',
+          mensajeError: SeguridadEndpointIaUtil.redactarSecretosTexto(
+            err?.message || 'Error en extracción IA',
+          ),
         });
       }
     }
@@ -1769,12 +2322,12 @@ export class IntegracionesIaService {
 
       const lista: CredencialListaParaUso[] = [];
       for (const row of res.rows) {
-        if (proveedorOpcional && row.proveedor !== proveedorOpcional) continue;
         const meta = this.extraerMetadatosFila(row);
         const boveda = this.leerBoveda(row.credencial_cifrada, row.vector_inicializacion, row.etiqueta_autenticacion, row.id);
 
-        for (const rawCfg of meta.configuraciones) {
+        for (const rawCfg of this.obtenerTodasConfiguracionesMeta(meta)) {
           const cfg = this.fusionarConRuntime(contexto.organizacionId, rawCfg);
+          if (proveedorOpcional && cfg.proveedor !== proveedorOpcional) continue;
           if (!cfg.habilitado) continue;
           if (!cfg.funcionesAutorizadas.includes(funcionalidad)) continue;
           const enc = boveda.boveda[cfg.id];
@@ -1863,7 +2416,7 @@ export class IntegracionesIaService {
     let cfgActual: ConfiguracionCredencialIaDto | null = null;
     for (const r of elegibles) {
       const m = this.extraerMetadatosFila(r);
-      const hit = m.configuraciones.find((c) => c.id === credencialId);
+      const hit = this.obtenerTodasConfiguracionesMeta(m).find((c) => c.id === credencialId);
       if (hit) {
         cfgActual = this.fusionarConRuntime(contexto.organizacionId, hit);
         break;
@@ -1902,11 +2455,15 @@ export class IntegracionesIaService {
     const saludFinal: EstadoSaludCredencialIa =
       datos.nuevoEstadoSalud ?? (datos.exito ? 'disponible' : cfgActual.estadoSalud);
 
+    const mensajeSeguro = datos.mensajeError
+      ? SeguridadEndpointIaUtil.redactarSecretosTexto(datos.mensajeError)
+      : null;
+
     const patch: Partial<ConfiguracionCredencialIaDto> = {
       consumo: nuevoConsumo,
       estadoSalud: saludFinal,
       enfriamientoHastaIso: datos.enfriamientoHastaIso !== undefined ? datos.enfriamientoHastaIso : cfgActual.enfriamientoHastaIso,
-      ultimoError: datos.exito ? null : (datos.mensajeError || cfgActual.ultimoError),
+      ultimoError: datos.exito ? null : (mensajeSeguro || cfgActual.ultimoError),
       fechaUltimaValidacion: ahoraIso,
     };
 
@@ -1944,7 +2501,7 @@ export class IntegracionesIaService {
       costoEstimadoUsd: datos.costoEstimadoUsd,
       detalle: datos.exito
         ? `${datos.funcionalidad === 'chatbot' ? 'Consulta conversacional' : 'Extracción documental M06'} atendida por «${cfgActual.alias}» (${datos.modelo}) en ${datos.latenciaMs} ms.`
-        : `Fallo (${datos.funcionalidad}) en «${cfgActual.alias}» (${datos.modelo}): ${datos.mensajeError || 'Error'}`,
+        : `Fallo (${datos.funcionalidad}) en «${cfgActual.alias}» (${datos.modelo}): ${mensajeSeguro || 'Error'}`,
     };
     this.registrarEventoRuntime(contexto.organizacionId, evento);
 
@@ -1956,23 +2513,33 @@ export class IntegracionesIaService {
       );
 
     if (puedeEscribirDb) {
+      const filaDb = this.resolverFilaAlmacenamientoProveedor(cfgActual.proveedor);
       try {
         await this.db.ejecutarEnTransaccion(contexto, async (cliente) => {
           const rowRes = await cliente.query(
             `SELECT * FROM operacion.configuraciones_ia_organizacion
              WHERE organizacion_id = $1 AND proveedor = $2 LIMIT 1 FOR UPDATE`,
-            [contexto.organizacionId, cfgActual!.proveedor],
+            [contexto.organizacionId, filaDb],
           );
           if (rowRes.rows.length > 0) {
             await this.persistirCambioEnProveedor(
               cliente,
               contexto,
-              cfgActual!.proveedor,
+              filaDb,
               rowRes.rows[0],
               (m) => {
                 const idx = m.configuraciones.findIndex((c) => c.id === credencialId);
                 if (idx !== -1) {
                   m.configuraciones[idx] = { ...m.configuraciones[idx], ...patch };
+                } else {
+                  m.configuracionesUniversales = m.configuracionesUniversales || [];
+                  const idxU = m.configuracionesUniversales.findIndex((c) => c.id === credencialId);
+                  if (idxU !== -1) {
+                    m.configuracionesUniversales[idxU] = {
+                      ...m.configuracionesUniversales[idxU],
+                      ...patch,
+                    };
+                  }
                 }
                 m.eventosAuditoria = [evento, ...m.eventosAuditoria].slice(0, 120);
               },
@@ -1994,13 +2561,14 @@ export class IntegracionesIaService {
     rowExistente: any | null,
     mutador: (meta: MetadatosModelosIaV2, boveda: BovedaCredencialesProveedor) => void,
   ) {
-    const adaptador = this.catalogo.obtenerAdaptador(proveedor);
-    const meta = this.extraerMetadatosFila(rowExistente || { proveedor, nombre_proveedor: adaptador.nombreMostrar });
+    const filaDb = this.resolverFilaAlmacenamientoProveedor(proveedor);
+    const adaptador = this.catalogo.obtenerAdaptador(filaDb);
+    const meta = this.extraerMetadatosFila(rowExistente || { proveedor: filaDb, nombre_proveedor: adaptador.nombreMostrar });
     const boveda = this.leerBoveda(
       rowExistente?.credencial_cifrada || null,
       rowExistente?.vector_inicializacion || null,
       rowExistente?.etiqueta_autenticacion || null,
-      rowExistente?.id || proveedor,
+      rowExistente?.id || filaDb,
     );
 
     mutador(meta, boveda);
@@ -2028,7 +2596,7 @@ export class IntegracionesIaService {
          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11, $12, $13, $14)`,
         [
           contexto.organizacionId,
-          proveedor,
+          filaDb,
           adaptador.nombreMostrar,
           Boolean(principal?.habilitado),
           credencialCifradaJson,
@@ -2061,7 +2629,7 @@ export class IntegracionesIaService {
          WHERE organizacion_id = $1 AND proveedor = $2`,
         [
           contexto.organizacionId,
-          proveedor,
+          filaDb,
           Boolean(principal?.habilitado),
           credencialCifradaJson,
           ivResumen,

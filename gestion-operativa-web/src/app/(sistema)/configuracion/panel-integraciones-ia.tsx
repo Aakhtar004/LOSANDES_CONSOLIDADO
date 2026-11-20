@@ -31,14 +31,47 @@ import {
 import { ClienteApi } from '@/compartido/cliente-api';
 import { useAutenticacion } from '@/proveedores/proveedor-autenticacion';
 
-export type CodigoProveedorIa = 'google' | 'openai' | 'anthropic';
+export type CodigoProveedorIa = string;
 export type FuncionalidadIa = 'chatbot' | 'extraccion_m06';
 export type PestanaIa = 'credenciales' | 'modelos' | 'prioridades' | 'limites' | 'auditoria';
+
+export interface ParametroEspecificoProveedorUi {
+  clave: string;
+  etiqueta: string;
+  obligatorio: boolean;
+  placeholder: string;
+  valorDefecto?: string;
+}
+
+export interface DefinicionProveedorCatalogoUi {
+  id: string;
+  nombre: string;
+  categoria: 'nativo' | 'inferencia' | 'agregador' | 'adicional' | 'empresarial' | 'local' | 'personalizado';
+  protocolo: string;
+  endpointBasePorDefecto: string | null;
+  endpointEditable: boolean;
+  requiereEndpointPersonalizado: boolean;
+  autenticacion: string;
+  requiereApiKey: boolean;
+  permiteHostLocal: boolean;
+  capacidadesDisponibles: string[];
+  soportaDescubrimientoModelos: boolean;
+  parametrosEspecificos: ParametroEspecificoProveedorUi[];
+  politicaErrores: string;
+  compatibilidadStreaming: boolean;
+  compatibilidadHerramientas: boolean;
+  estadoIntegracion: string;
+  documentacionOficialUrl: string;
+  frecuente?: boolean;
+  notasLimitacion?: string;
+}
 
 export interface ModeloIaDisponible {
   id: string;
   nombre: string;
   proveedor: CodigoProveedorIa;
+  desarrollador?: string;
+  capacidadesLista?: string[];
   soportaExtraccionEstructurada: boolean;
   soportaDocumentos: boolean;
   soportaTexto?: boolean;
@@ -50,6 +83,9 @@ export interface ModeloIaDisponible {
   costoSalidaPorMillonUsd?: number | null;
   recomendado?: boolean;
   descripcion?: string;
+  esManual?: boolean;
+  origenCatalogo?: string;
+  fechaUltimaComprobacion?: string;
 }
 
 export interface LimitesCredencialIa {
@@ -61,6 +97,7 @@ export interface LimitesCredencialIa {
   umbralAdvertenciaPorcentaje?: number | null;
   paradaEstrictaPresupuesto?: boolean;
   enfriamientoSegundosRateLimit?: number;
+  limiteConcurrencia?: number | null;
 }
 
 export interface ConsumoCredencialIa {
@@ -112,6 +149,12 @@ export interface ConfiguracionCredencialIa {
   fechaCreacion: string;
   fechaModificacion: string;
   versionFila: number;
+  endpointPersonalizado?: string | null;
+  parametrosEspecificos?: Record<string, string> | null;
+  permitirHostLocal?: boolean;
+  permitirFailoverHaciaOtrosProveedores?: boolean;
+  estadoCatalogo?: 'completo' | 'vacio_remoto' | 'no_soportado_manual';
+  notaCatalogo?: string | null;
 }
 
 export interface EventoAuditoriaIa {
@@ -156,6 +199,13 @@ interface DeteccionFormatoRespuesta {
   confianza: 'alta' | 'media' | 'no_concluyente';
   estado: 'sugerido_pendiente_confirmacion' | 'pendiente_confirmacion';
   motivo: string;
+  advertenciaDesajuste?: {
+    hayDesajuste: boolean;
+    origen: 'alias' | 'formato_clave' | 'alias_y_clave';
+    proveedorEsperado: string;
+    nombreProveedorEsperado: string;
+    mensaje: string;
+  } | null;
 }
 
 interface ValidacionPreviaRespuesta {
@@ -165,11 +215,25 @@ interface ValidacionPreviaRespuesta {
   valido: boolean;
   estadoConexion: 'validado' | 'error';
   clasificacionValidacion: string;
+  codigoError?: string;
   mensaje: string;
   modelosDisponibles: ModeloIaDisponible[];
   modeloRecomendado: string | null;
   notaSaldoExterno: string;
+  estadoCatalogo?: 'completo' | 'vacio_remoto' | 'no_soportado_manual';
+  notaCatalogo?: string;
 }
+
+const ETIQUETAS_CATEGORIA_PROVEEDOR: Record<string, string> = {
+  todos: 'Todos',
+  nativo: 'Nativos',
+  inferencia: 'Inferencia rápida / HW',
+  agregador: 'Agregadores / Gateways',
+  adicional: 'Especializados',
+  empresarial: 'Empresariales',
+  local: 'Locales / Autohospedados',
+  personalizado: 'Personalizado',
+};
 
 const ETIQUETAS_SALUD: Record<string, { texto: string; clase: string }> = {
   disponible: { texto: 'Disponible', clase: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
@@ -210,12 +274,24 @@ export function PanelIntegracionesIa() {
   const [habilitadosLocal, setHabilitadosLocal] = useState<Record<string, boolean>>({});
   const [procesandoProveedor, setProcesandoProveedor] = useState<Record<string, string | null>>({});
 
-  // Estado Formulario Multi-Credencial (4 pasos)
+  // Estado Formulario Multi-Credencial (4 pasos) + Catálogo Universal HAL-077
+  const [catalogoProveedores, setCatalogoProveedores] = useState<DefinicionProveedorCatalogoUi[]>([]);
+  const [busquedaProveedor, setBusquedaProveedor] = useState('');
+  const [filtroCategoriaProveedor, setFiltroCategoriaProveedor] = useState<string>('todos');
   const [aliasNueva, setAliasNueva] = useState('');
   const [apiKeyNueva, setApiKeyNueva] = useState('');
   const [mostrarKeyNueva, setMostrarKeyNueva] = useState(false);
   const [deteccionLocal, setDeteccionLocal] = useState<DeteccionFormatoRespuesta | null>(null);
   const [proveedorNuevo, setProveedorNuevo] = useState<CodigoProveedorIa>('google');
+  const [confirmarDesajusteProveedor, setConfirmarDesajusteProveedor] = useState(false);
+  const [endpointNuevo, setEndpointNuevo] = useState('');
+  const [permitirHostLocalNuevo, setPermitirHostLocalNuevo] = useState(false);
+  const [paramsEspecificosNuevo, setParamsEspecificosNuevo] = useState<Record<string, string>>({});
+  const [headersPersonalizadosJson, setHeadersPersonalizadosJson] = useState('');
+  const [protocoloPersonalizadoNuevo, setProtocoloPersonalizadoNuevo] = useState('');
+  const [permitirFailoverOtrosNuevo, setPermitirFailoverOtrosNuevo] = useState(true);
+  const [limiteConcurrenciaNuevo, setLimiteConcurrenciaNuevo] = useState('');
+  const [mostrarAvanzadoNuevo, setMostrarAvanzadoNuevo] = useState(false);
   const [consentimientoRemoto, setConsentimientoRemoto] = useState(true);
   const [validacionPrevia, setValidacionPrevia] = useState<ValidacionPreviaRespuesta | null>(null);
   const [modeloPrincipalNuevo, setModeloPrincipalNuevo] = useState('');
@@ -227,6 +303,10 @@ export function PanelIntegracionesIa() {
   const [presupuestoUsdNuevo, setPresupuestoUsdNuevo] = useState('');
   const [enfriamientoSegNuevo, setEnfriamientoSegNuevo] = useState('30');
   const [procesandoAlta, setProcesandoAlta] = useState<string | null>(null);
+  const [credencialParaManualId, setCredencialParaManualId] = useState('');
+  const [modeloManualId, setModeloManualId] = useState('');
+  const [modeloManualNombre, setModeloManualNombre] = useState('');
+  const [guardandoModeloManual, setGuardandoModeloManual] = useState(false);
 
   // Estado edición límites / prioridades / drag-and-drop
   const [ordenBorrador, setOrdenBorrador] = useState<ConfiguracionCredencialIa[]>([]);
@@ -279,15 +359,21 @@ export function PanelIntegracionesIa() {
     }
     setCargando(true);
     try {
-      const [legacyData, multiData] = await Promise.all([
+      const [legacyData, multiData, catalogoData] = await Promise.all([
         ClienteApi.get<EstadoConfiguracionProveedorIa[]>('/configuracion/integraciones-ia'),
         ClienteApi.get<{
           configuraciones: ConfiguracionCredencialIa[];
           eventosAuditoria: EventoAuditoriaIa[];
         }>('/configuracion/integraciones-ia/credenciales'),
+        ClienteApi.get<DefinicionProveedorCatalogoUi[]>('/configuracion/integraciones-ia/proveedores').catch(
+          () => [] as DefinicionProveedorCatalogoUi[],
+        ),
       ]);
 
       setProveedores(legacyData);
+      if (Array.isArray(catalogoData) && catalogoData.length > 0) {
+        setCatalogoProveedores(catalogoData);
+      }
       const modSel: Record<string, string> = {};
       const habSel: Record<string, boolean> = {};
       for (const p of legacyData) {
@@ -301,6 +387,11 @@ export function PanelIntegracionesIa() {
         (a, b) => a.prioridad - b.prioridad,
       );
       setCredenciales(ordenadas);
+      if (ordenadas.length > 0) {
+        setCredencialParaManualId((prev) =>
+          prev && ordenadas.some((c) => c.id === prev) ? prev : ordenadas[0].id,
+        );
+      }
       setOrdenBorrador(ordenadas);
       setPrioridadesModificadas(false);
       setEventosAuditoria(multiData.eventosAuditoria || []);
@@ -316,34 +407,128 @@ export function PanelIntegracionesIa() {
     cargarTodo();
   }, [cargarTodo]);
 
-  // Paso 1 automático local al escribir API key en formulario multi-credencial
+  const mapaNombresProveedores = useMemo(() => {
+    const mapa: Record<string, string> = { ...NOMBRES_PROVEEDOR };
+    for (const p of catalogoProveedores) {
+      mapa[p.id] = p.nombre;
+    }
+    return mapa;
+  }, [catalogoProveedores]);
+
+  const definicionProveedorNuevo = useMemo(
+    () => catalogoProveedores.find((p) => p.id === proveedorNuevo) || null,
+    [catalogoProveedores, proveedorNuevo],
+  );
+
+  const proveedoresFiltrados = useMemo(() => {
+    const q = busquedaProveedor.trim().toLowerCase();
+    return catalogoProveedores.filter((p) => {
+      if (p.id === proveedorNuevo) return true;
+      if (filtroCategoriaProveedor !== 'todos' && p.categoria !== filtroCategoriaProveedor) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        p.nombre.toLowerCase().includes(q) ||
+        p.id.toLowerCase().includes(q) ||
+        p.protocolo.toLowerCase().includes(q)
+      );
+    });
+  }, [catalogoProveedores, busquedaProveedor, filtroCategoriaProveedor, proveedorNuevo]);
+
+  const evaluarDeteccionLocal = useCallback(
+    async (clave: string, aliasTxt: string, provSel: string) => {
+      const claveLimpia = clave.trim();
+      const aliasLimpio = aliasTxt.trim();
+      if ((!claveLimpia || claveLimpia.length < 4) && !aliasLimpio) {
+        setDeteccionLocal(null);
+        return;
+      }
+      try {
+        const res = await ClienteApi.post<DeteccionFormatoRespuesta>(
+          '/configuracion/integraciones-ia/detectar-formato',
+          {
+            apiKey: claveLimpia || 'SIN-CLAVE-LOCAL',
+            alias: aliasLimpio || undefined,
+            proveedorSeleccionado: provSel,
+          },
+        );
+        setDeteccionLocal(res);
+      } catch {
+        setDeteccionLocal(null);
+      }
+    },
+    [],
+  );
+
+  const cambiarProveedorNuevo = (nuevoId: string) => {
+    setProveedorNuevo(nuevoId);
+    setValidacionPrevia(null);
+    setConfirmarDesajusteProveedor(false);
+    const def = catalogoProveedores.find((p) => p.id === nuevoId);
+    if (def) {
+      setEndpointNuevo(def.endpointBasePorDefecto || '');
+      setPermitirHostLocalNuevo(Boolean(def.permiteHostLocal && def.categoria === 'local'));
+      const defaults: Record<string, string> = {};
+      for (const param of def.parametrosEspecificos || []) {
+        if (param.valorDefecto) defaults[param.clave] = param.valorDefecto;
+      }
+      setParamsEspecificosNuevo(defaults);
+      setProtocoloPersonalizadoNuevo('');
+    }
+    void evaluarDeteccionLocal(apiKeyNueva, aliasNueva, nuevoId);
+  };
+
+  // Paso 1 automático local al escribir API key o alias SIN sobrescribir jamás el proveedor seleccionado
   const manejarCambioApiKeyNueva = async (valor: string) => {
     setApiKeyNueva(valor);
     setValidacionPrevia(null);
-    if (!valor.trim() || valor.trim().length < 4) {
-      setDeteccionLocal(null);
-      return;
-    }
-    try {
-      const res = await ClienteApi.post<DeteccionFormatoRespuesta>(
-        '/configuracion/integraciones-ia/detectar-formato',
-        { apiKey: valor.trim() },
-      );
-      setDeteccionLocal(res);
-      if (res.proveedorSugerido) {
-        setProveedorNuevo(res.proveedorSugerido);
-      }
-    } catch {
-      setDeteccionLocal(null);
+    setConfirmarDesajusteProveedor(false);
+    await evaluarDeteccionLocal(valor, aliasNueva, proveedorNuevo);
+  };
+
+  const manejarCambioAliasNuevo = (valor: string) => {
+    setAliasNueva(valor);
+    setConfirmarDesajusteProveedor(false);
+    if (apiKeyNueva.trim().length >= 4 || valor.trim().length >= 3) {
+      void evaluarDeteccionLocal(apiKeyNueva, valor, proveedorNuevo);
     }
   };
+
+  const parsearHeadersPersonalizados = (): Record<string, string> | undefined => {
+    const raw = headersPersonalizadosJson.trim();
+    if (!raw) return undefined;
+    let parsed: any;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      throw new Error('Las cabeceras personalizadas deben tener formato JSON válido (ej. {"X-Header": "valor"}).');
+    }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new Error('Las cabeceras personalizadas deben ser un objeto JSON clave-valor.');
+    }
+    return Object.fromEntries(
+      Object.entries(parsed).map(([k, v]) => [String(k), String(v ?? '')]),
+    );
+  };
+
+  const hayDesajusteSinConfirmar = Boolean(
+    deteccionLocal?.advertenciaDesajuste?.hayDesajuste && !confirmarDesajusteProveedor,
+  );
 
   // Paso 2–3: Validar en HTTPS y descubrir modelos disponibles
   const ejecutarValidacionPrevia = async () => {
     setErrorGeneral(null);
     setMensajeExito(null);
-    if (!apiKeyNueva.trim()) {
+    const claveEfectiva =
+      apiKeyNueva.trim() ||
+      (definicionProveedorNuevo?.requiereApiKey === false ? 'LOCAL' : '');
+    if (!claveEfectiva) {
       setErrorGeneral('Ingrese la API Key antes de validar.');
+      return;
+    }
+    if (hayDesajusteSinConfirmar && deteccionLocal?.advertenciaDesajuste) {
+      setErrorGeneral(deteccionLocal.advertenciaDesajuste.mensaje);
       return;
     }
     if (!consentimientoRemoto) {
@@ -352,14 +537,30 @@ export function PanelIntegracionesIa() {
       );
       return;
     }
+    let headersObj: Record<string, string> | undefined;
+    try {
+      headersObj = parsearHeadersPersonalizados();
+    } catch (errParse: any) {
+      setErrorGeneral(errParse?.message || 'Cabeceras JSON inválidas.');
+      return;
+    }
+
     setProcesandoAlta('validando');
     try {
       const res = await ClienteApi.post<ValidacionPreviaRespuesta>(
         '/configuracion/integraciones-ia/validar-previa',
         {
-          apiKey: apiKeyNueva.trim(),
+          apiKey: claveEfectiva,
           proveedor: proveedorNuevo,
+          alias: aliasNueva.trim() || undefined,
           consentimientoVerificacionRemota: consentimientoRemoto,
+          endpointPersonalizado: endpointNuevo.trim() || undefined,
+          headersPersonalizados: headersObj,
+          parametrosEspecificos:
+            Object.keys(paramsEspecificosNuevo).length > 0 ? paramsEspecificosNuevo : undefined,
+          permitirHostLocal: permitirHostLocalNuevo,
+          protocoloPersonalizado: protocoloPersonalizadoNuevo || undefined,
+          confirmarDesajusteProveedor,
         },
       );
       setValidacionPrevia(res);
@@ -390,12 +591,28 @@ export function PanelIntegracionesIa() {
     setErrorGeneral(null);
     setMensajeExito(null);
 
+    const claveEfectiva =
+      apiKeyNueva.trim() ||
+      (definicionProveedorNuevo?.requiereApiKey === false ? 'LOCAL' : '');
+
     if (!aliasNueva.trim()) {
-      setErrorGeneral('Ingrese un alias administrativo identificador (ej. «Gemini Producción 1»).');
+      setErrorGeneral('Ingrese un alias administrativo identificador (ej. «NVIDIA NIM Producción»).');
       return;
     }
-    if (!apiKeyNueva.trim()) {
+    if (!claveEfectiva) {
       setErrorGeneral('Ingrese la API Key a cifrar y almacenar.');
+      return;
+    }
+    if (hayDesajusteSinConfirmar && deteccionLocal?.advertenciaDesajuste) {
+      setErrorGeneral(deteccionLocal.advertenciaDesajuste.mensaje);
+      return;
+    }
+
+    let headersObj: Record<string, string> | undefined;
+    try {
+      headersObj = parsearHeadersPersonalizados();
+    } catch (errParse: any) {
+      setErrorGeneral(errParse?.message || 'Cabeceras JSON inválidas.');
       return;
     }
 
@@ -416,13 +633,16 @@ export function PanelIntegracionesIa() {
       if (presupuestoUsdNuevo.trim()) {
         limites.presupuestoMaximoUsd = Number(presupuestoUsdNuevo);
       }
+      if (limiteConcurrenciaNuevo.trim()) {
+        limites.limiteConcurrencia = Number(limiteConcurrenciaNuevo);
+      }
 
       const creada = await ClienteApi.post<ConfiguracionCredencialIa>(
         '/configuracion/integraciones-ia/credenciales',
         {
           proveedor: proveedorNuevo,
           alias: aliasNueva.trim(),
-          apiKey: apiKeyNueva.trim(),
+          apiKey: claveEfectiva,
           modeloPrincipal: modeloPrincipalNuevo || null,
           modelosAlternativos: modelosAlternosNuevos,
           habilitado: habilitadoNuevo,
@@ -431,6 +651,14 @@ export function PanelIntegracionesIa() {
           limites,
           validarAlGuardar: consentimientoRemoto,
           autorizacionValidacionExterna: consentimientoRemoto,
+          endpointPersonalizado: endpointNuevo.trim() || undefined,
+          headersPersonalizados: headersObj,
+          parametrosEspecificos:
+            Object.keys(paramsEspecificosNuevo).length > 0 ? paramsEspecificosNuevo : undefined,
+          permitirHostLocal: permitirHostLocalNuevo,
+          protocoloPersonalizado: protocoloPersonalizadoNuevo || undefined,
+          permitirFailoverHaciaOtrosProveedores: permitirFailoverOtrosNuevo,
+          confirmarDesajusteProveedor,
         },
       );
 
@@ -438,10 +666,13 @@ export function PanelIntegracionesIa() {
       setApiKeyNueva('');
       setDeteccionLocal(null);
       setValidacionPrevia(null);
+      setConfirmarDesajusteProveedor(false);
       setModeloPrincipalNuevo('');
       setModelosAlternosNuevos([]);
       setLimiteDiarioNuevo('');
       setPresupuestoUsdNuevo('');
+      setLimiteConcurrenciaNuevo('');
+      setHeadersPersonalizadosJson('');
       setMensajeExito(
         `Credencial «${creada.alias}» cifrada con AES-256-GCM y asignada con prioridad #${creada.prioridad}.`,
       );
@@ -450,6 +681,36 @@ export function PanelIntegracionesIa() {
       setErrorGeneral(err?.message || 'No se pudo registrar la nueva credencial.');
     } finally {
       setProcesandoAlta(null);
+    }
+  };
+
+  const registrarModeloManual = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorGeneral(null);
+    setMensajeExito(null);
+    const credId = credencialParaManualId || credenciales[0]?.id;
+    if (!credId || !modeloManualId.trim()) {
+      setErrorGeneral('Seleccione una credencial e ingrese el ID del modelo manual.');
+      return;
+    }
+    setGuardandoModeloManual(true);
+    try {
+      await ClienteApi.post(
+        `/configuracion/integraciones-ia/credenciales/${credId}/modelos-personalizados`,
+        {
+          id: modeloManualId.trim(),
+          nombre: modeloManualNombre.trim() || modeloManualId.trim(),
+          capacidades: ['chat', 'streaming', 'structured_outputs'],
+        },
+      );
+      setModeloManualId('');
+      setModeloManualNombre('');
+      setMensajeExito('Modelo personalizado registrado en el catálogo de la credencial.');
+      await cargarTodo();
+    } catch (err: any) {
+      setErrorGeneral(err?.message || 'No se pudo registrar el modelo personalizado.');
+    } finally {
+      setGuardandoModeloManual(false);
     }
   };
 
@@ -955,6 +1216,63 @@ export function PanelIntegracionesIa() {
               </span>
             </div>
 
+            <div className="mt-4 space-y-3 rounded-lg border border-slate-200 bg-slate-50/70 p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-bold text-slate-800">
+                  Selector Universal de Proveedores ({catalogoProveedores.length || 33} integraciones)
+                </span>
+                <input
+                  type="search"
+                  data-testid="input-buscar-proveedor-ia"
+                  value={busquedaProveedor}
+                  onChange={(e) => setBusquedaProveedor(e.target.value)}
+                  placeholder="Buscar proveedor (NVIDIA, Groq, OpenRouter, Ollama...)"
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 sm:w-72"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(['todos', 'nativo', 'inferencia', 'agregador', 'adicional', 'empresarial', 'local', 'personalizado'] as const).map(
+                  (cat) => (
+                    <button
+                      key={cat}
+                      type="button"
+                      data-testid={`filtro-categoria-proveedor-${cat}`}
+                      onClick={() => setFiltroCategoriaProveedor(cat)}
+                      className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors ${
+                        filtroCategoriaProveedor === cat
+                          ? 'border-indigo-500 bg-indigo-50 text-indigo-700'
+                          : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-100'
+                      }`}
+                    >
+                      {ETIQUETAS_CATEGORIA_PROVEEDOR[cat] || cat}
+                    </button>
+                  ),
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                <span className="font-semibold text-slate-500">Frecuentes:</span>
+                {['google', 'openai', 'anthropic', 'nvidia', 'groq', 'openrouter', 'deepseek', 'ollama'].map(
+                  (idChip) => (
+                    <button
+                      key={idChip}
+                      type="button"
+                      data-testid={`chip-proveedor-frecuente-${idChip}`}
+                      onClick={() => cambiarProveedorNuevo(idChip)}
+                      className={`rounded-md border px-2 py-0.5 font-medium ${
+                        proveedorNuevo === idChip
+                          ? 'border-slate-900 bg-slate-900 text-white'
+                          : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
+                      }`}
+                    >
+                      {mapaNombresProveedores[idChip] || idChip}
+                    </button>
+                  ),
+                )}
+              </div>
+            </div>
+
             <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-12">
               <div className="md:col-span-4">
                 <label className="mb-1 block text-xs font-semibold text-slate-700">
@@ -964,15 +1282,15 @@ export function PanelIntegracionesIa() {
                   type="text"
                   data-testid="input-v9-alias-credencial"
                   value={aliasNueva}
-                  onChange={(e) => setAliasNueva(e.target.value)}
-                  placeholder="Ej. Gemini Principal Operaciones"
+                  onChange={(e) => manejarCambioAliasNuevo(e.target.value)}
+                  placeholder="Ej. NVIDIA NIM Producción o Gemini 1"
                   className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none"
                 />
               </div>
 
               <div className="md:col-span-5">
                 <label className="mb-1 block text-xs font-semibold text-slate-700">
-                  API Key del proveedor *
+                  API Key del proveedor {definicionProveedorNuevo?.requiereApiKey === false ? '(Opcional local)' : '*'}
                 </label>
                 <div className="relative flex items-center">
                   <input
@@ -980,7 +1298,7 @@ export function PanelIntegracionesIa() {
                     data-testid="input-v9-apikey-credencial"
                     value={apiKeyNueva}
                     onChange={(e) => manejarCambioApiKeyNueva(e.target.value)}
-                    placeholder="AIza..., sk-proj-..., sk-ant-... o credencial controlada"
+                    placeholder="AIza..., nvapi-..., sk-proj-..., gsk_... o credencial controlada"
                     autoComplete="new-password"
                     className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-3 pr-9 font-mono text-xs text-slate-900 focus:border-indigo-500 focus:outline-none"
                   />
@@ -1010,17 +1328,238 @@ export function PanelIntegracionesIa() {
                 <select
                   data-testid="select-v9-proveedor-credencial"
                   value={proveedorNuevo}
-                  onChange={(e) => {
-                    setProveedorNuevo(e.target.value as CodigoProveedorIa);
-                    setValidacionPrevia(null);
-                  }}
+                  onChange={(e) => cambiarProveedorNuevo(e.target.value)}
                   className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none"
                 >
-                  <option value="google">Google Gemini</option>
-                  <option value="openai">OpenAI</option>
-                  <option value="anthropic">Anthropic Claude</option>
+                  {catalogoProveedores.length === 0 ? (
+                    <>
+                      <option value="google">Google Gemini</option>
+                      <option value="openai">OpenAI</option>
+                      <option value="anthropic">Anthropic Claude</option>
+                      <option value="nvidia">NVIDIA API Catalog / NIM</option>
+                    </>
+                  ) : (
+                    (['nativo', 'inferencia', 'agregador', 'adicional', 'empresarial', 'local', 'personalizado'] as const).map(
+                      (cat) => {
+                        const grupo = proveedoresFiltrados.filter((p) => p.categoria === cat);
+                        if (grupo.length === 0) return null;
+                        return (
+                          <optgroup key={cat} label={ETIQUETAS_CATEGORIA_PROVEEDOR[cat] || cat}>
+                            {grupo.map((p) => (
+                              <option key={p.id} value={p.id}>
+                                {p.nombre}
+                              </option>
+                            ))}
+                          </optgroup>
+                        );
+                      },
+                    )
+                  )}
                 </select>
               </div>
+            </div>
+
+            {definicionProveedorNuevo && (
+              <div
+                data-testid="tarjeta-info-proveedor-ia"
+                className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] text-slate-700"
+              >
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-bold text-slate-900">{definicionProveedorNuevo.nombre}</span>
+                  <span className="rounded bg-white px-1.5 py-0.5 border border-slate-200 font-mono">
+                    {definicionProveedorNuevo.protocolo}
+                  </span>
+                  <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-indigo-700 font-semibold">
+                    Integración: {definicionProveedorNuevo.estadoIntegracion}
+                  </span>
+                  {definicionProveedorNuevo.notasLimitacion && (
+                    <span className="text-amber-800">· {definicionProveedorNuevo.notasLimitacion}</span>
+                  )}
+                </div>
+                {definicionProveedorNuevo.documentacionOficialUrl && (
+                  <a
+                    href={definicionProveedorNuevo.documentacionOficialUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="font-semibold text-indigo-700 hover:underline"
+                  >
+                    Documentación oficial ↗
+                  </a>
+                )}
+              </div>
+            )}
+
+            {deteccionLocal?.advertenciaDesajuste?.hayDesajuste && (
+              <div
+                data-testid="alerta-desajuste-proveedor-ia"
+                className="mt-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950"
+              >
+                <div className="flex items-start gap-2">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+                  <div className="flex-1 space-y-2">
+                    <p className="font-semibold">
+                      Advertencia de desajuste proveedor / credencial (protección contra HTTP 401 cruzado)
+                    </p>
+                    <p>{deteccionLocal.advertenciaDesajuste.mensaje}</p>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <button
+                        type="button"
+                        data-testid="btn-cambiar-proveedor-sugerido"
+                        onClick={() =>
+                          cambiarProveedorNuevo(deteccionLocal.advertenciaDesajuste!.proveedorEsperado)
+                        }
+                        className="rounded-lg bg-amber-700 px-3 py-1 font-semibold text-white hover:bg-amber-800"
+                      >
+                        Cambiar a {deteccionLocal.advertenciaDesajuste.nombreProveedorEsperado}
+                      </button>
+                      <label className="flex cursor-pointer items-center gap-1.5 font-medium">
+                        <input
+                          type="checkbox"
+                          data-testid="check-confirmar-desajuste-proveedor"
+                          checked={confirmarDesajusteProveedor}
+                          onChange={(e) => setConfirmarDesajusteProveedor(e.target.checked)}
+                          className="h-3.5 w-3.5 rounded border-amber-400"
+                        />
+                        <span>
+                          Confirmo manualmente enviar contra {mapaNombresProveedores[proveedorNuevo] || proveedorNuevo}
+                        </span>
+                      </label>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <div className="mt-3">
+              <button
+                type="button"
+                data-testid="btn-toggle-avanzado-ia"
+                onClick={() => setMostrarAvanzadoNuevo((v) => !v)}
+                className="text-[11px] font-semibold text-indigo-700 hover:underline"
+              >
+                {mostrarAvanzadoNuevo
+                  ? '▾ Ocultar configuración avanzada (endpoint, parámetros, cabeceras y política failover)'
+                  : '▸ Endpoint personalizado, parámetros específicos, cabeceras y failover'}
+              </button>
+
+              {(mostrarAvanzadoNuevo ||
+                Boolean(definicionProveedorNuevo?.requiereEndpointPersonalizado) ||
+                Boolean(definicionProveedorNuevo?.parametrosEspecificos?.length) ||
+                Boolean(definicionProveedorNuevo?.permiteHostLocal)) && (
+                <div className="mt-2 grid grid-cols-1 gap-3 rounded-lg border border-slate-200 bg-slate-50/70 p-3 md:grid-cols-12">
+                  <div className="md:col-span-6">
+                    <label className="mb-1 block text-[11px] font-semibold text-slate-700">
+                      Endpoint Base {definicionProveedorNuevo?.requiereEndpointPersonalizado ? '*' : '(opcional)'}
+                    </label>
+                    <input
+                      type="text"
+                      data-testid="input-ia-endpoint"
+                      value={endpointNuevo}
+                      onChange={(e) => setEndpointNuevo(e.target.value)}
+                      disabled={
+                        definicionProveedorNuevo !== null &&
+                        !definicionProveedorNuevo.endpointEditable &&
+                        !definicionProveedorNuevo.requiereEndpointPersonalizado
+                      }
+                      placeholder={
+                        definicionProveedorNuevo?.endpointBasePorDefecto ||
+                        'https://api.mi-pasarela.com/v1'
+                      }
+                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 disabled:bg-slate-100"
+                    />
+                  </div>
+
+                  <div className="md:col-span-3">
+                    <label className="mb-1 block text-[11px] font-semibold text-slate-700">
+                      Concurrencia máx. simultánea
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={100}
+                      data-testid="input-ia-limite-concurrencia"
+                      value={limiteConcurrenciaNuevo}
+                      onChange={(e) => setLimiteConcurrenciaNuevo(e.target.value)}
+                      placeholder="5 (defecto)"
+                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                    />
+                  </div>
+
+                  {(proveedorNuevo === 'custom' || proveedorNuevo === 'openai') && (
+                    <div className="md:col-span-3">
+                      <label className="mb-1 block text-[11px] font-semibold text-slate-700">
+                        Protocolo
+                      </label>
+                      <select
+                        data-testid="select-ia-protocolo"
+                        value={protocoloPersonalizadoNuevo}
+                        onChange={(e) => setProtocoloPersonalizadoNuevo(e.target.value)}
+                        className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                      >
+                        <option value="">Por defecto (Chat Completions)</option>
+                        <option value="openai_chat_completions">OpenAI Chat Completions</option>
+                        <option value="openai_responses">OpenAI Responses API</option>
+                      </select>
+                    </div>
+                  )}
+
+                  {(definicionProveedorNuevo?.parametrosEspecificos || []).map((param) => (
+                    <div key={param.clave} className="md:col-span-4">
+                      <label className="mb-1 block text-[11px] font-semibold text-slate-700">
+                        {param.etiqueta} {param.obligatorio ? '*' : ''}
+                      </label>
+                      <input
+                        type="text"
+                        data-testid={`input-ia-param-${param.clave}`}
+                        value={paramsEspecificosNuevo[param.clave] || ''}
+                        onChange={(e) =>
+                          setParamsEspecificosNuevo((p) => ({
+                            ...p,
+                            [param.clave]: e.target.value,
+                          }))
+                        }
+                        placeholder={param.placeholder}
+                        className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs"
+                      />
+                    </div>
+                  ))}
+
+                  <div className="md:col-span-6">
+                    <label className="mb-1 block text-[11px] font-semibold text-slate-700">
+                      Cabeceras personalizadas JSON (opcional, sanitizadas Anti-SSRF)
+                    </label>
+                    <input
+                      type="text"
+                      data-testid="input-ia-headers-json"
+                      value={headersPersonalizadosJson}
+                      onChange={(e) => setHeadersPersonalizadosJson(e.target.value)}
+                      placeholder='{"X-Organization": "los-andes"}'
+                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs"
+                    />
+                  </div>
+
+                  <div className="md:col-span-6 flex flex-wrap items-center gap-4 pt-3 text-xs text-slate-700">
+                    <label className="flex cursor-pointer items-center gap-1.5">
+                      <input
+                        type="checkbox"
+                        data-testid="check-ia-permitir-local"
+                        checked={permitirHostLocalNuevo}
+                        onChange={(e) => setPermitirHostLocalNuevo(e.target.checked)}
+                      />
+                      <span>Permitir host local (localhost/127.0.0.1)</span>
+                    </label>
+                    <label className="flex cursor-pointer items-center gap-1.5">
+                      <input
+                        type="checkbox"
+                        data-testid="check-ia-permitir-failover"
+                        checked={permitirFailoverOtrosNuevo}
+                        onChange={(e) => setPermitirFailoverOtrosNuevo(e.target.checked)}
+                      />
+                      <span>Permitir failover hacia otros proveedores</span>
+                    </label>
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Paso 2–3: Consentimiento y Validación + Descubrimiento de Modelos */}
@@ -1035,14 +1574,18 @@ export function PanelIntegracionesIa() {
                 />
                 <span>
                   Autorizo verificar esta API key por HTTPS contra{' '}
-                  <strong>{NOMBRES_PROVEEDOR[proveedorNuevo]}</strong> para detectar sus modelos reales.
+                  <strong>{mapaNombresProveedores[proveedorNuevo] || proveedorNuevo}</strong> para detectar sus modelos reales.
                 </span>
               </label>
 
               <button
                 type="button"
                 data-testid="btn-v9-validar-detectar"
-                disabled={Boolean(procesandoAlta) || !apiKeyNueva.trim()}
+                disabled={
+                  Boolean(procesandoAlta) ||
+                  (!apiKeyNueva.trim() && definicionProveedorNuevo?.requiereApiKey !== false) ||
+                  hayDesajusteSinConfirmar
+                }
                 onClick={ejecutarValidacionPrevia}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-300 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-50"
               >
@@ -1061,8 +1604,22 @@ export function PanelIntegracionesIa() {
                   : 'border-red-200 bg-red-50 text-red-800'
                   }`}
               >
-                <strong>{validacionPrevia.valido ? 'Validada:' : 'Observación:'}</strong>{' '}
-                {validacionPrevia.mensaje} — <em>{validacionPrevia.notaSaldoExterno}</em>
+                <div className="flex flex-wrap items-center gap-2">
+                  <strong>{validacionPrevia.valido ? 'Validada:' : 'Error clasificado:'}</strong>
+                  {!validacionPrevia.valido && (
+                    <span className="rounded bg-red-100 px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase text-red-800">
+                      {validacionPrevia.codigoError || validacionPrevia.clasificacionValidacion}
+                    </span>
+                  )}
+                  {validacionPrevia.estadoCatalogo === 'vacio_remoto' && (
+                    <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
+                      Catálogo remoto vacío (0 modelos)
+                    </span>
+                  )}
+                </div>
+                <div className="mt-1">
+                  {validacionPrevia.mensaje} — <em>{validacionPrevia.notaSaldoExterno}</em>
+                </div>
               </div>
             )}
 
@@ -1175,7 +1732,7 @@ export function PanelIntegracionesIa() {
               <button
                 type="submit"
                 data-testid="btn-v9-registrar-credencial"
-                disabled={Boolean(procesandoAlta)}
+                disabled={Boolean(procesandoAlta) || hayDesajusteSinConfirmar}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
               >
                 <Save className="h-3.5 w-3.5" />
@@ -1499,6 +2056,64 @@ export function PanelIntegracionesIa() {
       {/* ===================================================================== */}
       {pestanaActiva === 'modelos' && (
         <div className="space-y-4">
+          {credenciales.length > 0 && (
+            <form
+              onSubmit={registrarModeloManual}
+              data-testid="form-registrar-modelo-manual"
+              className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
+            >
+              <h3 className="text-xs font-bold text-slate-900">
+                Registrar Modelo Personalizado / Manual (para pasarelas custom o catálogos sin /models)
+              </h3>
+              <div className="mt-2.5 grid grid-cols-1 gap-3 md:grid-cols-12">
+                <div className="md:col-span-4">
+                  <select
+                    data-testid="select-credencial-modelo-manual"
+                    value={credencialParaManualId}
+                    onChange={(e) => setCredencialParaManualId(e.target.value)}
+                    className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
+                  >
+                    {credenciales.map((cr) => (
+                      <option key={cr.id} value={cr.id}>
+                        #{cr.prioridad} · {cr.alias} ({cr.nombreProveedor})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="md:col-span-3">
+                  <input
+                    type="text"
+                    data-testid="input-modelo-manual-id"
+                    value={modeloManualId}
+                    onChange={(e) => setModeloManualId(e.target.value)}
+                    placeholder="ID exacto (ej. sonar-pro o mi-llama-3)"
+                    className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 font-mono text-xs"
+                  />
+                </div>
+                <div className="md:col-span-3">
+                  <input
+                    type="text"
+                    data-testid="input-modelo-manual-nombre"
+                    value={modeloManualNombre}
+                    onChange={(e) => setModeloManualNombre(e.target.value)}
+                    placeholder="Nombre visible (opcional)"
+                    className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
+                  />
+                </div>
+                <div className="md:col-span-2">
+                  <button
+                    type="submit"
+                    data-testid="btn-agregar-modelo-manual"
+                    disabled={guardandoModeloManual || !modeloManualId.trim()}
+                    className="w-full rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+                  >
+                    {guardandoModeloManual ? 'Guardando...' : '+ Añadir modelo'}
+                  </button>
+                </div>
+              </div>
+            </form>
+          )}
+
           {credenciales.length === 0 ? (
             <div className="rounded-xl border border-slate-200 bg-white p-6 text-center text-sm text-slate-600">
               Registre al menos una credencial en «Proveedores y API Keys» para gestionar modelos principales y alternos.
@@ -1518,7 +2133,12 @@ export function PanelIntegracionesIa() {
                       </h3>
                       <p className="text-xs text-slate-500">
                         Credencial {c.mascaraVisible} · {disponibles.length} modelo(s) en catálogo
+                        {c.estadoCatalogo === 'vacio_remoto' ? ' · Catálogo remoto vacío' : ''}
+                        {c.estadoCatalogo === 'no_soportado_manual' ? ' · Catálogo manual/conocido' : ''}
                       </p>
+                      {c.notaCatalogo && (
+                        <p className="mt-0.5 text-[11px] text-amber-700">{c.notaCatalogo}</p>
+                      )}
                     </div>
                     <button
                       type="button"
@@ -1593,7 +2213,8 @@ export function PanelIntegracionesIa() {
                       <table className="w-full border-collapse text-left text-[11px]">
                         <thead>
                           <tr className="border-b border-slate-200 text-slate-500">
-                            <th className="py-1.5 pr-3">ID Modelo</th>
+                            <th className="py-1.5 pr-3">ID Modelo / Origen</th>
+                            <th className="py-1.5 pr-3">Desarrollador</th>
                             <th className="py-1.5 pr-3">Capacidades</th>
                             <th className="py-1.5 pr-3">Contexto</th>
                             <th className="py-1.5">Vigencia</th>
@@ -1603,7 +2224,15 @@ export function PanelIntegracionesIa() {
                           {disponibles.map((m) => (
                             <tr key={m.id} className="border-b border-slate-100 last:border-0">
                               <td className="py-1.5 pr-3 font-mono font-semibold text-slate-800">
-                                {m.id}
+                                <div>{m.id}</div>
+                                {m.esManual && (
+                                  <span className="rounded bg-amber-50 px-1 py-0.5 text-[10px] font-sans text-amber-700">
+                                    Manual
+                                  </span>
+                                )}
+                              </td>
+                              <td className="py-1.5 pr-3 text-slate-600">
+                                {m.desarrollador || c.nombreProveedor}
                               </td>
                               <td className="py-1.5 pr-3 space-x-1">
                                 {m.soportaTexto !== false && (
