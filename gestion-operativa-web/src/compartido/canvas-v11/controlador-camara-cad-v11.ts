@@ -53,6 +53,8 @@ export class ControladorCamaraCadV11 {
   private anclaActiva: AnclaZoomCamara | null = null;
   private rafId: number | null = null;
   private timerFinGesto: ReturnType<typeof setTimeout> | null = null;
+  private ultimoAplicadoMs = 0;
+  private readonly ventanaIdleGestoMs = 200;
   private ultimoError: ErrorAnclajePx = {
     dx: 0,
     dy: 0,
@@ -66,6 +68,16 @@ export class ControladorCamaraCadV11 {
     const clamped = this.limitarZoom(zoomInicial);
     this.zoomActual = clamped;
     this.zoomObjetivo = clamped;
+  }
+
+  private programarFinGesto() {
+    if (this.timerFinGesto) clearTimeout(this.timerFinGesto);
+    this.timerFinGesto = setTimeout(() => {
+      if (this.rafId === null) {
+        this.anclaActiva = null;
+      }
+      this.timerFinGesto = null;
+    }, this.ventanaIdleGestoMs);
   }
 
   actualizarConfig(parcial: Partial<ConfigControladorCamara>) {
@@ -116,9 +128,10 @@ export class ControladorCamaraCadV11 {
 
     const ahora = typeof performance !== 'undefined' ? performance.now() : Date.now();
     const { padPx, cols, rows } = this.config;
+    const refActividadMs = this.anclaActiva ? Math.max(this.anclaActiva.timestampMs, this.ultimoAplicadoMs) : 0;
 
-    // Si no hay un rAF pendiente ni gesto reciente (>1.5s), partir exactamente del estado actual React
-    if (this.rafId === null && (!this.anclaActiva || ahora - this.anclaActiva.timestampMs > 1500)) {
+    // Si no hay un rAF pendiente ni gesto reciente (>200ms post-layout), partir exactamente del estado actual React
+    if (this.rafId === null && (!this.anclaActiva || ahora - refActividadMs > this.ventanaIdleGestoMs)) {
       this.zoomObjetivo = this.limitarZoom(zoomEstadoActual);
     }
 
@@ -126,7 +139,7 @@ export class ControladorCamaraCadV11 {
       !this.anclaActiva ||
       Math.hypot(e.clientX - this.anclaActiva.clientX, e.clientY - this.anclaActiva.clientY) > 1.0;
 
-    if (!this.anclaActiva || cursorMovido || ahora - this.anclaActiva.timestampMs > 1500) {
+    if (!this.anclaActiva || cursorMovido || (this.rafId === null && ahora - refActividadMs > this.ventanaIdleGestoMs)) {
       const rect = canvas.getBoundingClientRect();
       const cellSizeRealX =
         cols > 0 && rect.width > padPx * 2
@@ -158,10 +171,7 @@ export class ControladorCamaraCadV11 {
     const siguienteObjetivo = this.limitarZoom(this.zoomObjetivo * factor);
     this.zoomObjetivo = siguienteObjetivo;
 
-    if (this.timerFinGesto) clearTimeout(this.timerFinGesto);
-    this.timerFinGesto = setTimeout(() => {
-      this.anclaActiva = null;
-    }, 1550);
+    this.programarFinGesto();
 
     if (this.rafId === null && typeof window !== 'undefined') {
       this.rafId = requestAnimationFrame(() => {
@@ -210,9 +220,8 @@ export class ControladorCamaraCadV11 {
       const clampedX = targetX <= 0.01 || targetX >= maxScrollX - 0.01 || maxScrollX <= 0;
       const clampedY = targetY <= 0.01 || targetY >= maxScrollY - 0.01 || maxScrollY <= 0;
 
-      const dpr = typeof window !== 'undefined' && window.devicePixelRatio > 0 ? window.devicePixelRatio : 1;
-      const scrollObjetivoX = Math.round(Math.max(0, Math.min(maxScrollX, targetX)) * dpr) / dpr;
-      const scrollObjetivoY = Math.round(Math.max(0, Math.min(maxScrollY, targetY)) * dpr) / dpr;
+      const scrollObjetivoX = Math.round(Math.max(0, Math.min(maxScrollX, targetX)));
+      const scrollObjetivoY = Math.round(Math.max(0, Math.min(maxScrollY, targetY)));
 
       scrollEl.scrollLeft = scrollObjetivoX;
       scrollEl.scrollTop = scrollObjetivoY;
@@ -259,6 +268,12 @@ export class ControladorCamaraCadV11 {
     }
 
     this.ultimoError = res;
+    const ahoraPost = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    this.ultimoAplicadoMs = ahoraPost;
+    if (this.anclaActiva) {
+      this.anclaActiva.timestampMs = ahoraPost;
+      this.programarFinGesto();
+    }
     return res;
   }
 
