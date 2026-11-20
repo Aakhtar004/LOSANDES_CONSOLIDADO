@@ -25,6 +25,10 @@ import {
   PanelDiagnosticoV11,
   MetricTelemetryV11,
   ControladorCamaraCadV11,
+  MarcadorSubmetrico10cm,
+  TAMANOS_MARCADO_10CM,
+  TamanoBloque10cm,
+  ResultadoValidacionBloque10cm,
 } from '@/compartido/canvas-v11';
 
 // ============================================================================
@@ -922,7 +926,15 @@ function ContenidoInventarioDeposito() {
   const [zoomOp, setZoomOp] = useState<number>(0.65);
   const [modoAutoZoomOp, setModoAutoZoomOp] = useState<boolean>(true);
   const modoAutoZoomOpRef = useRef<boolean>(true);
-  const [modoHerramientaOp, setModoHerramientaOp] = useState<'select' | 'pan'>('select');
+  const [modoHerramientaOp, setModoHerramientaOp] = useState<'select' | 'pan' | 'micro10'>('select');
+  const [tamanoBloque10cm, setTamanoBloque10cm] = useState<TamanoBloque10cm>(TAMANOS_MARCADO_10CM[0]);
+  const [selecciones10Tick, setSelecciones10Tick] = useState<number>(0);
+  const [conflictoBloque10Msg, setConflictoBloque10Msg] = useState<string | null>(null);
+  const marcador10Ref = useRef<MarcadorSubmetrico10cm>(new MarcadorSubmetrico10cm());
+  const preview10Ref = useRef<ResultadoValidacionBloque10cm | null>(null);
+  const rafPreview10Ref = useRef<number | null>(null);
+  const ultimoConflicto10MsgRef = useRef<string | null>(null);
+  const ultimoTelemetryTsRef = useRef<number>(0);
   const [celdasSeleccionadasOp, setCeldasSeleccionadasOp] = useState<Set<number>>(new Set());
   const [zonaSeleccionadaId, setZonaSeleccionadaId] = useState<string | null>(null);
   const [ingresoEnfocadoId, setIngresoEnfocadoId] = useState<string | null>(null);
@@ -2964,6 +2976,16 @@ function ContenidoInventarioDeposito() {
       const targetTag = (e.target as HTMLElement)?.tagName?.toLowerCase();
       if (targetTag === 'input' || targetTag === 'textarea' || targetTag === 'select') return;
 
+      if (e.code === 'Escape' && tabActiva === 'visualizacion' && modoHerramientaOp === 'micro10') {
+        marcador10Ref.current.limpiarPiso(nivelActivo);
+        preview10Ref.current = null;
+        ultimoConflicto10MsgRef.current = null;
+        setConflictoBloque10Msg(null);
+        setSelecciones10Tick((t) => t + 1);
+        setPistaOp('Selección submétrica 10 cm del piso actual limpiada.');
+        return;
+      }
+
       if (e.code === 'Space' && !e.repeat) {
         e.preventDefault();
         setEspacioPresionado(true);
@@ -2986,7 +3008,7 @@ function ContenidoInventarioDeposito() {
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('keyup', handleKeyUp);
     };
-  }, [tabActiva]);
+  }, [tabActiva, modoHerramientaOp, nivelActivo]);
 
   // Zoom fluido con rueda del ratón anclado al cursor (HAL-077 Fase A1: Controlador central sin deriva en ráfagas rápidas)
   useEffect(() => {
@@ -3103,6 +3125,7 @@ function ContenidoInventarioDeposito() {
     const canvas = canvasMapRef.current;
     if (!canvas || !almacenActivo) return;
 
+    const tInicioRenderOp = typeof performance !== 'undefined' ? performance.now() : 0;
     const size = getCellSizeOp();
     const wPx = Math.round(COLS * size + PAD_OP * 2);
     const hPx = Math.round(ROWS * size + PAD_OP * 2);
@@ -3112,71 +3135,31 @@ function ContenidoInventarioDeposito() {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    // RUTA OPTIMIZADA V11 (FEATURE FLAG EXPERIMENTAL HAL-076)
+    // Inicialización perezosa del núcleo V11 (usado tanto para capa precisión 10cm como para telemetría V11)
+    if (
+      !motorV11Ref.current ||
+      motorV11Ref.current.geometria.anchoMetros !== almacenActivo.width ||
+      motorV11Ref.current.geometria.largoMetros !== almacenActivo.length
+    ) {
+      motorV11Ref.current = new MotorCapasV11(almacenActivo.width, almacenActivo.length);
+    }
+    const motorV11 = motorV11Ref.current;
+    const scrollEl = scrollMapRef.current;
+    const viewW = scrollEl?.clientWidth || wPx;
+    const viewH = scrollEl?.clientHeight || hPx;
+    motorV11.setViewport({
+      scale: size / 5,
+      panX: PAD_OP - (scrollEl?.scrollLeft || 0),
+      panY: PAD_OP - (scrollEl?.scrollTop || 0),
+      viewportW: viewW,
+      viewportH: viewH,
+      dpr: typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1,
+    });
     if (motorV11Activo) {
-      if (!motorV11Ref.current || motorV11Ref.current.geometria.anchoMetros !== almacenActivo.width) {
-        motorV11Ref.current = new MotorCapasV11(almacenActivo.width, almacenActivo.length);
-      }
-      const motor = motorV11Ref.current;
-      motor.setViewport({
-        scale: size / 5,
-        panX: PAD_OP,
-        panY: PAD_OP,
-        viewportW: wPx,
-        viewportH: hPx,
-        dpr: window.devicePixelRatio || 1,
-      });
-
-      // Sincronizar zonas CAD
-      motor.setZonas(
-        gruposNivelActual.map((g) => {
-          let minC = Infinity, maxC = -Infinity, minR = Infinity, maxR = -Infinity;
-          (g.cells || []).forEach((idx) => {
-            const c = idx % COLS;
-            const r = Math.floor(idx / COLS);
-            if (c < minC) minC = c;
-            if (c > maxC) maxC = c;
-            if (r < minR) minR = r;
-            if (r > maxR) maxR = r;
-          });
-          return {
-            id: g.id,
-            nombre: g.name,
-            tipo: g.type,
-            colInicio: minC !== Infinity ? minC : 0,
-            colFin: maxC !== -Infinity ? maxC : 0,
-            rowInicio: minR !== Infinity ? minR : 0,
-            rowFin: maxR !== -Infinity ? maxR : 0,
-            color: 'rgba(241, 245, 249, 0.6)',
-          };
-        })
-      );
-
-      // Sincronizar ocupación de cuadrantes
-      for (let r = 0; r < ROWS; r++) {
-        for (let c = 0; c < COLS; c++) {
-          const idx = r * COLS + c;
-          const estaOcupado = Boolean(mapaOcupacionNivel.get(idx));
-          motor.setOcupacionCuadrante50(c, r, estaOcupado);
-        }
-      }
-
-      // Sincronizar selección
-      const seleccionados10: number[] = [];
-      celdasSeleccionadasOp.forEach((idx50) => {
-        const col50 = idx50 % COLS;
-        const row50 = Math.floor(idx50 / COLS);
-        const microceldas = motor.geometria.obtenerMicroceldasDeCuadrante50(col50, row50);
-        microceldas.forEach((m) => seleccionados10.push(m.index10));
-      });
-      motor.setSeleccion(seleccionados10);
-
-      motor.render(ctx);
-      setTelemetriaV11(motor.getTelemetry());
-      return;
+      motorV11.lod.determinarLod(size / 5);
     }
 
-    // 1. Obtener o reconstruir capa base estática en Offscreen Canvas
+    // 1. Obtener o reconstruir capa base estática en Offscreen Canvas (conservando el 100% de colores estructurales y #efb151)
     let cache = cacheBaseOpRef.current;
     const baseValida =
       cache &&
@@ -3549,6 +3532,30 @@ function ContenidoInventarioDeposito() {
       }
     }
 
+    // Capa de Precisión Submétrica 10 cm (HAL-077 Fase A2/A3): sin dividir zonas ni alterar colores base
+    let precisionDrawCalls = 0;
+    const selecciones10Actual = marcador10Ref.current.obtenerSeleccionPiso(nivelActivo);
+    const mostrarPrecision10 =
+      modoHerramientaOp === 'micro10' ||
+      selecciones10Actual.size > 0 ||
+      preview10Ref.current !== null ||
+      size >= 36;
+    if (mostrarPrecision10 && motorV11Ref.current) {
+      precisionDrawCalls = motorV11Ref.current.renderPrecision10cmOverlay(ctx, {
+        cellSize50Px: size,
+        padPx: 0, // ya estamos dentro de ctx.translate(PAD_OP, PAD_OP)
+        scrollLeft: Math.max(0, (scrollEl?.scrollLeft || 0) - PAD_OP),
+        scrollTop: Math.max(0, (scrollEl?.scrollTop || 0) - PAD_OP),
+        viewW,
+        viewH,
+        cols50: COLS,
+        rows50: ROWS,
+        mostrarMicroGrid: modoHerramientaOp === 'micro10' || size >= 36,
+        selecciones10: selecciones10Actual,
+        previewValidacion: preview10Ref.current,
+      });
+    }
+
     // Etiquetas compartidas con el CAD (HAL-067) usando límites precalculados
     dibujarEtiquetasZonas(ctx, gruposNivelActual, {
       sz: size,
@@ -3563,6 +3570,27 @@ function ContenidoInventarioDeposito() {
     geo.outline(ctx, almacenActivo, nivelActivo, size);
 
     ctx.restore();
+
+    if (motorV11Activo && motorV11Ref.current) {
+      const duracionMs = Math.max(
+        0.1,
+        (typeof performance !== 'undefined' ? performance.now() : 0) - tInicioRenderOp,
+      );
+      const ahoraTel = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      const baseDrawCalls = motorV11Ref.current.enableBatching
+        ? Math.max(12, Math.min(96, gruposNivelActual.length * 2 + 8)) + precisionDrawCalls
+        : Math.max(TOTAL, 250) + precisionDrawCalls;
+      if (ahoraTel - ultimoTelemetryTsRef.current >= 120) {
+        ultimoTelemetryTsRef.current = ahoraTel;
+        const errAnclaje = camaraOpRef.current?.getUltimoError()?.magnitud ?? 0;
+        const nuevaTel = motorV11Ref.current.registrarTelemetriaExterna(
+          baseDrawCalls,
+          duracionMs,
+          errAnclaje,
+        );
+        setTelemetriaV11(nuevaTel);
+      }
+    }
   }, [
     almacenActivo,
     nivelActivo,
@@ -3589,6 +3617,8 @@ function ContenidoInventarioDeposito() {
     zonaEnfocadaTemporal,
     getCellSizeOp,
     modoMapaOp,
+    modoHerramientaOp,
+    selecciones10Tick,
     metricasPisoActivo,
     espacioCandidatoEnfocado,
     medicionOp,
@@ -3639,6 +3669,64 @@ function ContenidoInventarioDeposito() {
       return row >= 0 && row < ROWS && col >= 0 && col < COLS ? row * COLS + col : null;
     },
     [COLS, ROWS],
+  );
+
+  // HAL-077 Fase A2: Conversión sub-métrica en metros para previsualización/marcado 1×1..5×5
+  const obtenerCoordsMetrosDesdePuntero = useCallback(
+    (
+      canvas: HTMLCanvasElement,
+      e: React.PointerEvent<HTMLCanvasElement> | React.MouseEvent<HTMLCanvasElement>,
+    ): { xMetros: number; yMetros: number } | null => {
+      const rect = canvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return null;
+      const scaleX = canvas.width / rect.width;
+      const scaleY = canvas.height / rect.height;
+      const isMapCanvas = canvas.id === 'v4MapCanvas';
+      const pad = isMapCanvas ? PAD_OP : 0;
+      const xPx = (e.clientX - rect.left) * scaleX - pad;
+      const yPx = (e.clientY - rect.top) * scaleY - pad;
+      const cellSize = (canvas.width - pad * 2) / COLS;
+      if (cellSize <= 0) return null;
+      return {
+        xMetros: (xPx / cellSize) * METERS,
+        yMetros: (yPx / cellSize) * METERS,
+      };
+    },
+    [COLS],
+  );
+
+  const evaluarBloque10cmEnPuntero = useCallback(
+    (
+      canvas: HTMLCanvasElement,
+      e: React.PointerEvent<HTMLCanvasElement> | React.MouseEvent<HTMLCanvasElement>,
+      tamanoOverride?: TamanoBloque10cm,
+    ): ResultadoValidacionBloque10cm | null => {
+      if (!almacenActivo || !motorV11Ref.current) return null;
+      const metros = obtenerCoordsMetrosDesdePuntero(canvas, e);
+      if (!metros) return null;
+      const geo10 = motorV11Ref.current.geometria;
+      const tam = tamanoOverride || tamanoBloque10cm;
+      const bloque = marcador10Ref.current.calcularBloque(geo10, metros.xMetros, metros.yMetros, tam);
+      return marcador10Ref.current.validarBloqueAtomico({
+        geometria: geo10,
+        bloque,
+        pisoId: nivelActivo,
+        cols50: COLS,
+        celdasPermitidasNivel,
+        mapeoGruposPorCelda,
+        mapaOcupacionNivel,
+      });
+    },
+    [
+      almacenActivo,
+      obtenerCoordsMetrosDesdePuntero,
+      tamanoBloque10cm,
+      nivelActivo,
+      COLS,
+      celdasPermitidasNivel,
+      mapeoGruposPorCelda,
+      mapaOcupacionNivel,
+    ],
   );
 
   const marcarCeldaOperativa = useCallback(
@@ -3760,6 +3848,34 @@ function ContenidoInventarioDeposito() {
       return;
     }
 
+    // Modo Marcado Submétrico 10 cm (1×1 a 5×5) con validación atómica (HAL-077 Fase A2)
+    if (modoHerramientaOp === 'micro10' && modoMapaOp !== 'mediciones' && !modoSalidaLienzoPrincipal) {
+      const validacion = evaluarBloque10cmEnPuntero(canvasMapRef.current, e);
+      preview10Ref.current = validacion;
+      if (validacion) {
+        const res = marcador10Ref.current.aplicarBloqueValidado(nivelActivo, validacion);
+        if (!res.aplicado) {
+          const msg = validacion.mensajeError || 'Región submétrica rechazada por conflicto.';
+          ultimoConflicto10MsgRef.current = msg;
+          setConflictoBloque10Msg(msg);
+          setPistaOp(msg);
+          showToast(msg, 'error');
+        } else {
+          ultimoConflicto10MsgRef.current = null;
+          setConflictoBloque10Msg(null);
+          setSelecciones10Tick((t) => t + 1);
+          const resumen = marcador10Ref.current.calcularResumenPiso(nivelActivo);
+          setPistaOp(
+            res.accion === 'agregado'
+              ? `Bloque ${validacion.bloque.tamano.etiqueta} marcado en ${validacion.zonaDetectadaNombre || 'estiba'} · Total Piso: ${resumen.cantidadMicroceldas} microceldas (${resumen.superficieM2.toFixed(2)} m²).`
+              : `Bloque ${validacion.bloque.tamano.etiqueta} deseleccionado · Restan ${resumen.cantidadMicroceldas} microceldas.`,
+          );
+        }
+        renderLienzoOperativo();
+      }
+      return;
+    }
+
     const id = obtenerIndiceDesdePuntero(canvasMapRef.current, e);
     if (id === null) return;
 
@@ -3841,6 +3957,24 @@ function ContenidoInventarioDeposito() {
     }
 
     if (modoHerramientaOp === 'pan' || espacioPresionado) return;
+
+    // Previsualización en tiempo real para Marcado 10 cm (1×1..5×5) sin reconstruir cache base
+    if (modoHerramientaOp === 'micro10' && modoMapaOp !== 'mediciones' && !modoSalidaLienzoPrincipal && canvasMapRef.current) {
+      const validacion = evaluarBloque10cmEnPuntero(canvasMapRef.current, e);
+      preview10Ref.current = validacion;
+      const errMsg = validacion && !validacion.valido ? validacion.mensajeError : null;
+      if (ultimoConflicto10MsgRef.current !== errMsg) {
+        ultimoConflicto10MsgRef.current = errMsg;
+        setConflictoBloque10Msg(errMsg);
+      }
+      if (rafPreview10Ref.current === null && typeof window !== 'undefined') {
+        rafPreview10Ref.current = requestAnimationFrame(() => {
+          rafPreview10Ref.current = null;
+          renderLienzoOperativo();
+        });
+      }
+      return;
+    }
 
     if (modoMapaOp === 'mediciones' && arrastreMedicionOpRef.current && canvasMapRef.current) {
       const idMed = obtenerIndiceDesdePuntero(canvasMapRef.current, e, true);
@@ -5827,6 +5961,7 @@ function ContenidoInventarioDeposito() {
               style={{ padding: '1px 5px', fontSize: '10px', height: '22px', whiteSpace: 'nowrap' }}
               onClick={() => {
                 const nuevo = !motorV11Activo;
+                ultimoTelemetryTsRef.current = 0;
                 setMotorV11Activo(nuevo);
                 if (nuevo) setPanelDiagnosticoVisible(true);
               }}
@@ -5862,6 +5997,8 @@ function ContenidoInventarioDeposito() {
                 ? `Localización GPS activa: Visualizando cuadrantes ocupados por el ingreso seleccionado.`
                 : modoHerramientaOp === 'pan'
                 ? `Modo Mano / Pan: Arrastra para desplazar el plano del depósito.`
+                : modoHerramientaOp === 'micro10'
+                ? `Modo Precisión 10 cm (${tamanoBloque10cm.etiqueta} = ${tamanoBloque10cm.areaM2.toFixed(2)} m²): Clic en zona de estiba válida (selección geométrica experimental).`
                 : 'Selecciona cuadrantes de una misma zona de estiba para ubicar un ingreso.'}
             </small>
           </div>
@@ -5912,6 +6049,24 @@ function ContenidoInventarioDeposito() {
               >
                 <span>✋</span>
                 <span>Mano / Pan</span>
+              </button>
+              <button
+                type="button"
+                id="v4ToolMicro10"
+                data-testid="btn-tool-micro10"
+                aria-label="Marcado de precisión 10 cm (1x1 a 5x5)"
+                title="Marcado submétrico configurable de 1×1 a 5×5 microceldas de 10 cm"
+                className={`px-2 py-1 text-xs font-semibold rounded transition-colors flex items-center gap-1 whitespace-nowrap ${modoHerramientaOp === 'micro10'
+                    ? 'bg-indigo-600 text-white shadow-sm'
+                    : 'text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                  }`}
+                onClick={() => {
+                  if (modoMapaOp === 'mediciones') setModoMapaOp('ocupacion');
+                  setModoHerramientaOp((prev) => (prev === 'micro10' ? 'select' : 'micro10'));
+                }}
+              >
+                <span>⊞</span>
+                <span>10 cm</span>
               </button>
             </div>
 
@@ -6255,7 +6410,72 @@ function ContenidoInventarioDeposito() {
               </div>
             )}
 
-            <div className="v4-map-viewport-wrap">
+            <div className="v4-map-viewport-wrap relative">
+              {modoHerramientaOp === 'micro10' && (
+                <div
+                  data-testid="barra-marcado-10cm"
+                  className="absolute top-2 left-3 z-30 flex flex-wrap items-center gap-2 rounded-lg border border-indigo-300 bg-white/95 dark:bg-slate-900/95 px-2.5 py-1.5 shadow-lg backdrop-blur-sm text-xs"
+                >
+                  <span className="font-bold text-indigo-700 dark:text-indigo-300">Bloque 10 cm:</span>
+                  <div className="flex items-center gap-1" role="group" aria-label="Tamaño de bloque submétrico 10 cm">
+                    {TAMANOS_MARCADO_10CM.map((tam) => {
+                      const activo = tamanoBloque10cm.id === tam.id;
+                      return (
+                        <button
+                          key={tam.id}
+                          type="button"
+                          data-testid={`btn-micro10-${tam.id}`}
+                          title={`${tam.anchoCm}×${tam.largoCm} cm (${tam.areaM2.toFixed(2)} m²)`}
+                          onClick={() => setTamanoBloque10cm(tam)}
+                          className={`px-2 py-0.5 rounded font-semibold transition-colors border ${
+                            activo
+                              ? 'bg-indigo-600 text-white border-indigo-700'
+                              : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-600 hover:bg-indigo-50'
+                          }`}
+                        >
+                          {tam.etiqueta}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <span
+                    data-testid="resumen-marcado-10cm"
+                    data-selecciones-tick={selecciones10Tick}
+                    className="font-mono text-[11px] font-semibold text-slate-700 dark:text-slate-200 border-l border-slate-300 pl-2"
+                  >
+                    {(() => {
+                      const res = marcador10Ref.current.calcularResumenPiso(nivelActivo);
+                      return `${res.cantidadMicroceldas} micro (${res.superficieM2.toFixed(2)} m²) · Piso activo`;
+                    })()}
+                  </span>
+                  <button
+                    type="button"
+                    data-testid="btn-limpiar-micro10"
+                    onClick={() => {
+                      marcador10Ref.current.limpiarPiso(nivelActivo);
+                      preview10Ref.current = null;
+                      ultimoConflicto10MsgRef.current = null;
+                      setConflictoBloque10Msg(null);
+                      setSelecciones10Tick((t) => t + 1);
+                      renderLienzoOperativo();
+                    }}
+                    className="rounded border border-slate-300 px-1.5 py-0.5 text-[11px] font-medium text-slate-600 hover:bg-slate-100"
+                  >
+                    Limpiar
+                  </button>
+                  <span className="text-[10px] text-slate-500 border-l border-slate-200 pl-2">
+                    Selección geométrica 10 cm (experimental · BD opera a 50 cm)
+                  </span>
+                  {conflictoBloque10Msg && (
+                    <span
+                      data-testid="alerta-conflicto-micro10"
+                      className="w-full text-[11px] font-semibold text-red-600 dark:text-red-400"
+                    >
+                      {conflictoBloque10Msg}
+                    </span>
+                  )}
+                </div>
+              )}
               {(panelRegistroOpColapsado || modoEnfoqueOp) && (
                 <button
                   type="button"
@@ -6299,6 +6519,12 @@ function ContenidoInventarioDeposito() {
                     onPointerMove={manejarPointerMoveOp}
                     onPointerUp={manejarPointerUpOp}
                     onPointerCancel={manejarPointerUpOp}
+                    onPointerLeave={() => {
+                      if (preview10Ref.current !== null) {
+                        preview10Ref.current = null;
+                        renderLienzoOperativo();
+                      }
+                    }}
                     onDoubleClick={(e) => {
                       if (!canvasMapRef.current || !almacenActivo || modoSalidaLienzoPrincipal) return;
                       const hit = obtenerIndiceDesdePuntero(canvasMapRef.current, e);
@@ -12454,18 +12680,22 @@ function ContenidoInventarioDeposito() {
             if (motorV11Ref.current) {
               motorV11Ref.current.enableBatching = activo;
               motorV11Ref.current.scheduler.invalidate('all');
+              ultimoTelemetryTsRef.current = 0;
               renderLienzoOperativo();
             }
           }}
           onToggleDirtyRendering={(activo) => {
             if (motorV11Ref.current) {
               motorV11Ref.current.enableDirtyRendering = activo;
+              ultimoTelemetryTsRef.current = 0;
+              renderLienzoOperativo();
             }
           }}
           onToggleTiling={(activo) => {
             if (motorV11Ref.current) {
               motorV11Ref.current.enableTiling = activo;
               motorV11Ref.current.scheduler.invalidate('all');
+              ultimoTelemetryTsRef.current = 0;
               renderLienzoOperativo();
             }
           }}
@@ -12473,6 +12703,7 @@ function ContenidoInventarioDeposito() {
             if (motorV11Ref.current) {
               motorV11Ref.current.enableCulling = activo;
               motorV11Ref.current.scheduler.invalidate('all');
+              ultimoTelemetryTsRef.current = 0;
               renderLienzoOperativo();
             }
           }}

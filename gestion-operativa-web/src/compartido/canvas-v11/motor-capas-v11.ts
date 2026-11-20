@@ -9,6 +9,7 @@ import { CanvasRenderScheduler } from './canvas-render-scheduler';
 import { BatchingOcupacionesV11, ESTADO_CELDA, InstruccionDibujoRect } from './batching-ocupaciones-v11';
 import { SpatialTileManager } from './spatial-tile-manager';
 import { LodAdaptativoV11, LodConfig } from './lod-adaptativo-v11';
+import { ResultadoValidacionBloque10cm } from './marcador-submetrico-10cm';
 
 export interface ZonaCadRender {
   id: string;
@@ -19,6 +20,7 @@ export interface ZonaCadRender {
   rowInicio: number;
   rowFin: number;
   color: string;
+  strokeColor?: string;
 }
 
 export interface MetricTelemetryV11 {
@@ -34,6 +36,7 @@ export interface MetricTelemetryV11 {
   batchingActivo: boolean;
   dirtyRenderingActivo: boolean;
   tilingActivo: boolean;
+  errorAnclajePx?: number;
 }
 
 export class MotorCapasV11 {
@@ -141,10 +144,10 @@ export class MotorCapasV11 {
       const zW = (z.colFin - z.colInicio + 1) * 5 * (scale * 1);
       const zH = (z.rowFin - z.rowInicio + 1) * 5 * (scale * 1);
 
-      ctx.fillStyle = z.color || 'rgba(241, 245, 249, 0.6)';
+      ctx.fillStyle = z.color || '#dbe7ff';
       ctx.fillRect(zX, zY, zW, zH);
-      ctx.strokeStyle = 'rgba(148, 163, 184, 0.8)';
-      ctx.lineWidth = 1;
+      ctx.strokeStyle = z.strokeColor || '#2b68eb';
+      ctx.lineWidth = 1.5;
       ctx.strokeRect(zX, zY, zW, zH);
       drawCalls += 2;
     }
@@ -228,6 +231,170 @@ export class MotorCapasV11 {
     const tEnd = performance.now();
     this.lastRenderDurationMs = tEnd - tStart;
     this.lastDrawCalls = drawCalls;
+  }
+
+  /**
+   * HAL-077 (Fase A2/A3): Renderiza la capa de precisión de 10 cm (redecilla punteada al viewport,
+   * selecciones submétricas confirmadas y vista previa atómica del bloque 1×1..5×5) sin alterar colores estructurales.
+   */
+  renderPrecision10cmOverlay(
+    ctx: CanvasRenderingContext2D,
+    params: {
+      cellSize50Px: number;
+      padPx: number;
+      scrollLeft: number;
+      scrollTop: number;
+      viewW: number;
+      viewH: number;
+      cols50: number;
+      rows50: number;
+      mostrarMicroGrid: boolean;
+      selecciones10: Set<number>;
+      previewValidacion: ResultadoValidacionBloque10cm | null;
+    },
+  ): number {
+    let calls = 0;
+    const microPx = params.cellSize50Px / 5;
+    if (microPx <= 0.5) return calls;
+
+    const cols10 = params.cols50 * 5;
+    const rows10 = params.rows50 * 5;
+
+    // Viewport culling estricto en microceldas visibles
+    const minC10 = Math.max(0, Math.floor((params.scrollLeft - params.padPx) / microPx) - 1);
+    const maxC10 = Math.min(cols10 - 1, Math.ceil((params.scrollLeft + params.viewW - params.padPx) / microPx) + 1);
+    const minR10 = Math.max(0, Math.floor((params.scrollTop - params.padPx) / microPx) - 1);
+    const maxR10 = Math.min(rows10 - 1, Math.ceil((params.scrollTop + params.viewH - params.padPx) / microPx) + 1);
+
+    // 1. Subcuadrícula punteada de 10 cm cuando el zoom o herramienta lo ameritan (toda en 1 draw call)
+    if (params.mostrarMicroGrid && microPx >= 4.5 && maxC10 >= minC10 && maxR10 >= minR10) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(59, 130, 246, 0.24)';
+      ctx.lineWidth = 0.6;
+      ctx.setLineDash([2, 2]);
+      ctx.beginPath();
+      const xStart = minC10 * microPx;
+      const xEnd = (maxC10 + 1) * microPx;
+      const yStart = minR10 * microPx;
+      const yEnd = (maxR10 + 1) * microPx;
+      for (let c = minC10; c <= maxC10 + 1; c++) {
+        if (c % 5 === 0) continue; // ya la traza la rejilla estructural de 50 cm
+        const gx = c * microPx;
+        ctx.moveTo(gx, yStart);
+        ctx.lineTo(gx, yEnd);
+      }
+      for (let r = minR10; r <= maxR10 + 1; r++) {
+        if (r % 5 === 0) continue;
+        const gy = r * microPx;
+        ctx.moveTo(xStart, gy);
+        ctx.lineTo(xEnd, gy);
+      }
+      ctx.stroke();
+      ctx.restore();
+      calls++;
+    }
+
+    // 2. Microceldas confirmadas del piso activo
+    if (params.selecciones10.size > 0) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(37, 99, 235, 0.42)';
+      ctx.strokeStyle = '#1d4ed8';
+      ctx.lineWidth = 1;
+      for (const idx10 of Array.from(params.selecciones10)) {
+        const c10 = idx10 % cols10;
+        const r10 = Math.floor(idx10 / cols10);
+        if (c10 < minC10 || c10 > maxC10 || r10 < minR10 || r10 > maxR10) continue;
+        const px = c10 * microPx;
+        const py = r10 * microPx;
+        ctx.fillRect(px + 0.3, py + 0.3, Math.max(1, microPx - 0.6), Math.max(1, microPx - 0.6));
+        if (microPx >= 5) {
+          ctx.strokeRect(px + 0.4, py + 0.4, Math.max(1, microPx - 0.8), Math.max(1, microPx - 0.8));
+        }
+        calls += 2;
+      }
+      ctx.restore();
+    }
+
+    // 3. Previsualización atómica del bloque 1×1..5×5 bajo el cursor
+    const pv = params.previewValidacion;
+    if (pv) {
+      const { bloque, valido, indicesConflicto } = pv;
+      const bx = bloque.col10Inicio * microPx;
+      const by = bloque.row10Inicio * microPx;
+      const bw = bloque.anchoMicro * microPx;
+      const bh = bloque.largoMicro * microPx;
+
+      ctx.save();
+      if (valido) {
+        ctx.fillStyle = 'rgba(16, 185, 129, 0.36)';
+        ctx.fillRect(bx, by, bw, bh);
+        ctx.strokeStyle = '#047857';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(bx + 0.5, by + 0.5, Math.max(1, bw - 1), Math.max(1, bh - 1));
+        calls += 2;
+      } else {
+        // Resaltar bloque rechazado y marcar exactamente qué microceldas generan conflicto
+        for (let dr = 0; dr < bloque.largoMicro; dr++) {
+          for (let dc = 0; dc < bloque.anchoMicro; dc++) {
+            const c10 = bloque.col10Inicio + dc;
+            const r10 = bloque.row10Inicio + dr;
+            const idxCheck =
+              c10 >= 0 && c10 < cols10 && r10 >= 0 && r10 < rows10
+                ? r10 * cols10 + c10
+                : -(dr * bloque.anchoMicro + dc + 1);
+            const esConflicto = indicesConflicto.has(idxCheck);
+            const cx = c10 * microPx;
+            const cy = r10 * microPx;
+            ctx.fillStyle = esConflicto ? 'rgba(220, 38, 38, 0.52)' : 'rgba(245, 158, 11, 0.25)';
+            ctx.fillRect(cx + 0.3, cy + 0.3, Math.max(1, microPx - 0.6), Math.max(1, microPx - 0.6));
+            if (esConflicto) {
+              ctx.strokeStyle = '#991b1b';
+              ctx.lineWidth = 1.2;
+              ctx.beginPath();
+              ctx.moveTo(cx + 1, cy + 1);
+              ctx.lineTo(cx + microPx - 1, cy + microPx - 1);
+              ctx.stroke();
+            }
+            calls++;
+          }
+        }
+        ctx.strokeStyle = '#dc2626';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([4, 3]);
+        ctx.strokeRect(bx, by, bw, bh);
+        calls++;
+      }
+
+      // Etiqueta compacta junto al bloque
+      const tag = valido
+        ? `${bloque.tamano.etiqueta} (${bloque.tamano.anchoCm}×${bloque.tamano.largoCm} cm · ${bloque.areaM2.toFixed(2)} m²)`
+        : `✕ ${bloque.tamano.etiqueta} Conflicto`;
+      ctx.font = '700 10.5px Inter, system-ui, sans-serif';
+      const tw = ctx.measureText(tag).width + 10;
+      const lx = Math.max(4, bx);
+      const ly = by > 24 ? by - 20 : by + bh + 4;
+      ctx.setLineDash([]);
+      ctx.fillStyle = valido ? '#065f46' : '#991b1b';
+      ctx.fillRect(lx, ly, tw, 16);
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(tag, lx + 5, ly + 8);
+      ctx.restore();
+      calls += 2;
+    }
+
+    return calls;
+  }
+
+  registrarTelemetriaExterna(drawCalls: number, frameTimeMs: number, errorAnclajePx?: number): MetricTelemetryV11 {
+    this.lastDrawCalls = drawCalls;
+    this.lastRenderDurationMs = frameTimeMs;
+    const tel = this.getTelemetry();
+    if (errorAnclajePx !== undefined) {
+      tel.errorAnclajePx = errorAnclajePx;
+    }
+    return tel;
   }
 
   getTelemetry(): MetricTelemetryV11 {

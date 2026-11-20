@@ -126,35 +126,31 @@ export class BatchingOcupacionesV11 {
       spansPorFila.push(filaSpans);
     }
 
-    // Paso 2: Fusión Vertical de spans idénticos en filas consecutivas
+    // Paso 2: Fusión Vertical O(N) usando índice hash O(1) por firma horizontal (sin búsqueda lineal O(N²))
     const instrucciones: InstruccionDibujoRect[] = [];
-    const procesados = new Set<string>();
+    const indiceFilas: Map<string, SpanHorizontal>[] = spansPorFila.map((filaSpans) => {
+      const mapa = new Map<string, SpanHorizontal>();
+      for (const sp of filaSpans) {
+        mapa.set(`${sp.startCol}:${sp.endCol}:${sp.estado}`, sp);
+      }
+      return mapa;
+    });
 
     for (let i = 0; i < spansPorFila.length; i++) {
-      const spans = spansPorFila[i];
-      for (const span of spans) {
-        const spanKey = `${span.row}:${span.startCol}:${span.endCol}`;
-        if (procesados.has(spanKey)) continue;
-
+      const mapaActual = indiceFilas[i];
+      for (const [firma, span] of Array.from(mapaActual.entries())) {
         let heightRows = 1;
-        // Buscar hacia abajo si las siguientes filas tienen exactamente el mismo span
-        for (let j = i + 1; j < spansPorFila.length; j++) {
-          const nextRowSpans = spansPorFila[j];
-          const match = nextRowSpans.find(
-            (s) =>
-              s.startCol === span.startCol &&
-              s.endCol === span.endCol &&
-              s.estado === span.estado
-          );
+        for (let j = i + 1; j < indiceFilas.length; j++) {
+          const match = indiceFilas[j].get(firma);
           if (match) {
             heightRows++;
-            procesados.add(`${match.row}:${match.startCol}:${match.endCol}`);
+            indiceFilas[j].delete(firma);
           } else {
             break;
           }
         }
+        mapaActual.delete(firma);
 
-        procesados.add(spanKey);
         const color = this.colores[span.estado];
         const spanCols = span.endCol - span.startCol + 1;
 

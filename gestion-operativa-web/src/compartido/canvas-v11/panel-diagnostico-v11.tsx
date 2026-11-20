@@ -112,6 +112,14 @@ export const PanelDiagnosticoV11: React.FC<PanelDiagnosticoV11Props> = ({
                 {nombresLod[telemetria.nivelLod] || telemetria.nivelLod}
               </span>
             </div>
+            {telemetria.errorAnclajePx !== undefined && (
+              <div>
+                <span className="text-slate-400">Anclaje Zoom:</span>{' '}
+                <span data-testid="hud-metric-anchor-error" className="font-mono text-emerald-300">
+                  {telemetria.errorAnclajePx.toFixed(2)} px
+                </span>
+              </div>
+            )}
           </div>
 
           {/* Interruptores de Diagnóstico A/B */}

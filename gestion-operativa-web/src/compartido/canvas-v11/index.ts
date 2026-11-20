@@ -12,3 +12,4 @@ export * from './motor-capas-v11';
 export * from './analisis-workers-v11';
 export * from './panel-diagnostico-v11';
 export * from './controlador-camara-cad-v11';
+export * from './marcador-submetrico-10cm';
