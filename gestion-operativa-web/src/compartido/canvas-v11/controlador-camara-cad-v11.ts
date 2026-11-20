@@ -1,0 +1,275 @@
+/**
+ * HAL-077 (Fase A1): Controlador Central de Cámara CAD V11
+ * Zoom continuo matemáticamente anclado al cursor, sin deriva en ráfagas rápidas ni desincronización de capas.
+ * Sistema de Gestión Operativa — Los Andes de América
+ */
+
+export interface ConfigControladorCamara {
+  minZoom: number;
+  maxZoom: number;
+  baseCellPx: number;
+  padPx: number;
+  cols: number;
+  rows: number;
+  sensibilidadWheel?: number;
+}
+
+export interface AnclaZoomCamara {
+  /** Posición lógica continua en unidades de cuadrante macro (0..COLS, 0..ROWS) bajo el cursor */
+  worldGridX: number;
+  worldGridY: number;
+  /** Posición exacta del cursor en viewport (píxeles CSS) al iniciar o fijar el ancla */
+  clientX: number;
+  clientY: number;
+  timestampMs: number;
+}
+
+export interface ErrorAnclajePx {
+  dx: number;
+  dy: number;
+  magnitud: number;
+  clampedX: boolean;
+  clampedY: boolean;
+}
+
+/**
+ * Normaliza WheelEvent.deltaY a píxeles CSS estándar considerando deltaMode
+ * (0 = DOM_DELTA_PIXEL, 1 = DOM_DELTA_LINE, 2 = DOM_DELTA_PAGE).
+ */
+export function normalizarWheelDeltaPx(e: Pick<WheelEvent, 'deltaY' | 'deltaMode'>): number {
+  let raw = Number(e.deltaY) || 0;
+  if (e.deltaMode === 1) {
+    raw *= 16;
+  } else if (e.deltaMode === 2) {
+    raw *= 400;
+  }
+  return Math.max(-360, Math.min(360, raw));
+}
+
+export class ControladorCamaraCadV11 {
+  private config: ConfigControladorCamara;
+  private zoomActual: number;
+  private zoomObjetivo: number;
+  private anclaActiva: AnclaZoomCamara | null = null;
+  private rafId: number | null = null;
+  private timerFinGesto: ReturnType<typeof setTimeout> | null = null;
+  private ultimoError: ErrorAnclajePx = {
+    dx: 0,
+    dy: 0,
+    magnitud: 0,
+    clampedX: false,
+    clampedY: false,
+  };
+
+  constructor(zoomInicial: number, config: ConfigControladorCamara) {
+    this.config = { ...config };
+    const clamped = this.limitarZoom(zoomInicial);
+    this.zoomActual = clamped;
+    this.zoomObjetivo = clamped;
+  }
+
+  actualizarConfig(parcial: Partial<ConfigControladorCamara>) {
+    this.config = { ...this.config, ...parcial };
+  }
+
+  private limitarZoom(z: number): number {
+    return Math.max(this.config.minZoom, Math.min(this.config.maxZoom, Number(z.toFixed(5))));
+  }
+
+  /**
+   * Sincroniza la cámara cuando el zoom cambia por botones (+/-, presets, fit-to-view o enfoque).
+   */
+  sincronizarZoomExterno(zoom: number, limpiarAnclaActual = true) {
+    if (this.rafId !== null && typeof window !== 'undefined') {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+    if (limpiarAnclaActual) {
+      this.anclaActiva = null;
+    }
+    const clamped = this.limitarZoom(zoom);
+    this.zoomActual = clamped;
+    this.zoomObjetivo = clamped;
+  }
+
+  limpiarAncla() {
+    this.anclaActiva = null;
+    if (this.timerFinGesto) {
+      clearTimeout(this.timerFinGesto);
+      this.timerFinGesto = null;
+    }
+  }
+
+  /**
+   * Registra un evento de rueda del ratón sin leer posiciones obsoletas durante ráfagas rápidas.
+   * Coalesce múltiples eventos dentro del mismo frame y mantiene fija la coordenada física del almacén
+   * situada bajo el cursor al inicio del gesto o al mover el puntero.
+   */
+  registrarEventoWheel(
+    e: WheelEvent,
+    canvas: HTMLCanvasElement,
+    zoomEstadoActual: number,
+    onCommitZoom: (nuevoZoom: number) => void,
+  ): number {
+    const deltaPx = normalizarWheelDeltaPx(e);
+    if (deltaPx === 0) return this.zoomObjetivo;
+
+    const ahora = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const { padPx, cols, rows } = this.config;
+
+    // Si no hay un rAF pendiente ni gesto reciente, partir exactamente del estado actual React
+    if (this.rafId === null && (!this.anclaActiva || ahora - this.anclaActiva.timestampMs > 340)) {
+      this.zoomObjetivo = this.limitarZoom(zoomEstadoActual);
+    }
+
+    const cursorMovido =
+      !this.anclaActiva ||
+      Math.hypot(e.clientX - this.anclaActiva.clientX, e.clientY - this.anclaActiva.clientY) > 1.5;
+
+    if (!this.anclaActiva || cursorMovido || ahora - this.anclaActiva.timestampMs > 340) {
+      const rect = canvas.getBoundingClientRect();
+      const cellSizeReal = cols > 0 && rect.width > padPx * 2 ? (rect.width - padPx * 2) / cols : this.config.baseCellPx * zoomEstadoActual;
+      if (cellSizeReal > 0) {
+        const rawGridX = (e.clientX - rect.left - padPx) / cellSizeReal;
+        const rawGridY = (e.clientY - rect.top - padPx) / cellSizeReal;
+        this.anclaActiva = {
+          worldGridX: Math.max(-2, Math.min(cols + 2, rawGridX)),
+          worldGridY: Math.max(-2, Math.min(rows + 2, rawGridY)),
+          clientX: e.clientX,
+          clientY: e.clientY,
+          timestampMs: ahora,
+        };
+      }
+    } else {
+      // Renovar marca temporal del gesto continuo sin alterar la coordenada física anclada
+      this.anclaActiva.timestampMs = ahora;
+    }
+
+    // Factor exponencial exactamente reversible (subir y bajar deltaY idénticos recupera zoom exacto)
+    const sensibilidad = this.config.sensibilidadWheel ?? 0.00115;
+    const factor = Math.exp(-deltaPx * sensibilidad);
+    const siguienteObjetivo = this.limitarZoom(this.zoomObjetivo * factor);
+    this.zoomObjetivo = siguienteObjetivo;
+
+    if (this.timerFinGesto) clearTimeout(this.timerFinGesto);
+    this.timerFinGesto = setTimeout(() => {
+      this.anclaActiva = null;
+    }, 360);
+
+    if (this.rafId === null && typeof window !== 'undefined') {
+      this.rafId = requestAnimationFrame(() => {
+        this.rafId = null;
+        this.zoomActual = this.zoomObjetivo;
+        onCommitZoom(this.zoomObjetivo);
+      });
+    }
+
+    return siguienteObjetivo;
+  }
+
+  /**
+   * Ejecutado sincrónicamente dentro de useLayoutEffect DESPUÉS de que React actualice
+   * canvas.width/height y el wrapper, y ANTES del pintado del navegador.
+   * Garantiza error <= 1 px CSS entre el punto físico anclado y la posición del cursor.
+   */
+  aplicarAnclajePostLayout(scrollEl: HTMLElement | null, canvas: HTMLCanvasElement | null): ErrorAnclajePx {
+    if (!scrollEl || !canvas || !this.anclaActiva) {
+      return this.ultimoError;
+    }
+
+    const { padPx, cols, rows } = this.config;
+    const ancla = this.anclaActiva;
+
+    const ajustarPaso = (): ErrorAnclajePx => {
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width <= padPx * 2 || cols <= 0 || rows <= 0) {
+        return { dx: 0, dy: 0, magnitud: 0, clampedX: false, clampedY: false };
+      }
+      const cellSizeRealX = (rect.width - padPx * 2) / cols;
+      const cellSizeRealY = (rect.height - padPx * 2) / rows;
+
+      const actualClientX = rect.left + padPx + ancla.worldGridX * cellSizeRealX;
+      const actualClientY = rect.top + padPx + ancla.worldGridY * cellSizeRealY;
+
+      const errX = actualClientX - ancla.clientX;
+      const errY = actualClientY - ancla.clientY;
+
+      const maxScrollX = Math.max(0, scrollEl.scrollWidth - scrollEl.clientWidth);
+      const maxScrollY = Math.max(0, scrollEl.scrollHeight - scrollEl.clientHeight);
+
+      const targetX = scrollEl.scrollLeft + errX;
+      const targetY = scrollEl.scrollTop + errY;
+
+      const clampedX = targetX <= 0.01 || targetX >= maxScrollX - 0.01 || maxScrollX <= 0;
+      const clampedY = targetY <= 0.01 || targetY >= maxScrollY - 0.01 || maxScrollY <= 0;
+
+      scrollEl.scrollLeft = Math.max(0, Math.min(maxScrollX, targetX));
+      scrollEl.scrollTop = Math.max(0, Math.min(maxScrollY, targetY));
+
+      // Leer rect final tras ajustar scrollLeft/Top para medir error residual verdadero
+      const rectPost = canvas.getBoundingClientRect();
+      const postCellX = (rectPost.width - padPx * 2) / cols;
+      const postCellY = (rectPost.height - padPx * 2) / rows;
+      const dx = (rectPost.left + padPx + ancla.worldGridX * postCellX) - ancla.clientX;
+      const dy = (rectPost.top + padPx + ancla.worldGridY * postCellY) - ancla.clientY;
+
+      return {
+        dx,
+        dy,
+        magnitud: Math.hypot(dx, dy),
+        clampedX,
+        clampedY,
+      };
+    };
+
+    // Primer ajuste (calcula scroll) y segundo ajuste de precisión si la barra de scroll alteró el centrado
+    let res = ajustarPaso();
+    if ((!res.clampedX && Math.abs(res.dx) > 0.25) || (!res.clampedY && Math.abs(res.dy) > 0.25)) {
+      res = ajustarPaso();
+    }
+
+    // Si alguno de los ejes estuvo restringido por el borde (scroll=0/max o lienzo centrado menor al viewport),
+    // recalibrar la coordenada anclada de ese eje con el punto físico real bajo el cursor tras el clamp
+    // para que un cambio inmediato de dirección de zoom no herede desplazamiento previo.
+    if (res.clampedX || res.clampedY) {
+      const rectFinal = canvas.getBoundingClientRect();
+      if (rectFinal.width > padPx * 2 && cols > 0 && rows > 0) {
+        const cellX = (rectFinal.width - padPx * 2) / cols;
+        const cellY = (rectFinal.height - padPx * 2) / rows;
+        if (res.clampedX && cellX > 0) {
+          this.anclaActiva.worldGridX = (ancla.clientX - rectFinal.left - padPx) / cellX;
+        }
+        if (res.clampedY && cellY > 0) {
+          this.anclaActiva.worldGridY = (ancla.clientY - rectFinal.top - padPx) / cellY;
+        }
+      }
+    }
+
+    this.ultimoError = res;
+    return res;
+  }
+
+  getUltimoError(): ErrorAnclajePx {
+    return this.ultimoError;
+  }
+
+  tieneAnclaActiva(): boolean {
+    return this.anclaActiva !== null;
+  }
+
+  getZoomObjetivo(): number {
+    return this.zoomObjetivo;
+  }
+
+  dispose() {
+    if (this.rafId !== null && typeof window !== 'undefined') {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+    if (this.timerFinGesto) {
+      clearTimeout(this.timerFinGesto);
+      this.timerFinGesto = null;
+    }
+    this.anclaActiva = null;
+  }
+}

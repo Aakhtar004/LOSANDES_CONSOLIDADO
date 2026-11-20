@@ -20,7 +20,12 @@ import {
   AlertTriangle,
   Info,
 } from 'lucide-react';
-import { MotorCapasV11, PanelDiagnosticoV11, MetricTelemetryV11 } from '@/compartido/canvas-v11';
+import {
+  MotorCapasV11,
+  PanelDiagnosticoV11,
+  MetricTelemetryV11,
+  ControladorCamaraCadV11,
+} from '@/compartido/canvas-v11';
 
 // ============================================================================
 // MODELOS DE DATOS V05 — GEOMETRÍA, PISOS, CUADRANTES E INVENTARIO REAL
@@ -1153,6 +1158,19 @@ function ContenidoInventarioDeposito() {
   } | null>(null);
   const accionPintadoOpRef = useRef<'add' | 'remove'>('add');
 
+  // Controladores centrales de cámara CAD/Op (HAL-077 Fase A1)
+  const zoomOpRef = useRef<number>(zoomOp);
+  const zoomCadRef = useRef<number>(zoomCad);
+  useEffect(() => {
+    zoomOpRef.current = zoomOp;
+  }, [zoomOp]);
+  useEffect(() => {
+    zoomCadRef.current = zoomCad;
+  }, [zoomCad]);
+
+  const camaraOpRef = useRef<ControladorCamaraCadV11 | null>(null);
+  const camaraCadRef = useRef<ControladorCamaraCadV11 | null>(null);
+
   // ============================================================================
   // DERIVADOS Y ALMACÉN ACTIVO
   // ============================================================================
@@ -1168,13 +1186,46 @@ function ContenidoInventarioDeposito() {
   const CELDA_BASE_OP = 23;
   const CELDA_BASE_CAD = 24;
 
+  if (!camaraOpRef.current) {
+    camaraOpRef.current = new ControladorCamaraCadV11(zoomOp, {
+      minZoom: 0.15,
+      maxZoom: 4.5,
+      baseCellPx: CELDA_BASE_OP,
+      padPx: PAD_OP,
+      cols: COLS,
+      rows: ROWS,
+    });
+  }
+  if (!camaraCadRef.current) {
+    camaraCadRef.current = new ControladorCamaraCadV11(zoomCad, {
+      minZoom: 0.15,
+      maxZoom: 4.5,
+      baseCellPx: CELDA_BASE_CAD,
+      padPx: 0,
+      cols: COLS,
+      rows: ROWS,
+    });
+  }
+
+  useEffect(() => {
+    camaraOpRef.current?.actualizarConfig({ cols: COLS, rows: ROWS, padPx: PAD_OP, baseCellPx: CELDA_BASE_OP });
+    camaraCadRef.current?.actualizarConfig({ cols: COLS, rows: ROWS, padPx: 0, baseCellPx: CELDA_BASE_CAD });
+  }, [COLS, ROWS]);
+
+  useEffect(() => {
+    return () => {
+      camaraOpRef.current?.dispose();
+      camaraCadRef.current?.dispose();
+    };
+  }, []);
+
   const getCellSizeOp = useCallback(
-    () => Math.max(2, Number((CELDA_BASE_OP * zoomOp).toFixed(2))),
+    () => Math.max(2, Number((CELDA_BASE_OP * zoomOp).toFixed(4))),
     [zoomOp],
   );
 
   const getCellSizeCad = useCallback(
-    () => Math.max(2, Number((CELDA_BASE_CAD * zoomCad).toFixed(2))),
+    () => Math.max(2, Number((CELDA_BASE_CAD * zoomCad).toFixed(4))),
     [zoomCad],
   );
 
@@ -1571,6 +1622,8 @@ function ContenidoInventarioDeposito() {
       enfoqueScrollTimerRef.current = null;
     }
     camaraPendienteOpRef.current = null;
+    camaraOpRef.current?.limpiarAncla();
+    camaraCadRef.current?.limpiarAncla();
   }, []);
 
   // ============================================================================
@@ -2414,6 +2467,7 @@ function ContenidoInventarioDeposito() {
 
       setZoomOp((actual) => {
         if (Math.abs(actual - nuevoZoom) < 0.004) return actual;
+        camaraOpRef.current?.sincronizarZoomExterno(nuevoZoom);
         return nuevoZoom;
       });
     },
@@ -2452,6 +2506,7 @@ function ContenidoInventarioDeposito() {
 
       setZoomCad((actual) => {
         if (Math.abs(actual - nuevoZoom) < 0.004) return actual;
+        camaraCadRef.current?.sincronizarZoomExterno(nuevoZoom);
         return nuevoZoom;
       });
     },
@@ -2933,7 +2988,7 @@ function ContenidoInventarioDeposito() {
     };
   }, [tabActiva]);
 
-  // Zoom fluido con rueda del ratón centrado en el cursor en Diseñador CAD (#viewport) y Plano & Cuadrantes (#v4MapScroll)
+  // Zoom fluido con rueda del ratón anclado al cursor (HAL-077 Fase A1: Controlador central sin deriva en ráfagas rápidas)
   useEffect(() => {
     if (tabActiva !== 'cad' && tabActiva !== 'visualizacion') return;
 
@@ -2943,48 +2998,42 @@ function ContenidoInventarioDeposito() {
 
     const handleWheel = (e: WheelEvent) => {
       e.preventDefault();
-      cancelarAnimacionCamara();
+      if (animacionCamaraRef.current !== null) {
+        cancelAnimationFrame(animacionCamaraRef.current);
+        animacionCamaraRef.current = null;
+      }
+      if (enfoqueScrollTimerRef.current) {
+        clearTimeout(enfoqueScrollTimerRef.current);
+        enfoqueScrollTimerRef.current = null;
+      }
+      camaraPendienteOpRef.current = null;
+
       const canvas = esCad ? canvasFloorRef.current : canvasMapRef.current;
-      if (!canvas) return;
+      const ctrl = esCad ? camaraCadRef.current : camaraOpRef.current;
+      if (!canvas || !ctrl) return;
 
-      const rect = canvas.getBoundingClientRect();
-      const mouseCanvasX = e.clientX - rect.left;
-      const mouseCanvasY = e.clientY - rect.top;
+      ctrl.actualizarConfig({
+        cols: COLS,
+        rows: ROWS,
+        padPx: esCad ? 0 : PAD_OP,
+        baseCellPx: esCad ? CELDA_BASE_CAD : CELDA_BASE_OP,
+        minZoom: 0.15,
+        maxZoom: 4.5,
+      });
 
-      const zoomIn = e.deltaY < 0;
-      const deltaFactor = zoomIn ? 1.12 : 0.89;
-      const setZoom = esCad ? setZoomCad : setZoomOp;
-      const maxZ = esCad ? 2.8 : 2.5;
-      const pad = esCad ? 0 : PAD_OP;
-
-      setZoom((prevZoom) => {
-        const nextZoom = Math.max(0.15, Math.min(maxZ, Number((prevZoom * deltaFactor).toFixed(3))));
-        if (nextZoom === prevZoom) return prevZoom;
-
+      const zoomActual = esCad ? zoomCadRef.current : zoomOpRef.current;
+      ctrl.registrarEventoWheel(e, canvas, zoomActual, (nuevoZoom) => {
         if (esCad) {
           setModoAutoZoomCad(false);
           modoAutoZoomCadRef.current = false;
+          zoomCadRef.current = nuevoZoom;
+          setZoomCad(nuevoZoom);
         } else {
           setModoAutoZoomOp(false);
           modoAutoZoomOpRef.current = false;
+          zoomOpRef.current = nuevoZoom;
+          setZoomOp(nuevoZoom);
         }
-
-        const ratio = nextZoom / prevZoom;
-        const mouseGridX = Math.max(0, mouseCanvasX - pad);
-        const mouseGridY = Math.max(0, mouseCanvasY - pad);
-        const newScrollLeft = el.scrollLeft + mouseGridX * (ratio - 1);
-        const newScrollTop = el.scrollTop + mouseGridY * (ratio - 1);
-
-        requestAnimationFrame(() => {
-          requestAnimationFrame(() => {
-            el.scrollLeft = Math.max(0, newScrollLeft);
-            el.scrollTop = Math.max(0, newScrollTop);
-            if (esCad) sincronizarMinimapaCad();
-            else sincronizarMinimapaOp();
-          });
-        });
-
-        return nextZoom;
       });
     };
 
@@ -2992,7 +3041,7 @@ function ContenidoInventarioDeposito() {
     return () => {
       el.removeEventListener('wheel', handleWheel);
     };
-  }, [tabActiva, cargando, almacenActivoId, sincronizarMinimapaCad, sincronizarMinimapaOp]);
+  }, [tabActiva, cargando, almacenActivoId, COLS, ROWS]);
 
   // Al cambiar almacén o terminar de cargar: reiniciar auto-ajuste bidimensional (conservando zoom al alternar pisos)
   useEffect(() => {
@@ -3055,8 +3104,8 @@ function ContenidoInventarioDeposito() {
     if (!canvas || !almacenActivo) return;
 
     const size = getCellSizeOp();
-    const wPx = COLS * size + PAD_OP * 2;
-    const hPx = ROWS * size + PAD_OP * 2;
+    const wPx = Math.round(COLS * size + PAD_OP * 2);
+    const hPx = Math.round(ROWS * size + PAD_OP * 2);
     if (canvas.width !== wPx) canvas.width = wPx;
     if (canvas.height !== hPx) canvas.height = hPx;
 
@@ -3549,6 +3598,10 @@ function ContenidoInventarioDeposito() {
   useLayoutEffect(() => {
     if (tabActiva === 'visualizacion') {
       renderLienzoOperativo();
+      const err = camaraOpRef.current?.aplicarAnclajePostLayout(scrollMapRef.current, canvasMapRef.current);
+      if (canvasMapRef.current && err) {
+        canvasMapRef.current.dataset.zoomAnchorErr = err.magnitud.toFixed(3);
+      }
       sincronizarMinimapaOp();
     }
   }, [tabActiva, renderLienzoOperativo, sincronizarMinimapaOp, minimapaOpVisible]);
@@ -3778,6 +3831,7 @@ function ContenidoInventarioDeposito() {
 
   const manejarPointerMoveOp = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (arrastreOpPanRef.current && scrollMapRef.current) {
+      camaraOpRef.current?.limpiarAncla();
       const dx = e.clientX - arrastreOpPanRef.current.startX;
       const dy = e.clientY - arrastreOpPanRef.current.startY;
       scrollMapRef.current.scrollLeft = arrastreOpPanRef.current.scrollLeft - dx;
@@ -3831,8 +3885,8 @@ function ContenidoInventarioDeposito() {
     if (!canvas || !almacenActivo) return;
 
     const sz = getCellSizeCad();
-    const wPx = COLS * sz;
-    const hPx = ROWS * sz;
+    const wPx = Math.round(COLS * sz);
+    const hPx = Math.round(ROWS * sz);
     if (canvas.width !== wPx) canvas.width = wPx;
     if (canvas.height !== hPx) canvas.height = hPx;
 
@@ -4101,6 +4155,10 @@ function ContenidoInventarioDeposito() {
   useLayoutEffect(() => {
     if (tabActiva === 'cad') {
       renderLienzoCad();
+      const err = camaraCadRef.current?.aplicarAnclajePostLayout(scrollViewportRef.current, canvasFloorRef.current);
+      if (canvasFloorRef.current && err) {
+        canvasFloorRef.current.dataset.zoomAnchorErr = err.magnitud.toFixed(3);
+      }
       sincronizarMinimapaCad();
     }
   }, [tabActiva, renderLienzoCad, sincronizarMinimapaCad, minimapaVisible]);
@@ -4235,6 +4293,7 @@ function ContenidoInventarioDeposito() {
     d.moved = d.moved || Math.abs(e.clientX - d.startX) > 4 || Math.abs(e.clientY - d.startY) > 4;
 
     if (d.mode === 'pan' && scrollViewportRef.current) {
+      camaraCadRef.current?.limpiarAncla();
       scrollViewportRef.current.scrollLeft = d.scrollLeft + (d.startX - e.clientX);
       scrollViewportRef.current.scrollTop = d.scrollTop + (d.startY - e.clientY);
       sincronizarMinimapaCad();
@@ -5926,7 +5985,11 @@ function ContenidoInventarioDeposito() {
                 cancelarAnimacionCamara();
                 setModoAutoZoomOp(false);
                 modoAutoZoomOpRef.current = false;
-                setZoomOp((z) => Math.max(0.15, Number((z - 0.15).toFixed(2))));
+                setZoomOp((z) => {
+                  const nz = Math.max(0.15, Number((z - 0.15).toFixed(2)));
+                  camaraOpRef.current?.sincronizarZoomExterno(nz);
+                  return nz;
+                });
               }}
             >
               −
@@ -5940,7 +6003,11 @@ function ContenidoInventarioDeposito() {
                 cancelarAnimacionCamara();
                 setModoAutoZoomOp(false);
                 modoAutoZoomOpRef.current = false;
-                setZoomOp((z) => Math.min(2.5, Number((z + 0.15).toFixed(2))));
+                setZoomOp((z) => {
+                  const nz = Math.min(4.5, Number((z + 0.15).toFixed(2)));
+                  camaraOpRef.current?.sincronizarZoomExterno(nz);
+                  return nz;
+                });
               }}
             >
               +
@@ -5957,6 +6024,7 @@ function ContenidoInventarioDeposito() {
                   cancelarAnimacionCamara();
                   setModoAutoZoomOp(false);
                   modoAutoZoomOpRef.current = false;
+                  camaraOpRef.current?.sincronizarZoomExterno(0.65);
                   setZoomOp(0.65);
                 }}
               >
@@ -5971,6 +6039,7 @@ function ContenidoInventarioDeposito() {
                   cancelarAnimacionCamara();
                   setModoAutoZoomOp(false);
                   modoAutoZoomOpRef.current = false;
+                  camaraOpRef.current?.sincronizarZoomExterno(1.0);
                   setZoomOp(1.0);
                 }}
               >
@@ -5985,6 +6054,7 @@ function ContenidoInventarioDeposito() {
                   cancelarAnimacionCamara();
                   setModoAutoZoomOp(false);
                   modoAutoZoomOpRef.current = false;
+                  camaraOpRef.current?.sincronizarZoomExterno(1.5);
                   setZoomOp(1.5);
                 }}
               >
@@ -6208,8 +6278,8 @@ function ContenidoInventarioDeposito() {
                 <div
                   className="relative inline-block flex-shrink-0"
                   style={{
-                    width: COLS * getCellSizeOp() + PAD_OP * 2,
-                    height: ROWS * getCellSizeOp() + PAD_OP * 2,
+                    width: Math.round(COLS * getCellSizeOp() + PAD_OP * 2),
+                    height: Math.round(ROWS * getCellSizeOp() + PAD_OP * 2),
                     margin: '0 auto',
                   }}
                 >
@@ -8174,7 +8244,11 @@ function ContenidoInventarioDeposito() {
                     cancelarAnimacionCamara();
                     setModoAutoZoomCad(false);
                     modoAutoZoomCadRef.current = false;
-                    setZoomCad((z) => Math.max(0.15, Number((z - 0.15).toFixed(2))));
+                    setZoomCad((z) => {
+                      const nz = Math.max(0.15, Number((z - 0.15).toFixed(2)));
+                      camaraCadRef.current?.sincronizarZoomExterno(nz);
+                      return nz;
+                    });
                   }}
                 >
                   −
@@ -8190,7 +8264,11 @@ function ContenidoInventarioDeposito() {
                     cancelarAnimacionCamara();
                     setModoAutoZoomCad(false);
                     modoAutoZoomCadRef.current = false;
-                    setZoomCad((z) => Math.min(2.5, Number((z + 0.15).toFixed(2))));
+                    setZoomCad((z) => {
+                      const nz = Math.min(4.5, Number((z + 0.15).toFixed(2)));
+                      camaraCadRef.current?.sincronizarZoomExterno(nz);
+                      return nz;
+                    });
                   }}
                 >
                   +

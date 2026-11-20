@@ -131,7 +131,7 @@ class BenchmarkController {
       }
     });
 
-    // Zoom centrado hacia el cursor
+    // Zoom centrado hacia el cursor (HAL-077: normalización deltaMode y factor exponencial reversible)
     this.container.addEventListener('wheel', (e) => {
       e.preventDefault();
       const t0 = performance.now();
@@ -139,13 +139,22 @@ class BenchmarkController {
       const mouseX = e.clientX - rect.left;
       const mouseY = e.clientY - rect.top;
 
-      const zoomFactor = e.deltaY < 0 ? 1.15 : 0.85;
+      let deltaPx = Number(e.deltaY) || 0;
+      if (e.deltaMode === 1) deltaPx *= 16;
+      else if (e.deltaMode === 2) deltaPx *= 400;
+      deltaPx = Math.max(-360, Math.min(360, deltaPx));
+      if (deltaPx === 0) return;
+
+      const worldX = (mouseX - this.camera.x) / this.camera.zoom;
+      const worldY = (mouseY - this.camera.y) / this.camera.zoom;
+
+      const zoomFactor = Math.exp(-deltaPx * 0.0012);
       const newZoom = Math.min(100.0, Math.max(0.5, this.camera.zoom * zoomFactor));
 
-      // Mantener posición del mundo bajo el cursor
-      this.camera.x = mouseX - (mouseX - this.camera.x) * (newZoom / this.camera.zoom);
-      this.camera.y = mouseY - (mouseY - this.camera.y) * (newZoom / this.camera.zoom);
+      // Mantener posición del mundo exactamente bajo el cursor sin deriva
       this.camera.zoom = newZoom;
+      this.camera.x = mouseX - worldX * newZoom;
+      this.camera.y = mouseY - worldY * newZoom;
 
       const t1 = performance.now();
       this.latencies.zoom.push(t1 - t0);
