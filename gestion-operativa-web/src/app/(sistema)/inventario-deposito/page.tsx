@@ -1396,6 +1396,17 @@ function ContenidoInventarioDeposito() {
     return gruposPorPiso[String(nivelActivo)] ?? [];
   }, [almacenActivo, gruposPorPiso, nivelActivo]);
 
+  const clavePisoMarcado10 = useMemo(() => {
+    const almKey = almacenActivoId || 'alm';
+    const floorObj = almacenActivo?.floors.find(
+      (f) => String(f.id) === String(nivelActivo) || String(f.pisoNumero) === String(nivelActivo),
+    );
+    const pisoKey = floorObj
+      ? String(floorObj.pisoNumero ?? floorObj.id)
+      : String(nivelActivo || '1');
+    return `${almKey}::piso:${pisoKey}`;
+  }, [almacenActivoId, almacenActivo, nivelActivo]);
+
   const zonasPorPisoOrdenadas = useMemo(() => {
     return (almacenActivo?.floors || [])
       .map((f, idx) => {
@@ -2020,19 +2031,28 @@ function ContenidoInventarioDeposito() {
         const expItems = expRes?.items || (Array.isArray(expRes) ? expRes : []);
         setExpedientesM06(expItems);
 
-        // 4. Pisos actualizados
+        // 4. Pisos actualizados + normalización canónica de nivelActivo si quedó con índice legacy ('1', '2')
         if (Array.isArray(pisosRes) && pisosRes.length > 0) {
+          const pisosNorm = normalizarPisos(pisosRes);
           setAlmacenes((prev) =>
             prev.map((a) => {
               if (a.id === almId) {
                 return {
                   ...a,
-                  floors: normalizarPisos(pisosRes),
+                  floors: pisosNorm,
                 };
               }
               return a;
             }),
           );
+          if (almacenActivoIdRef.current === almId) {
+            setNivelActivo((prev) => {
+              const coincidencia = pisosNorm.find(
+                (f) => String(f.id) === String(prev) || String(f.pisoNumero) === String(prev),
+              );
+              return coincidencia ? coincidencia.id : (pisosNorm[0]?.id || prev);
+            });
+          }
         }
       } catch (err) {
         console.warn('Error sincronizando datos del almacén activo:', err);
@@ -2977,7 +2997,7 @@ function ContenidoInventarioDeposito() {
       if (targetTag === 'input' || targetTag === 'textarea' || targetTag === 'select') return;
 
       if (e.code === 'Escape' && tabActiva === 'visualizacion' && modoHerramientaOp === 'micro10') {
-        marcador10Ref.current.limpiarPiso(nivelActivo);
+        marcador10Ref.current.limpiarPiso(clavePisoMarcado10);
         preview10Ref.current = null;
         ultimoConflicto10MsgRef.current = null;
         setConflictoBloque10Msg(null);
@@ -3534,7 +3554,7 @@ function ContenidoInventarioDeposito() {
 
     // Capa de Precisión Submétrica 10 cm (HAL-077 Fase A2/A3): sin dividir zonas ni alterar colores base
     let precisionDrawCalls = 0;
-    const selecciones10Actual = marcador10Ref.current.obtenerSeleccionPiso(nivelActivo);
+    const selecciones10Actual = marcador10Ref.current.obtenerSeleccionPiso(clavePisoMarcado10);
     const mostrarPrecision10 =
       modoHerramientaOp === 'micro10' ||
       selecciones10Actual.size > 0 ||
@@ -3594,6 +3614,7 @@ function ContenidoInventarioDeposito() {
   }, [
     almacenActivo,
     nivelActivo,
+    clavePisoMarcado10,
     zoomOp,
     COLS,
     ROWS,
@@ -3711,7 +3732,7 @@ function ContenidoInventarioDeposito() {
       return marcador10Ref.current.validarBloqueAtomico({
         geometria: geo10,
         bloque,
-        pisoId: nivelActivo,
+        pisoId: clavePisoMarcado10,
         cols50: COLS,
         celdasPermitidasNivel,
         mapeoGruposPorCelda,
@@ -3722,7 +3743,7 @@ function ContenidoInventarioDeposito() {
       almacenActivo,
       obtenerCoordsMetrosDesdePuntero,
       tamanoBloque10cm,
-      nivelActivo,
+      clavePisoMarcado10,
       COLS,
       celdasPermitidasNivel,
       mapeoGruposPorCelda,
@@ -3854,7 +3875,7 @@ function ContenidoInventarioDeposito() {
       const validacion = evaluarBloque10cmEnPuntero(canvasMapRef.current, e);
       preview10Ref.current = validacion;
       if (validacion) {
-        const res = marcador10Ref.current.aplicarBloqueValidado(nivelActivo, validacion);
+        const res = marcador10Ref.current.aplicarBloqueValidado(clavePisoMarcado10, validacion);
         if (!res.aplicado) {
           const msg = validacion.mensajeError || 'Región submétrica rechazada por conflicto.';
           ultimoConflicto10MsgRef.current = msg;
@@ -3865,7 +3886,7 @@ function ContenidoInventarioDeposito() {
           ultimoConflicto10MsgRef.current = null;
           setConflictoBloque10Msg(null);
           setSelecciones10Tick((t) => t + 1);
-          const resumen = marcador10Ref.current.calcularResumenPiso(nivelActivo);
+          const resumen = marcador10Ref.current.calcularResumenPiso(clavePisoMarcado10);
           setPistaOp(
             res.accion === 'agregado'
               ? `Bloque ${validacion.bloque.tamano.etiqueta} marcado en ${validacion.zonaDetectadaNombre || 'estiba'} · Total Piso: ${resumen.cantidadMicroceldas} microceldas (${resumen.superficieM2.toFixed(2)} m²).`
@@ -6446,7 +6467,7 @@ function ContenidoInventarioDeposito() {
                     className="font-mono text-[11px] font-semibold text-slate-700 dark:text-slate-200 border-l border-slate-300 pl-2"
                   >
                     {(() => {
-                      const res = marcador10Ref.current.calcularResumenPiso(nivelActivo);
+                      const res = marcador10Ref.current.calcularResumenPiso(clavePisoMarcado10);
                       return `${res.cantidadMicroceldas} micro (${res.superficieM2.toFixed(2)} m²) · Piso activo`;
                     })()}
                   </span>
@@ -6454,7 +6475,7 @@ function ContenidoInventarioDeposito() {
                     type="button"
                     data-testid="btn-limpiar-micro10"
                     onClick={() => {
-                      marcador10Ref.current.limpiarPiso(nivelActivo);
+                      marcador10Ref.current.limpiarPiso(clavePisoMarcado10);
                       preview10Ref.current = null;
                       ultimoConflicto10MsgRef.current = null;
                       setConflictoBloque10Msg(null);
