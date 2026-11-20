@@ -117,16 +117,16 @@ export class ControladorCamaraCadV11 {
     const ahora = typeof performance !== 'undefined' ? performance.now() : Date.now();
     const { padPx, cols, rows } = this.config;
 
-    // Si no hay un rAF pendiente ni gesto reciente, partir exactamente del estado actual React
-    if (this.rafId === null && (!this.anclaActiva || ahora - this.anclaActiva.timestampMs > 180)) {
+    // Si no hay un rAF pendiente ni gesto reciente (>1.5s), partir exactamente del estado actual React
+    if (this.rafId === null && (!this.anclaActiva || ahora - this.anclaActiva.timestampMs > 1500)) {
       this.zoomObjetivo = this.limitarZoom(zoomEstadoActual);
     }
 
     const cursorMovido =
       !this.anclaActiva ||
-      Math.hypot(e.clientX - this.anclaActiva.clientX, e.clientY - this.anclaActiva.clientY) > 1.5;
+      Math.hypot(e.clientX - this.anclaActiva.clientX, e.clientY - this.anclaActiva.clientY) > 1.0;
 
-    if (!this.anclaActiva || cursorMovido || ahora - this.anclaActiva.timestampMs > 180) {
+    if (!this.anclaActiva || cursorMovido || ahora - this.anclaActiva.timestampMs > 1500) {
       const rect = canvas.getBoundingClientRect();
       const cellSizeRealX =
         cols > 0 && rect.width > padPx * 2
@@ -161,7 +161,7 @@ export class ControladorCamaraCadV11 {
     if (this.timerFinGesto) clearTimeout(this.timerFinGesto);
     this.timerFinGesto = setTimeout(() => {
       this.anclaActiva = null;
-    }, 200);
+    }, 1550);
 
     if (this.rafId === null && typeof window !== 'undefined') {
       this.rafId = requestAnimationFrame(() => {
