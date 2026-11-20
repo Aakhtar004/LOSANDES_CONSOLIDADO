@@ -1,5 +1,5 @@
 {
-  "fecha": "2026-11-19T01:42:45",
+  "fecha": "2026-11-20T18:10:47",
   "resumen": {
     "total": 45,
     "aprobados": 45,
@@ -7,9 +7,9 @@
   },
   "latencias_ui_ms": {
     "muestras": 12,
-    "mediana_ms": 254.0,
-    "promedio_ms": 442.2,
-    "max_ms": 1699
+    "mediana_ms": 226.0,
+    "promedio_ms": 319.8,
+    "max_ms": 1336
   },
   "resultados": [
     {
@@ -225,7 +225,7 @@
       "grupo": "Conversación Natural",
       "titulo": "«Hola» responde naturalmente sin volcar tablas de m²",
       "estado": "APROBADO",
-      "detalle": "badge='Google Gemini · gemini-2.5-flash', ms=218",
+      "detalle": "badge='Google Gemini · gemini-2.5-flash', ms=90",
       "captura": null
     },
     {
@@ -233,7 +233,7 @@
       "grupo": "Conversación Natural",
       "titulo": "«¿Qué puedes hacer?» describe capacidades reales",
       "estado": "APROBADO",
-      "detalle": "badge='Google Gemini · gemini-2.5-flash', ms=232",
+      "detalle": "badge='Google Gemini · gemini-2.5-flash', ms=102",
       "captura": null
     },
     {
@@ -241,7 +241,7 @@
       "grupo": "Conversación Natural",
       "titulo": "«¿Qué otra información me puedes brindar?» NO vuelca métricas de almacén",
       "estado": "APROBADO",
-      "detalle": "badge='Google Gemini · gemini-2.5-flash', sin_volcado_m2=True, ms=164",
+      "detalle": "badge='Google Gemini · gemini-2.5-flash', sin_volcado_m2=True, ms=103",
       "captura": null
     },
     {
@@ -249,7 +249,7 @@
       "grupo": "Conversación Natural",
       "titulo": "«Ayúdame a encontrar una mercancía» solicita código/cliente con naturalidad",
       "estado": "APROBADO",
-      "detalle": "badge='Google Gemini · gemini-2.5-flash', ms=173",
+      "detalle": "badge='Google Gemini · gemini-2.5-flash', ms=105",
       "captura": null
     },
     {
@@ -257,7 +257,7 @@
       "grupo": "Consulta Operativa",
       "titulo": "«¿Cuánto espacio queda libre?» consulta PostgreSQL/Espacial de forma concisa",
       "estado": "APROBADO",
-      "detalle": "badge='Google Gemini · gemini-2.5-flash', ms=663",
+      "detalle": "badge='Google Gemini · gemini-2.5-flash', ms=668",
       "captura": null
     },
     {
@@ -265,7 +265,7 @@
       "grupo": "Seguimiento Contextual",
       "titulo": "«¿Y en el piso 2?» mantiene el almacén activo y consulta Piso 2",
       "estado": "APROBADO",
-      "detalle": "badge='Google Gemini · gemini-2.5-flash', ms=214",
+      "detalle": "badge='Google Gemini · gemini-2.5-flash', ms=277",
       "captura": null
     },
     {
@@ -273,7 +273,7 @@
       "grupo": "Seguimiento Contextual",
       "titulo": "«¿Qué otra zona tiene espacio?» lista zonas disponibles con botón de enfoque",
       "estado": "APROBADO",
-      "detalle": "btn_enfocar_zona=True, badge='Google Gemini · gemini-2.5-flash', ms=276",
+      "detalle": "btn_enfocar_zona=True, badge='Google Gemini · gemini-2.5-flash', ms=191",
       "captura": null
     },
     {
@@ -281,7 +281,7 @@
       "grupo": "Consulta Operativa",
       "titulo": "Búsqueda de ingreso inexistente (1234) y real en depósito",
       "estado": "APROBADO",
-      "detalle": "btn_mapa=True, badge='Google Gemini · gemini-2.5-flash', ms=498",
+      "detalle": "btn_mapa=True, badge='Google Gemini · gemini-2.5-flash', ms=289",
       "captura": null
     },
     {
@@ -289,7 +289,7 @@
       "grupo": "Seguimiento Contextual",
       "titulo": "«¿Y ese ingreso tiene salida parcial?» resuelve el ingreso previo y confirma salida parcial (15/40, quedan 25)",
       "estado": "APROBADO",
-      "detalle": "badge='Google Gemini · gemini-2.5-flash', ms=465",
+      "detalle": "badge='Google Gemini · gemini-2.5-flash', ms=310",
       "captura": null
     },
     {
@@ -297,7 +297,7 @@
       "grupo": "Seguimiento Contextual",
       "titulo": "«Muéstrame el expediente» resuelve M06 del ingreso previo con botón de apertura",
       "estado": "APROBADO",
-      "detalle": "btn_m06=True, badge='Google Gemini · gemini-2.5-flash', ms=199",
+      "detalle": "btn_m06=True, badge='Google Gemini · gemini-2.5-flash', ms=105",
       "captura": "D:\\PY_LOSANDES_CONSOLIDADO\\evidencias_playwright_hal073\\10_grupo_c_conversacion_contexto.png"
     },
     {
@@ -305,7 +305,7 @@
       "grupo": "Integración M06",
       "titulo": "Acción «Abrir expediente» navega a M06 sin tarjetas KPI",
       "estado": "APROBADO",
-      "detalle": "url=http://localhost:3000/archivo-documental?expedienteId=6fcd4a03-f63c-4f75-bafd-7db417f366e1&accion=consultar&busqueda=TEST-PW-HAL073-70464%2F26",
+      "detalle": "url=http://localhost:3000/archivo-documental?expedienteId=4a83cc71-36a5-4ea6-94fa-41c015636f4e&accion=consultar&busqueda=TEST-PW-HAL073-16190%2F26",
       "captura": null
     },
     {
@@ -313,7 +313,7 @@
       "grupo": "Consumo y Observabilidad",
       "titulo": "Solicitudes y tokens reales incrementados en panel administrativo tras consultas",
       "estado": "APROBADO",
-      "detalle": "solicitudes_exitosas=11, tokens_totales=10005",
+      "detalle": "solicitudes_exitosas=11, tokens_totales=10000",
       "captura": "D:\\PY_LOSANDES_CONSOLIDADO\\evidencias_playwright_hal073\\11_grupo_d_consumo_observabilidad.png"
     },
     {

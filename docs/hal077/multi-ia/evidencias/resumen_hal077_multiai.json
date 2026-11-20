@@ -1,0 +1,52 @@
+[
+  {
+    "codigo": "B-CAT",
+    "titulo": "AIProviderRegistry >= 33 proveedores",
+    "detalle": "33 proveedores cargados"
+  },
+  {
+    "codigo": "B-MISMATCH",
+    "titulo": "Alerta desajuste NVIDIA vs Anthropic sin sobrescritura",
+    "detalle": "Selector permaneció en anthropic y validación bloqueada"
+  },
+  {
+    "codigo": "B-NVIDIA",
+    "titulo": "Registro + F5 de NVIDIA API Catalog / NIM",
+    "detalle": "Validada:\nConexión verificada correctamente con NVIDIA. 3 modelos compatibles disponibles. — Saldo externo no disponible"
+  },
+  {
+    "codigo": "B-CROSS",
+    "titulo": "Aislamiento estricto cruzado Anthropic vs NVIDIA",
+    "detalle": "Desajuste de proveedor detectado: esta clave controlada corresponde a NVIDIA y no coincide con ANTHROPIC (HTTP 401 simulado)."
+  },
+  {
+    "codigo": "B-MULTI",
+    "titulo": "Registro universal (Groq, OpenRouter, Ollama local) + validación Azure",
+    "detalle": "Todos validados y persistidos tras F5"
+  },
+  {
+    "codigo": "B-MANUAL",
+    "titulo": "Catálogo vacío remoto + registro de modelo manual",
+    "detalle": "mi-modelo-manual-70b persistido"
+  },
+  {
+    "codigo": "B-SSRF",
+    "titulo": "Rechazo estricto Anti-SSRF (6 vectores)",
+    "detalle": "Metadata, loopback sin permiso, IPv6 ULA, file:// y Host bloqueados"
+  },
+  {
+    "codigo": "B-FAILOVER-ON",
+    "titulo": "Failover autorizado NVIDIA -> Groq",
+    "detalle": "Respondido por Groq (llama-3.3-70b-versatile)"
+  },
+  {
+    "codigo": "B-FAILOVER-OFF",
+    "titulo": "Bloqueo estricto de failover no autorizado",
+    "detalle": "No conmutó a Groq; degradación local (Failover entre proveedores bloqueado por política de la credencial; se respondió mediante consulta local.)"
+  },
+  {
+    "codigo": "B-RBAC",
+    "titulo": "RBAC 403 estricto + Asistente solo lectura sin fuga",
+    "detalle": "Operador bloqueado en 403 y asistente solo lectura verificado"
+  }
+]

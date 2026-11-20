@@ -1,11 +1,43 @@
 # Resumen de Traspaso y Continuidad Operativa (HANDOFF)
 
 **Proyecto:** Sistema de Gestión Operativa — Los Andes de América
-**Versión:** 2.11 (HAL-076 — Motor Canvas CAD V11 de Alto Rendimiento, Spatial Tiling 64×64, TypedArray Uint8Array 1M Celdas 0.95MB, Run-Length Horizontal Batching O(N), LOD Adaptativo con Histéresis, HUD de Telemetría en Vivo, Feature Flag No Destructivo, Evaluación Offscreen Workers, Verificación Matemática y Geométrica de 10 cm, 11 Documentos Normativos y Cero Regresiones en M03/M06: 47/47 Tests Playwright Aprobados)
-**Fecha de actualización:** 19 de noviembre de 2026
-**Rama activa:** `feature/m03-canvas-cad-optimizado-v11` (creada desde `feature/m03-cuadricula-precision-canvas-v10` / `bce6e11`)
-**Último commit local:** `0f361f2` (`feat(m03): arquitectura motor canvas cad v11 de alto rendimiento, spatial tiling y precision 10cm (HAL-076)`, consolidado localmente en rama aislada sin `git push`)
-**Estado actual del proyecto:** Monolito modular (`gestion-operativa-api` NestJS 10 en puerto `4000` + `gestion-operativa-web` Next.js 15 en puerto `3000` + `Base_Datos_Gestion_Operativa_v06` PostgreSQL 17 en puerto `5433` + servidor preview benchmark en puerto `5174`) todos activos y operativos, compilando con `0` errores TypeScript en API/Web (`pnpm exec tsc --noEmit` en Web y API con exit `0`). **Misión HAL-076 completada con éxito rotundo:**
+**Versión:** 2.12 (`HAL-077` — Optimización de Navegación CAD V11 con Anclaje Subpíxel `<= 0.0004 px`, Marcado Submétrico `10×10 cm` `1×1..5×5`, Preservación Visual V10/V11 y Centro Multi-IA Universal `AIProviderRegistry` 33 Proveedores + NVIDIA NIM + `CatalogoModelosIA` + Anti-SSRF + Circuit Breaker + Failover Estricto: 7/7 Suites Playwright Aprobadas y `17` Documentos en `docs/hal077/`)
+**Fecha de actualización:** 20 de noviembre de 2026
+**Rama activa:** `feature/hal077-zoom-marcado-multiai-v01` (creada desde `feature/m03-canvas-cad-optimizado-v11` / `e5fae10`)
+**Último commit de código previo a docs:** `47f5f42` (junto con `edde2de`, `b67e152`, `1c37ab4`, `b6a2495`, `5bdfbba`, `0dcdea0`, `24f9f4d`, `f432e19`; actualizado en el commit final local `HAL-077` sin `git push`)
+**Estado actual del proyecto:** Monolito modular (`gestion-operativa-api` NestJS 10 en puerto `4000` + `gestion-operativa-web` Next.js 15 dev en puerto `3000` + `Base_Datos_Gestion_Operativa_v06` PostgreSQL 17 Docker en puerto `5433` + benchmark Vite preview en puerto `5174`), compilando con `0` errores (`tsc --noEmit` en API y Web `exit 0` y `nest build` `exit 0`; sin ejecutar `next build` mientras `next dev` permanece activo). **`"gemini 1"` (`AQ.…••••••••0rQg`, `habilitado=t`, `estado_conexion=validado`) 100 % intacta en PostgreSQL.**
+
+### Resumen Consolidado `HAL-077` (Bloques A, B, C y D)
+1. **Bloque A — Canvas CAD V11 (`controlador-camara-cad-v11.ts`, `marcador-submetrico-10cm.ts`, `motor-capas-v11.ts`, `inventario-deposito/page.tsx`):**
+   - **Zoom anclado al cursor:** `ControladorCamaraCadV11` incorpora compensación subpíxel acotada (`translate` en `[-0.5, +0.5] px`) neutralizando el redondeo entero de `scrollLeft/Top` en Chromium y ventana de gesto post-layout (`400 ms`). Validado en DPR `1.0`, `1.25`, `1.5` y `2.0` (`29/29` corridas M03 + `#floorCanvas`) con `maxAttrErr = 0.0` y `geomErrPx <= 0.0004 px` CSS.
+   - **Marcado submétrico configurable (`10×10 cm`):** `MarcadorSubmetrico10cm` con presets `1×1..5×5`, validación atómica completa contra bordes/paredes/pasillos/puertas/ocupación/zona e independencia multi-piso vía clave canónica `clavePisoMarcado10` (`${almKey}::piso:${pisoKey}`). Operación experimental local; persistencia BD oficial permanece a `0,50 × 0,50 m`.
+   - **Integridad visual y rendimiento:** Paridad pixel-a-pixel exacta V10 vs V11 en `#v4MapCanvas` (`563×662`: `azulEstiba=26822`, `ambarOcup=96`, `grisPlano=127`), benchmark `:5174` (`25k`, `100k`, `300k`, `1M`) a `59.9 FPS` (`16.7–16.8 ms p95`) y `hal076` HUD M03 a `60.0 FPS` (`10.10 ms`, `48 DrawCalls`).
+2. **Bloque B — Centro Multi-IA Universal (`ai-provider-registry.ts`, `catalogo-modelos-ia.service.ts`, `proveedores-ia.adaptadores.ts`, `seguridad-endpoint-ia.util.ts`, `integraciones-ia.service.ts`, `orquestador-proveedores-ia.service.ts`, `panel-integraciones-ia.tsx`):**
+   - **Desajuste NVIDIA/Anthropic y `AIProviderRegistry` (33 proveedores):** detección por prefijos/límites de palabra sin falsos positivos `'o1'`/`'o3'`, advertencia en UI sin sobrescribir selector del usuario ni enviar claves cruzadas (`B-MISMATCH` y `B-CROSS` PASS), más adaptadores productivos (`AdaptadorNvidia`, `AdaptadorOpenAiCompatibleGenerico`, `AdaptadorCohere`, `AdaptadorAzureOpenAI`, `AdaptadorCloudflareWorkersAI`, `AdaptadorEmpresarialOAuthIam`).
+   - **Catálogo, Seguridad y Failover:** `CatalogoModelosIA` (caché 5m, 12 capacidades, modelos manuales persistentes tras `F5`), Anti-SSRF estructural síncrono + DNS (`SeguridadEndpointIaUtil`), sanitización de cabeceras y redacción de secretos, Circuit Breaker (`3` fallos / `30 s`), control de concurrencia y política estricta `permitirFailoverHaciaOtrosProveedores`, RBAC `403` Operador/Gerencia y Asistente solo lectura. Zero-DDL retrocompatible + propuesta SQL sin ejecutar `20261120_17_propuesta_proveedores_universales_hal077.sql`.
+3. **Bloques C y D — Validación Integral en Chromium (`7/7` Suites, `0` Regresiones) y Documentación:**
+   - `tests_playwright_hal077_canvas_zoom_marcado.py`: **Exit 0** (`29/29` zoom + 10 cm + colores V10/V11 + benchmark 4 densidades).
+   - `tests_playwright_hal077_centro_multiai.py`: **Exit 0** (`10/10`: `B-CAT`, `B-MISMATCH`, `B-NVIDIA`, `B-CROSS`, `B-MULTI`, `B-MANUAL`, `B-SSRF`, `B-FAILOVER-ON`, `B-FAILOVER-OFF`, `B-RBAC`).
+   - Regresiones secuenciales: `post_v07` (**24/24**), `v09` (**20/20**), `hal073` (**45/45**, mediana `226.0 ms`), `hal075` (**Exit 0**, `59.9 FPS`), `hal076` (**3/3**, `1M V11 29.9 FPS`).
+   - Documentación: `17` informes creados en `docs/hal077/` (`canvas/` 7, `multi-ia/` 9, `DICTAMEN_FINAL.md`) + `registro-hallazgos.md`, `estado-implementacion.md`, `matriz-trazabilidad.md` y `HANDOFF.md` actualizados.
+   - **Veredictos independientes:** `Canvas CAD` (**APROBADO CON LIMITACIONES**), `Centro Multi-IA` (**APROBADO CON LIMITACIONES**), `Integración global` (**APROBADO CON LIMITACIONES**).
+
+---
+
+## 0. Resumen Ejecutivo de Continuidad Inmediata (Estado Vigente al 20/11/2026)
+
+### 0.1 Ficha de Control de Sesión
+- **Última tarea ejecutada (`HAL-077` Bloque A + Bloque B + Certificación 7 Suites + Documentación):**
+  1. Estabilización completa de zoom anclado al cursor en `ControladorCamaraCadV11` y clave por piso `clavePisoMarcado10` en `page.tsx`, logrando `<= 0.0004 px` en todos los DPR.
+  2. Implementación de `AIProviderRegistry` (33 proveedores), NVIDIA NIM, `CatalogoModelosIA`, Anti-SSRF síncrono+DNS, Circuit Breaker, política de failover, UI universal y validación `10/10` (`B-SSRF`, `B-FAILOVER-*`, `B-RBAC`) con `"gemini 1"` intacta.
+  3. Ejecución secuencial limpia de las 7 suites Playwright en verde, generación de `17` documentos en `docs/hal077/` y actualización de gobierno sin `git push`.
+- **Próxima acción concreta (si el usuario lo autoriza):**
+  1. Autorizar revisión/push local cuando lo considere pertinente (`git push` prohibido sin instrucción expresa).
+  2. Para tráfico pagado real en proveedor Google (`"gemini 1"`, `AQ.…••••••••0rQg`), recargar créditos en Google AI Studio (`HTTP 402`), y suministrar claves reales si desea validar en vivo proveedores adicionales actualmente verificados mediante simuladores `SIM-*`.
+  3. Si decide persistir microceldas `10 cm` o tabla normalizada multi-proveedor en PostgreSQL, revisar y aprobar formalmente las propuestas SQL sin ejecutar (`mascara_subceldas` / `20261120_17_propuesta_proveedores_universales_hal077.sql`).
+
+### Histórico de Referencia Previo (`HAL-076`, 19/11/2026)
+- **Versión anterior `2.11` (`HAL-076`, rama `feature/m03-canvas-cad-optimizado-v11`, commit `0f361f2` / `e5fae10`):**
 1. **Arquitectura Canvas CAD V11 Modular (`gestion-operativa-web/src/compartido/canvas-v11/`):**
    - `motor-geometria-10cm.ts`: Geometría afín métrica en centímetros, proyección bidireccional mundo $\leftrightarrow$ pantalla, indexación 1D/2D para 1,000,000 de microceldas y viewport culling estricto.
    - `canvas-render-scheduler.ts`: Bucle inteligente coordinado por `requestAnimationFrame`, dirty tracking por capas y regiones, coalescing de puntero y suspensión automática en reposo (0 % CPU idle).
