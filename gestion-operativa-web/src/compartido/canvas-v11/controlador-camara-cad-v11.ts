@@ -54,7 +54,8 @@ export class ControladorCamaraCadV11 {
   private rafId: number | null = null;
   private timerFinGesto: ReturnType<typeof setTimeout> | null = null;
   private ultimoAplicadoMs = 0;
-  private readonly ventanaIdleGestoMs = 200;
+  private readonly ventanaIdleGestoMs = 400;
+  private ultimoCanvas: HTMLCanvasElement | null = null;
   private ultimoError: ErrorAnclajePx = {
     dx: 0,
     dy: 0,
@@ -98,6 +99,9 @@ export class ControladorCamaraCadV11 {
     }
     if (limpiarAnclaActual) {
       this.anclaActiva = null;
+    }
+    if (this.ultimoCanvas) {
+      this.ultimoCanvas.style.transform = '';
     }
     const clamped = this.limitarZoom(zoom);
     this.zoomActual = clamped;
@@ -194,13 +198,15 @@ export class ControladorCamaraCadV11 {
       return this.ultimoError;
     }
 
+    this.ultimoCanvas = canvas;
     const { padPx, cols, rows } = this.config;
     const ancla = this.anclaActiva;
 
-    const ajustarPaso = (): ErrorAnclajePx => {
+    const ajustarPaso = (): { dxRaw: number; dyRaw: number; clampedX: boolean; clampedY: boolean } => {
+      canvas.style.transform = '';
       const rect = canvas.getBoundingClientRect();
-      if (rect.width <= padPx * 2 || cols <= 0 || rows <= 0) {
-        return { dx: 0, dy: 0, magnitud: 0, clampedX: false, clampedY: false };
+      if (rect.width <= padPx * 2 || rect.height <= padPx * 2 || cols <= 0 || rows <= 0) {
+        return { dxRaw: 0, dyRaw: 0, clampedX: false, clampedY: false };
       }
       const cellSizeRealX = (rect.width - padPx * 2) / cols;
       const cellSizeRealY = (rect.height - padPx * 2) / rows;
@@ -226,46 +232,58 @@ export class ControladorCamaraCadV11 {
       scrollEl.scrollLeft = scrollObjetivoX;
       scrollEl.scrollTop = scrollObjetivoY;
 
-      // Leer rect final tras ajustar scrollLeft/Top para medir error residual verdadero
+      // Leer rect sin transformación tras ajustar scrollLeft/Top para medir residuo entero
       const rectPost = canvas.getBoundingClientRect();
       const postCellX = (rectPost.width - padPx * 2) / cols;
       const postCellY = (rectPost.height - padPx * 2) / rows;
-      const dx = (rectPost.left + padPx + ancla.worldGridX * postCellX) - ancla.clientX;
-      const dy = (rectPost.top + padPx + ancla.worldGridY * postCellY) - ancla.clientY;
-      const libreDx = clampedX ? 0 : dx;
-      const libreDy = clampedY ? 0 : dy;
+      const dxRaw = (rectPost.left + padPx + ancla.worldGridX * postCellX) - ancla.clientX;
+      const dyRaw = (rectPost.top + padPx + ancla.worldGridY * postCellY) - ancla.clientY;
 
-      return {
-        dx,
-        dy,
-        magnitud: Math.hypot(libreDx, libreDy),
-        clampedX,
-        clampedY,
-      };
+      return { dxRaw, dyRaw, clampedX, clampedY };
     };
 
     // Primer ajuste (calcula scroll) y segundo ajuste de precisión si la barra de scroll alteró el centrado
-    let res = ajustarPaso();
-    if ((!res.clampedX && Math.abs(res.dx) > 0.25) || (!res.clampedY && Math.abs(res.dy) > 0.25)) {
-      res = ajustarPaso();
+    let paso = ajustarPaso();
+    if ((!paso.clampedX && Math.abs(paso.dxRaw) > 0.6) || (!paso.clampedY && Math.abs(paso.dyRaw) > 0.6)) {
+      paso = ajustarPaso();
     }
 
-    // Si alguno de los ejes estuvo restringido por el borde (scroll=0/max o lienzo centrado menor al viewport),
-    // recalibrar la coordenada anclada de ese eje con el punto físico real bajo el cursor tras el clamp
-    // para que un cambio inmediato de dirección de zoom no herede desplazamiento previo.
-    if (res.clampedX || res.clampedY) {
-      const rectFinal = canvas.getBoundingClientRect();
-      if (rectFinal.width > padPx * 2 && cols > 0 && rows > 0) {
-        const cellX = (rectFinal.width - padPx * 2) / cols;
-        const cellY = (rectFinal.height - padPx * 2) / rows;
-        if (res.clampedX && cellX > 0) {
-          this.anclaActiva.worldGridX = (ancla.clientX - rectFinal.left - padPx) / cellX;
-        }
-        if (res.clampedY && cellY > 0) {
-          this.anclaActiva.worldGridY = (ancla.clientY - rectFinal.top - padPx) / cellY;
-        }
+    // Compensación subpíxel acotada a medio píxel CSS para neutralizar redondeo entero de scrollLeft/Top
+    const subX = paso.clampedX ? 0 : Math.max(-0.5, Math.min(0.5, -paso.dxRaw));
+    const subY = paso.clampedY ? 0 : Math.max(-0.5, Math.min(0.5, -paso.dyRaw));
+    canvas.style.transform =
+      Math.abs(subX) > 0.0005 || Math.abs(subY) > 0.0005
+        ? `translate(${subX.toFixed(4)}px, ${subY.toFixed(4)}px)`
+        : '';
+
+    const rectFinal = canvas.getBoundingClientRect();
+    let dx = paso.dxRaw;
+    let dy = paso.dyRaw;
+    if (rectFinal.width > padPx * 2 && rectFinal.height > padPx * 2 && cols > 0 && rows > 0) {
+      const cellX = (rectFinal.width - padPx * 2) / cols;
+      const cellY = (rectFinal.height - padPx * 2) / rows;
+      dx = (rectFinal.left + padPx + ancla.worldGridX * cellX) - ancla.clientX;
+      dy = (rectFinal.top + padPx + ancla.worldGridY * cellY) - ancla.clientY;
+
+      // Si alguno de los ejes estuvo restringido por el borde (scroll=0/max o lienzo centrado menor al viewport),
+      // recalibrar la coordenada anclada de ese eje con el punto físico real bajo el cursor tras el clamp.
+      if (paso.clampedX && cellX > 0) {
+        this.anclaActiva.worldGridX = (ancla.clientX - rectFinal.left - padPx) / cellX;
+      }
+      if (paso.clampedY && cellY > 0) {
+        this.anclaActiva.worldGridY = (ancla.clientY - rectFinal.top - padPx) / cellY;
       }
     }
+
+    const libreDx = paso.clampedX ? 0 : dx;
+    const libreDy = paso.clampedY ? 0 : dy;
+    const res: ErrorAnclajePx = {
+      dx,
+      dy,
+      magnitud: Math.hypot(libreDx, libreDy),
+      clampedX: paso.clampedX,
+      clampedY: paso.clampedY,
+    };
 
     this.ultimoError = res;
     const ahoraPost = typeof performance !== 'undefined' ? performance.now() : Date.now();
