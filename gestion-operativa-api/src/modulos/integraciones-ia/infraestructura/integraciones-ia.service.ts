@@ -208,10 +208,36 @@ export class IntegracionesIaService {
     };
   }
 
+  private detectarParametrosIncompletosProveedor(
+    proveedor: string,
+    opts?: OpcionesConexionProveedorIa,
+  ): string | null {
+    const endpoint = opts?.endpointPersonalizado?.trim() || '';
+    const params = opts?.parametrosEspecificos || {};
+    if (proveedor === 'azure-openai') {
+      const deployment = (params.deployment || params.azureDeployment || '').trim();
+      if (!endpoint || !deployment) {
+        return 'Azure OpenAI requiere el Endpoint del recurso (https://<recurso>.openai.azure.com) y el parámetro «deployment».';
+      }
+    }
+    if (proveedor === 'cloudflare-workers-ai') {
+      const accountId = (params.accountId || params.cloudflareAccountId || '').trim();
+      if (!endpoint && !accountId) {
+        return 'Cloudflare Workers AI requiere el parámetro «accountId» o un endpoint de cuenta.';
+      }
+    }
+    const def = this.registry.obtener(proveedor);
+    if (def?.requiereEndpointPersonalizado && !endpoint) {
+      return `El proveedor «${def.nombre}» requiere especificar un endpoint personalizado válido.`;
+    }
+    return null;
+  }
+
   private async validarYPrepararOpcionesConexion(
     proveedor: string,
     opts?: OpcionesConexionProveedorIa,
-  ): Promise<OpcionesConexionProveedorIa> {
+    omitirDnsSiIncompleto = false,
+  ): Promise<{ opciones: OpcionesConexionProveedorIa; mensajeParametrosIncompletos: string | null }> {
     const def = this.registry.obtener(proveedor);
     const permitirHostLocal = Boolean(opts?.permitirHostLocal);
     if (permitirHostLocal && def && !def.permiteHostLocal) {
@@ -230,7 +256,8 @@ export class IntegracionesIaService {
           );
         }
       }
-      await SeguridadEndpointIaUtil.validarEndpointSeguroIa(endpointRaw, { permitirHostLocal });
+      // Validación estructural SSRF síncrona obligatoria SIEMPRE (incluso antes de verificar parámetros faltantes)
+      SeguridadEndpointIaUtil.validarEstructuraEndpointSeguroIa(endpointRaw, { permitirHostLocal });
     }
 
     const headersLimpios = SeguridadEndpointIaUtil.sanitizarHeadersPersonalizados(
@@ -246,7 +273,7 @@ export class IntegracionesIaService {
           )
         : null;
 
-    return {
+    const opcionesPreparadas: OpcionesConexionProveedorIa = {
       endpointPersonalizado: endpointRaw,
       headersPersonalizados: Object.keys(headersLimpios).length > 0 ? headersLimpios : null,
       parametrosEspecificos: paramsLimpios && Object.keys(paramsLimpios).length > 0 ? paramsLimpios : null,
@@ -254,6 +281,17 @@ export class IntegracionesIaService {
       protocoloPersonalizado: opts?.protocoloPersonalizado?.trim() || null,
       metodoAutenticacionPersonalizado: opts?.metodoAutenticacionPersonalizado?.trim() || null,
     };
+
+    const mensajeParametrosIncompletos = this.detectarParametrosIncompletosProveedor(
+      proveedor,
+      opcionesPreparadas,
+    );
+
+    if (endpointRaw && !(omitirDnsSiIncompleto && mensajeParametrosIncompletos)) {
+      await SeguridadEndpointIaUtil.validarEndpointSeguroIa(endpointRaw, { permitirHostLocal });
+    }
+
+    return { opciones: opcionesPreparadas, mensajeParametrosIncompletos };
   }
 
   esAdministradorIa(contexto: ContextoUsuario): boolean {
@@ -753,14 +791,19 @@ export class IntegracionesIaService {
     }
 
     const adaptador = this.catalogo.obtenerAdaptador(dto.proveedorPropuesto);
-    const opcionesConexion = await this.validarYPrepararOpcionesConexion(dto.proveedorPropuesto, {
-      endpointPersonalizado: dto.endpointPersonalizado,
-      headersPersonalizados: dto.headersPersonalizados,
-      parametrosEspecificos: dto.parametrosEspecificos,
-      permitirHostLocal: dto.permitirHostLocal,
-      protocoloPersonalizado: dto.protocoloPersonalizado,
-      metodoAutenticacionPersonalizado: dto.metodoAutenticacionPersonalizado,
-    });
+    const { opciones: opcionesConexion, mensajeParametrosIncompletos } =
+      await this.validarYPrepararOpcionesConexion(
+        dto.proveedorPropuesto,
+        {
+          endpointPersonalizado: dto.endpointPersonalizado,
+          headersPersonalizados: dto.headersPersonalizados,
+          parametrosEspecificos: dto.parametrosEspecificos,
+          permitirHostLocal: dto.permitirHostLocal,
+          protocoloPersonalizado: dto.protocoloPersonalizado,
+          metodoAutenticacionPersonalizado: dto.metodoAutenticacionPersonalizado,
+        },
+        true,
+      );
 
     if (apiKeyLimpia !== 'LOCAL' && !dto.confirmarDesajusteProveedor) {
       const deteccion = this.catalogo.detectarFormatoLocalApiKey(
@@ -785,6 +828,23 @@ export class IntegracionesIaService {
           notaSaldoExterno: NOTA_SALDO_NO_DISPONIBLE,
         };
       }
+    }
+
+    if (mensajeParametrosIncompletos) {
+      return {
+        proveedorValidado: dto.proveedorPropuesto,
+        nombreProveedor: adaptador.nombreMostrar,
+        mascaraSugerida: CifradoCredencialesUtil.generarMascaraVisible(apiKeyLimpia),
+        valido: false,
+        estadoConexion: 'error' as const,
+        clasificacionValidacion: 'error_conexion' as ClasificacionValidacionIa,
+        codigoError: 'PARAMETROS_INCOMPLETOS',
+        mensaje: mensajeParametrosIncompletos,
+        modelosDisponibles: [],
+        modeloRecomendado: null,
+        saldoExternoDisponible: false as const,
+        notaSaldoExterno: NOTA_SALDO_NO_DISPONIBLE,
+      };
     }
 
     const val = await adaptador.validarCredencialYListarModelos(apiKeyLimpia, opcionesConexion);
@@ -832,7 +892,7 @@ export class IntegracionesIaService {
     }
 
     const adaptador = this.catalogo.obtenerAdaptador(dto.proveedor);
-    const opcionesConexion = await this.validarYPrepararOpcionesConexion(dto.proveedor, {
+    const { opciones: opcionesConexion } = await this.validarYPrepararOpcionesConexion(dto.proveedor, {
       endpointPersonalizado: dto.endpointPersonalizado,
       headersPersonalizados: dto.headersPersonalizados,
       parametrosEspecificos: dto.parametrosEspecificos,
@@ -1129,7 +1189,7 @@ export class IntegracionesIaService {
       const actual = this.fusionarConRuntime(contexto.organizacionId, listaObjetivo[indice]);
       const adaptador = this.catalogo.obtenerAdaptador(actual.proveedor);
 
-      const opcionesConexion = await this.validarYPrepararOpcionesConexion(actual.proveedor, {
+      const { opciones: opcionesConexion } = await this.validarYPrepararOpcionesConexion(actual.proveedor, {
         endpointPersonalizado:
           dto.endpointPersonalizado !== undefined
             ? dto.endpointPersonalizado

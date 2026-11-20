@@ -2995,8 +2995,9 @@ class AdaptadorAzureOpenAI implements ProveedorExtraccionIA {
 
   private validarRequisitosAzure(opciones?: OpcionesConexionProveedorIa) {
     const endpoint = normalizarUrlBase(opciones?.endpointPersonalizado, null);
-    const deployment = (opciones?.parametrosEspecificos?.deployment || '').trim();
-    const apiVersion = (opciones?.parametrosEspecificos?.apiVersion || '2024-10-21').trim();
+    const params = opciones?.parametrosEspecificos || {};
+    const deployment = (params.deployment || params.azureDeployment || '').trim();
+    const apiVersion = (params.apiVersion || params.azureApiVersion || '2024-10-21').trim();
     if (!endpoint || !deployment) {
       throw new BadRequestException(
         'Azure OpenAI requiere el Endpoint del recurso (https://<recurso>.openai.azure.com) y el parámetro «deployment».',
@@ -3010,7 +3011,11 @@ class AdaptadorAzureOpenAI implements ProveedorExtraccionIA {
     opciones?: OpcionesConexionProveedorIa,
   ): Promise<ResultadoValidacionProveedorIa> {
     const def = this.registry.obtener('azure-openai');
-    const deploymentParam = (opciones?.parametrosEspecificos?.deployment || '').trim();
+    const deploymentParam = (
+      opciones?.parametrosEspecificos?.deployment ||
+      opciones?.parametrosEspecificos?.azureDeployment ||
+      ''
+    ).trim();
     try {
       const { endpoint, deployment, apiVersion } = this.validarRequisitosAzure(opciones);
       const simBase = [
@@ -3202,7 +3207,11 @@ class AdaptadorCloudflareWorkersAI implements ProveedorExtraccionIA {
   ) {}
 
   private resolverCuentaYBase(opciones?: OpcionesConexionProveedorIa) {
-    const accountId = (opciones?.parametrosEspecificos?.accountId || '').trim();
+    const accountId = (
+      opciones?.parametrosEspecificos?.accountId ||
+      opciones?.parametrosEspecificos?.cloudflareAccountId ||
+      ''
+    ).trim();
     const endpoint = normalizarUrlBase(opciones?.endpointPersonalizado, null);
     if (!endpoint && !accountId) {
       throw new BadRequestException('Cloudflare Workers AI requiere el parámetro «accountId» o un endpoint de cuenta.');

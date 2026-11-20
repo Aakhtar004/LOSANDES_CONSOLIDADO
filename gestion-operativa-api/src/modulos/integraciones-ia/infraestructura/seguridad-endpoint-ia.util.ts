@@ -79,13 +79,13 @@ function esHostnameLoopbackLiteral(host: string): boolean {
 
 export class SeguridadEndpointIaUtil {
   /**
-   * Valida estrictamente cualquier URL externa o local para evitar SSRF, acceso a metadata cloud,
-   * esquemas inseguros (file://, javascript:, ftp:) o redirecciones a red interna vía DNS rebinding.
+   * Valida sintaxis, esquema, credenciales embebidas, hosts reservados e IPs literales privadas/loopback
+   * sin realizar resolución DNS externa (fail-closed síncrono).
    */
-  static async validarEndpointSeguroIa(
+  static validarEstructuraEndpointSeguroIa(
     urlStr: string,
     opciones: OpcionesValidacionEndpointIa = {},
-  ): Promise<URL> {
+  ): { url: URL; requiereDns: boolean } {
     const cruda = (urlStr || '').trim();
     if (!cruda || cruda.length > 512) {
       throw new BadRequestException('Endpoint de IA inválido o vacío.');
@@ -146,7 +146,7 @@ export class SeguridadEndpointIaUtil {
           `Dirección IP privada/reservada «${host}» bloqueada por prevención SSRF.`,
         );
       }
-      return url;
+      return { url, requiereDns: false };
     }
 
     if (esLoopbackNombre) {
@@ -155,8 +155,29 @@ export class SeguridadEndpointIaUtil {
           'Host local (localhost/127.0.0.1) bloqueado salvo autorización explícita para modelos locales.',
         );
       }
+      return { url, requiereDns: false };
+    }
+
+    return { url, requiereDns: true };
+  }
+
+  /**
+   * Valida estrictamente cualquier URL externa o local para evitar SSRF, acceso a metadata cloud,
+   * esquemas inseguros (file://, javascript:, ftp:) o redirecciones a red interna vía DNS rebinding.
+   */
+  static async validarEndpointSeguroIa(
+    urlStr: string,
+    opciones: OpcionesValidacionEndpointIa = {},
+  ): Promise<URL> {
+    const { url, requiereDns } = SeguridadEndpointIaUtil.validarEstructuraEndpointSeguroIa(
+      urlStr,
+      opciones,
+    );
+    if (!requiereDns) {
       return url;
     }
+
+    const host = url.hostname.toLowerCase();
 
     // Resolver DNS para evitar DNS rebinding hacia IPs privadas o metadata
     try {
