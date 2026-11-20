@@ -3631,6 +3631,7 @@ function ContenidoInventarioDeposito() {
       const err = camaraOpRef.current?.aplicarAnclajePostLayout(scrollMapRef.current, canvasMapRef.current);
       if (canvasMapRef.current && err) {
         canvasMapRef.current.dataset.zoomAnchorErr = err.magnitud.toFixed(3);
+        canvasMapRef.current.dataset.zoomClamped = err.clampedX || err.clampedY ? '1' : '0';
       }
       sincronizarMinimapaOp();
     }
@@ -4292,6 +4293,7 @@ function ContenidoInventarioDeposito() {
       const err = camaraCadRef.current?.aplicarAnclajePostLayout(scrollViewportRef.current, canvasFloorRef.current);
       if (canvasFloorRef.current && err) {
         canvasFloorRef.current.dataset.zoomAnchorErr = err.magnitud.toFixed(3);
+        canvasFloorRef.current.dataset.zoomClamped = err.clampedX || err.clampedY ? '1' : '0';
       }
       sincronizarMinimapaCad();
     }

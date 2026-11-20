@@ -118,7 +118,7 @@ export class ControladorCamaraCadV11 {
     const { padPx, cols, rows } = this.config;
 
     // Si no hay un rAF pendiente ni gesto reciente, partir exactamente del estado actual React
-    if (this.rafId === null && (!this.anclaActiva || ahora - this.anclaActiva.timestampMs > 340)) {
+    if (this.rafId === null && (!this.anclaActiva || ahora - this.anclaActiva.timestampMs > 180)) {
       this.zoomObjetivo = this.limitarZoom(zoomEstadoActual);
     }
 
@@ -126,12 +126,19 @@ export class ControladorCamaraCadV11 {
       !this.anclaActiva ||
       Math.hypot(e.clientX - this.anclaActiva.clientX, e.clientY - this.anclaActiva.clientY) > 1.5;
 
-    if (!this.anclaActiva || cursorMovido || ahora - this.anclaActiva.timestampMs > 340) {
+    if (!this.anclaActiva || cursorMovido || ahora - this.anclaActiva.timestampMs > 180) {
       const rect = canvas.getBoundingClientRect();
-      const cellSizeReal = cols > 0 && rect.width > padPx * 2 ? (rect.width - padPx * 2) / cols : this.config.baseCellPx * zoomEstadoActual;
-      if (cellSizeReal > 0) {
-        const rawGridX = (e.clientX - rect.left - padPx) / cellSizeReal;
-        const rawGridY = (e.clientY - rect.top - padPx) / cellSizeReal;
+      const cellSizeRealX =
+        cols > 0 && rect.width > padPx * 2
+          ? (rect.width - padPx * 2) / cols
+          : this.config.baseCellPx * zoomEstadoActual;
+      const cellSizeRealY =
+        rows > 0 && rect.height > padPx * 2
+          ? (rect.height - padPx * 2) / rows
+          : this.config.baseCellPx * zoomEstadoActual;
+      if (cellSizeRealX > 0 && cellSizeRealY > 0) {
+        const rawGridX = (e.clientX - rect.left - padPx) / cellSizeRealX;
+        const rawGridY = (e.clientY - rect.top - padPx) / cellSizeRealY;
         this.anclaActiva = {
           worldGridX: Math.max(-2, Math.min(cols + 2, rawGridX)),
           worldGridY: Math.max(-2, Math.min(rows + 2, rawGridY)),
@@ -154,7 +161,7 @@ export class ControladorCamaraCadV11 {
     if (this.timerFinGesto) clearTimeout(this.timerFinGesto);
     this.timerFinGesto = setTimeout(() => {
       this.anclaActiva = null;
-    }, 360);
+    }, 200);
 
     if (this.rafId === null && typeof window !== 'undefined') {
       this.rafId = requestAnimationFrame(() => {
@@ -203,8 +210,12 @@ export class ControladorCamaraCadV11 {
       const clampedX = targetX <= 0.01 || targetX >= maxScrollX - 0.01 || maxScrollX <= 0;
       const clampedY = targetY <= 0.01 || targetY >= maxScrollY - 0.01 || maxScrollY <= 0;
 
-      scrollEl.scrollLeft = Math.max(0, Math.min(maxScrollX, targetX));
-      scrollEl.scrollTop = Math.max(0, Math.min(maxScrollY, targetY));
+      const dpr = typeof window !== 'undefined' && window.devicePixelRatio > 0 ? window.devicePixelRatio : 1;
+      const scrollObjetivoX = Math.round(Math.max(0, Math.min(maxScrollX, targetX)) * dpr) / dpr;
+      const scrollObjetivoY = Math.round(Math.max(0, Math.min(maxScrollY, targetY)) * dpr) / dpr;
+
+      scrollEl.scrollLeft = scrollObjetivoX;
+      scrollEl.scrollTop = scrollObjetivoY;
 
       // Leer rect final tras ajustar scrollLeft/Top para medir error residual verdadero
       const rectPost = canvas.getBoundingClientRect();
@@ -212,11 +223,13 @@ export class ControladorCamaraCadV11 {
       const postCellY = (rectPost.height - padPx * 2) / rows;
       const dx = (rectPost.left + padPx + ancla.worldGridX * postCellX) - ancla.clientX;
       const dy = (rectPost.top + padPx + ancla.worldGridY * postCellY) - ancla.clientY;
+      const libreDx = clampedX ? 0 : dx;
+      const libreDy = clampedY ? 0 : dy;
 
       return {
         dx,
         dy,
-        magnitud: Math.hypot(dx, dy),
+        magnitud: Math.hypot(libreDx, libreDy),
         clampedX,
         clampedY,
       };
