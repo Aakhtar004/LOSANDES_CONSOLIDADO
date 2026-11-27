@@ -349,6 +349,26 @@ export class DisponibilidadInventarioDto {
 }
 
 // --- INGRESOS DE DEPÓSITO POR CUADRANTES (M03 V05) ---
+export class SubceldaAsignadaDto {
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(4)
+  subFila?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(4)
+  subCol?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(24)
+  subIndex?: number;
+}
+
 export class CuadranteAsignadoDto {
   @IsNumber()
   fila!: number;
@@ -359,6 +379,26 @@ export class CuadranteAsignadoDto {
   @IsString()
   @IsNotEmpty()
   codigo!: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(33554431)
+  mascaraSubceldas?: number;
+
+  @IsOptional()
+  @IsIn([10, 50])
+  resolucionCm?: number;
+
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => SubceldaAsignadaDto)
+  subceldas?: SubceldaAsignadaDto[];
+
+  @IsOptional()
+  @IsString()
+  estado?: string;
 }
 
 export class RegistrarIngresoDepositoDto {
@@ -441,6 +481,8 @@ export class IngresoDepositoResponseDto {
   tipoCarga!: string;
   color!: string;
   cuadrantes!: CuadranteAsignadoDto[];
+  microceldasActivas?: number;
+  superficieOcupadaM2?: number;
   fechaCreacion!: Date;
   usuarioCreacionNombre!: string;
 }

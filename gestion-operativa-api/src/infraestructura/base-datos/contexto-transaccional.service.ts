@@ -9,6 +9,10 @@ export class ContextoTransaccionalService {
 
   constructor(private readonly db: DatabaseProvider) {}
 
+  async soportaMascaraSubceldas(cliente?: PoolClient): Promise<boolean> {
+    return this.db.soportaMascaraSubceldas(cliente);
+  }
+
   async ejecutarEnTransaccion<T>(
     contexto: Partial<ContextoUsuario>,
     operacion: (cliente: PoolClient) => Promise<T>,

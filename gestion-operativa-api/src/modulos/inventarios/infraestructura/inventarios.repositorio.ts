@@ -30,6 +30,14 @@ import {
   RegistrarSalidaDepositoDto,
   ActualizarInformacionGeneralIngresoDto,
 } from '../presentacion/dtos/inventario.dtos';
+import {
+  AREA_MICROCELDA_M2,
+  MASCARA_COMPLETA_25,
+  consolidarCuadrantesPorCoordenada,
+  contarBits25,
+  formatearSubceldasLista,
+  mascaraASubceldas,
+} from '../dominio/mascara-subceldas.util';
 
 const ES_UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -698,6 +706,14 @@ export class InventariosRepositorio {
         }
       }
 
+      const soportaMascara = await this.transaccional.soportaMascaraSubceldas(cliente);
+      const cuadrantesNormalizados = consolidarCuadrantesPorCoordenada(dto.cuadrantes);
+      if (!soportaMascara && cuadrantesNormalizados.some((c) => c.mascaraSubceldas !== MASCARA_COMPLETA_25)) {
+        throw new BadRequestException(
+          'La base de datos activa opera únicamente a resolución de 50 cm (requiere migración 18 de microceldas 10 cm).',
+        );
+      }
+
       // 3. Validar obligatoriamente cuadrantes contra zona de estiba en Diseñador CAD (RN-01 a RN-06)
       const { zonaId: zonaValidadaId } = await this.validarCuadrantesEnZonaEstibaCad(
         cliente,
@@ -705,7 +721,7 @@ export class InventariosRepositorio {
         dto.almacenId,
         pisoNum,
         nivelId,
-        dto.cuadrantes,
+        cuadrantesNormalizados,
       );
       const zonaId = zonaValidadaId;
 
@@ -1122,48 +1138,111 @@ export class InventariosRepositorio {
         ],
       );
 
-      // 9. Validar conflicto de celdas ocupadas activas (TEC-02)
-      for (const celda of dto.cuadrantes) {
-        const celdaOcupada = await cliente.query(
-          `SELECT codigo_cuadrante, movimiento_id
-           FROM operacion.asignaciones_cuadrantes_inventario
-           WHERE organizacion_id = $1 AND almacen_id = $2 AND nivel_edificio_id = $3
-             AND fila = $4 AND columna = $5 AND estado = 'activo'
-           LIMIT 1`,
-          [contexto.organizacionId, dto.almacenId, nivelId, celda.fila, celda.columna],
-        );
-        if (celdaOcupada.rows.length > 0 && celdaOcupada.rows[0].movimiento_id !== movimientoId) {
-          throw new ConflictException(
-            `El cuadrante ${celda.codigo || celdaOcupada.rows[0].codigo_cuadrante} (Fila ${celda.fila + 1}, Columna ${celda.columna + 1}) ya se encuentra ocupado por otra mercancía activa.`,
+      // 9. Validar conflicto de celdas/microceldas ocupadas activas (TEC-02 + HAL-078 10cm)
+      for (const celda of cuadrantesNormalizados) {
+        if (soportaMascara) {
+          const celdasOcupadas = await cliente.query(
+            `SELECT codigo_cuadrante, movimiento_id, mascara_subceldas
+             FROM operacion.asignaciones_cuadrantes_inventario
+             WHERE organizacion_id = $1 AND almacen_id = $2 AND nivel_edificio_id = $3
+               AND fila = $4 AND columna = $5 AND estado = 'activo'`,
+            [contexto.organizacionId, dto.almacenId, nivelId, celda.fila, celda.columna],
           );
+          for (const row of celdasOcupadas.rows) {
+            if (row.movimiento_id === movimientoId) continue;
+            const mascaraExistente = Number(row.mascara_subceldas ?? MASCARA_COMPLETA_25);
+            const colision = mascaraExistente & celda.mascaraSubceldas;
+            if (colision !== 0) {
+              throw new ConflictException(
+                `El cuadrante ${celda.codigo || row.codigo_cuadrante} (Fila ${celda.fila + 1}, Columna ${celda.columna + 1}) presenta solapamiento físico en microceldas (${formatearSubceldasLista(colision)}) con otra mercancía activa.`,
+              );
+            }
+          }
+        } else {
+          const celdaOcupada = await cliente.query(
+            `SELECT codigo_cuadrante, movimiento_id
+             FROM operacion.asignaciones_cuadrantes_inventario
+             WHERE organizacion_id = $1 AND almacen_id = $2 AND nivel_edificio_id = $3
+               AND fila = $4 AND columna = $5 AND estado = 'activo'
+             LIMIT 1`,
+            [contexto.organizacionId, dto.almacenId, nivelId, celda.fila, celda.columna],
+          );
+          if (celdaOcupada.rows.length > 0 && celdaOcupada.rows[0].movimiento_id !== movimientoId) {
+            throw new ConflictException(
+              `El cuadrante ${celda.codigo || celdaOcupada.rows[0].codigo_cuadrante} (Fila ${celda.fila + 1}, Columna ${celda.columna + 1}) ya se encuentra ocupado por otra mercancía activa.`,
+            );
+          }
         }
       }
 
-      // 10. Registrar asignaciones de cuadrantes en operacion.asignaciones_cuadrantes_inventario
-      for (const celda of dto.cuadrantes) {
-        await cliente.query(
-          `INSERT INTO operacion.asignaciones_cuadrantes_inventario (
-             organizacion_id, movimiento_id, almacen_id, nivel_edificio_id, zona_id,
-             fila, columna, codigo_cuadrante, estado, expediente_documental_id, usuario_creacion_id
-           )
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'activo', $9, $10)
-           ON CONFLICT (organizacion_id, almacen_id, nivel_edificio_id, fila, columna) WHERE (estado = 'activo')
-           DO UPDATE SET movimiento_id = EXCLUDED.movimiento_id,
-                         codigo_cuadrante = EXCLUDED.codigo_cuadrante,
-                         expediente_documental_id = EXCLUDED.expediente_documental_id`,
-          [
-            contexto.organizacionId,
-            movimientoId,
-            dto.almacenId,
-            nivelId,
-            zonaId,
-            celda.fila,
-            celda.columna,
-            celda.codigo,
-            expedienteIdFinal,
-            contexto.usuarioId,
-          ],
-        );
+      // 10. Registrar asignaciones de cuadrantes/microceldas en operacion.asignaciones_cuadrantes_inventario
+      try {
+        for (const celda of cuadrantesNormalizados) {
+          if (soportaMascara) {
+            await cliente.query(
+              `INSERT INTO operacion.asignaciones_cuadrantes_inventario (
+                 organizacion_id, movimiento_id, almacen_id, nivel_edificio_id, zona_id,
+                 fila, columna, codigo_cuadrante, estado, expediente_documental_id, usuario_creacion_id,
+                 mascara_subceldas, resolucion_cm
+               )
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'activo', $9, $10, $11, $12)
+               ON CONFLICT (organizacion_id, almacen_id, nivel_edificio_id, fila, columna, movimiento_id) WHERE (estado = 'activo')
+               DO UPDATE SET mascara_subceldas = EXCLUDED.mascara_subceldas,
+                             resolucion_cm = EXCLUDED.resolucion_cm,
+                             codigo_cuadrante = EXCLUDED.codigo_cuadrante,
+                             expediente_documental_id = EXCLUDED.expediente_documental_id`,
+              [
+                contexto.organizacionId,
+                movimientoId,
+                dto.almacenId,
+                nivelId,
+                zonaId,
+                celda.fila,
+                celda.columna,
+                celda.codigo,
+                expedienteIdFinal,
+                contexto.usuarioId,
+                celda.mascaraSubceldas,
+                celda.resolucionCm,
+              ],
+            );
+          } else {
+            await cliente.query(
+              `INSERT INTO operacion.asignaciones_cuadrantes_inventario (
+                 organizacion_id, movimiento_id, almacen_id, nivel_edificio_id, zona_id,
+                 fila, columna, codigo_cuadrante, estado, expediente_documental_id, usuario_creacion_id
+               )
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'activo', $9, $10)
+               ON CONFLICT (organizacion_id, almacen_id, nivel_edificio_id, fila, columna) WHERE (estado = 'activo')
+               DO UPDATE SET movimiento_id = EXCLUDED.movimiento_id,
+                             codigo_cuadrante = EXCLUDED.codigo_cuadrante,
+                             expediente_documental_id = EXCLUDED.expediente_documental_id`,
+              [
+                contexto.organizacionId,
+                movimientoId,
+                dto.almacenId,
+                nivelId,
+                zonaId,
+                celda.fila,
+                celda.columna,
+                celda.codigo,
+                expedienteIdFinal,
+                contexto.usuarioId,
+              ],
+            );
+          }
+        }
+      } catch (err: any) {
+        if (
+          err?.code === '23505' &&
+          (String(err?.message || '').includes('CONFLICTO_SOLAPAMIENTO_SUBCELDAS') ||
+            String(err?.constraint || '').includes('asignaciones_cuadrantes'))
+        ) {
+          throw new ConflictException(
+            'Conflicto concurrente detectado: una o más microceldas/cuadrantes ya fueron ocupados por otra operación.',
+          );
+        }
+        throw err;
       }
 
       // 11. Vincular expediente documental M06 y sincronizar Fuente Única de Información General (M03 <-> M06)
@@ -1240,6 +1319,11 @@ export class InventariosRepositorio {
       );
       const usuarioNombre = usrRes.rows[0]?.nombre_completo || 'Usuario del Sistema';
 
+      const microceldasActivas = cuadrantesNormalizados.reduce(
+        (acc, c) => acc + contarBits25(c.mascaraSubceldas),
+        0,
+      );
+
       return {
         id: movimientoId,
         movimientoId,
@@ -1256,7 +1340,9 @@ export class InventariosRepositorio {
         cliente: dto.cliente?.trim() || 'Cliente General',
         tipoCarga: dto.tipoCarga || 'general',
         color: dto.color || '#3b82f6',
-        cuadrantes: dto.cuadrantes,
+        cuadrantes: cuadrantesNormalizados,
+        microceldasActivas,
+        superficieOcupadaM2: Number((microceldasActivas * AREA_MICROCELDA_M2).toFixed(2)),
         fechaCreacion: new Date(),
         usuarioCreacionNombre: usuarioNombre,
       };
@@ -1269,12 +1355,19 @@ export class InventariosRepositorio {
     nivelEdificioId?: UUID,
   ): Promise<any[]> {
     return await this.transaccional.ejecutarConsultaSegura(contexto, async (cliente) => {
+      const soportaMascara = await this.transaccional.soportaMascaraSubceldas(cliente);
       const params: any[] = [contexto.organizacionId, almacenId];
       let filtroNivelAc = '';
       if (nivelEdificioId) {
         params.push(nivelEdificioId);
         filtroNivelAc = `AND ac.nivel_edificio_id = $${params.length}`;
       }
+
+      const camposMascaraJson = soportaMascara
+        ? `,
+              'mascaraSubceldas', ac.mascara_subceldas,
+              'resolucionCm', ac.resolucion_cm`
+        : '';
 
       // V08: Pre-agregar cuadrantes, saldos y salidas por CTE indexado antes de unir metadatos documentales
       const query = `
@@ -1286,7 +1379,7 @@ export class InventariosRepositorio {
               'fila', ac.fila,
               'columna', ac.columna,
               'codigo', ac.codigo_cuadrante,
-              'estado', ac.estado
+              'estado', ac.estado${camposMascaraJson}
             )) AS cuadrantes
           FROM operacion.asignaciones_cuadrantes_inventario ac
           WHERE ac.organizacion_id = $1
@@ -1387,7 +1480,21 @@ export class InventariosRepositorio {
           ? Number(row.saldoDisponible)
           : Number(row.cantidad);
         const conteoSalidas = Number(row.conteoSalidas || 0);
-        const todosCuadrantes = Array.isArray(row.cuadrantes) ? row.cuadrantes : [];
+        const todosCuadrantes = (Array.isArray(row.cuadrantes) ? row.cuadrantes : []).map((c: any) => {
+          const mascara =
+            c.mascaraSubceldas !== undefined && c.mascaraSubceldas !== null
+              ? Number(c.mascaraSubceldas)
+              : MASCARA_COMPLETA_25;
+          const resCm = Number(c.resolucionCm || (mascara < MASCARA_COMPLETA_25 ? 10 : 50));
+          return {
+            ...c,
+            mascaraSubceldas: mascara,
+            resolucionCm: resCm,
+            ...(mascara < MASCARA_COMPLETA_25 || resCm === 10
+              ? { subceldas: mascaraASubceldas(mascara) }
+              : {}),
+          };
+        });
         const cuadrantesActivos = todosCuadrantes.filter((c: any) => c.estado === 'activo');
         const cuadrantesLiberados = todosCuadrantes.filter((c: any) => c.estado === 'liberado');
         const cuadrantesFinales =
@@ -1396,6 +1503,14 @@ export class InventariosRepositorio {
             : cuadrantesActivos.length > 0
               ? cuadrantesActivos
               : cuadrantesLiberados;
+        const microceldasActivas =
+          saldoReal > 0
+            ? cuadrantesActivos.reduce(
+                (acc: number, c: any) => acc + contarBits25(c.mascaraSubceldas ?? MASCARA_COMPLETA_25),
+                0,
+              )
+            : 0;
+        const superficieOcupadaM2 = Number((microceldasActivas * AREA_MICROCELDA_M2).toFixed(2));
         let estadoLogistico: 'sin_ubicacion' | 'en_deposito' | 'salida_parcial' | 'salida_completa' = 'en_deposito';
         if (saldoReal <= 0 && conteoSalidas > 0) {
           estadoLogistico = 'salida_completa';
@@ -1441,6 +1556,8 @@ export class InventariosRepositorio {
           color: '#3b82f6',
           cuadrantes: cuadrantesFinales,
           cuadrantesHistoricos: cuadrantesLiberados,
+          microceldasActivas,
+          superficieOcupadaM2,
           fechaCreacion: row.fechaCreacion,
           usuarioCreacionNombre: row.usuarioCreacionNombre,
         };
@@ -1741,18 +1858,46 @@ export class InventariosRepositorio {
         throw new BadRequestException('Debe seleccionar al menos un cuadrante de destino.');
       }
 
-      // 4. Validar conflicto en cuadrantes destino (TEC-02)
-      for (const celda of dto.cuadrantesDestino) {
-        const conflicto = await cliente.query(
-          `SELECT codigo_cuadrante, movimiento_id FROM operacion.asignaciones_cuadrantes_inventario
-           WHERE organizacion_id = $1 AND almacen_id = $2 AND nivel_edificio_id = $3
-             AND fila = $4 AND columna = $5 AND estado = 'activo' LIMIT 1`,
-          [contexto.organizacionId, dto.almacenDestinoId, nivelDestinoId, celda.fila, celda.columna],
+      const soportaMascara = await this.transaccional.soportaMascaraSubceldas(cliente);
+      const destinosNormalizados = consolidarCuadrantesPorCoordenada(dto.cuadrantesDestino);
+      if (!soportaMascara && destinosNormalizados.some((c) => c.mascaraSubceldas !== MASCARA_COMPLETA_25)) {
+        throw new BadRequestException(
+          'La base de datos activa opera únicamente a resolución de 50 cm (requiere migración 18 de microceldas 10 cm).',
         );
-        if (conflicto.rows.length > 0 && conflicto.rows[0].movimiento_id !== dto.movimientoOrigenId) {
-          throw new ConflictException(
-            `El cuadrante de destino ${celda.codigo || conflicto.rows[0].codigo_cuadrante} ya se encuentra ocupado por otra mercancía activa.`,
+      }
+
+      // 4. Validar conflicto en cuadrantes/microceldas destino (TEC-02 + HAL-078 10cm)
+      for (const celda of destinosNormalizados) {
+        if (soportaMascara) {
+          const conflictos = await cliente.query(
+            `SELECT codigo_cuadrante, movimiento_id, mascara_subceldas
+             FROM operacion.asignaciones_cuadrantes_inventario
+             WHERE organizacion_id = $1 AND almacen_id = $2 AND nivel_edificio_id = $3
+               AND fila = $4 AND columna = $5 AND estado = 'activo'`,
+            [contexto.organizacionId, dto.almacenDestinoId, nivelDestinoId, celda.fila, celda.columna],
           );
+          for (const row of conflictos.rows) {
+            if (row.movimiento_id === dto.movimientoOrigenId) continue;
+            const mascaraExistente = Number(row.mascara_subceldas ?? MASCARA_COMPLETA_25);
+            const colision = mascaraExistente & celda.mascaraSubceldas;
+            if (colision !== 0) {
+              throw new ConflictException(
+                `El cuadrante de destino ${celda.codigo || row.codigo_cuadrante} presenta solapamiento en microceldas (${formatearSubceldasLista(colision)}) con otra mercancía activa.`,
+              );
+            }
+          }
+        } else {
+          const conflicto = await cliente.query(
+            `SELECT codigo_cuadrante, movimiento_id FROM operacion.asignaciones_cuadrantes_inventario
+             WHERE organizacion_id = $1 AND almacen_id = $2 AND nivel_edificio_id = $3
+               AND fila = $4 AND columna = $5 AND estado = 'activo' LIMIT 1`,
+            [contexto.organizacionId, dto.almacenDestinoId, nivelDestinoId, celda.fila, celda.columna],
+          );
+          if (conflicto.rows.length > 0 && conflicto.rows[0].movimiento_id !== dto.movimientoOrigenId) {
+            throw new ConflictException(
+              `El cuadrante de destino ${celda.codigo || conflicto.rows[0].codigo_cuadrante} ya se encuentra ocupado por otra mercancía activa.`,
+            );
+          }
         }
       }
 
@@ -1763,11 +1908,11 @@ export class InventariosRepositorio {
         dto.almacenDestinoId,
         pisoDestinoNum,
         nivelDestinoId,
-        dto.cuadrantesDestino,
+        destinosNormalizados,
       );
       const zonaDestinoId = zonaDestinoValidadaId;
 
-      // 6. Marcar cuadrantes de origen como 'reubicado'
+      // 6. Marcar cuadrantes de origen como 'reubicado' (conservando su máscara histórica)
       await cliente.query(
         `UPDATE operacion.asignaciones_cuadrantes_inventario
          SET estado = 'reubicado', fecha_modificacion = now()
@@ -1776,26 +1921,64 @@ export class InventariosRepositorio {
       );
 
       // 7. Insertar nuevas asignaciones activas en destino
-      for (const celda of dto.cuadrantesDestino) {
-        await cliente.query(
-          `INSERT INTO operacion.asignaciones_cuadrantes_inventario (
-             organizacion_id, movimiento_id, almacen_id, nivel_edificio_id, zona_id,
-             fila, columna, codigo_cuadrante, estado, expediente_documental_id, usuario_creacion_id
-           )
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'activo', $9, $10)`,
-          [
-            contexto.organizacionId,
-            dto.movimientoOrigenId,
-            dto.almacenDestinoId,
-            nivelDestinoId,
-            zonaDestinoId || null,
-            celda.fila,
-            celda.columna,
-            celda.codigo,
-            origen.expediente_documental_id || null,
-            contexto.usuarioId,
-          ],
-        );
+      try {
+        for (const celda of destinosNormalizados) {
+          if (soportaMascara) {
+            await cliente.query(
+              `INSERT INTO operacion.asignaciones_cuadrantes_inventario (
+                 organizacion_id, movimiento_id, almacen_id, nivel_edificio_id, zona_id,
+                 fila, columna, codigo_cuadrante, estado, expediente_documental_id, usuario_creacion_id,
+                 mascara_subceldas, resolucion_cm
+               )
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'activo', $9, $10, $11, $12)`,
+              [
+                contexto.organizacionId,
+                dto.movimientoOrigenId,
+                dto.almacenDestinoId,
+                nivelDestinoId,
+                zonaDestinoId || null,
+                celda.fila,
+                celda.columna,
+                celda.codigo,
+                origen.expediente_documental_id || null,
+                contexto.usuarioId,
+                celda.mascaraSubceldas,
+                celda.resolucionCm,
+              ],
+            );
+          } else {
+            await cliente.query(
+              `INSERT INTO operacion.asignaciones_cuadrantes_inventario (
+                 organizacion_id, movimiento_id, almacen_id, nivel_edificio_id, zona_id,
+                 fila, columna, codigo_cuadrante, estado, expediente_documental_id, usuario_creacion_id
+               )
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'activo', $9, $10)`,
+              [
+                contexto.organizacionId,
+                dto.movimientoOrigenId,
+                dto.almacenDestinoId,
+                nivelDestinoId,
+                zonaDestinoId || null,
+                celda.fila,
+                celda.columna,
+                celda.codigo,
+                origen.expediente_documental_id || null,
+                contexto.usuarioId,
+              ],
+            );
+          }
+        }
+      } catch (err: any) {
+        if (
+          err?.code === '23505' &&
+          (String(err?.message || '').includes('CONFLICTO_SOLAPAMIENTO_SUBCELDAS') ||
+            String(err?.constraint || '').includes('asignaciones_cuadrantes'))
+        ) {
+          throw new ConflictException(
+            'Conflicto concurrente en destino: una o más microceldas/cuadrantes ya fueron ocupados.',
+          );
+        }
+        throw err;
       }
 
       // 8. Actualizar almacén vinculado en expediente documental si está vinculado
@@ -1808,13 +1991,20 @@ export class InventariosRepositorio {
         );
       }
 
+      const microceldasReubicadas = destinosNormalizados.reduce(
+        (acc, c) => acc + contarBits25(c.mascaraSubceldas),
+        0,
+      );
+
       return {
         mensaje: 'Mercancía reubicada exitosamente.',
         movimientoId: dto.movimientoOrigenId,
         almacenDestinoId: dto.almacenDestinoId,
         pisoDestinoNumero: pisoDestinoNum,
-        cuadrantesReubicados: dto.cuadrantesDestino,
-        celdasReubicadas: dto.cuadrantesDestino.length,
+        cuadrantesReubicados: destinosNormalizados,
+        celdasReubicadas: destinosNormalizados.length,
+        microceldasReubicadas,
+        superficieReubicadaM2: Number((microceldasReubicadas * AREA_MICROCELDA_M2).toFixed(2)),
       };
     });
   }
@@ -1919,13 +2109,14 @@ export class InventariosRepositorio {
         ],
       );
 
-      // 5. Liberar cuadrantes según salida total o parcial
+      // 5. Liberar cuadrantes / microceldas según salida total o parcial
+      const soportaMascara = await this.transaccional.soportaMascaraSubceldas(cliente);
       const nuevoSaldo = saldoActual - dto.cantidadSalida;
       const esTotal = dto.liberarTodo === true || nuevoSaldo <= 0.0001;
       let cuadrantesLiberados = 0;
 
       if (esTotal) {
-        // Salida total: liberar TODOS los cuadrantes activos del movimiento
+        // Salida total: liberar TODOS los cuadrantes activos del movimiento preservando su máscara histórica
         const libRes = await cliente.query(
           `UPDATE operacion.asignaciones_cuadrantes_inventario
            SET estado = 'liberado',
@@ -1936,33 +2127,112 @@ export class InventariosRepositorio {
         );
         cuadrantesLiberados = libRes.rowCount || 0;
       } else if (dto.cuadrantesLiberar && dto.cuadrantesLiberar.length > 0) {
-        // Validar que no haya cuadrantes duplicados en la solicitud
-        const celdasVistas = new Set<string>();
-        for (const c of dto.cuadrantesLiberar) {
-          const clave = `${c.fila}-${c.columna}`;
-          if (celdasVistas.has(clave)) {
-            throw new BadRequestException(`Cuadrante duplicado en la solicitud de liberación: Fila ${c.fila + 1}, Columna ${c.columna + 1}.`);
+        const coordsSubceldaExplicita = new Set<string>();
+        for (const raw of dto.cuadrantesLiberar) {
+          if (
+            raw.mascaraSubceldas !== undefined ||
+            (Array.isArray(raw.subceldas) && raw.subceldas.length > 0)
+          ) {
+            coordsSubceldaExplicita.add(`${raw.fila}-${raw.columna}`);
           }
-          celdasVistas.add(clave);
+        }
+        const liberacionesNormalizadas = consolidarCuadrantesPorCoordenada(dto.cuadrantesLiberar);
+
+        if (!soportaMascara && coordsSubceldaExplicita.size > 0 && liberacionesNormalizadas.some((c) => c.mascaraSubceldas !== MASCARA_COMPLETA_25)) {
+          throw new BadRequestException(
+            'La base de datos activa opera únicamente a resolución de 50 cm (requiere migración 18 para liberación parcial de 10 cm).',
+          );
         }
 
-        // Salida parcial con cuadrantes específicos a liberar
-        for (const c of dto.cuadrantesLiberar) {
-          const updRes = await cliente.query(
-            `UPDATE operacion.asignaciones_cuadrantes_inventario
-             SET estado = 'liberado',
-                 documento_salida_id = $5,
-                 fecha_modificacion = now()
-             WHERE organizacion_id = $1 AND movimiento_id = $2
-               AND fila = $3 AND columna = $4 AND estado = 'activo'`,
-            [contexto.organizacionId, dto.movimientoOrigenId, c.fila, c.columna, docSalidaExpedienteId],
-          );
-          if (!updRes.rowCount || updRes.rowCount === 0) {
-            throw new BadRequestException(
-              `El cuadrante Fila ${c.fila + 1}, Columna ${c.columna + 1} no pertenece al movimiento activo o ya fue liberado.`,
+        // Salida parcial con cuadrantes o microceldas específicas a liberar
+        for (const c of liberacionesNormalizadas) {
+          if (!soportaMascara) {
+            const updRes = await cliente.query(
+              `UPDATE operacion.asignaciones_cuadrantes_inventario
+               SET estado = 'liberado',
+                   documento_salida_id = $5,
+                   fecha_modificacion = now()
+               WHERE organizacion_id = $1 AND movimiento_id = $2
+                 AND fila = $3 AND columna = $4 AND estado = 'activo'`,
+              [contexto.organizacionId, dto.movimientoOrigenId, c.fila, c.columna, docSalidaExpedienteId],
             );
+            if (!updRes.rowCount || updRes.rowCount === 0) {
+              throw new BadRequestException(
+                `El cuadrante Fila ${c.fila + 1}, Columna ${c.columna + 1} no pertenece al movimiento activo o ya fue liberado.`,
+              );
+            }
+            cuadrantesLiberados += updRes.rowCount;
+          } else {
+            const actRes = await cliente.query(
+              `SELECT id, almacen_id, nivel_edificio_id, zona_id, codigo_cuadrante,
+                      expediente_documental_id, mascara_subceldas, resolucion_cm
+               FROM operacion.asignaciones_cuadrantes_inventario
+               WHERE organizacion_id = $1 AND movimiento_id = $2
+                 AND fila = $3 AND columna = $4 AND estado = 'activo'
+               LIMIT 1`,
+              [contexto.organizacionId, dto.movimientoOrigenId, c.fila, c.columna],
+            );
+            if (actRes.rows.length === 0) {
+              throw new BadRequestException(
+                `El cuadrante Fila ${c.fila + 1}, Columna ${c.columna + 1} no pertenece al movimiento activo o ya fue liberado.`,
+              );
+            }
+            const actRow = actRes.rows[0];
+            const mascaraActual = Number(actRow.mascara_subceldas ?? MASCARA_COMPLETA_25);
+            const esExplicitoSub = coordsSubceldaExplicita.has(`${c.fila}-${c.columna}`);
+            const mascaraLiberar = esExplicitoSub ? c.mascaraSubceldas : mascaraActual;
+
+            if (esExplicitoSub && (mascaraActual & mascaraLiberar) !== mascaraLiberar) {
+              throw new BadRequestException(
+                `Las microceldas solicitadas para liberar en ${c.codigo || actRow.codigo_cuadrante} no pertenecen por completo a este movimiento activo.`,
+              );
+            }
+
+            const mascaraRestante = mascaraActual & ~mascaraLiberar;
+            if (mascaraRestante === 0) {
+              await cliente.query(
+                `UPDATE operacion.asignaciones_cuadrantes_inventario
+                 SET estado = 'liberado',
+                     documento_salida_id = $3,
+                     fecha_modificacion = now()
+                 WHERE organizacion_id = $1 AND id = $2`,
+                [contexto.organizacionId, actRow.id, docSalidaExpedienteId],
+              );
+              cuadrantesLiberados += 1;
+            } else {
+              await cliente.query(
+                `UPDATE operacion.asignaciones_cuadrantes_inventario
+                 SET mascara_subceldas = $3,
+                     resolucion_cm = 10,
+                     fecha_modificacion = now()
+                 WHERE organizacion_id = $1 AND id = $2`,
+                [contexto.organizacionId, actRow.id, mascaraRestante],
+              );
+              await cliente.query(
+                `INSERT INTO operacion.asignaciones_cuadrantes_inventario (
+                   organizacion_id, movimiento_id, almacen_id, nivel_edificio_id, zona_id,
+                   fila, columna, codigo_cuadrante, estado, expediente_documental_id,
+                   documento_salida_id, usuario_creacion_id, mascara_subceldas, resolucion_cm
+                 )
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'liberado', $9, $10, $11, $12, 10)`,
+                [
+                  contexto.organizacionId,
+                  dto.movimientoOrigenId,
+                  actRow.almacen_id,
+                  actRow.nivel_edificio_id,
+                  actRow.zona_id,
+                  c.fila,
+                  c.columna,
+                  actRow.codigo_cuadrante,
+                  actRow.expediente_documental_id,
+                  docSalidaExpedienteId,
+                  contexto.usuarioId,
+                  mascaraLiberar,
+                ],
+              );
+              cuadrantesLiberados += 1;
+            }
           }
-          cuadrantesLiberados += updRes.rowCount;
         }
       }
 

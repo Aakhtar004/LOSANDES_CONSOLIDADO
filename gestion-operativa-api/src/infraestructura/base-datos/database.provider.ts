@@ -6,6 +6,7 @@ export class DatabaseProvider implements OnModuleDestroy {
   private readonly logger = new Logger(DatabaseProvider.name);
   public readonly poolAutenticacion: Pool;
   public readonly poolOperativo: Pool;
+  private cacheSoporteMascaraSubceldas: { valor: boolean; expiraMs: number } | null = null;
 
   constructor() {
     const host = process.env.BD_HOST || '127.0.0.1';
@@ -65,5 +66,37 @@ export class DatabaseProvider implements OnModuleDestroy {
   async onModuleDestroy() {
     await this.poolAutenticacion.end();
     await this.poolOperativo.end();
+  }
+
+  async soportaMascaraSubceldas(cliente?: PoolClient): Promise<boolean> {
+    const ahora = Date.now();
+    if (this.cacheSoporteMascaraSubceldas) {
+      if (this.cacheSoporteMascaraSubceldas.valor || ahora < this.cacheSoporteMascaraSubceldas.expiraMs) {
+        return this.cacheSoporteMascaraSubceldas.valor;
+      }
+    }
+    let propioCliente: PoolClient | null = null;
+    try {
+      const conn = cliente ?? (propioCliente = await this.poolOperativo.connect());
+      const res = await conn.query(
+        `SELECT EXISTS (
+           SELECT 1
+           FROM information_schema.columns
+           WHERE table_schema = 'operacion'
+             AND table_name = 'asignaciones_cuadrantes_inventario'
+             AND column_name = 'mascara_subceldas'
+         ) AS existe`,
+      );
+      const soporta = Boolean(res.rows[0]?.existe);
+      this.cacheSoporteMascaraSubceldas = {
+        valor: soporta,
+        expiraMs: ahora + (soporta ? 24 * 60 * 60 * 1000 : 3000),
+      };
+      return soporta;
+    } catch {
+      return false;
+    } finally {
+      if (propioCliente) propioCliente.release();
+    }
   }
 }

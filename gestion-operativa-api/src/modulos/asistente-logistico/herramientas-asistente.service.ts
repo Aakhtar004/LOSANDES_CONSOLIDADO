@@ -2,6 +2,11 @@ import { Injectable, ForbiddenException } from '@nestjs/common';
 import { ContextoTransaccionalService } from '@infraestructura/base-datos/contexto-transaccional.service';
 import { ContextoUsuario, UUID } from '@compartido/tipos/comunes';
 import {
+  AREA_MICROCELDA_M2,
+  MASCARA_COMPLETA_25,
+  contarBits25,
+} from '@modulos/inventarios/dominio/mascara-subceldas.util';
+import {
   InteligenciaEspacialService,
   MetricasAlmacenEspacialDto,
   MetricasPisoEspacialDto,
@@ -97,6 +102,7 @@ export class HerramientasAsistenteService {
     this.asegurarPermisoModulo(contexto, 'M03');
     const termino = (params.termino || '').trim();
     return this.db.ejecutarConsultaSegura(contexto, async (cliente) => {
+      const soportaMascara = await this.db.soportaMascaraSubceldas(cliente);
       const patron = `%${termino}%`;
       const queryParams: any[] = [contexto.organizacionId, patron];
       let filtroAlmacen = '';
@@ -107,6 +113,10 @@ export class HerramientasAsistenteService {
           WHERE ac_f.movimiento_id = m.id AND ac_f.almacen_id = $${queryParams.length}
         )`;
       }
+
+      const campoMascaraAgg = soportaMascara
+        ? `COALESCE(json_agg(mascara_subceldas) FILTER (WHERE estado = 'activo'), '[]'::json) AS mascaras_activas`
+        : `'[]'::json AS mascaras_activas`;
 
       const sql = `
         WITH saldos AS (
@@ -121,7 +131,8 @@ export class HerramientasAsistenteService {
             MAX(almacen_id::text)::uuid AS almacen_id,
             MAX(nivel_edificio_id::text)::uuid AS nivel_edificio_id,
             COUNT(*) FILTER (WHERE estado = 'activo')::int AS celdas_activas,
-            COUNT(*) FILTER (WHERE estado = 'liberado')::int AS celdas_liberadas
+            COUNT(*) FILTER (WHERE estado = 'liberado')::int AS celdas_liberadas,
+            ${campoMascaraAgg}
           FROM operacion.asignaciones_cuadrantes_inventario
           WHERE organizacion_id = $1 AND estado IN ('activo', 'liberado')
           GROUP BY movimiento_id
@@ -136,6 +147,7 @@ export class HerramientasAsistenteService {
           GREATEST(0, COALESCE(s.saldo, asi.cantidad))::numeric AS "saldoDisponible",
           COALESCE(cs.celdas_activas, 0) AS "celdasActivas",
           COALESCE(cs.celdas_liberadas, 0) AS "celdasLiberadas",
+          COALESCE(cs.mascaras_activas, '[]'::json) AS "mascarasActivas",
           alm.id AS "almacenId",
           alm.codigo AS "almacenCodigo",
           alm.nombre AS "almacenNombre",
@@ -194,11 +206,17 @@ export class HerramientasAsistenteService {
             : saldo < orig
             ? 'salida_parcial'
             : 'en_deposito';
+        const mascaras: number[] = Array.isArray(r.mascarasActivas) ? r.mascarasActivas : [];
+        const microActivas =
+          mascaras.length > 0
+            ? mascaras.reduce((acc, m) => acc + contarBits25(Number(m ?? MASCARA_COMPLETA_25)), 0)
+            : Number(r.celdasActivas || 0) * 25;
         return {
           ...r,
           cantidadOriginal: orig,
           saldoDisponible: saldo,
-          superficieActivaM2: Number((Number(r.celdasActivas || 0) * 0.25).toFixed(2)),
+          microceldasActivas: microActivas,
+          superficieActivaM2: Number((microActivas * AREA_MICROCELDA_M2).toFixed(2)),
           estadoLogistico,
         };
       });
@@ -278,6 +296,14 @@ export class HerramientasAsistenteService {
       if (res.rows.length === 0) return null;
       const ing = res.rows[0];
 
+      const soportaMascara = await this.db.soportaMascaraSubceldas(cliente);
+      const campoMascara = soportaMascara
+        ? `,
+           ac.mascara_subceldas::int AS "mascaraSubceldas",
+           ac.resolucion_cm::int AS "resolucionCm"`
+        : `,
+           ${MASCARA_COMPLETA_25}::int AS "mascaraSubceldas",
+           50::int AS "resolucionCm"`;
       const cuadRes = await cliente.query(
         `SELECT
            ac.almacen_id AS "almacenId",
@@ -290,7 +316,7 @@ export class HerramientasAsistenteService {
            ac.columna::int AS columna,
            ac.codigo_cuadrante AS "codigoCuadrante",
            ac.estado,
-           ac.fecha_modificacion AS "fechaModificacion"
+           ac.fecha_modificacion AS "fechaModificacion"${campoMascara}
          FROM operacion.asignaciones_cuadrantes_inventario ac
          JOIN operacion.almacenes alm ON alm.id = ac.almacen_id
          JOIN operacion.niveles_edificio ne ON ne.id = ac.nivel_edificio_id
@@ -333,35 +359,40 @@ export class HerramientasAsistenteService {
       }
     }
 
-    return {
-      movimientoId: ingresoBase.movimientoId,
-      numeroIngreso: ingresoBase.numeroIngreso,
-      clienteNombre: ingresoBase.clienteNombre,
-      producto: ingresoBase.producto,
-      unidad: ingresoBase.unidad,
-      cantidadOriginal: Number(ingresoBase.cantidadOriginal),
-      saldoDisponible: saldo,
-      expedienteId: ingresoBase.expedienteId,
-      tieneUbicacionActiva: esActivo,
-      estadoUbicacion: esActivo
-        ? 'activo_en_deposito'
-        : saldo <= 0
-        ? 'historico_salida_completa_celdas_liberadas'
-        : 'sin_celdas_activas',
-      almacenId: referencia?.almacenId || null,
-      almacenCodigo: referencia?.almacenCodigo || null,
-      almacenNombre: referencia?.almacenNombre || null,
-      nivelEdificioId: referencia?.nivelEdificioId || null,
-      pisoNumero: referencia?.pisoNumero || null,
-      pisoNombre: referencia?.pisoNombre || null,
-      zonaId: zonaDetectada?.id || null,
-      zonaNombre: zonaDetectada?.nombre || null,
-      cuadrantesActivos: activos.map((c: any) => c.codigoCuadrante),
-      cantidadCuadrantesActivos: activos.length,
-      superficieOcupadaActivaM2: Number((activos.length * 0.25).toFixed(2)),
-      cuadrantesHistoricosLiberados: liberados.map((c: any) => c.codigoCuadrante),
-      cantidadCuadrantesHistoricos: liberados.length,
-    };
+      const microActivos = activos.reduce(
+        (acc: number, c: any) => acc + contarBits25(Number(c.mascaraSubceldas ?? MASCARA_COMPLETA_25)),
+        0,
+      );
+      return {
+        movimientoId: ingresoBase.movimientoId,
+        numeroIngreso: ingresoBase.numeroIngreso,
+        clienteNombre: ingresoBase.clienteNombre,
+        producto: ingresoBase.producto,
+        unidad: ingresoBase.unidad,
+        cantidadOriginal: Number(ingresoBase.cantidadOriginal),
+        saldoDisponible: saldo,
+        expedienteId: ingresoBase.expedienteId,
+        tieneUbicacionActiva: esActivo,
+        estadoUbicacion: esActivo
+          ? 'activo_en_deposito'
+          : saldo <= 0
+          ? 'historico_salida_completa_celdas_liberadas'
+          : 'sin_celdas_activas',
+        almacenId: referencia?.almacenId || null,
+        almacenCodigo: referencia?.almacenCodigo || null,
+        almacenNombre: referencia?.almacenNombre || null,
+        nivelEdificioId: referencia?.nivelEdificioId || null,
+        pisoNumero: referencia?.pisoNumero || null,
+        pisoNombre: referencia?.pisoNombre || null,
+        zonaId: zonaDetectada?.id || null,
+        zonaNombre: zonaDetectada?.nombre || null,
+        cuadrantesActivos: activos.map((c: any) => c.codigoCuadrante),
+        cantidadCuadrantesActivos: activos.length,
+        microceldasActivas: microActivos,
+        superficieOcupadaActivaM2: Number((microActivos * AREA_MICROCELDA_M2).toFixed(2)),
+        cuadrantesHistoricosLiberados: liberados.map((c: any) => c.codigoCuadrante),
+        cantidadCuadrantesHistoricos: liberados.length,
+      };
   }
 
   // ============================================================================
