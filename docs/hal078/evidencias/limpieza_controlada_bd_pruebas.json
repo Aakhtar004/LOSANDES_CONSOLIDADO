@@ -1,0 +1,28 @@
+{
+  "timestamp": "2026-11-27 13:52:30",
+  "base_datos_objetivo": "gestion_operativa_hal078_pruebas",
+  "antes": {
+    "almacenes": 8,
+    "almacenes_loa": 5,
+    "almacenes_pw": 3,
+    "zonas": 49,
+    "movimientos": 240,
+    "asignaciones": 465,
+    "asignaciones_activas": 136,
+    "expedientes": 117,
+    "usuarios": 13,
+    "ia": 1
+  },
+  "despues": {
+    "almacenes": 5,
+    "almacenes_loa": 5,
+    "almacenes_pw": 0,
+    "zonas": 32,
+    "movimientos": 0,
+    "asignaciones": 0,
+    "asignaciones_activas": 0,
+    "expedientes": 0,
+    "usuarios": 13,
+    "ia": 1
+  }
+}

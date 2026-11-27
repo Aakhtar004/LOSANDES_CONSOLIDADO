@@ -1,0 +1,105 @@
+{
+  "timestamp": "2026-11-27 13:14:40",
+  "base_datos": "gestion_operativa",
+  "respaldo": {
+    "archivo": "Base_Datos_Gestion_Operativa_v06/backups/respaldo_pre_hal078_20261127.sql",
+    "bytes": 211250813,
+    "sha256": "4FE2AB488E633DA9C94244C9B68B17475B89B33819557C05AC2FC3D862C331DD"
+  },
+  "conteos": {
+    "usuarios": 13,
+    "organizaciones": 1,
+    "roles": 15,
+    "almacenes": 8,
+    "almacenes_pw_legacy": 3,
+    "niveles_edificio": 10,
+    "zonas": 49,
+    "movimientos_inventario": 240,
+    "asignaciones_cuadrantes": 465,
+    "asignaciones_activas": 136,
+    "asignaciones_liberadas": 296,
+    "expedientes_documentales": 135,
+    "documentos_archivo": 0,
+    "eventos_auditoria": 116590,
+    "configuraciones_ia_organizacion": 3
+  },
+  "almacenes": [
+    {
+      "id": "2552af35-acc3-46bd-9102-8b8e46ff3f31",
+      "codigo": "ALM-LOA-A",
+      "nombre": "A - Almacén de 240 m²",
+      "esta_activo": true
+    },
+    {
+      "id": "e9002995-fbf7-4d06-9102-13654cc4fd87",
+      "codigo": "ALM-LOA-B",
+      "nombre": "B - Galpón 2 (G2)",
+      "esta_activo": true
+    },
+    {
+      "id": "42102cdf-de2c-44a4-9df7-3c06b72afe94",
+      "codigo": "ALM-LOA-C",
+      "nombre": "C - Galpón 1 (G1)",
+      "esta_activo": true
+    },
+    {
+      "id": "1ab3c50d-88a8-48bf-8b81-1f52a9140e46",
+      "codigo": "ALM-LOA-COMPLEJO",
+      "nombre": "COMPLEJO GENERAL LOS ANDES DE AMÉRICA",
+      "esta_activo": true
+    },
+    {
+      "id": "17419e8f-e3b0-46b6-ae59-fc6a9ac51dab",
+      "codigo": "ALM-LOA-D",
+      "nombre": "D - Almacén lateral",
+      "esta_activo": true
+    },
+    {
+      "id": "7b5bc405-d416-4f07-8b26-21e864d08fb1",
+      "codigo": "ALM-PW-CENTRAL",
+      "nombre": "Depósito Central Playwright",
+      "esta_activo": true
+    },
+    {
+      "id": "e697de20-bd8e-4a7d-a540-8ada277adcce",
+      "codigo": "ALM-PW-SECUNDARIO",
+      "nombre": "Almacén Auxiliar PW",
+      "esta_activo": true
+    },
+    {
+      "id": "5491608e-dd7e-4c18-9528-e0cfc1d1b993",
+      "codigo": "ALM-PW-VACIO",
+      "nombre": "Almacén Sin Zonas PW",
+      "esta_activo": true
+    }
+  ],
+  "configuraciones_ia_sin_secretos": [
+    {
+      "id": "919dc6bf-d2cc-4b9c-877b-4617fea55cff",
+      "proveedor": "anthropic",
+      "nombre_proveedor": "Anthropic Claude",
+      "modelo_seleccionado": null,
+      "habilitado": false,
+      "mascara_visible": null,
+      "estado_conexion": "sin_configurar"
+    },
+    {
+      "id": "58ee3c5a-7384-4578-8c64-508a92d5a58b",
+      "proveedor": "google",
+      "nombre_proveedor": "Google Gemini",
+      "modelo_seleccionado": "gemini-3-flash-preview",
+      "habilitado": true,
+      "mascara_visible": "AQ.…••••••••0rQg",
+      "estado_conexion": "validado"
+    },
+    {
+      "id": "6bd01b8d-3d15-416c-b6a4-aa0e9c9e07ab",
+      "proveedor": "openai",
+      "nombre_proveedor": "OpenAI",
+      "modelo_seleccionado": null,
+      "habilitado": false,
+      "mascara_visible": null,
+      "estado_conexion": "sin_configurar"
+    }
+  ]
+}

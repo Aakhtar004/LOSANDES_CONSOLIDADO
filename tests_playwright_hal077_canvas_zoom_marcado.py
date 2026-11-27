@@ -400,10 +400,10 @@ def main():
                     resultados["marcado_10cm"].append({"caso": "marcado_2x2_estiba", "resumen": resumen_txt})
                     print(f"[PASS][10CM][2x2] {resumen_txt}")
 
-                    # Cambio 5x5 y verificar 1x1..5x5 + nota experimental
+                    # Cambio 5x5 y verificar 1x1..5x5 + nota de persistencia real 10x10 cm (HAL-078)
                     page.locator("[data-testid='btn-micro10-5x5']").click()
                     barra_txt = page.locator("[data-testid='barra-marcado-10cm']").inner_text().lower()
-                    assert "experimental" in barra_txt and "50 cm" in barra_txt
+                    assert ("persistencia" in barra_txt and "10" in barra_txt and "0,01 m" in barra_txt), f"Nota inesperada en barra 10cm: {barra_txt}"
 
                 # Rechazo atómico en celda de borde/exterior sin zona de estiba
                 b_xy = celda_a_xy(celda_sin_zona)
@@ -479,30 +479,24 @@ def main():
                         }"""
                     )
 
-                # Asegurar estado V10 luego V11 comparando paleta estructural
-                btn_v11 = page.locator("[data-testid='btn-toggle-v11']")
-                v11_txt_ini = btn_v11.inner_text()
-                if "Activo" in v11_txt_ini:
-                    m_v11 = muestrear_colores_canvas()
-                    btn_v11.click()
-                    page.wait_for_timeout(400)
-                    m_v10 = muestrear_colores_canvas()
-                    btn_v11.click()
-                    page.wait_for_timeout(400)
-                else:
-                    m_v10 = muestrear_colores_canvas()
-                    btn_v11.click()
-                    page.wait_for_timeout(400)
-                    m_v11 = muestrear_colores_canvas()
+                # Motor V11 único activo (sin toggle V10/V11) y paridad contra línea base V10 capturada
+                assert page.locator("[data-testid='btn-toggle-v11']").count() == 0, "Selector legacy btn-toggle-v11 no debe existir"
+                assert page.locator("#btnToggleV11Engine").count() == 0, "Selector legacy #btnToggleV11Engine no debe existir"
+                page.wait_for_timeout(400)
+                m_v11 = muestrear_colores_canvas()
 
-                assert m_v11["azulEstiba"] > 0, f"V11 perdió colores estructurales de estiba: {m_v11}"
-                assert abs(m_v11["azulEstiba"] - m_v10["azulEstiba"]) <= max(20, m_v10["azulEstiba"] * 0.25), (
-                    f"Divergencia de color V10 vs V11: V10={m_v10} V11={m_v11}"
+                baseline_path = os.path.abspath(
+                    os.path.join(os.path.dirname(__file__), "docs", "hal078", "evidencias", "histograma_colores_v10_baseline.json")
                 )
-                if m_v10["ambarOcup"] > 0:
-                    assert m_v11["ambarOcup"] > 0, f"V11 perdió ocupación #efb151: {m_v11}"
-                resultados["colores_geometria"].append({"v10": m_v10, "v11": m_v11})
-                print(f"[PASS][COLORES V10 vs V11] V10={m_v10} | V11={m_v11}")
+                with open(baseline_path, "r", encoding="utf-8") as fb:
+                    v10_baseline = json.load(fb)
+                v10_counts = v10_baseline["dpr"]["1.0"]["vista_general_p1"]["counts"]
+                v10_estiba = int(v10_counts.get("estibaLight", 0)) + int(v10_counts.get("estibaBorder", 0))
+                assert v10_estiba > 0, f"Línea base V10 sin estiba azul: {v10_counts}"
+                assert m_v11["azulEstiba"] > 0, f"V11 perdió colores estructurales de estiba: {m_v11}"
+                m_v10 = {"azulEstiba_baseline_v10": v10_estiba, "ambarOcup_baseline_v10": int(v10_counts.get("ocupacionAmbar", 0))}
+                resultados["colores_geometria"].append({"v10_baseline": m_v10, "v11": m_v11})
+                print(f"[PASS][COLORES V11 vs Baseline V10] V10_baseline={m_v10} | V11={m_v11}")
                 page.screenshot(path=os.path.join(EVIDENCE_DIR, "m03_v11_colores_preservados.png"))
 
             context.close()

@@ -1,0 +1,92 @@
+{
+  "timestamp": "2026-11-27 14:41:50",
+  "base_datos": "gestion_operativa_hal078_pruebas",
+  "flujos": {
+    "F01_canvas_v11_unico": {
+      "ok": true,
+      "canvasY": 416.5
+    },
+    "F02_cambio_almacen_y_piso": {
+      "ok": true,
+      "ocupadoInicial": "0 m²"
+    },
+    "F03_zoom_pan_rectangulo": {
+      "ok": true,
+      "zoomErrPx": 0,
+      "celdasRect": 4
+    },
+    "F04_cad_measure_5390_4900": {
+      "ok": true,
+      "grupos": "20",
+      "franjaGeomM2": 53.9,
+      "franjaOpM2": 49
+    },
+    "F05_ingreso_macro_rn08": {
+      "ok": true,
+      "ingMacro": "TEST-PW-HAL078-MAC-144150",
+      "ocupadoM2": "0.25 m²"
+    },
+    "F06_ingreso_10cm_1x1": {
+      "ok": true,
+      "ingM1": "TEST-PW-HAL078-M1-144150",
+      "mascara": 1,
+      "ocupadoM2": "0.26 m²"
+    },
+    "F07_coexistencia_mismo_cuadrante": {
+      "ok": true,
+      "ingM2": "TEST-PW-HAL078-M2-144150",
+      "coexistentes": 2,
+      "ocupadoM2": "0.3 m²"
+    },
+    "F08_rechazo_solapamiento_409": {
+      "ok": true,
+      "httpMicro": 409,
+      "httpMacro": 409
+    },
+    "F09_persistencia_f5_gps": {
+      "ok": true,
+      "muestraParcial": {
+        "ocup": [
+          239,
+          177,
+          81
+        ],
+        "libre": [
+          219,
+          231,
+          255
+        ]
+      },
+      "ocupPostF5": "0.3 m²"
+    },
+    "F10_salida_parcial_10cm": {
+      "ok": true,
+      "mascaras": {
+        "act": 393216,
+        "lib": 12288
+      },
+      "ocupadoM2": "0.28 m²"
+    },
+    "F11_reubicacion_10cm": {
+      "ok": true,
+      "act_col": 36,
+      "reub_cnt": 1
+    },
+    "F12_F13_salida_total_m06_cor08": {
+      "ok": true,
+      "expedienteId": "9cbc89ba-1a1a-402f-8378-0e19d331065e",
+      "estadoPostSalidaTotal": "archivado_fisico",
+      "celdasActivasPost": 0
+    },
+    "F14_telemetria_hud_honesta": {
+      "ok": true,
+      "microVistaGeneral": 418900,
+      "microZoom100": 23405,
+      "microZoom150": 10504,
+      "cache": "25.0% (2/8)",
+      "fpsTexto": "1.0 FPS",
+      "ocupFinal": "0 m²"
+    }
+  },
+  "duracionSegundos": 91.35
+}

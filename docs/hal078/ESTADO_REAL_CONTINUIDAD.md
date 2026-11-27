@@ -1,0 +1,64 @@
+# Estado Real y Continuidad Operacional — HAL-078
+
+**Proyecto:** Sistema de Gestión Operativa — Los Andes de América (`LOSANDES_CONSOLIDADO`)  
+**Hito:** `HAL-078` — Migración Integral a Canvas CAD V11 Único, Paridad Visual V10, Persistencia Real de `10×10 cm` en PostgreSQL 17, Estadísticas Reales y Certificación E2E M03–M06  
+**Fecha de auditoría inicial:** 27 de noviembre de 2026  
+**Última actualización:** 27 de noviembre de 2026 (Cierre integral certificado en clon aislado `gestion_operativa_hal078_pruebas`; `gestion_operativa` 100 % intacta)
+
+---
+
+## 1. Estado Git y Control de Versiones
+
+- **Ruta raíz del repositorio:** `d:/PY_LOSANDES_CONSOLIDADO`
+- **Rama activa:** `feature/m03-canvas-v11-migracion-integral-hal078` (creada desde `9763368`)
+- **Commits confirmados de `HAL-078` en esta rama:**
+  1. `42475e4` — `feat(m03-api-db): persistencia transaccional 10 cm (bitmask 25 bits) y métricas espaciales reales [HAL-078]`
+  2. `964dbca` — `feat(m03-v11): motor único Canvas V11, paridad visual V10 y operaciones 10 cm [HAL-078]`
+  3. `4d90797` — `fix(m03-v11): habilitar reubicacion 10 cm y preservar seleccion submetrica por piso [HAL-078]`
+  4. Commit final local `test(hal078)` — suite E2E 14 flujos, ajustes de regresión HAL-076/HAL-077, informes `docs/hal078/` y gobierno (sin `git push`, `merge` ni `PR`).
+- **Integridad de alcance:** `gestion-operativa-api/src/modulos/integraciones-ia/` sin modificaciones.
+
+---
+
+## 2. Recuperación Forense del Agente Anterior
+
+- Al iniciar la sesión existían **0 commits HAL-078** en rama (`HEAD` = `9763368`), y `7` archivos sin confirmar con truncamiento de las últimas `248` líneas de `inventario-deposito/page.tsx`, regresión documental en 4 archivos de gobierno y cambios cosméticos de espacios en `integraciones-ia`.
+- Todo el diff sucio previo quedó respaldado en [diff_sucio_recuperado_agente_anterior.patch](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/hal078/evidencias/diff_sucio_recuperado_agente_anterior.patch) antes de restaurar `HEAD` y medir el avance previo heredado real (`21.0 %` sobre las 10 fases por módulos previos `HAL-074..HAL-077`, `0 %` neto nuevo en `HAL-078`).
+
+---
+
+## 3. Matriz Final de Cumplimiento HAL-078 (Fases A–J)
+
+| Fase | Requerimiento | Estado Inicial Auditado | Estado Final | Evidencia Verificada |
+|---|---|---|---|---|
+| **A** | Migración motor V11 único | INICIADA (`25 %`) | **VALIDADA (`100 %`)** | `#btnToggleV11Engine` retirado; `MotorCapasV11` renderiza `#v4MapCanvas` y `#floorCanvas`; `HAL-076` + `HAL-078 F01` |
+| **B** | Colores y paridad visual V10/V11 | PARCIAL (`30 %`) | **VALIDADA (`100 %`)** | `TYPES` + `#efb151` + `#14243c` + retícula neutra (`veloAzulPixels = 0`, `maxDeltaPct <= 1.898%`, `zoom_100_p1 = 0.0%`) en [PARIDAD_VISUAL_V10_V11.md](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/hal078/PARIDAD_VISUAL_V10_V11.md) |
+| **C** | Funcionalidades M03 y CAD | PARCIAL (`45 %`) | **VALIDADA (`100 %`)** | `#v4ToolRect`, `#modeMeasure` solo lectura, `53,90 m²` vs `49,00 m²`, `RN-08`, salidas parciales, reubicación `10 cm` e independencia por piso `#v4Level` |
+| **D** | Persistencia `10 cm` (PostgreSQL + API + UI) | INICIADA (`15 %`) | **VALIDADA (`100 %` en clon aislado)** | Migración 18 + `.rollback.sql` probada, bitmask 25 bits, `HTTP 409`, coexistencia y retrocompat `GET 200` en [PERSISTENCIA_10CM_POSTGRESQL.md](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/hal078/PERSISTENCIA_10CM_POSTGRESQL.md) |
+| **E** | Datos y estadísticas reales | PARCIAL (`35 %`) | **VALIDADA (`100 %`)** | `scale = size * 2`, HUD dinámico (`418,900 -> 23,405 -> 10,504`), caché real y `popcount(mascara_subceldas) * 0.01 m²` |
+| **F** | Entorno de pruebas aislado | NO INICIADA (`0 %`) | **VALIDADA (`100 %`)** | Backup `SHA256` (`211,250,813` B), clon `gestion_operativa_hal078_pruebas`, limpieza selectiva solo en clon, `gestion_operativa` 100 % intacta |
+| **G** | E2E M03–M06 (14 flujos Playwright) | NO INICIADA (`0 %`) | **VALIDADA (`100 %`)** | [resultados_e2e_14_flujos_hal078.json](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/hal078/evidencias/resultados_e2e_14_flujos_hal078.json) (`14/14 PASS`, `91.35 s`) + `HAL-075/076/077` `Exit 0` + `COR-08` y `0` KPIs M06 |
+| **H** | Rendimiento V11 (`25k`–`1M` y M03 real) | PARCIAL (`40 %`) | **VALIDADA (`100 %`)** | [benchmark_hal078_resultados.json](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/hal078/evidencias/benchmark_hal078_resultados.json): `:5174` `25k..1M` + M03 real `ALM-LOA-COMPLEJO` `59.9 FPS p50` / `1.30 ms` HUD / `33` draw calls |
+| **I** | Regresión visual V10 vs V11 | INICIADA (`20 %`) | **VALIDADA (`100 %`)** | Capturas referencia V10 (`v10_ref_*.png`) y V11 (`v11_paridad_*.png`) + histogramas DPR `1.0/2.0` |
+| **J** | Retiro de componentes V10 | NO INICIADA (`0 %`) | **VALIDADA (`100 %`)** | Conmutador V10/V11 y renderizador dual retirados; HUD oculto por defecto; rollback documentado en Git/SQL |
+
+**Avance global HAL-078 alcanzado:** **100 % (10/10 fases VALIDADAS en clon aislado `gestion_operativa_hal078_pruebas`)**.
+
+---
+
+## 4. Defectos Detectados y Corregidos Durante HAL-078
+
+1. **`scale: size / 5` en lugar de `size * 2` (`px/m`) + valores sintéticos en HUD:** Corregido en `964dbca`.
+2. **Confirmación bloqueada al reubicar con bloques `10×10 cm`:** El botón `Confirmar Reubicación` solo validaba `celdasSeleccionadasOp.size === 0`; corregido en `4d90797` para validar `celdasSeleccionadasOp.size > 0 || resumenMicroReub.cantidadMicroceldas > 0` y limpiar selecciones al abrir modo reubicación o cambiar piso destino.
+3. **Regresión de independencia por piso en `#v4Level`:** `limpiarSeleccionOp()` introducido en `964dbca` limpiaba la selección `10 cm` del piso anterior al cambiar `#v4Level`; corregido en `4d90797` parametrizando `limpiarSeleccionOp(opciones?: boolean | React.MouseEvent)` con `limpiarSeleccionOp(true)` en `#v4Level` (`HAL-077 [PASS][10CM][PISOS]`).
+
+---
+
+## 5. Continuidad Operacional (Para Futura Sesión o Despliegue)
+
+- **Qué leer primero:** `AGENTS.md`, `HANDOFF.md`, este archivo (`docs/hal078/ESTADO_REAL_CONTINUIDAD.md`) y verificar `git status -sb`.
+- **Estado de servicios locales:** PostgreSQL 17 (`:5433`), API NestJS (`:4000` conectada exclusivamente a `gestion_operativa_hal078_pruebas` con `SGO_IA_MASTER_KEY_FILE`), Web Next.js dev (`:3000`), Benchmark Vite preview (`:5174`).
+- **Pendiente exclusivamente por autorización del responsable:**
+  1. Aplicar [20261127_18_microceldas_10cm_persistencia_hal078.sql](file:///d:/PY_LOSANDES_CONSOLIDADO/Base_Datos_Gestion_Operativa_v06/propuestas_migracion/20261127_18_microceldas_10cm_persistencia_hal078.sql) a la base empresarial `gestion_operativa` (tras confirmar respaldo).
+  2. Cambiar `BD_NOMBRE=gestion_operativa` en producción/local si se desea operar con persistencia `10 cm` en la base principal.
+  3. Autorizar `git push` / fusión de rama cuando el responsable lo instruya.

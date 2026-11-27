@@ -1,0 +1,71 @@
+{
+  "timestamp": "2026-11-27 14:47:10",
+  "baseDatos": "gestion_operativa",
+  "preSmokeIdenticoABaseline": true,
+  "conteosPreSmoke": {
+    "usuarios": 13,
+    "organizaciones": 1,
+    "roles": 15,
+    "almacenes": 8,
+    "almacenes_pw_legacy": 3,
+    "niveles_edificio": 10,
+    "zonas": 49,
+    "movimientos_inventario": 240,
+    "asignaciones_cuadrantes": 465,
+    "asignaciones_activas": 136,
+    "asignaciones_liberadas": 296,
+    "expedientes_documentales": 135,
+    "documentos_archivo": 0,
+    "eventos_auditoria": 116590,
+    "configuraciones_ia_organizacion": 3,
+    "col_mascara_subceldas_en_prod": 0,
+    "gemini_estado": {
+      "proveedor": "google",
+      "nombre_proveedor": "Google Gemini",
+      "modelo_seleccionado": "gemini-3-flash-preview",
+      "habilitado": true,
+      "mascara_visible": "AQ.…••••••••0rQg",
+      "estado_conexion": "validado"
+    }
+  },
+  "retrocompatReadOnlyGetSmoke": {
+    "duracionApiTemporalSeg": 8.1,
+    "almacenesHttp": 200,
+    "almacenesCount": 8,
+    "ingresosDepositoHttp": 200,
+    "ingresosCount": 46,
+    "metricasEspacialesHttp": 200,
+    "metricasResumen": {
+      "soportaSubmetrico10cm": null,
+      "ocupadaM2": null,
+      "almacenId": null
+    }
+  },
+  "conteosPostSmoke": {
+    "usuarios": 13,
+    "organizaciones": 1,
+    "roles": 15,
+    "almacenes": 8,
+    "almacenes_pw_legacy": 3,
+    "niveles_edificio": 10,
+    "zonas": 49,
+    "movimientos_inventario": 240,
+    "asignaciones_cuadrantes": 465,
+    "asignaciones_activas": 136,
+    "asignaciones_liberadas": 296,
+    "expedientes_documentales": 135,
+    "documentos_archivo": 0,
+    "eventos_auditoria": 116595,
+    "configuraciones_ia_organizacion": 3,
+    "col_mascara_subceldas_en_prod": 0,
+    "gemini_estado": {
+      "proveedor": "google",
+      "nombre_proveedor": "Google Gemini",
+      "modelo_seleccionado": "gemini-3-flash-preview",
+      "habilitado": true,
+      "mascara_visible": "AQ.…••••••••0rQg",
+      "estado_conexion": "validado"
+    }
+  },
+  "inmutabilidadVerificada": true
+}

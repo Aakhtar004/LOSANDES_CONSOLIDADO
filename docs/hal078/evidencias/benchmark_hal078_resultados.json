@@ -1,0 +1,272 @@
+{
+  "timestamp": "2026-11-27 14:27:42",
+  "sintetico_5174": {
+    "canvas2d_v11": {
+      "25k": {
+        "metrics": {
+          "renderer": "canvas2d_v11",
+          "fpsP50": 59.88023952095874,
+          "fpsP95": 60.240963855423665,
+          "fpsP5": 29.93565108588746,
+          "frameTimeP50": 16.699999999999818,
+          "frameTimeP95": 33.40500000000051,
+          "latencyZoomP95": 0.1750001311302185,
+          "latencyPanP95": 0,
+          "latencySelectP95": 0,
+          "latencyDrawP95": 0,
+          "memoryMB": 15.354156494140625,
+          "occupiedFloorCount": 25000,
+          "selectedCellsCount": 0,
+          "cadZonesCount": 4
+        },
+        "activeRaf": {
+          "samples": 85,
+          "frameTimeP50": 16.7,
+          "frameTimeP95": 33.5,
+          "fpsP50": 59.9
+        },
+        "hud": {
+          "fps": "59.9 FPS (p5: 29.9 | p95: 60.2)",
+          "frame": "16.7 ms (p95: 33.4 ms)",
+          "memory": "15.4 MB"
+        }
+      },
+      "100k": {
+        "metrics": {
+          "renderer": "canvas2d_v11",
+          "fpsP50": 59.88023952095874,
+          "fpsP95": 60.24096385542383,
+          "fpsP5": 29.94011976047937,
+          "frameTimeP50": 16.699999999999818,
+          "frameTimeP95": 33.399999999999636,
+          "latencyZoomP95": 0.14500010013580317,
+          "latencyPanP95": 0,
+          "latencySelectP95": 0,
+          "latencyDrawP95": 0,
+          "memoryMB": 15.354156494140625,
+          "occupiedFloorCount": 100000,
+          "selectedCellsCount": 0,
+          "cadZonesCount": 4
+        },
+        "activeRaf": {
+          "samples": 91,
+          "frameTimeP50": 16.7,
+          "frameTimeP95": 33.4,
+          "fpsP50": 59.9
+        },
+        "hud": {
+          "fps": "59.9 FPS (p5: 29.9 | p95: 60.2)",
+          "frame": "16.7 ms (p95: 33.4 ms)",
+          "memory": "15.4 MB"
+        }
+      },
+      "300k": {
+        "metrics": {
+          "renderer": "canvas2d_v11",
+          "fpsP50": 30.030030030030687,
+          "fpsP95": 60.24096385542037,
+          "fpsP5": 15.013889451670495,
+          "frameTimeP50": 33.29999999999927,
+          "frameTimeP95": 66.60500000000029,
+          "latencyZoomP95": 0.16500008106231676,
+          "latencyPanP95": 0,
+          "latencySelectP95": 0,
+          "latencyDrawP95": 0,
+          "memoryMB": 15.354156494140625,
+          "occupiedFloorCount": 300000,
+          "selectedCellsCount": 0,
+          "cadZonesCount": 4
+        },
+        "activeRaf": {
+          "samples": 91,
+          "frameTimeP50": 33.3,
+          "frameTimeP95": 66.7,
+          "fpsP50": 30.0
+        },
+        "hud": {
+          "fps": "30.0 FPS (p5: 15.0 | p95: 60.2)",
+          "frame": "33.3 ms (p95: 66.7 ms)",
+          "memory": "15.4 MB"
+        }
+      },
+      "1m": {
+        "metrics": {
+          "renderer": "canvas2d_v11",
+          "fpsP50": 13.494645324735437,
+          "fpsP95": 59.88023952095548,
+          "fpsP5": 4.978466445447583,
+          "frameTimeP50": 74.99999999999818,
+          "frameTimeP95": 200.9250000000019,
+          "latencyZoomP95": 0.18500006198882998,
+          "latencyPanP95": 0,
+          "latencySelectP95": 0,
+          "latencyDrawP95": 0,
+          "memoryMB": 15.354156494140625,
+          "occupiedFloorCount": 1000000,
+          "selectedCellsCount": 0,
+          "cadZonesCount": 4
+        },
+        "activeRaf": {
+          "samples": 77,
+          "frameTimeP50": 83.4,
+          "frameTimeP95": 183.4,
+          "fpsP50": 12.0
+        },
+        "hud": {
+          "fps": "15.0 FPS (p5: 5.0 | p95: 59.9)",
+          "frame": "66.7 ms (p95: 200.9 ms)",
+          "memory": "15.4 MB"
+        }
+      }
+    },
+    "canvas2d": {
+      "25k": {
+        "metrics": {
+          "renderer": "canvas2d",
+          "fpsP50": 59.88023952094243,
+          "fpsP95": 60.24096385542697,
+          "fpsP5": 6.662225183211257,
+          "frameTimeP50": 16.700000000004366,
+          "frameTimeP95": 150.09999999999854,
+          "latencyZoomP95": 0.10500013828277559,
+          "latencyPanP95": 0,
+          "latencySelectP95": 0,
+          "latencyDrawP95": 0,
+          "memoryMB": 15.354156494140625,
+          "occupiedFloorCount": 25000,
+          "selectedCellsCount": 0,
+          "cadZonesCount": 4
+        },
+        "activeRaf": {
+          "samples": 83,
+          "frameTimeP50": 16.7,
+          "frameTimeP95": 33.4,
+          "fpsP50": 59.9
+        },
+        "hud": {
+          "fps": "59.9 FPS (p5: 6.6 | p95: 60.2)",
+          "frame": "16.7 ms (p95: 150.9 ms)",
+          "memory": "15.4 MB"
+        }
+      },
+      "100k": {
+        "metrics": {
+          "renderer": "canvas2d",
+          "fpsP50": 59.880239520968516,
+          "fpsP95": 60.24096385542697,
+          "fpsP5": 29.443113772453863,
+          "frameTimeP50": 16.69999999999709,
+          "frameTimeP95": 34.2300000000011,
+          "latencyZoomP95": 0.10000014305114746,
+          "latencyPanP95": 0,
+          "latencySelectP95": 0,
+          "latencyDrawP95": 0,
+          "memoryMB": 15.354156494140625,
+          "occupiedFloorCount": 100000,
+          "selectedCellsCount": 0,
+          "cadZonesCount": 4
+        },
+        "activeRaf": {
+          "samples": 99,
+          "frameTimeP50": 16.7,
+          "frameTimeP95": 33.3,
+          "fpsP50": 59.9
+        },
+        "hud": {
+          "fps": "59.9 FPS (p5: 29.4 | p95: 60.2)",
+          "frame": "16.7 ms (p95: 34.2 ms)",
+          "memory": "15.4 MB"
+        }
+      },
+      "300k": {
+        "metrics": {
+          "renderer": "canvas2d",
+          "fpsP50": 30.030030030033966,
+          "fpsP95": 60.24096385542697,
+          "fpsP5": 19.960079840319942,
+          "frameTimeP50": 33.299999999995634,
+          "frameTimeP95": 50.099999999998545,
+          "latencyZoomP95": 0.10000014305114746,
+          "latencyPanP95": 0,
+          "latencySelectP95": 0,
+          "latencyDrawP95": 0,
+          "memoryMB": 15.354156494140625,
+          "occupiedFloorCount": 300000,
+          "selectedCellsCount": 0,
+          "cadZonesCount": 4
+        },
+        "activeRaf": {
+          "samples": 101,
+          "frameTimeP50": 16.7,
+          "frameTimeP95": 50.1,
+          "fpsP50": 59.9
+        },
+        "hud": {
+          "fps": "30.0 FPS (p5: 20.0 | p95: 60.2)",
+          "frame": "33.3 ms (p95: 50.1 ms)",
+          "memory": "15.4 MB"
+        }
+      },
+      "1m": {
+        "metrics": {
+          "renderer": "canvas2d",
+          "fpsP50": 15.015015015015344,
+          "fpsP95": 60.240963855400565,
+          "fpsP5": 5,
+          "frameTimeP50": 66.59999999999854,
+          "frameTimeP95": 200,
+          "latencyZoomP95": 0.10000014305114746,
+          "latencyPanP95": 0,
+          "latencySelectP95": 0,
+          "latencyDrawP95": 0,
+          "memoryMB": 15.354156494140625,
+          "occupiedFloorCount": 1000000,
+          "selectedCellsCount": 0,
+          "cadZonesCount": 4
+        },
+        "activeRaf": {
+          "samples": 74,
+          "frameTimeP50": 99.9,
+          "frameTimeP95": 183.3,
+          "fpsP50": 10.0
+        },
+        "hud": {
+          "fps": "15.0 FPS (p5: 5.4 | p95: 60.2)",
+          "frame": "66.6 ms (p95: 184.1 ms)",
+          "memory": "15.4 MB"
+        }
+      }
+    }
+  },
+  "m03_real_3000": {
+    "almacen": "ALM-LOA-COMPLEJO",
+    "almacenId": "1ab3c50d-88a8-48bf-8b81-1f52a9140e46",
+    "pisosDisponibles": 2,
+    "muestrasRaf": 203,
+    "frameTimeMs": {
+      "p50": 16.7,
+      "p95": 49.9,
+      "p99": 50.0
+    },
+    "fpsEstimadoP50": 59.9,
+    "fpsEstimadoP95Floor": 20.0,
+    "latenciaPunteroMs": {
+      "muestras": 27,
+      "p50": 0.6,
+      "p95": 1.0
+    },
+    "memoriaJS": {
+      "usedJSHeapMB": 15.35,
+      "totalJSHeapMB": 28.04
+    },
+    "hudV11": {
+      "fps": "8.3 FPS",
+      "frameTime": "1.30 ms",
+      "drawCalls": "33",
+      "macroCells": "16,756 / 16,756",
+      "viewportMicro": "418,900 / 418,900",
+      "cache": "52.0% (13/25)"
+    }
+  },
+  "duracionSegundos": 76.62
+}

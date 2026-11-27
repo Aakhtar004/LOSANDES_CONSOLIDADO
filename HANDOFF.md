@@ -1,11 +1,33 @@
 # Resumen de Traspaso y Continuidad Operativa (HANDOFF)
 
 **Proyecto:** Sistema de Gestión Operativa — Los Andes de América
+**Versión:** 2.13 (`HAL-078` — Migración Integral a Motor Único Canvas CAD V11, Paridad Visual V10 `<= 1.898 %`, Persistencia Transaccional `10×10 cm` (`mascara_subceldas` 25 bits + `HTTP 409`), Telemetría Honesta en HUD y Certificación E2E 14/14 M03–M06 en Clon Aislado)
+**Fecha de actualización:** 27 de noviembre de 2026
+**Rama activa:** `feature/m03-canvas-v11-migracion-integral-hal078` (creada desde `9763368`)
+**Commits HAL-078:** `42475e4` (Backend + Migración 18), `964dbca` (Frontend Motor Único Canvas V11), `4d90797` (Fix Reubicación 10 cm + Independencia por Piso `#v4Level`), más commit final de pruebas/documentación local (sin `git push`)
+**Estado actual del proyecto:** Monolito modular (`gestion-operativa-api` NestJS 10 en puerto `4000` apuntando exclusivamente a `gestion_operativa_hal078_pruebas` + `gestion-operativa-web` Next.js 15 dev en puerto `3000` + `Base_Datos_Gestion_Operativa_v06` PostgreSQL 17 Docker en puerto `5433` + benchmark Vite preview en puerto `5174`), compilando con `0` errores (`WEB_TSC=0`, `API_TSC=0`; sin ejecutar `next build` mientras `next dev` permanece activo). **La base empresarial `gestion_operativa` y `"Google Gemini"` (`AQ.…••••••••0rQg`, `gemini-3-flash-preview`, `habilitado=t`, `estado_conexion=validado`) permanecen 100 % intactas (`0` DDL, `0` escrituras de prueba, `integraciones-ia/` sin cambios).**
+
+### Resumen Consolidado `HAL-078` (Recuperación, Unificación Canvas V11, Persistencia 10×10 cm y Certificación)
+1. **Recuperación Forense y Protección de Datos:** Se respaldó el trabajo truncado previo (`diff_sucio_recuperado_agente_anterior.patch`), se restauró `HEAD` (`9763368`), se generó respaldo SHA256 (`respaldo_pre_hal078_20261127.sql`, `211,250,813` bytes, `SHA256 = 4FE2AB488E633DA9C94244C9B68B17475B89B33819557C05AC2FC3D862C331DD`), se creó el clon `gestion_operativa_hal078_pruebas` y se limpiaron los fixtures PW legacy **exclusivamente en el clon**.
+2. **Motor Único Canvas CAD V11 y Paridad Visual (`964dbca` + `4d90797`):** Se retiró `#btnToggleV11Engine` / `[data-testid='btn-toggle-v11']`, dejando `MotorCapasV11` (8 capas) como único renderizador para `#v4MapCanvas` y `#floorCanvas`. Se corrigió escala `size * 2` (`px/m`), telemetría honesta del HUD oculto por defecto (`#btnToggleV11Hud`), retícula secundaria neutra LOD sin velo azul (`veloAzulPixels = 0`), herramienta `#v4ToolRect`, reubicación `10 cm` e independencia por piso `#v4Level` (`limpiarSeleccionOp(true)`). Paridad contra V10 verificada `<= 1.898 %` (`zoom_100_p1 = 0.0%`).
+3. **Persistencia Submétrica Real `10×10 cm` (`42475e4`):** Migración `18` + `.rollback.sql` verificados en BD (`mascara_subceldas` 25 bits `1..33554431`, `resolucion_cm` `10`/`50`, `pg_advisory_xact_lock`, trigger `validar_no_solapamiento_subceldas()` → `HTTP 409`). Coexistencia multi-ingreso en microceldas disjuntas, salida parcial, reubicación, estadísticas `0,01 m²` preservando CAD `53,90 m²` vs `49,00 m²` SC y retrocompatibilidad `GET 200` contra `gestion_operativa` sin migrar.
+4. **Certificación Verificada:**
+   - `tests_playwright_hal078_migracion_v11_integral.py`: **14/14 PASS** (`91.35 s`) tras ajuste final de `page.tsx`.
+   - `HAL-075` (`Exit 0`), `HAL-076` (`Exit 0`, `41.32 s`), `HAL-077` (`Exit 0`, DPR `1.0..2.0`, `Piso2=0 | Piso1=4`, `59.9 FPS` hasta `1M`).
+   - Benchmarks (`benchmark_hal078_resultados.json`): `:5174` (`canvas2d_v11` `59.9 FPS` en `25k/100k`, `30.0 FPS` en `300k`, `12.0 FPS` en `1M`) y `:3000` real `ALM-LOA-COMPLEJO` (`fpsEstimadoP50 = 59.9`, `16.7 ms p50`, `1.30 ms` HUD, `33` draw calls, `52.0%` caché).
+   - Verificación solo lectura Multi-IA / Asistente (`200/201`) + inmutabilidad `100 %` de `gestion_operativa` (`verificacion_integridad_y_retrocompatibilidad_bd_empresarial.json`).
+   - Documentos generados en `docs/hal078/`: `ESTADO_REAL_CONTINUIDAD.md`, `PARIDAD_VISUAL_V10_V11.md`, `PERSISTENCIA_10CM_POSTGRESQL.md`, `BENCHMARK_Y_PRUEBAS_HAL078.md`.
+
+### Próxima Acción Concreta (Sujeta a Autorización Expresa)
+1. Si el responsable aprueba llevar `HAL-078` a `gestion_operativa`: verificar respaldo vigente, aplicar [20261127_18_microceldas_10cm_persistencia_hal078.sql](file:///d:/PY_LOSANDES_CONSOLIDADO/Base_Datos_Gestion_Operativa_v06/propuestas_migracion/20261127_18_microceldas_10cm_persistencia_hal078.sql) sobre `gestion_operativa` y apuntar `BD_NOMBRE=gestion_operativa`.
+2. Autorizar revisión/publicación (`git push` / `merge` prohibidos sin orden expresa).
+
+---
+
+### Histórico Previo (`HAL-077`, 20 de noviembre de 2026)
 **Versión:** 2.12 (`HAL-077` — Optimización de Navegación CAD V11 con Anclaje Subpíxel `<= 0.0004 px`, Marcado Submétrico `10×10 cm` `1×1..5×5`, Preservación Visual V10/V11 y Centro Multi-IA Universal `AIProviderRegistry` 33 Proveedores + NVIDIA NIM + `CatalogoModelosIA` + Anti-SSRF + Circuit Breaker + Failover Estricto: 7/7 Suites Playwright Aprobadas y `17` Documentos en `docs/hal077/`)
-**Fecha de actualización:** 20 de noviembre de 2026
-**Rama activa:** `feature/hal077-zoom-marcado-multiai-v01` (creada desde `feature/m03-canvas-cad-optimizado-v11` / `e5fae10`)
-**Último commit de código previo a docs:** `47f5f42` (junto con `edde2de`, `b67e152`, `1c37ab4`, `b6a2495`, `5bdfbba`, `0dcdea0`, `24f9f4d`, `f432e19`; actualizado en el commit final local `HAL-077` sin `git push`)
-**Estado actual del proyecto:** Monolito modular (`gestion-operativa-api` NestJS 10 en puerto `4000` + `gestion-operativa-web` Next.js 15 dev en puerto `3000` + `Base_Datos_Gestion_Operativa_v06` PostgreSQL 17 Docker en puerto `5433` + benchmark Vite preview en puerto `5174`), compilando con `0` errores (`tsc --noEmit` en API y Web `exit 0` y `nest build` `exit 0`; sin ejecutar `next build` mientras `next dev` permanece activo). **`"gemini 1"` (`AQ.…••••••••0rQg`, `habilitado=t`, `estado_conexion=validado`) 100 % intacta en PostgreSQL.**
+**Rama anterior:** `feature/hal077-zoom-marcado-multiai-v01` (creada desde `feature/m03-canvas-cad-optimizado-v11` / `e5fae10`)
+**Commits previos:** `9763368`, `47f5f42`, `edde2de`, `b67e152`, `1c37ab4`, `b6a2495`, `5bdfbba`, `0dcdea0`, `24f9f4d`, `f432e19`
 
 ### Resumen Consolidado `HAL-077` (Bloques A, B, C y D)
 1. **Bloque A — Canvas CAD V11 (`controlador-camara-cad-v11.ts`, `marcador-submetrico-10cm.ts`, `motor-capas-v11.ts`, `inventario-deposito/page.tsx`):**

@@ -1,0 +1,24 @@
+{
+  "timestamp": "2026-11-27 13:21:45",
+  "migracion": "Base_Datos_Gestion_Operativa_v06/propuestas_migracion/20261127_18_microceldas_10cm_persistencia_hal078.sql",
+  "rollback": "Base_Datos_Gestion_Operativa_v06/propuestas_migracion/20261127_18_microceldas_10cm_persistencia_hal078.rollback.sql",
+  "prueba_sql_reversibilidad_notices": [
+    "NOTICE:  COEXISTENCIA_OK=true",
+    "NOTICE:  ERR_MICRO=23505:CONFLICTO_SOLAPAMIENTO_SUBCELDAS: Solapamiento físico detectado en cuadrante (fila 999, columna 999) entre máscara activa 4096 (movimiento 119a5d94-9c70-4013-b15a-5022c3f3d03d) y máscara solicitada 4096.",
+    "NOTICE:  ERR_MACRO=23505:CONFLICTO_SOLAPAMIENTO_SUBCELDAS: Solapamiento físico detectado en cuadrante (fila 999, columna 999) entre máscara activa 4096 (movimiento 119a5d94-9c70-4013-b15a-5022c3f3d03d) y máscara solicitada 33554431."
+  ],
+  "post_rollback_verificado": {
+    "cols_post_rollback": 0,
+    "indice_legacy_restaurado": true,
+    "trigger_v18_eliminado": true,
+    "filas_preservadas": 465
+  },
+  "gestion_operativa_hal078_pruebas_estado": {
+    "cols_v18": 2,
+    "indice_mov_unico": true,
+    "trigger_v18_activo": true,
+    "total_filas": 465,
+    "filas_legacy_33554431": 465
+  },
+  "bd_reversibilidad_eliminada": true
+}

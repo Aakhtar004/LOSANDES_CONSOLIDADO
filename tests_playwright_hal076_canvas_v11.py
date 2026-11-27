@@ -216,21 +216,21 @@ def ejecutar_validacion_m03_e2e():
         page.wait_for_selector("#v4MapCanvas", timeout=15000)
         time.sleep(1.0)
 
-        # 1. Comprobar presencia de botones de control V11
-        btn_v11 = page.locator("#btnToggleV11Engine")
+        # 1. Comprobar que el motor único Canvas CAD V11 está activo (sin toggle V10) y botón HUD visible
+        assert page.locator("#btnToggleV11Engine").count() == 0, "Error: #btnToggleV11Engine heredado no debe existir en V11 único"
         btn_hud = page.locator("#btnToggleV11Hud")
-        assert btn_v11.is_visible(), "Error: Botón #btnToggleV11Engine no visible"
         assert btn_hud.is_visible(), "Error: Botón #btnToggleV11Hud no visible"
-        print("  -> [OK] Botones de Feature Flag y HUD V11 detectados en interfaz.")
+        print("  -> [OK] Motor único V11 (sin selector V10) y botón HUD V11 detectados en interfaz.")
 
-        # 2. Activar Motor V11
-        print("Activando Motor Canvas CAD V11...")
-        btn_v11.click()
+        # 2. Abrir HUD de Diagnóstico V11 (oculto por defecto)
+        hud = page.locator('[data-testid="hud-diagnostico-v11"]')
+        assert not hud.is_visible(), "Error: HUD Diagnóstico V11 debe iniciar oculto por defecto"
+        print("Abriendo HUD Diagnóstico Canvas CAD V11...")
+        btn_hud.click()
         time.sleep(0.5)
 
         # 3. Comprobar que el HUD de Diagnóstico está visible y reportando métricas
-        hud = page.locator('[data-testid="hud-diagnostico-v11"]')
-        assert hud.is_visible(), "Error: HUD Diagnóstico no visible tras activar V11"
+        assert hud.is_visible(), "Error: HUD Diagnóstico no visible tras pulsar #btnToggleV11Hud"
 
         fps_text = page.locator('[data-testid="hud-metric-fps"]').inner_text()
         ft_text = page.locator('[data-testid="hud-metric-frametime"]').inner_text()
@@ -264,11 +264,12 @@ def ejecutar_validacion_m03_e2e():
         page.screenshot(path=captura_path)
         print(f"  -> Captura de evidencia guardada en: {captura_path}")
 
-        # 7. Desactivar V11 y comprobar que V10 se restaura sin problemas
-        btn_v11.click()
+        # 7. Cerrar HUD V11 y comprobar que el lienzo único V11 permanece estable
+        btn_hud.click()
         time.sleep(0.3)
-        assert page.locator("#v4MapCanvas").is_visible(), "Canvas V10 debe permanecer visible tras desactivar V11"
-        print("  -> [OK] Conmutación V11 <-> V10 verificada sin regresión.")
+        assert not hud.is_visible(), "HUD V11 debe ocultarse al volver a pulsar #btnToggleV11Hud"
+        assert page.locator("#v4MapCanvas").is_visible(), "Canvas V11 único debe permanecer visible"
+        print("  -> [OK] Apertura y cierre de HUD en motor V11 único verificados sin regresión.")
 
         browser.close()
 

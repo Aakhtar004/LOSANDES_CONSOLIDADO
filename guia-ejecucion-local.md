@@ -1,8 +1,8 @@
 # Guía de Ejecución y Validación Local
 
 **Proyecto:** Sistema de Gestión Operativa — Los Andes de América
-**Versión:** 1.0 (Consolidado M03–M06 V05, Registro Unificado de Ingresos, Extracción PDF, Integraciones IA Cifradas y Playwright Exclusivo)
-**Última actualización:** 8 de noviembre de 2026
+**Versión:** 1.1 (`HAL-078`: Motor Único Canvas CAD V11, Persistencia `10×10 cm` en Clon Aislado `gestion_operativa_hal078_pruebas`, Migración 18 + Rollback, Multi-IA/PDF y Playwright Exclusivo)
+**Última actualización:** 27 de noviembre de 2026
 
 ## 1. Requisitos del Entorno
 
@@ -107,6 +107,32 @@ python tests_playwright_cad_reubicacion_cor.py       # Edición geométrica CAD,
 python tests_playwright_m06_m03_flujo.py             # Vinculación M06 -> M03 de expedientes sin ubicación (2/2)
 python tests_playwright_autoajuste_bidimensional.py  # Autoajuste X/Y de vista y ResizeObserver
 python tests_playwright_verificacion_final.py        # Verificación de los 5 puntos operativos y barra lateral inteligente
+python tests_playwright_hal075_precision_10cm.py     # Auditoría métrica 10 cm en ALM-LOA-COMPLEJO
+python tests_playwright_hal076_canvas_v11.py         # Integración Canvas CAD V11 único y HUD
+python tests_playwright_hal077_canvas_zoom_marcado.py # Zoom anclado subpíxel, marcado 10 cm, pisos y benchmark :5174
+python tests_playwright_hal078_migracion_v11_integral.py # Suite integral HAL-078 (14 flujos M03/M06 y persistencia 10 cm)
+```
+
+### 5.0 Entorno Aislado `HAL-078` (`gestion_operativa_hal078_pruebas`) y Migración 18 (`10×10 cm`)
+
+Para probar la persistencia de `10 × 10 cm` sin alterar la base empresarial `gestion_operativa`:
+
+```powershell
+# 1. Aplicar Migración 18 (o revertir con su .rollback.sql) solo sobre el clon de pruebas:
+Get-Content "Base_Datos_Gestion_Operativa_v06\propuestas_migracion\20261127_18_microceldas_10cm_persistencia_hal078.sql" -Raw | docker exec -i gestion-operativa-local-base-datos-1 psql -U administrador_bd -d gestion_operativa_hal078_pruebas
+
+# 2. Arrancar la API NestJS apuntando exclusivamente al clon aislado:
+cd d:\PY_LOSANDES_CONSOLIDADO\gestion-operativa-api
+$env:BD_NOMBRE = "gestion_operativa_hal078_pruebas"
+$env:SGO_IA_MASTER_KEY_FILE = "d:\PY_LOSANDES_CONSOLIDADO\Base_Datos_Gestion_Operativa_v06\secretos\llave-maestra-ia.txt"
+node dist/main
+
+# 3. Ejecutar la suite E2E integral HAL-078 definiendo credenciales por entorno (sin secretos en código):
+cd d:\PY_LOSANDES_CONSOLIDADO
+$env:SGO_ADMIN_EMAIL = "administrador@losandes.pe"
+$env:SGO_ADMIN_PASSWORD = "<su_contrasena_administrador_local>"
+$env:SGO_TEST_DB = "gestion_operativa_hal078_pruebas"
+python -u tests_playwright_hal078_migracion_v11_integral.py
 ```
 
 ### 5.1 Scripts Históricos de Diagnóstico HTTP (Solo Consulta Auxiliar)

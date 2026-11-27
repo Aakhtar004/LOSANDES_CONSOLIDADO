@@ -1,0 +1,364 @@
+{
+  "timestamp": "2026-11-27 13:12:59",
+  "motor": "V10_baseline",
+  "dpr": {
+    "1.0": {
+      "almacenId": "1ab3c50d-88a8-48bf-8b81-1f52a9140e46",
+      "zoomVistaGeneral": "20 %",
+      "vista_general_p1": {
+        "width": 563,
+        "height": 671,
+        "rect": {
+          "x": 374,
+          "y": 416.5,
+          "width": 563,
+          "height": 671
+        },
+        "scroll": {
+          "scrollLeft": 0,
+          "scrollTop": 0,
+          "clientWidth": 727,
+          "clientHeight": 708
+        },
+        "totalOpaque": 333064,
+        "counts": {
+          "estibaLight": 214273,
+          "estibaBorder": 6370,
+          "pasilloLight": 204543,
+          "pasilloBorder": 2258,
+          "rampaLight": 0,
+          "rampaBorder": 257,
+          "maniobraLight": 43659,
+          "maniobraBorder": 5023,
+          "serviciosLight": 102910,
+          "serviciosBorder": 250,
+          "bloqueadaLight": 0,
+          "bloqueadaBorder": 0,
+          "recepcionLight": 3,
+          "recepcionBorder": 0,
+          "ocupacionAmbar": 18,
+          "perimetro": 8262
+        }
+      },
+      "zoom_100_p1": {
+        "width": 2746,
+        "height": 3298,
+        "rect": {
+          "x": 302,
+          "y": 416.5,
+          "width": 2746,
+          "height": 3298
+        },
+        "scroll": {
+          "scrollLeft": 0,
+          "scrollTop": 0,
+          "clientWidth": 727,
+          "clientHeight": 708
+        },
+        "totalOpaque": 8521532,
+        "counts": {
+          "estibaLight": 6702870,
+          "estibaBorder": 64122,
+          "pasilloLight": 6914913,
+          "pasilloBorder": 17978,
+          "rampaLight": 14412,
+          "rampaBorder": 3040,
+          "maniobraLight": 1489015,
+          "maniobraBorder": 39702,
+          "serviciosLight": 2508523,
+          "serviciosBorder": 4522,
+          "bloqueadaLight": 0,
+          "bloqueadaBorder": 0,
+          "recepcionLight": 0,
+          "recepcionBorder": 0,
+          "ocupacionAmbar": 1417,
+          "perimetro": 47836
+        }
+      },
+      "zoom_150_p1": {
+        "width": 4103,
+        "height": 4931,
+        "rect": {
+          "x": 302,
+          "y": 416.5,
+          "width": 4103,
+          "height": 4931
+        },
+        "scroll": {
+          "scrollLeft": 0,
+          "scrollTop": 0,
+          "clientWidth": 727,
+          "clientHeight": 708
+        },
+        "totalOpaque": 19074201,
+        "counts": {
+          "estibaLight": 14923951,
+          "estibaBorder": 82212,
+          "pasilloLight": 15193472,
+          "pasilloBorder": 24927,
+          "rampaLight": 23191,
+          "rampaBorder": 12902,
+          "maniobraLight": 3359785,
+          "maniobraBorder": 53214,
+          "serviciosLight": 5067109,
+          "serviciosBorder": 5891,
+          "bloqueadaLight": 0,
+          "bloqueadaBorder": 0,
+          "recepcionLight": 0,
+          "recepcionBorder": 0,
+          "ocupacionAmbar": 3793,
+          "perimetro": 71756
+        }
+      },
+      "vista_general_p2": {
+        "width": 563,
+        "height": 671,
+        "rect": {
+          "x": 374,
+          "y": 405.3,
+          "width": 563,
+          "height": 671
+        },
+        "scroll": {
+          "scrollLeft": 0,
+          "scrollTop": 0,
+          "clientWidth": 727,
+          "clientHeight": 708
+        },
+        "totalOpaque": 275939,
+        "counts": {
+          "estibaLight": 75197,
+          "estibaBorder": 841,
+          "pasilloLight": 196103,
+          "pasilloBorder": 0,
+          "rampaLight": 80,
+          "rampaBorder": 0,
+          "maniobraLight": 33033,
+          "maniobraBorder": 0,
+          "serviciosLight": 200845,
+          "serviciosBorder": 0,
+          "bloqueadaLight": 0,
+          "bloqueadaBorder": 0,
+          "recepcionLight": 0,
+          "recepcionBorder": 0,
+          "ocupacionAmbar": 0,
+          "perimetro": 8194
+        }
+      },
+      "cad_p1": {
+        "width": 443,
+        "height": 533,
+        "rect": {
+          "x": 596.5,
+          "y": 564.3,
+          "width": 443,
+          "height": 533
+        },
+        "scroll": {
+          "scrollLeft": 0,
+          "scrollTop": 0,
+          "clientWidth": 574,
+          "clientHeight": 700
+        },
+        "totalOpaque": 202630,
+        "counts": {
+          "estibaLight": 122565,
+          "estibaBorder": 5655,
+          "pasilloLight": 137456,
+          "pasilloBorder": 1964,
+          "rampaLight": 0,
+          "rampaBorder": 193,
+          "maniobraLight": 27341,
+          "maniobraBorder": 4683,
+          "serviciosLight": 76359,
+          "serviciosBorder": 251,
+          "bloqueadaLight": 0,
+          "bloqueadaBorder": 0,
+          "recepcionLight": 0,
+          "recepcionBorder": 0,
+          "ocupacionAmbar": 0,
+          "perimetro": 3888
+        }
+      }
+    },
+    "2.0": {
+      "almacenId": "1ab3c50d-88a8-48bf-8b81-1f52a9140e46",
+      "zoomVistaGeneral": "20 %",
+      "vista_general_p1": {
+        "width": 563,
+        "height": 671,
+        "rect": {
+          "x": 374,
+          "y": 416.5,
+          "width": 563,
+          "height": 671
+        },
+        "scroll": {
+          "scrollLeft": 0,
+          "scrollTop": 0,
+          "clientWidth": 727,
+          "clientHeight": 708
+        },
+        "totalOpaque": 333064,
+        "counts": {
+          "estibaLight": 214273,
+          "estibaBorder": 6370,
+          "pasilloLight": 204543,
+          "pasilloBorder": 2258,
+          "rampaLight": 0,
+          "rampaBorder": 257,
+          "maniobraLight": 43659,
+          "maniobraBorder": 5023,
+          "serviciosLight": 102910,
+          "serviciosBorder": 250,
+          "bloqueadaLight": 0,
+          "bloqueadaBorder": 0,
+          "recepcionLight": 3,
+          "recepcionBorder": 0,
+          "ocupacionAmbar": 18,
+          "perimetro": 8262
+        }
+      },
+      "zoom_100_p1": {
+        "width": 2746,
+        "height": 3298,
+        "rect": {
+          "x": 302,
+          "y": 416.5,
+          "width": 2746,
+          "height": 3298
+        },
+        "scroll": {
+          "scrollLeft": 0,
+          "scrollTop": 0,
+          "clientWidth": 727,
+          "clientHeight": 708
+        },
+        "totalOpaque": 8521532,
+        "counts": {
+          "estibaLight": 6702870,
+          "estibaBorder": 64122,
+          "pasilloLight": 6914913,
+          "pasilloBorder": 17978,
+          "rampaLight": 14412,
+          "rampaBorder": 3040,
+          "maniobraLight": 1489015,
+          "maniobraBorder": 39702,
+          "serviciosLight": 2508523,
+          "serviciosBorder": 4522,
+          "bloqueadaLight": 0,
+          "bloqueadaBorder": 0,
+          "recepcionLight": 0,
+          "recepcionBorder": 0,
+          "ocupacionAmbar": 1417,
+          "perimetro": 47836
+        }
+      },
+      "zoom_150_p1": {
+        "width": 4103,
+        "height": 4931,
+        "rect": {
+          "x": 302,
+          "y": 416.5,
+          "width": 4103,
+          "height": 4931
+        },
+        "scroll": {
+          "scrollLeft": 0,
+          "scrollTop": 0,
+          "clientWidth": 727,
+          "clientHeight": 708
+        },
+        "totalOpaque": 19074201,
+        "counts": {
+          "estibaLight": 14923951,
+          "estibaBorder": 82212,
+          "pasilloLight": 15193472,
+          "pasilloBorder": 24927,
+          "rampaLight": 23191,
+          "rampaBorder": 12902,
+          "maniobraLight": 3359785,
+          "maniobraBorder": 53214,
+          "serviciosLight": 5067109,
+          "serviciosBorder": 5891,
+          "bloqueadaLight": 0,
+          "bloqueadaBorder": 0,
+          "recepcionLight": 0,
+          "recepcionBorder": 0,
+          "ocupacionAmbar": 3793,
+          "perimetro": 71756
+        }
+      },
+      "vista_general_p2": {
+        "width": 563,
+        "height": 671,
+        "rect": {
+          "x": 374,
+          "y": 405.3,
+          "width": 563,
+          "height": 671
+        },
+        "scroll": {
+          "scrollLeft": 0,
+          "scrollTop": 0,
+          "clientWidth": 727,
+          "clientHeight": 708
+        },
+        "totalOpaque": 275939,
+        "counts": {
+          "estibaLight": 75197,
+          "estibaBorder": 841,
+          "pasilloLight": 196103,
+          "pasilloBorder": 0,
+          "rampaLight": 80,
+          "rampaBorder": 0,
+          "maniobraLight": 33033,
+          "maniobraBorder": 0,
+          "serviciosLight": 200845,
+          "serviciosBorder": 0,
+          "bloqueadaLight": 0,
+          "bloqueadaBorder": 0,
+          "recepcionLight": 0,
+          "recepcionBorder": 0,
+          "ocupacionAmbar": 0,
+          "perimetro": 8194
+        }
+      },
+      "cad_p1": {
+        "width": 443,
+        "height": 533,
+        "rect": {
+          "x": 596.5,
+          "y": 564.3,
+          "width": 443,
+          "height": 533
+        },
+        "scroll": {
+          "scrollLeft": 0,
+          "scrollTop": 0,
+          "clientWidth": 574,
+          "clientHeight": 700
+        },
+        "totalOpaque": 202630,
+        "counts": {
+          "estibaLight": 122565,
+          "estibaBorder": 5655,
+          "pasilloLight": 137456,
+          "pasilloBorder": 1964,
+          "rampaLight": 0,
+          "rampaBorder": 193,
+          "maniobraLight": 27341,
+          "maniobraBorder": 4683,
+          "serviciosLight": 76359,
+          "serviciosBorder": 251,
+          "bloqueadaLight": 0,
+          "bloqueadaBorder": 0,
+          "recepcionLight": 0,
+          "recepcionBorder": 0,
+          "ocupacionAmbar": 0,
+          "perimetro": 3888
+        }
+      }
+    }
+  }
+}

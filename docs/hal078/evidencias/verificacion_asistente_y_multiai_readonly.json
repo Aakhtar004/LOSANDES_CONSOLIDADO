@@ -1,0 +1,1970 @@
+{
+  "timestamp": "2026-11-27 14:41:49",
+  "endpoints": {
+    "integraciones_ia_status": 200,
+    "proveedores_status": 200,
+    "asistente_estado_status": 200,
+    "asistente_consultar_status": 201
+  },
+  "integracionesIaResumen": [
+    {
+      "proveedor": "google",
+      "nombreProveedor": "Google Gemini",
+      "habilitado": true,
+      "tieneCredencial": true,
+      "mascaraVisible": "AQ.…••••••••0rQg",
+      "modeloSeleccionado": "gemini-3-flash-preview",
+      "modelosDisponibles": [
+        {
+          "id": "gemini-2.5-flash",
+          "nombre": "Gemini 2.5 Flash (gemini-2.5-flash)",
+          "proveedor": "google",
+          "descripcion": "Stable version of Gemini 2.5 Flash, our mid-size multimodal model that supports up to 1 million tokens, released in June of 2025.",
+          "recomendado": true,
+          "soportaTexto": true,
+          "soportaDocumentos": true,
+          "estadoObsolescencia": "activo",
+          "soportaHerramientas": true,
+          "limiteContextoTokens": 1048576,
+          "costoSalidaPorMillonUsd": 0.6,
+          "costoEntradaPorMillonUsd": 0.15,
+          "soportaExtraccionEstructurada": true,
+          "soportaRespuestasEstructuradas": true
+        },
+        {
+          "id": "gemini-2.5-pro",
+          "nombre": "Gemini 2.5 Pro (gemini-2.5-pro)",
+          "proveedor": "google",
+          "descripcion": "Stable release (June 17th, 2025) of Gemini 2.5 Pro",
+          "recomendado": false,
+          "soportaTexto": true,
+          "soportaDocumentos": true,
+          "estadoObsolescencia": "activo",
+          "soportaHerramientas": true,
+          "limiteContextoTokens": 1048576,
+          "costoSalidaPorMillonUsd": null,
+          "costoEntradaPorMillonUsd": null,
+          "soportaExtraccionEstructurada": true,
+          "soportaRespuestasEstructuradas": true
+        },
+        {
+          "id": "gemini-flash-latest",
+          "nombre": "Gemini Flash Latest (gemini-flash-latest)",
+          "proveedor": "google",
+          "descripcion": "Latest release of Gemini Flash",
+          "recomendado": false,
+          "soportaTexto": true,
+          "soportaDocumentos": true,
+          "estadoObsolescencia": "activo",
+          "soportaHerramientas": true,
+          "limiteContextoTokens": 1048576,
+          "costoSalidaPorMillonUsd": 0.6,
+          "costoEntradaPorMillonUsd": 0.15,
+          "soportaExtraccionEstructurada": true,
+          "soportaRespuestasEstructuradas": true
+        },
+        {
+          "id": "gemini-flash-lite-latest",
+          "nombre": "Gemini Flash-Lite Latest (gemini-flash-lite-latest)",
+          "proveedor": "google",
+          "descripcion": "Latest release of Gemini Flash-Lite",
+          "recomendado": false,
+          "soportaTexto": true,
+          "soportaDocumentos": true,
+          "estadoObsolescencia": "activo",
+          "soportaHerramientas": true,
+          "limiteContextoTokens": 1048576,
+          "costoSalidaPorMillonUsd": 0.6,
+          "costoEntradaPorMillonUsd": 0.15,
+          "soportaExtraccionEstructurada": true,
+          "soportaRespuestasEstructuradas": true
+        },
+        {
+          "id": "gemini-pro-latest",
+          "nombre": "Gemini Pro Latest (gemini-pro-latest)",
+          "proveedor": "google",
+          "descripcion": "Latest release of Gemini Pro",
+          "recomendado": false,
+          "soportaTexto": true,
+          "soportaDocumentos": true,
+          "estadoObsolescencia": "activo",
+          "soportaHerramientas": true,
+          "limiteContextoTokens": 1048576,
+          "costoSalidaPorMillonUsd": null,
+          "costoEntradaPorMillonUsd": null,
+          "soportaExtraccionEstructurada": true,
+          "soportaRespuestasEstructuradas": true
+        },
+        {
+          "id": "gemini-2.5-flash-lite",
+          "nombre": "Gemini 2.5 Flash-Lite (gemini-2.5-flash-lite)",
+          "proveedor": "google",
+          "descripcion": "Stable version of Gemini 2.5 Flash-Lite, released in July of 2025",
+          "recomendado": false,
+          "soportaTexto": true,
+          "soportaDocumentos": true,
+          "estadoObsolescencia": "activo",
+          "soportaHerramientas": true,
+          "limiteContextoTokens": 1048576,
+          "costoSalidaPorMillonUsd": 0.6,
+          "costoEntradaPorMillonUsd": 0.15,
+          "soportaExtraccionEstructurada": true,
+          "soportaRespuestasEstructuradas": true
+        },
+        {
+          "id": "gemini-2.5-flash-image",
+          "nombre": "Nano Banana (gemini-2.5-flash-image)",
+          "proveedor": "google",
+          "descripcion": "Gemini 2.5 Flash Preview Image",
+          "recomendado": false,
+          "soportaTexto": true,
+          "soportaDocumentos": true,
+          "estadoObsolescencia": "activo",
+          "soportaHerramientas": true,
+          "limiteContextoTokens": 32768,
+          "costoSalidaPorMillonUsd": 0.6,
+          "costoEntradaPorMillonUsd": 0.15,
+          "soportaExtraccionEstructurada": true,
+          "soportaRespuestasEstructuradas": true
+        },
+        {
+          "id": "gemini-3-flash-preview",
+          "nombre": "Gemini 3 Flash Preview (gemini-3-flash-preview)",
+          "proveedor": "google",
+          "descripcion": "Gemini 3 Flash Preview",
+          "recomendado": false,
+          "soportaTexto": true,
+          "soportaDocumentos": true,
+          "estadoObsolescencia": "activo",
+          "soportaHerramientas": true,
+          "limiteContextoTokens": 1048576,
+          "costoSalidaPorMillonUsd": 0.6,
+          "costoEntradaPorMillonUsd": 0.15,
+          "soportaExtraccionEstructurada": true,
+          "soportaRespuestasEstructuradas": true
+        },
+        {
+          "id": "gemini-3.1-pro-preview",
+          "nombre": "Gemini 3.1 Pro Preview (gemini-3.1-pro-preview)",
+          "proveedor": "google",
+          "descripcion": "Gemini 3.1 Pro Preview",
+          "recomendado": false,
+          "soportaTexto": true,
+          "soportaDocumentos": true,
+          "estadoObsolescencia": "activo",
+          "soportaHerramientas": true,
+          "limiteContextoTokens": 1048576,
+          "costoSalidaPorMillonUsd": null,
+          "costoEntradaPorMillonUsd": null,
+          "soportaExtraccionEstructurada": true,
+          "soportaRespuestasEstructuradas": true
+        },
+        {
+          "id": "gemini-3.1-pro-preview-customtools",
+          "nombre": "Gemini 3.1 Pro Preview Custom Tools (gemini-3.1-pro-preview-customtools)",
+          "proveedor": "google",
+          "descripcion": "Gemini 3.1 Pro Preview optimized for custom tool usage",
+          "recomendado": false,
+          "soportaTexto": true,
+          "soportaDocumentos": true,
+          "estadoObsolescencia": "activo",
+          "soportaHerramientas": true,
+          "limiteContextoTokens": 1048576,
+          "costoSalidaPorMillonUsd": null,
+          "costoEntradaPorMillonUsd": null,
+          "soportaExtraccionEstructurada": true,
+          "soportaRespuestasEstructuradas": true
+        },
+        {
+          "id": "gemini-3.1-flash-lite-preview",
+          "nombre": "Gemini 3.1 Flash Lite Preview (gemini-3.1-flash-lite-preview)",
+          "proveedor": "google",
+          "descripcion": "Gemini 3.1 Flash Lite Preview",
+          "recomendado": false,
+          "soportaTexto": true,
+          "soportaDocumentos": true,
+          "estadoObsolescencia": "activo",
+          "soportaHerramientas": true,
+          "limiteContextoTokens": 1048576,
+          "costoSalidaPorMillonUsd": 0.6,
+          "costoEntradaPorMillonUsd": 0.15,
+          "soportaExtraccionEstructurada": true,
+          "soportaRespuestasEstructuradas": true
+        },
+        {
+          "id": "gemini-3.1-flash-lite",
+          "nombre": "Gemini 3.1 Flash Lite (gemini-3.1-flash-lite)",
+          "proveedor": "google",
+          "descripcion": "Gemini 3.1 Flash Lite",
+          "recomendado": false,
+          "soportaTexto": true,
+          "soportaDocumentos": true,
+          "estadoObsolescencia": "activo",
+          "soportaHerramientas": true,
+          "limiteContextoTokens": 1048576,
+          "costoSalidaPorMillonUsd": 0.6,
+          "costoEntradaPorMillonUsd": 0.15,
+          "soportaExtraccionEstructurada": true,
+          "soportaRespuestasEstructuradas": true
+        },
+        {
+          "id": "gemini-3-pro-image-preview",
+          "nombre": "Nano Banana Pro (gemini-3-pro-image-preview)",
+          "proveedor": "google",
+          "descripcion": "Gemini 3 Pro Image Preview",
+          "recomendado": false,
+          "soportaTexto": true,
+          "soportaDocumentos": true,
+          "estadoObsolescencia": "activo",
+          "soportaHerramientas": true,
+          "limiteContextoTokens": 131072,
+          "costoSalidaPorMillonUsd": null,
+          "costoEntradaPorMillonUsd": null,
+          "soportaExtraccionEstructurada": true,
+          "soportaRespuestasEstructuradas": true
+        },
+        {
+          "id": "gemini-3-pro-image",
+          "nombre": "Nano Banana Pro (gemini-3-pro-image)",
+          "proveedor": "google",
+          "descripcion": "Gemini 3 Pro Image",
+          "recomendado": false,
+          "soportaTexto": true,
+          "soportaDocumentos": true,
+          "estadoObsolescencia": "activo",
+          "soportaHerramientas": true,
+          "limiteContextoTokens": 131072,
+          "costoSalidaPorMillonUsd": null,
+          "costoEntradaPorMillonUsd": null,
+          "soportaExtraccionEstructurada": true,
+          "soportaRespuestasEstructuradas": true
+        },
+        {
+          "id": "gemini-3.1-flash-image-preview",
+          "nombre": "Nano Banana 2 (gemini-3.1-flash-image-preview)",
+          "proveedor": "google",
+          "descripcion": "Gemini 3.1 Flash Image Preview.",
+          "recomendado": false,
+          "soportaTexto": true,
+          "soportaDocumentos": true,
+          "estadoObsolescencia": "activo",
+          "soportaHerramientas": true,
+          "limiteContextoTokens": 65536,
+          "costoSalidaPorMillonUsd": 0.6,
+          "costoEntradaPorMillonUsd": 0.15,
+          "soportaExtraccionEstructurada": true,
+          "soportaRespuestasEstructuradas": true
+        },
+        {
+          "id": "gemini-3.1-flash-image",
+          "nombre": "Nano Banana 2 (gemini-3.1-flash-image)",
+          "proveedor": "google",
+          "descripcion": "Gemini 3.1 Flash Image.",
+          "recomendado": false,
+          "soportaTexto": true,
+          "soportaDocumentos": true,
+          "estadoObsolescencia": "activo",
+          "soportaHerramientas": true,
+          "limiteContextoTokens": 65536,
+          "costoSalidaPorMillonUsd": 0.6,
+          "costoEntradaPorMillonUsd": 0.15,
+          "soportaExtraccionEstructurada": true,
+          "soportaRespuestasEstructuradas": true
+        },
+        {
+          "id": "gemini-3.1-flash-lite-image",
+          "nombre": "Nano Banana 2 Lite (gemini-3.1-flash-lite-image)",
+          "proveedor": "google",
+          "descripcion": "Gemini 3.1 Flash Lite Image.",
+          "recomendado": false,
+          "soportaTexto": true,
+          "soportaDocumentos": true,
+          "estadoObsolescencia": "activo",
+          "soportaHerramientas": true,
+          "limiteContextoTokens": 65536,
+          "costoSalidaPorMillonUsd": 0.6,
+          "costoEntradaPorMillonUsd": 0.15,
+          "soportaExtraccionEstructurada": true,
+          "soportaRespuestasEstructuradas": true
+        },
+        {
+          "id": "gemini-nano-banana-2.1",
+          "nombre": "Nano Banana 2.1 (gemini-nano-banana-2.1)",
+          "proveedor": "google",
+          "descripcion": "Gemini Nano Banana 2.1.",
+          "recomendado": false,
+          "soportaTexto": true,
+          "soportaDocumentos": true,
+          "estadoObsolescencia": "activo",
+          "soportaHerramientas": true,
+          "limiteContextoTokens": 65536,
+          "costoSalidaPorMillonUsd": null,
+          "costoEntradaPorMillonUsd": null,
+          "soportaExtraccionEstructurada": true,
+          "soportaRespuestasEstructuradas": true
+        },
+        {
+          "id": "gemini-3.5-flash",
+          "nombre": "Gemini 3.5 Flash (gemini-3.5-flash)",
+          "proveedor": "google",
+          "descripcion": "Gemini 3.5 Flash",
+          "recomendado": false,
+          "soportaTexto": true,
+          "soportaDocumentos": true,
+          "estadoObsolescencia": "activo",
+          "soportaHerramientas": true,
+          "limiteContextoTokens": 1048576,
+          "costoSalidaPorMillonUsd": 0.6,
+          "costoEntradaPorMillonUsd": 0.15,
+          "soportaExtraccionEstructurada": true,
+          "soportaRespuestasEstructuradas": true
+        },
+        {
+          "id": "gemini-3.5-flash-lite",
+          "nombre": "Gemini 3.5 Flash Lite (gemini-3.5-flash-lite)",
+          "proveedor": "google",
+          "descripcion": "Gemini 3.5 Flash Lite",
+          "recomendado": false,
+          "soportaTexto": true,
+          "soportaDocumentos": true,
+          "estadoObsolescencia": "activo",
+          "soportaHerramientas": true,
+          "limiteContextoTokens": 1048576,
+          "costoSalidaPorMillonUsd": 0.6,
+          "costoEntradaPorMillonUsd": 0.15,
+          "soportaExtraccionEstructurada": true,
+          "soportaRespuestasEstructuradas": true
+        },
+        {
+          "id": "gemini-omni-flash-preview",
+          "nombre": "Gemini Omni Flash Preview (gemini-omni-flash-preview)",
+          "proveedor": "google",
+          "descripcion": "Gemini Omni Flash Preview",
+          "recomendado": false,
+          "soportaTexto": true,
+          "soportaDocumentos": true,
+          "estadoObsolescencia": "activo",
+          "soportaHerramientas": true,
+          "limiteContextoTokens": 131072,
+          "costoSalidaPorMillonUsd": 0.6,
+          "costoEntradaPorMillonUsd": 0.15,
+          "soportaExtraccionEstructurada": true,
+          "soportaRespuestasEstructuradas": true
+        },
+        {
+          "id": "gemini-omni-1.1-flash",
+          "nombre": "Gemini Omni 1.1 Flash (gemini-omni-1.1-flash)",
+          "proveedor": "google",
+          "descripcion": "Gemini Omni 1.1 Flash ",
+          "recomendado": false,
+          "soportaTexto": true,
+          "soportaDocumentos": true,
+          "estadoObsolescencia": "activo",
+          "soportaHerramientas": true,
+          "limiteContextoTokens": 131072,
+          "costoSalidaPorMillonUsd": 0.6,
+          "costoEntradaPorMillonUsd": 0.15,
+          "soportaExtraccionEstructurada": true,
+          "soportaRespuestasEstructuradas": true
+        },
+        {
+          "id": "gemini-omni-1.2-flash",
+          "nombre": "Gemini Omni 1.2 Flash (gemini-omni-1.2-flash)",
+          "proveedor": "google",
+          "descripcion": "Gemini Omni 1.2 Flash",
+          "recomendado": false,
+          "soportaTexto": true,
+          "soportaDocumentos": true,
+          "estadoObsolescencia": "activo",
+          "soportaHerramientas": true,
+          "limiteContextoTokens": 131072,
+          "costoSalidaPorMillonUsd": 0.6,
+          "costoEntradaPorMillonUsd": 0.15,
+          "soportaExtraccionEstructurada": true,
+          "soportaRespuestasEstructuradas": true
+        },
+        {
+          "id": "gemini-3.5-transcribe",
+          "nombre": "Gemini 3.5 Transcribe (gemini-3.5-transcribe)",
+          "proveedor": "google",
+          "descripcion": "Gemini 3.5 Transcribe",
+          "recomendado": false,
+          "soportaTexto": true,
+          "soportaDocumentos": true,
+          "estadoObsolescencia": "activo",
+          "soportaHerramientas": true,
+          "limiteContextoTokens": 98304,
+          "costoSalidaPorMillonUsd": null,
+          "costoEntradaPorMillonUsd": null,
+          "soportaExtraccionEstructurada": true,
+          "soportaRespuestasEstructuradas": true
+        },
+        {
+          "id": "gemini-3.6-flash",
+          "nombre": "Gemini 3.6 Flash (gemini-3.6-flash)",
+          "proveedor": "google",
+          "descripcion": "Gemini 3.6 Flash",
+          "recomendado": false,
+          "soportaTexto": true,
+          "soportaDocumentos": true,
+          "estadoObsolescencia": "activo",
+          "soportaHerramientas": true,
+          "limiteContextoTokens": 1048576,
+          "costoSalidaPorMillonUsd": 0.6,
+          "costoEntradaPorMillonUsd": 0.15,
+          "soportaExtraccionEstructurada": true,
+          "soportaRespuestasEstructuradas": true
+        },
+        {
+          "id": "gemini-3.7-flash",
+          "nombre": "Gemini 3.7 Flash (gemini-3.7-flash)",
+          "proveedor": "google",
+          "descripcion": "Gemini 3.7 Flash",
+          "recomendado": false,
+          "soportaTexto": true,
+          "soportaDocumentos": true,
+          "estadoObsolescencia": "activo",
+          "soportaHerramientas": true,
+          "limiteContextoTokens": 1048576,
+          "costoSalidaPorMillonUsd": 0.6,
+          "costoEntradaPorMillonUsd": 0.15,
+          "soportaExtraccionEstructurada": true,
+          "soportaRespuestasEstructuradas": true
+        },
+        {
+          "id": "gemini-3.8-flash",
+          "nombre": "Gemini 3.8 Flash (gemini-3.8-flash)",
+          "proveedor": "google",
+          "descripcion": "Gemini 3.8 Flash",
+          "recomendado": false,
+          "soportaTexto": true,
+          "soportaDocumentos": true,
+          "estadoObsolescencia": "activo",
+          "soportaHerramientas": true,
+          "limiteContextoTokens": 1048576,
+          "costoSalidaPorMillonUsd": 0.6,
+          "costoEntradaPorMillonUsd": 0.15,
+          "soportaExtraccionEstructurada": true,
+          "soportaRespuestasEstructuradas": true
+        },
+        {
+          "id": "gemini-4-argon",
+          "nombre": "Gemini 4 Argon (gemini-4-argon)",
+          "proveedor": "google",
+          "descripcion": "Gemini 4 Argon",
+          "recomendado": false,
+          "soportaTexto": true,
+          "soportaDocumentos": true,
+          "estadoObsolescencia": "activo",
+          "soportaHerramientas": true,
+          "limiteContextoTokens": 1048576,
+          "costoSalidaPorMillonUsd": null,
+          "costoEntradaPorMillonUsd": null,
+          "soportaExtraccionEstructurada": true,
+          "soportaRespuestasEstructuradas": true
+        },
+        {
+          "id": "gemini-4-carbon",
+          "nombre": "Gemini 4 Carbon (gemini-4-carbon)",
+          "proveedor": "google",
+          "descripcion": "Gemini 4 Carbon",
+          "recomendado": false,
+          "soportaTexto": true,
+          "soportaDocumentos": true,
+          "estadoObsolescencia": "activo",
+          "soportaHerramientas": true,
+          "limiteContextoTokens": 1048576,
+          "costoSalidaPorMillonUsd": null,
+          "costoEntradaPorMillonUsd": null,
+          "soportaExtraccionEstructurada": true,
+          "soportaRespuestasEstructuradas": true
+        },
+        {
+          "id": "gemini-4-hydrogen",
+          "nombre": "Gemini 4 Hydrogen (gemini-4-hydrogen)",
+          "proveedor": "google",
+          "descripcion": "Gemini 4 Hydrogen",
+          "recomendado": false,
+          "soportaTexto": true,
+          "soportaDocumentos": true,
+          "estadoObsolescencia": "activo",
+          "soportaHerramientas": true,
+          "limiteContextoTokens": 1048576,
+          "costoSalidaPorMillonUsd": null,
+          "costoEntradaPorMillonUsd": null,
+          "soportaExtraccionEstructurada": true,
+          "soportaRespuestasEstructuradas": true
+        },
+        {
+          "id": "gemini-4-neon",
+          "nombre": "Gemini 4 Neon (gemini-4-neon)",
+          "proveedor": "google",
+          "descripcion": "Gemini 4 Neon",
+          "recomendado": false,
+          "soportaTexto": true,
+          "soportaDocumentos": true,
+          "estadoObsolescencia": "activo",
+          "soportaHerramientas": true,
+          "limiteContextoTokens": 1048576,
+          "costoSalidaPorMillonUsd": null,
+          "costoEntradaPorMillonUsd": null,
+          "soportaExtraccionEstructurada": true,
+          "soportaRespuestasEstructuradas": true
+        }
+      ],
+      "estadoConexion": "validado",
+      "estadoSalud": "cuota_agotada_confirmada",
+      "prioridadPrincipal": 1,
+      "funcionesAutorizadas": [
+        "chatbot",
+        "extraccion_m06"
+      ],
+      "ultimoMensajeValidacion": "Conexión exitosa con Google Gemini (31 modelos compatibles).",
+      "fechaUltimaValidacion": "2026-11-18T23:10:58.026Z",
+      "versionFila": 65
+    },
+    {
+      "proveedor": "openai",
+      "nombreProveedor": "OpenAI",
+      "habilitado": false,
+      "tieneCredencial": false,
+      "mascaraVisible": null,
+      "modeloSeleccionado": null,
+      "modelosDisponibles": [
+        {
+          "id": "gpt-4o-mini",
+          "nombre": "GPT-4o Mini (Rápido y económico)",
+          "proveedor": "openai",
+          "descripcion": "Modelo ágil con soporte nativo para JSON estructurado y consultas conversacionales.",
+          "recomendado": true,
+          "soportaTexto": true,
+          "soportaDocumentos": true,
+          "estadoObsolescencia": "activo",
+          "soportaHerramientas": true,
+          "limiteContextoTokens": 128000,
+          "costoSalidaPorMillonUsd": 0.6,
+          "costoEntradaPorMillonUsd": 0.15,
+          "soportaExtraccionEstructurada": true,
+          "soportaRespuestasEstructuradas": true
+        },
+        {
+          "id": "gpt-4o",
+          "nombre": "GPT-4o (Alta precisión multimodal)",
+          "proveedor": "openai",
+          "descripcion": "Modelo insignia de OpenAI para extracción documental y razonamiento complejo.",
+          "soportaTexto": true,
+          "soportaDocumentos": true,
+          "estadoObsolescencia": "activo",
+          "soportaHerramientas": true,
+          "limiteContextoTokens": 128000,
+          "costoSalidaPorMillonUsd": 10,
+          "costoEntradaPorMillonUsd": 2.5,
+          "soportaExtraccionEstructurada": true,
+          "soportaRespuestasEstructuradas": true
+        },
+        {
+          "id": "gpt-4.1-mini",
+          "nombre": "GPT-4.1 Mini",
+          "proveedor": "openai",
+          "soportaTexto": true,
+          "soportaDocumentos": true,
+          "estadoObsolescencia": "activo",
+          "soportaHerramientas": true,
+          "limiteContextoTokens": 1047576,
+          "costoSalidaPorMillonUsd": 1.6,
+          "costoEntradaPorMillonUsd": 0.4,
+          "soportaExtraccionEstructurada": true,
+          "soportaRespuestasEstructuradas": true
+        }
+      ],
+      "estadoConexion": "sin_configurar",
+      "estadoSalud": "deshabilitado",
+      "prioridadPrincipal": null,
+      "funcionesAutorizadas": [
+        "chatbot",
+        "extraccion_m06"
+      ],
+      "ultimoMensajeValidacion": null,
+      "fechaUltimaValidacion": null,
+      "versionFila": 66
+    },
+    {
+      "proveedor": "anthropic",
+      "nombreProveedor": "Anthropic Claude",
+      "habilitado": false,
+      "tieneCredencial": false,
+      "mascaraVisible": null,
+      "modeloSeleccionado": null,
+      "modelosDisponibles": [],
+      "estadoConexion": "sin_configurar",
+      "estadoSalud": "deshabilitado",
+      "prioridadPrincipal": null,
+      "funcionesAutorizadas": [
+        "chatbot",
+        "extraccion_m06"
+      ],
+      "ultimoMensajeValidacion": "Credencial revocada por el administrador.",
+      "fechaUltimaValidacion": "2026-11-18T06:56:56.055Z",
+      "versionFila": 9
+    }
+  ],
+  "proveedoresResumen": [
+    {
+      "id": "google",
+      "nombre": "Google Gemini",
+      "categoria": "nativo",
+      "protocolo": "google_gemini",
+      "endpointBasePorDefecto": "https://generativelanguage.googleapis.com/v1beta",
+      "endpointEditable": false,
+      "requiereEndpointPersonalizado": false,
+      "autenticacion": "query_key",
+      "requiereApiKey": true,
+      "permiteHostLocal": false,
+      "capacidadesDisponibles": [
+        "chat",
+        "razonamiento",
+        "vision",
+        "analisis_documental",
+        "embeddings",
+        "streaming",
+        "tool_calling",
+        "structured_outputs"
+      ],
+      "soportaDescubrimientoModelos": true,
+      "parametrosEspecificos": [],
+      "politicaErrores": "HTTP 401/403 credencial/permisos, HTTP 402/429 cuota o rate limit, HTTP 404 modelo.",
+      "limitesSolicitud": {
+        "timeoutMs": 20000,
+        "maxReintentos": 1
+      },
+      "compatibilidadStreaming": true,
+      "compatibilidadHerramientas": true,
+      "estadoIntegracion": "completo",
+      "documentacionOficialUrl": "https://ai.google.dev/gemini-api/docs",
+      "frecuente": true,
+      "patronesPrefijoKey": [
+        {}
+      ],
+      "palabrasClaveAlias": [
+        "google",
+        "gemini",
+        "ai studio",
+        "aistudio"
+      ]
+    },
+    {
+      "id": "openai",
+      "nombre": "OpenAI",
+      "categoria": "nativo",
+      "protocolo": "openai_chat_completions",
+      "endpointBasePorDefecto": "https://api.openai.com/v1",
+      "endpointEditable": true,
+      "requiereEndpointPersonalizado": false,
+      "autenticacion": "bearer",
+      "requiereApiKey": true,
+      "permiteHostLocal": false,
+      "capacidadesDisponibles": [
+        "chat",
+        "razonamiento",
+        "vision",
+        "analisis_documental",
+        "embeddings",
+        "audio",
+        "transcripcion",
+        "imagenes",
+        "streaming",
+        "tool_calling",
+        "structured_outputs"
+      ],
+      "soportaDescubrimientoModelos": true,
+      "parametrosEspecificos": [
+        {
+          "clave": "protocoloPreferido",
+          "etiqueta": "Protocolo (chat / responses)",
+          "obligatorio": false,
+          "placeholder": "openai_chat_completions o openai_responses",
+          "valorDefecto": "openai_chat_completions"
+        }
+      ],
+      "politicaErrores": "HTTP 401 inválida, HTTP 429 insufficient_quota vs rate_limit_exceeded.",
+      "limitesSolicitud": {
+        "timeoutMs": 20000,
+        "maxReintentos": 1
+      },
+      "compatibilidadStreaming": true,
+      "compatibilidadHerramientas": true,
+      "estadoIntegracion": "completo",
+      "documentacionOficialUrl": "https://platform.openai.com/docs/api-reference",
+      "frecuente": true,
+      "patronesPrefijoKey": [
+        {}
+      ],
+      "palabrasClaveAlias": [
+        "openai",
+        "gpt",
+        "chatgpt"
+      ]
+    },
+    {
+      "id": "anthropic",
+      "nombre": "Anthropic Claude",
+      "categoria": "nativo",
+      "protocolo": "anthropic_messages",
+      "endpointBasePorDefecto": "https://api.anthropic.com/v1",
+      "endpointEditable": false,
+      "requiereEndpointPersonalizado": false,
+      "autenticacion": "x_api_key",
+      "headerAutenticacion": "x-api-key",
+      "requiereApiKey": true,
+      "permiteHostLocal": false,
+      "capacidadesDisponibles": [
+        "chat",
+        "razonamiento",
+        "vision",
+        "analisis_documental",
+        "streaming",
+        "tool_calling",
+        "structured_outputs"
+      ],
+      "soportaDescubrimientoModelos": true,
+      "parametrosEspecificos": [],
+      "politicaErrores": "HTTP 401 x-api-key inválida, HTTP 402/429 cuota o sobrecarga.",
+      "limitesSolicitud": {
+        "timeoutMs": 20000,
+        "maxReintentos": 1
+      },
+      "compatibilidadStreaming": true,
+      "compatibilidadHerramientas": true,
+      "estadoIntegracion": "completo",
+      "documentacionOficialUrl": "https://docs.anthropic.com/en/api/messages",
+      "frecuente": true,
+      "patronesPrefijoKey": [
+        {}
+      ],
+      "palabrasClaveAlias": [
+        "anthropic",
+        "claude",
+        "sonnet",
+        "haiku",
+        "opus"
+      ]
+    },
+    {
+      "id": "nvidia",
+      "nombre": "NVIDIA API Catalog / NIM",
+      "categoria": "nativo",
+      "protocolo": "openai_chat_completions",
+      "endpointBasePorDefecto": "https://integrate.api.nvidia.com/v1",
+      "endpointEditable": true,
+      "requiereEndpointPersonalizado": false,
+      "autenticacion": "bearer",
+      "requiereApiKey": true,
+      "permiteHostLocal": false,
+      "capacidadesDisponibles": [
+        "chat",
+        "razonamiento",
+        "vision",
+        "analisis_documental",
+        "embeddings",
+        "reranking",
+        "streaming",
+        "tool_calling",
+        "structured_outputs"
+      ],
+      "soportaDescubrimientoModelos": true,
+      "parametrosEspecificos": [],
+      "politicaErrores": "HTTP 401/403 clave nvapi rechazadas, HTTP 402 créditos insuficientes, HTTP 404 modelo NIM, HTTP 429 límite.",
+      "limitesSolicitud": {
+        "timeoutMs": 25000,
+        "maxReintentos": 1
+      },
+      "compatibilidadStreaming": true,
+      "compatibilidadHerramientas": true,
+      "estadoIntegracion": "completo",
+      "documentacionOficialUrl": "https://docs.api.nvidia.com/nim/reference/llm-apis",
+      "frecuente": true,
+      "patronesPrefijoKey": [
+        {}
+      ],
+      "palabrasClaveAlias": [
+        "nvidia",
+        "nim",
+        "nvapi",
+        "integrate.api.nvidia"
+      ]
+    },
+    {
+      "id": "xai",
+      "nombre": "xAI (Grok)",
+      "categoria": "nativo",
+      "protocolo": "openai_chat_completions",
+      "endpointBasePorDefecto": "https://api.x.ai/v1",
+      "endpointEditable": true,
+      "requiereEndpointPersonalizado": false,
+      "autenticacion": "bearer",
+      "requiereApiKey": true,
+      "permiteHostLocal": false,
+      "capacidadesDisponibles": [
+        "chat",
+        "razonamiento",
+        "vision",
+        "analisis_documental",
+        "imagenes",
+        "streaming",
+        "tool_calling",
+        "structured_outputs"
+      ],
+      "soportaDescubrimientoModelos": true,
+      "parametrosEspecificos": [],
+      "politicaErrores": "HTTP 401/403 clave xai, HTTP 429 cuota/rate limit.",
+      "limitesSolicitud": {
+        "timeoutMs": 20000,
+        "maxReintentos": 1
+      },
+      "compatibilidadStreaming": true,
+      "compatibilidadHerramientas": true,
+      "estadoIntegracion": "openai_compatible",
+      "documentacionOficialUrl": "https://docs.x.ai/docs",
+      "frecuente": true,
+      "patronesPrefijoKey": [
+        {}
+      ],
+      "palabrasClaveAlias": [
+        "xai",
+        "grok"
+      ]
+    },
+    {
+      "id": "mistral",
+      "nombre": "Mistral AI",
+      "categoria": "nativo",
+      "protocolo": "openai_chat_completions",
+      "endpointBasePorDefecto": "https://api.mistral.ai/v1",
+      "endpointEditable": true,
+      "requiereEndpointPersonalizado": false,
+      "autenticacion": "bearer",
+      "requiereApiKey": true,
+      "permiteHostLocal": false,
+      "capacidadesDisponibles": [
+        "chat",
+        "razonamiento",
+        "vision",
+        "analisis_documental",
+        "embeddings",
+        "streaming",
+        "tool_calling",
+        "structured_outputs"
+      ],
+      "soportaDescubrimientoModelos": true,
+      "parametrosEspecificos": [],
+      "politicaErrores": "Estándar OpenAI HTTP 401/429/5xx.",
+      "limitesSolicitud": {
+        "timeoutMs": 20000,
+        "maxReintentos": 1
+      },
+      "compatibilidadStreaming": true,
+      "compatibilidadHerramientas": true,
+      "estadoIntegracion": "openai_compatible",
+      "documentacionOficialUrl": "https://docs.mistral.ai/api/",
+      "patronesPrefijoKey": [],
+      "palabrasClaveAlias": [
+        "mistral",
+        "codestral",
+        "pixtral"
+      ]
+    },
+    {
+      "id": "cohere",
+      "nombre": "Cohere",
+      "categoria": "nativo",
+      "protocolo": "cohere_v2",
+      "endpointBasePorDefecto": "https://api.cohere.com",
+      "endpointEditable": true,
+      "requiereEndpointPersonalizado": false,
+      "autenticacion": "bearer",
+      "requiereApiKey": true,
+      "permiteHostLocal": false,
+      "capacidadesDisponibles": [
+        "chat",
+        "razonamiento",
+        "analisis_documental",
+        "embeddings",
+        "reranking",
+        "streaming",
+        "tool_calling",
+        "structured_outputs"
+      ],
+      "soportaDescubrimientoModelos": true,
+      "parametrosEspecificos": [],
+      "politicaErrores": "Protocolo nativo Cohere /v1/models y /v2/chat.",
+      "limitesSolicitud": {
+        "timeoutMs": 20000,
+        "maxReintentos": 1
+      },
+      "compatibilidadStreaming": true,
+      "compatibilidadHerramientas": true,
+      "estadoIntegracion": "completo",
+      "documentacionOficialUrl": "https://docs.cohere.com/v2/reference/about",
+      "patronesPrefijoKey": [],
+      "palabrasClaveAlias": [
+        "cohere",
+        "command-r",
+        "command-a",
+        "rerank"
+      ]
+    },
+    {
+      "id": "deepseek",
+      "nombre": "DeepSeek",
+      "categoria": "nativo",
+      "protocolo": "openai_chat_completions",
+      "endpointBasePorDefecto": "https://api.deepseek.com/v1",
+      "endpointEditable": true,
+      "requiereEndpointPersonalizado": false,
+      "autenticacion": "bearer",
+      "requiereApiKey": true,
+      "permiteHostLocal": false,
+      "capacidadesDisponibles": [
+        "chat",
+        "razonamiento",
+        "analisis_documental",
+        "streaming",
+        "tool_calling",
+        "structured_outputs"
+      ],
+      "soportaDescubrimientoModelos": true,
+      "parametrosEspecificos": [],
+      "politicaErrores": "HTTP 401 clave, HTTP 402 saldo insuficiente, HTTP 429 rate limit.",
+      "limitesSolicitud": {
+        "timeoutMs": 25000,
+        "maxReintentos": 1
+      },
+      "compatibilidadStreaming": true,
+      "compatibilidadHerramientas": true,
+      "estadoIntegracion": "openai_compatible",
+      "documentacionOficialUrl": "https://api-docs.deepseek.com/",
+      "frecuente": true,
+      "patronesPrefijoKey": [],
+      "palabrasClaveAlias": [
+        "deepseek",
+        "deepseek-r1",
+        "deepseek-chat"
+      ]
+    },
+    {
+      "id": "groq",
+      "nombre": "Groq",
+      "categoria": "inferencia",
+      "protocolo": "openai_chat_completions",
+      "endpointBasePorDefecto": "https://api.groq.com/openai/v1",
+      "endpointEditable": true,
+      "requiereEndpointPersonalizado": false,
+      "autenticacion": "bearer",
+      "requiereApiKey": true,
+      "permiteHostLocal": false,
+      "capacidadesDisponibles": [
+        "chat",
+        "razonamiento",
+        "vision",
+        "audio",
+        "transcripcion",
+        "streaming",
+        "tool_calling",
+        "structured_outputs"
+      ],
+      "soportaDescubrimientoModelos": true,
+      "parametrosEspecificos": [],
+      "politicaErrores": "Estándar OpenAI HTTP 401/429.",
+      "limitesSolicitud": {
+        "timeoutMs": 15000,
+        "maxReintentos": 1
+      },
+      "compatibilidadStreaming": true,
+      "compatibilidadHerramientas": true,
+      "estadoIntegracion": "openai_compatible",
+      "documentacionOficialUrl": "https://console.groq.com/docs/api-reference",
+      "frecuente": true,
+      "patronesPrefijoKey": [
+        {}
+      ],
+      "palabrasClaveAlias": [
+        "groq"
+      ]
+    },
+    {
+      "id": "together",
+      "nombre": "Together AI",
+      "categoria": "inferencia",
+      "protocolo": "openai_chat_completions",
+      "endpointBasePorDefecto": "https://api.together.xyz/v1",
+      "endpointEditable": true,
+      "requiereEndpointPersonalizado": false,
+      "autenticacion": "bearer",
+      "requiereApiKey": true,
+      "permiteHostLocal": false,
+      "capacidadesDisponibles": [
+        "chat",
+        "razonamiento",
+        "vision",
+        "embeddings",
+        "reranking",
+        "imagenes",
+        "streaming",
+        "tool_calling",
+        "structured_outputs"
+      ],
+      "soportaDescubrimientoModelos": true,
+      "parametrosEspecificos": [],
+      "politicaErrores": "HTTP 401/402/429.",
+      "limitesSolicitud": {
+        "timeoutMs": 20000,
+        "maxReintentos": 1
+      },
+      "compatibilidadStreaming": true,
+      "compatibilidadHerramientas": true,
+      "estadoIntegracion": "openai_compatible",
+      "documentacionOficialUrl": "https://docs.together.ai/reference/chat-completions-1",
+      "patronesPrefijoKey": [],
+      "palabrasClaveAlias": [
+        "together"
+      ]
+    },
+    {
+      "id": "fireworks",
+      "nombre": "Fireworks AI",
+      "categoria": "inferencia",
+      "protocolo": "openai_chat_completions",
+      "endpointBasePorDefecto": "https://api.fireworks.ai/inference/v1",
+      "endpointEditable": true,
+      "requiereEndpointPersonalizado": false,
+      "autenticacion": "bearer",
+      "requiereApiKey": true,
+      "permiteHostLocal": false,
+      "capacidadesDisponibles": [
+        "chat",
+        "razonamiento",
+        "vision",
+        "embeddings",
+        "audio",
+        "streaming",
+        "tool_calling",
+        "structured_outputs"
+      ],
+      "soportaDescubrimientoModelos": true,
+      "parametrosEspecificos": [],
+      "politicaErrores": "HTTP 401/402/429.",
+      "limitesSolicitud": {
+        "timeoutMs": 20000,
+        "maxReintentos": 1
+      },
+      "compatibilidadStreaming": true,
+      "compatibilidadHerramientas": true,
+      "estadoIntegracion": "openai_compatible",
+      "documentacionOficialUrl": "https://docs.fireworks.ai/api-reference/introduction",
+      "patronesPrefijoKey": [
+        {}
+      ],
+      "palabrasClaveAlias": [
+        "fireworks"
+      ]
+    },
+    {
+      "id": "deepinfra",
+      "nombre": "DeepInfra",
+      "categoria": "inferencia",
+      "protocolo": "openai_chat_completions",
+      "endpointBasePorDefecto": "https://api.deepinfra.com/v1/openai",
+      "endpointEditable": true,
+      "requiereEndpointPersonalizado": false,
+      "autenticacion": "bearer",
+      "requiereApiKey": true,
+      "permiteHostLocal": false,
+      "capacidadesDisponibles": [
+        "chat",
+        "razonamiento",
+        "vision",
+        "embeddings",
+        "streaming",
+        "tool_calling"
+      ],
+      "soportaDescubrimientoModelos": true,
+      "parametrosEspecificos": [],
+      "politicaErrores": "HTTP 401/403/429.",
+      "limitesSolicitud": {
+        "timeoutMs": 20000,
+        "maxReintentos": 1
+      },
+      "compatibilidadStreaming": true,
+      "compatibilidadHerramientas": true,
+      "estadoIntegracion": "openai_compatible",
+      "documentacionOficialUrl": "https://deepinfra.com/docs/openai_api",
+      "patronesPrefijoKey": [],
+      "palabrasClaveAlias": [
+        "deepinfra"
+      ]
+    },
+    {
+      "id": "cerebras",
+      "nombre": "Cerebras Inference",
+      "categoria": "inferencia",
+      "protocolo": "openai_chat_completions",
+      "endpointBasePorDefecto": "https://api.cerebras.ai/v1",
+      "endpointEditable": true,
+      "requiereEndpointPersonalizado": false,
+      "autenticacion": "bearer",
+      "requiereApiKey": true,
+      "permiteHostLocal": false,
+      "capacidadesDisponibles": [
+        "chat",
+        "razonamiento",
+        "streaming",
+        "tool_calling",
+        "structured_outputs"
+      ],
+      "soportaDescubrimientoModelos": true,
+      "parametrosEspecificos": [],
+      "politicaErrores": "HTTP 401/429.",
+      "limitesSolicitud": {
+        "timeoutMs": 15000,
+        "maxReintentos": 1
+      },
+      "compatibilidadStreaming": true,
+      "compatibilidadHerramientas": true,
+      "estadoIntegracion": "openai_compatible",
+      "documentacionOficialUrl": "https://inference-docs.cerebras.ai/api-reference/chat-completions",
+      "patronesPrefijoKey": [
+        {}
+      ],
+      "palabrasClaveAlias": [
+        "cerebras"
+      ]
+    },
+    {
+      "id": "sambanova",
+      "nombre": "SambaNova Cloud",
+      "categoria": "inferencia",
+      "protocolo": "openai_chat_completions",
+      "endpointBasePorDefecto": "https://api.sambanova.ai/v1",
+      "endpointEditable": true,
+      "requiereEndpointPersonalizado": false,
+      "autenticacion": "bearer",
+      "requiereApiKey": true,
+      "permiteHostLocal": false,
+      "capacidadesDisponibles": [
+        "chat",
+        "razonamiento",
+        "vision",
+        "streaming",
+        "tool_calling"
+      ],
+      "soportaDescubrimientoModelos": true,
+      "parametrosEspecificos": [],
+      "politicaErrores": "HTTP 401/429.",
+      "limitesSolicitud": {
+        "timeoutMs": 20000,
+        "maxReintentos": 1
+      },
+      "compatibilidadStreaming": true,
+      "compatibilidadHerramientas": true,
+      "estadoIntegracion": "openai_compatible",
+      "documentacionOficialUrl": "https://docs.sambanova.ai/cloud/api-reference/overview",
+      "patronesPrefijoKey": [],
+      "palabrasClaveAlias": [
+        "sambanova"
+      ]
+    },
+    {
+      "id": "baseten",
+      "nombre": "Baseten",
+      "categoria": "inferencia",
+      "protocolo": "openai_chat_completions",
+      "endpointBasePorDefecto": "https://inference.baseten.co/v1",
+      "endpointEditable": true,
+      "requiereEndpointPersonalizado": false,
+      "autenticacion": "bearer",
+      "requiereApiKey": true,
+      "permiteHostLocal": false,
+      "capacidadesDisponibles": [
+        "chat",
+        "razonamiento",
+        "streaming",
+        "tool_calling"
+      ],
+      "soportaDescubrimientoModelos": true,
+      "parametrosEspecificos": [],
+      "politicaErrores": "HTTP 401/403/429. Soporta endpoint dedicado de modelo.",
+      "limitesSolicitud": {
+        "timeoutMs": 25000,
+        "maxReintentos": 1
+      },
+      "compatibilidadStreaming": true,
+      "compatibilidadHerramientas": true,
+      "estadoIntegracion": "openai_compatible",
+      "documentacionOficialUrl": "https://docs.baseten.co/development/model-apis/overview",
+      "patronesPrefijoKey": [],
+      "palabrasClaveAlias": [
+        "baseten"
+      ]
+    },
+    {
+      "id": "nebius",
+      "nombre": "Nebius AI Studio",
+      "categoria": "inferencia",
+      "protocolo": "openai_chat_completions",
+      "endpointBasePorDefecto": "https://api.studio.nebius.com/v1",
+      "endpointEditable": true,
+      "requiereEndpointPersonalizado": false,
+      "autenticacion": "bearer",
+      "requiereApiKey": true,
+      "permiteHostLocal": false,
+      "capacidadesDisponibles": [
+        "chat",
+        "razonamiento",
+        "vision",
+        "embeddings",
+        "streaming",
+        "tool_calling"
+      ],
+      "soportaDescubrimientoModelos": true,
+      "parametrosEspecificos": [],
+      "politicaErrores": "HTTP 401/429.",
+      "limitesSolicitud": {
+        "timeoutMs": 20000,
+        "maxReintentos": 1
+      },
+      "compatibilidadStreaming": true,
+      "compatibilidadHerramientas": true,
+      "estadoIntegracion": "openai_compatible",
+      "documentacionOficialUrl": "https://docs.nebius.com/studio/inference/api",
+      "patronesPrefijoKey": [],
+      "palabrasClaveAlias": [
+        "nebius"
+      ]
+    },
+    {
+      "id": "huggingface",
+      "nombre": "Hugging Face Inference Providers",
+      "categoria": "inferencia",
+      "protocolo": "openai_chat_completions",
+      "endpointBasePorDefecto": "https://router.huggingface.co/v1",
+      "endpointEditable": true,
+      "requiereEndpointPersonalizado": false,
+      "autenticacion": "bearer",
+      "requiereApiKey": true,
+      "permiteHostLocal": false,
+      "capacidadesDisponibles": [
+        "chat",
+        "razonamiento",
+        "vision",
+        "embeddings",
+        "streaming",
+        "tool_calling"
+      ],
+      "soportaDescubrimientoModelos": true,
+      "parametrosEspecificos": [],
+      "politicaErrores": "HTTP 401/403 token HF, HTTP 402/429 créditos.",
+      "limitesSolicitud": {
+        "timeoutMs": 25000,
+        "maxReintentos": 1
+      },
+      "compatibilidadStreaming": true,
+      "compatibilidadHerramientas": true,
+      "estadoIntegracion": "openai_compatible",
+      "documentacionOficialUrl": "https://huggingface.co/docs/inference-providers/en/index",
+      "patronesPrefijoKey": [
+        {}
+      ],
+      "palabrasClaveAlias": [
+        "huggingface",
+        "hugging face",
+        "hf_"
+      ]
+    },
+    {
+      "id": "openrouter",
+      "nombre": "OpenRouter",
+      "categoria": "agregador",
+      "protocolo": "openai_chat_completions",
+      "endpointBasePorDefecto": "https://openrouter.ai/api/v1",
+      "endpointEditable": true,
+      "requiereEndpointPersonalizado": false,
+      "autenticacion": "bearer",
+      "requiereApiKey": true,
+      "permiteHostLocal": false,
+      "capacidadesDisponibles": [
+        "chat",
+        "razonamiento",
+        "vision",
+        "analisis_documental",
+        "streaming",
+        "tool_calling",
+        "structured_outputs"
+      ],
+      "soportaDescubrimientoModelos": true,
+      "parametrosEspecificos": [
+        {
+          "clave": "httpReferer",
+          "etiqueta": "HTTP-Referer (opcional)",
+          "obligatorio": false,
+          "placeholder": "https://losandes.pe"
+        },
+        {
+          "clave": "xTitle",
+          "etiqueta": "X-Title (opcional)",
+          "obligatorio": false,
+          "placeholder": "Los Andes SGO"
+        }
+      ],
+      "politicaErrores": "HTTP 401 clave, HTTP 402 créditos insuficientes, HTTP 429 rate limit.",
+      "limitesSolicitud": {
+        "timeoutMs": 25000,
+        "maxReintentos": 1
+      },
+      "compatibilidadStreaming": true,
+      "compatibilidadHerramientas": true,
+      "estadoIntegracion": "openai_compatible",
+      "documentacionOficialUrl": "https://openrouter.ai/docs/api-reference/overview",
+      "frecuente": true,
+      "patronesPrefijoKey": [
+        {}
+      ],
+      "palabrasClaveAlias": [
+        "openrouter"
+      ]
+    },
+    {
+      "id": "vercel-ai-gateway",
+      "nombre": "Vercel AI Gateway",
+      "categoria": "agregador",
+      "protocolo": "openai_chat_completions",
+      "endpointBasePorDefecto": "https://ai-gateway.vercel.sh/v1",
+      "endpointEditable": true,
+      "requiereEndpointPersonalizado": false,
+      "autenticacion": "bearer",
+      "requiereApiKey": true,
+      "permiteHostLocal": false,
+      "capacidadesDisponibles": [
+        "chat",
+        "razonamiento",
+        "vision",
+        "streaming",
+        "tool_calling",
+        "structured_outputs"
+      ],
+      "soportaDescubrimientoModelos": true,
+      "parametrosEspecificos": [],
+      "politicaErrores": "HTTP 401/403 OIDC/API Key gateway, HTTP 429 cuota.",
+      "limitesSolicitud": {
+        "timeoutMs": 20000,
+        "maxReintentos": 1
+      },
+      "compatibilidadStreaming": true,
+      "compatibilidadHerramientas": true,
+      "estadoIntegracion": "openai_compatible",
+      "documentacionOficialUrl": "https://vercel.com/docs/ai-gateway",
+      "patronesPrefijoKey": [],
+      "palabrasClaveAlias": [
+        "vercel",
+        "ai gateway"
+      ]
+    },
+    {
+      "id": "perplexity",
+      "nombre": "Perplexity (Sonar)",
+      "categoria": "adicional",
+      "protocolo": "openai_chat_completions",
+      "endpointBasePorDefecto": "https://api.perplexity.ai",
+      "endpointEditable": true,
+      "requiereEndpointPersonalizado": false,
+      "autenticacion": "bearer",
+      "requiereApiKey": true,
+      "permiteHostLocal": false,
+      "capacidadesDisponibles": [
+        "chat",
+        "razonamiento",
+        "streaming"
+      ],
+      "soportaDescubrimientoModelos": false,
+      "parametrosEspecificos": [],
+      "politicaErrores": "Perplexity no expone catálogo dinámico público en /models; requiere registro manual validado (sonar, sonar-pro).",
+      "limitesSolicitud": {
+        "timeoutMs": 25000,
+        "maxReintentos": 1
+      },
+      "compatibilidadStreaming": true,
+      "compatibilidadHerramientas": false,
+      "estadoIntegracion": "openai_compatible",
+      "documentacionOficialUrl": "https://docs.perplexity.ai/api-reference/chat-completions",
+      "patronesPrefijoKey": [
+        {}
+      ],
+      "palabrasClaveAlias": [
+        "perplexity",
+        "sonar",
+        "pplx"
+      ],
+      "notasLimitacion": "Sin endpoint público de listado de modelos; catálogo referencia y alta manual validada."
+    },
+    {
+      "id": "qwen",
+      "nombre": "Qwen / Alibaba DashScope",
+      "categoria": "adicional",
+      "protocolo": "openai_chat_completions",
+      "endpointBasePorDefecto": "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
+      "endpointEditable": true,
+      "requiereEndpointPersonalizado": false,
+      "autenticacion": "bearer",
+      "requiereApiKey": true,
+      "permiteHostLocal": false,
+      "capacidadesDisponibles": [
+        "chat",
+        "razonamiento",
+        "vision",
+        "embeddings",
+        "streaming",
+        "tool_calling",
+        "structured_outputs"
+      ],
+      "soportaDescubrimientoModelos": true,
+      "parametrosEspecificos": [],
+      "politicaErrores": "Compatible modo OpenAI DashScope Internacional.",
+      "limitesSolicitud": {
+        "timeoutMs": 20000,
+        "maxReintentos": 1
+      },
+      "compatibilidadStreaming": true,
+      "compatibilidadHerramientas": true,
+      "estadoIntegracion": "openai_compatible",
+      "documentacionOficialUrl": "https://www.alibabacloud.com/help/en/model-studio/developer-reference/compatibility-of-openai-with-dashscope",
+      "patronesPrefijoKey": [],
+      "palabrasClaveAlias": [
+        "qwen",
+        "dashscope",
+        "alibaba"
+      ]
+    },
+    {
+      "id": "moonshot",
+      "nombre": "Moonshot AI (Kimi)",
+      "categoria": "adicional",
+      "protocolo": "openai_chat_completions",
+      "endpointBasePorDefecto": "https://api.moonshot.ai/v1",
+      "endpointEditable": true,
+      "requiereEndpointPersonalizado": false,
+      "autenticacion": "bearer",
+      "requiereApiKey": true,
+      "permiteHostLocal": false,
+      "capacidadesDisponibles": [
+        "chat",
+        "razonamiento",
+        "analisis_documental",
+        "streaming",
+        "tool_calling"
+      ],
+      "soportaDescubrimientoModelos": true,
+      "parametrosEspecificos": [],
+      "politicaErrores": "HTTP 401/429 compatible OpenAI.",
+      "limitesSolicitud": {
+        "timeoutMs": 20000,
+        "maxReintentos": 1
+      },
+      "compatibilidadStreaming": true,
+      "compatibilidadHerramientas": true,
+      "estadoIntegracion": "openai_compatible",
+      "documentacionOficialUrl": "https://platform.moonshot.ai/docs/api/chat",
+      "patronesPrefijoKey": [],
+      "palabrasClaveAlias": [
+        "moonshot",
+        "kimi"
+      ]
+    },
+    {
+      "id": "zai",
+      "nombre": "Z.ai / Zhipu GLM",
+      "categoria": "adicional",
+      "protocolo": "openai_chat_completions",
+      "endpointBasePorDefecto": "https://api.z.ai/api/paas/v4",
+      "endpointEditable": true,
+      "requiereEndpointPersonalizado": false,
+      "autenticacion": "bearer",
+      "requiereApiKey": true,
+      "permiteHostLocal": false,
+      "capacidadesDisponibles": [
+        "chat",
+        "razonamiento",
+        "vision",
+        "streaming",
+        "tool_calling"
+      ],
+      "soportaDescubrimientoModelos": true,
+      "parametrosEspecificos": [],
+      "politicaErrores": "HTTP 401/429 PaaS v4 compatible OpenAI.",
+      "limitesSolicitud": {
+        "timeoutMs": 20000,
+        "maxReintentos": 1
+      },
+      "compatibilidadStreaming": true,
+      "compatibilidadHerramientas": true,
+      "estadoIntegracion": "openai_compatible",
+      "documentacionOficialUrl": "https://docs.z.ai/api-reference/introduction",
+      "patronesPrefijoKey": [],
+      "palabrasClaveAlias": [
+        "z.ai",
+        "zai",
+        "zhipu",
+        "glm"
+      ]
+    },
+    {
+      "id": "minimax",
+      "nombre": "MiniMax",
+      "categoria": "adicional",
+      "protocolo": "openai_chat_completions",
+      "endpointBasePorDefecto": "https://api.minimax.io/v1",
+      "endpointEditable": true,
+      "requiereEndpointPersonalizado": false,
+      "autenticacion": "bearer",
+      "requiereApiKey": true,
+      "permiteHostLocal": false,
+      "capacidadesDisponibles": [
+        "chat",
+        "razonamiento",
+        "audio",
+        "streaming",
+        "tool_calling"
+      ],
+      "soportaDescubrimientoModelos": false,
+      "parametrosEspecificos": [],
+      "politicaErrores": "Puede no exponer /models estándar; admite selección de modelos oficiales y alta manual.",
+      "limitesSolicitud": {
+        "timeoutMs": 25000,
+        "maxReintentos": 1
+      },
+      "compatibilidadStreaming": true,
+      "compatibilidadHerramientas": true,
+      "estadoIntegracion": "openai_compatible",
+      "documentacionOficialUrl": "https://platform.minimax.io/docs/api-reference/text-openai-api",
+      "patronesPrefijoKey": [],
+      "palabrasClaveAlias": [
+        "minimax"
+      ],
+      "notasLimitacion": "Soporta catálogo manual validado si /models no está habilitado en cuenta."
+    },
+    {
+      "id": "azure-openai",
+      "nombre": "Microsoft Foundry / Azure OpenAI",
+      "categoria": "empresarial",
+      "protocolo": "azure_openai",
+      "endpointBasePorDefecto": null,
+      "endpointEditable": true,
+      "requiereEndpointPersonalizado": true,
+      "autenticacion": "api_key_header",
+      "headerAutenticacion": "api-key",
+      "requiereApiKey": true,
+      "permiteHostLocal": false,
+      "capacidadesDisponibles": [
+        "chat",
+        "razonamiento",
+        "vision",
+        "analisis_documental",
+        "embeddings",
+        "streaming",
+        "tool_calling",
+        "structured_outputs"
+      ],
+      "soportaDescubrimientoModelos": false,
+      "parametrosEspecificos": [
+        {
+          "clave": "azureDeployment",
+          "etiqueta": "Nombre del Deployment *",
+          "obligatorio": true,
+          "placeholder": "ej. gpt-4o-losandes"
+        },
+        {
+          "clave": "azureApiVersion",
+          "etiqueta": "API Version *",
+          "obligatorio": true,
+          "placeholder": "2024-10-21",
+          "valorDefecto": "2024-10-21"
+        }
+      ],
+      "politicaErrores": "Exige recurso HTTPS Azure (https://<recurso>.openai.azure.com), deployment y api-version.",
+      "limitesSolicitud": {
+        "timeoutMs": 25000,
+        "maxReintentos": 1
+      },
+      "compatibilidadStreaming": true,
+      "compatibilidadHerramientas": true,
+      "estadoIntegracion": "requiere_config_empresarial",
+      "documentacionOficialUrl": "https://learn.microsoft.com/en-us/azure/ai-services/openai/reference",
+      "patronesPrefijoKey": [],
+      "palabrasClaveAlias": [
+        "azure",
+        "microsoft",
+        "foundry"
+      ],
+      "notasLimitacion": "Requiere endpoint del recurso Azure y nombre de deployment configurado en la suscripción."
+    },
+    {
+      "id": "amazon-bedrock",
+      "nombre": "Amazon Bedrock (Converse / Runtime)",
+      "categoria": "empresarial",
+      "protocolo": "aws_bedrock_iam",
+      "endpointBasePorDefecto": null,
+      "endpointEditable": true,
+      "requiereEndpointPersonalizado": false,
+      "autenticacion": "oauth_iam",
+      "requiereApiKey": true,
+      "permiteHostLocal": false,
+      "capacidadesDisponibles": [
+        "chat",
+        "razonamiento",
+        "vision",
+        "analisis_documental",
+        "embeddings",
+        "reranking",
+        "streaming",
+        "tool_calling"
+      ],
+      "soportaDescubrimientoModelos": false,
+      "parametrosEspecificos": [
+        {
+          "clave": "awsRegion",
+          "etiqueta": "Región AWS *",
+          "obligatorio": true,
+          "placeholder": "us-east-1",
+          "valorDefecto": "us-east-1"
+        },
+        {
+          "clave": "awsBearerORAccess",
+          "etiqueta": "Modo (bedrock_api_key / sigv4_gateway)",
+          "obligatorio": false,
+          "placeholder": "bedrock_api_key"
+        }
+      ],
+      "politicaErrores": "Requiere API key Bedrock o Gateway corporativo autorizado; firma SigV4 nativa IAM requiere entorno AWS SDK.",
+      "limitesSolicitud": {
+        "timeoutMs": 25000,
+        "maxReintentos": 1
+      },
+      "compatibilidadStreaming": true,
+      "compatibilidadHerramientas": true,
+      "estadoIntegracion": "requiere_config_empresarial",
+      "documentacionOficialUrl": "https://docs.aws.amazon.com/bedrock/latest/APIReference/welcome.html",
+      "patronesPrefijoKey": [],
+      "palabrasClaveAlias": [
+        "bedrock",
+        "aws",
+        "amazon"
+      ],
+      "notasLimitacion": "Firma AWS IAM SigV4 completa requiere rol IAM o gateway compatible con Bearer Bedrock API Key."
+    },
+    {
+      "id": "google-vertex",
+      "nombre": "Google Vertex AI",
+      "categoria": "empresarial",
+      "protocolo": "google_vertex_oauth",
+      "endpointBasePorDefecto": null,
+      "endpointEditable": true,
+      "requiereEndpointPersonalizado": false,
+      "autenticacion": "oauth_iam",
+      "requiereApiKey": true,
+      "permiteHostLocal": false,
+      "capacidadesDisponibles": [
+        "chat",
+        "razonamiento",
+        "vision",
+        "analisis_documental",
+        "embeddings",
+        "streaming",
+        "tool_calling",
+        "structured_outputs"
+      ],
+      "soportaDescubrimientoModelos": false,
+      "parametrosEspecificos": [
+        {
+          "clave": "gcpProjectId",
+          "etiqueta": "GCP Project ID *",
+          "obligatorio": true,
+          "placeholder": "mi-proyecto-gcp"
+        },
+        {
+          "clave": "gcpLocation",
+          "etiqueta": "Región GCP *",
+          "obligatorio": true,
+          "placeholder": "us-central1",
+          "valorDefecto": "us-central1"
+        }
+      ],
+      "politicaErrores": "Requiere token OAuth2 Bearer válido de Google Cloud IAM, gcpProjectId y gcpLocation.",
+      "limitesSolicitud": {
+        "timeoutMs": 25000,
+        "maxReintentos": 1
+      },
+      "compatibilidadStreaming": true,
+      "compatibilidadHerramientas": true,
+      "estadoIntegracion": "requiere_config_empresarial",
+      "documentacionOficialUrl": "https://cloud.google.com/vertex-ai/generative-ai/docs/model-reference/inference",
+      "patronesPrefijoKey": [],
+      "palabrasClaveAlias": [
+        "vertex",
+        "gcp"
+      ],
+      "notasLimitacion": "Usa OAuth2 Bearer de corta duración (service account) o proxy corporativo OAuth."
+    },
+    {
+      "id": "cloudflare-workers-ai",
+      "nombre": "Cloudflare Workers AI",
+      "categoria": "empresarial",
+      "protocolo": "cloudflare_workers_ai",
+      "endpointBasePorDefecto": "https://api.cloudflare.com/client/v4",
+      "endpointEditable": true,
+      "requiereEndpointPersonalizado": false,
+      "autenticacion": "bearer",
+      "requiereApiKey": true,
+      "permiteHostLocal": false,
+      "capacidadesDisponibles": [
+        "chat",
+        "razonamiento",
+        "embeddings",
+        "imagenes",
+        "streaming",
+        "tool_calling"
+      ],
+      "soportaDescubrimientoModelos": true,
+      "parametrosEspecificos": [
+        {
+          "clave": "cloudflareAccountId",
+          "etiqueta": "Account ID de Cloudflare *",
+          "obligatorio": true,
+          "placeholder": "32 caracteres hexadecimales"
+        }
+      ],
+      "politicaErrores": "Requiere cloudflareAccountId y Token API con permiso Workers AI.",
+      "limitesSolicitud": {
+        "timeoutMs": 25000,
+        "maxReintentos": 1
+      },
+      "compatibilidadStreaming": true,
+      "compatibilidadHerramientas": true,
+      "estadoIntegracion": "requiere_config_empresarial",
+      "documentacionOficialUrl": "https://developers.cloudflare.com/workers-ai/configuration/open-ai-compatibility/",
+      "patronesPrefijoKey": [],
+      "palabrasClaveAlias": [
+        "cloudflare",
+        "workers ai"
+      ]
+    },
+    {
+      "id": "ollama",
+      "nombre": "Ollama (Local)",
+      "categoria": "local",
+      "protocolo": "openai_chat_completions",
+      "endpointBasePorDefecto": "http://127.0.0.1:11434/v1",
+      "endpointEditable": true,
+      "requiereEndpointPersonalizado": true,
+      "autenticacion": "none_local",
+      "requiereApiKey": false,
+      "permiteHostLocal": true,
+      "capacidadesDisponibles": [
+        "chat",
+        "razonamiento",
+        "vision",
+        "embeddings",
+        "streaming",
+        "tool_calling"
+      ],
+      "soportaDescubrimientoModelos": true,
+      "parametrosEspecificos": [],
+      "politicaErrores": "Requiere marcar autorización explícita para conectar a host local.",
+      "limitesSolicitud": {
+        "timeoutMs": 30000,
+        "maxReintentos": 0
+      },
+      "compatibilidadStreaming": true,
+      "compatibilidadHerramientas": true,
+      "estadoIntegracion": "local_autohospedado",
+      "documentacionOficialUrl": "https://github.com/ollama/ollama/blob/main/docs/openai.md",
+      "frecuente": true,
+      "patronesPrefijoKey": [],
+      "palabrasClaveAlias": [
+        "ollama",
+        "llama local"
+      ]
+    },
+    {
+      "id": "lm-studio",
+      "nombre": "LM Studio (Local)",
+      "categoria": "local",
+      "protocolo": "openai_chat_completions",
+      "endpointBasePorDefecto": "http://127.0.0.1:1234/v1",
+      "endpointEditable": true,
+      "requiereEndpointPersonalizado": true,
+      "autenticacion": "none_local",
+      "requiereApiKey": false,
+      "permiteHostLocal": true,
+      "capacidadesDisponibles": [
+        "chat",
+        "razonamiento",
+        "vision",
+        "embeddings",
+        "streaming",
+        "tool_calling"
+      ],
+      "soportaDescubrimientoModelos": true,
+      "parametrosEspecificos": [],
+      "politicaErrores": "Requiere servidor local activo en LM Studio y permiso de host local.",
+      "limitesSolicitud": {
+        "timeoutMs": 30000,
+        "maxReintentos": 0
+      },
+      "compatibilidadStreaming": true,
+      "compatibilidadHerramientas": true,
+      "estadoIntegracion": "local_autohospedado",
+      "documentacionOficialUrl": "https://lmstudio.ai/docs/api/openai-api",
+      "patronesPrefijoKey": [],
+      "palabrasClaveAlias": [
+        "lm studio",
+        "lmstudio"
+      ]
+    },
+    {
+      "id": "vllm",
+      "nombre": "vLLM Autohospedado",
+      "categoria": "local",
+      "protocolo": "openai_chat_completions",
+      "endpointBasePorDefecto": "http://127.0.0.1:8000/v1",
+      "endpointEditable": true,
+      "requiereEndpointPersonalizado": true,
+      "autenticacion": "bearer",
+      "requiereApiKey": false,
+      "permiteHostLocal": true,
+      "capacidadesDisponibles": [
+        "chat",
+        "razonamiento",
+        "vision",
+        "embeddings",
+        "streaming",
+        "tool_calling",
+        "structured_outputs"
+      ],
+      "soportaDescubrimientoModelos": true,
+      "parametrosEspecificos": [],
+      "politicaErrores": "Servidor vLLM compatible con OpenAI. HTTPS obligatorio si es remoto.",
+      "limitesSolicitud": {
+        "timeoutMs": 30000,
+        "maxReintentos": 1
+      },
+      "compatibilidadStreaming": true,
+      "compatibilidadHerramientas": true,
+      "estadoIntegracion": "local_autohospedado",
+      "documentacionOficialUrl": "https://docs.vllm.ai/en/latest/serving/openai_compatible_server.html",
+      "patronesPrefijoKey": [],
+      "palabrasClaveAlias": [
+        "vllm"
+      ]
+    },
+    {
+      "id": "nvidia-nim",
+      "nombre": "NVIDIA NIM Autohospedado",
+      "categoria": "local",
+      "protocolo": "openai_chat_completions",
+      "endpointBasePorDefecto": "http://127.0.0.1:8000/v1",
+      "endpointEditable": true,
+      "requiereEndpointPersonalizado": true,
+      "autenticacion": "bearer",
+      "requiereApiKey": false,
+      "permiteHostLocal": true,
+      "capacidadesDisponibles": [
+        "chat",
+        "razonamiento",
+        "vision",
+        "embeddings",
+        "reranking",
+        "streaming",
+        "tool_calling",
+        "structured_outputs"
+      ],
+      "soportaDescubrimientoModelos": true,
+      "parametrosEspecificos": [],
+      "politicaErrores": "Microservicio NIM autohospedado compatible con OpenAI API.",
+      "limitesSolicitud": {
+        "timeoutMs": 30000,
+        "maxReintentos": 1
+      },
+      "compatibilidadStreaming": true,
+      "compatibilidadHerramientas": true,
+      "estadoIntegracion": "local_autohospedado",
+      "documentacionOficialUrl": "https://docs.nvidia.com/nim/large-language-models/latest/api-reference.html",
+      "patronesPrefijoKey": [],
+      "palabrasClaveAlias": [
+        "nim autohospedado",
+        "nim local"
+      ]
+    },
+    {
+      "id": "custom",
+      "nombre": "Proveedor Personalizado (OpenAI-Compatible)",
+      "categoria": "personalizado",
+      "protocolo": "openai_chat_completions",
+      "endpointBasePorDefecto": null,
+      "endpointEditable": true,
+      "requiereEndpointPersonalizado": true,
+      "autenticacion": "bearer",
+      "requiereApiKey": true,
+      "permiteHostLocal": false,
+      "capacidadesDisponibles": [
+        "chat",
+        "razonamiento",
+        "analisis_documental",
+        "streaming",
+        "tool_calling",
+        "structured_outputs"
+      ],
+      "soportaDescubrimientoModelos": true,
+      "parametrosEspecificos": [
+        {
+          "clave": "nombreComercial",
+          "etiqueta": "Nombre del servicio",
+          "obligatorio": false,
+          "placeholder": "Ej. Gateway Corporativo IA"
+        }
+      ],
+      "politicaErrores": "Validación anti-SSRF estricta sobre URL base y headers personalizados.",
+      "limitesSolicitud": {
+        "timeoutMs": 25000,
+        "maxReintentos": 1
+      },
+      "compatibilidadStreaming": true,
+      "compatibilidadHerramientas": true,
+      "estadoIntegracion": "personalizado",
+      "documentacionOficialUrl": "https://platform.openai.com/docs/api-reference/chat",
+      "patronesPrefijoKey": [],
+      "palabrasClaveAlias": [
+        "custom",
+        "personalizado",
+        "gateway"
+      ]
+    }
+  ],
+  "geminiDetectado": null,
+  "asistenteEstado": {
+    "disponible": true,
+    "iaActiva": false,
+    "tieneIaConfigurada": false,
+    "modoOperacion": "deterministico_local",
+    "proveedorActivo": "google",
+    "nombreProveedorActivo": "Google Gemini",
+    "modeloActivo": "gemini-3-flash-preview",
+    "estadoSaludModelo": "cuota_agotada_confirmada",
+    "tieneCredencialesConError": true,
+    "etiquetaEstadoIa": "IA Inactiva · Respaldo local",
+    "etiquetaModeloEnUso": "Google Gemini · gemini-3-flash-preview (Inactiva → Consulta local)",
+    "etiquetaModoVisible": "IA inactiva (Google Gemini · gemini-3-flash-preview) · Consulta local"
+  },
+  "asistenteConsultaReadonly": {
+    "modo": null,
+    "respuestaRecortada": "No encontré registros exactos con ese criterio. Puedes indicarme un número de ingreso (`TEST-PW-...`), nombre de cliente, piso/zona (`Estiba Sup. SC`) o medidas requeridas (`3 × 4 m`).",
+    "soloLectura": true
+  }
+}

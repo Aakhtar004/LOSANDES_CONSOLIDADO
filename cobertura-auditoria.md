@@ -1,9 +1,9 @@
 # Matriz de Cobertura de Auditoría
 
 **Proyecto:** Sistema de Gestión Operativa — Los Andes de América
-**Última actualización:** 8 de noviembre de 2026 (Migraciones 01 a 14 consolidadas)
+**Última actualización:** 27 de noviembre de 2026 (Migraciones 01 a 15 consolidadas + Propuesta 18 HAL-078 verificada en clon aislado `gestion_operativa_hal078_pruebas`)
 
-Esta matriz audita todas las tablas y caminos de escritura de la base de datos para asegurar el cumplimiento del estándar CAM 007 y las ampliaciones de las migraciones 11, 12, 13 y 14.
+Esta matriz audita todas las tablas y caminos de escritura de la base de datos para asegurar el cumplimiento del estándar CAM 007 y las ampliaciones de las migraciones 11, 12, 13, 14, 15 y la propuesta 18 (`mascara_subceldas` / `resolucion_cm`).
 
 ## 1. Tablas y Estado de Cobertura de Triggers
 
@@ -77,7 +77,7 @@ Esta matriz audita todas las tablas y caminos de escritura de la base de datos p
 | 66 | operacion | expedientes_documentales | Sí (Migración 11) | Sí | Sí | Control documental de ingresos/salidas M06 |
 | 67 | operacion | adjuntos_expedientes_documentales | Sí (Migración 11 / 15) | Sí | Sí | Vínculo inmutable de documentos PDF M06 (Ingresos y Salidas vinculadas a `movimiento_inventario_id`) |
 | 68 | operacion | movimientos_expedientes_documentales | Sí (Migración 11) | Sí | Sí | Línea de tiempo y trazabilidad M06 |
-| 69 | operacion | asignaciones_cuadrantes_inventario | Sí (Migración 12 / 13) | Sí | Sí | Asignación espacial de celdas por piso (`activo`, `reubicado`, `liberado`) |
+| 69 | operacion | asignaciones_cuadrantes_inventario | Sí (Migración 12 / 13 / Propuesta 18 HAL-078) | Sí | Sí | Asignación espacial de celdas por piso (`activo`, `reubicado`, `liberado`); en Migración `18` añade `mascara_subceldas` (bitmask 25 bits `1..33554431`), `resolucion_cm` (`10`/`50`) y trigger bitwise `validar_no_solapamiento_subceldas()` auditados en diffs JSONB |
 | 70 | operacion | informacion_general_ingresos | Sí (Migración 14) | Sí | Sí | Fuente única de información general compartida entre M06 y M03 (`M06` / `M03` RLS) |
 | 71 | operacion | procesamientos_pdf_ingresos | Sí (Migración 14) | Sí | Sí | Borradores y trazabilidad de extracción estructurada e IA desde PDF en M06 |
 | 72 | operacion | configuraciones_ia_organizacion | Sí (Migración 14) | Sí | Sí (`credencial_cifrada`, `vector_inicializacion`, `etiqueta_autenticacion` -> `[REDACTADO]`) | Credenciales multiproveedor IA (Google Gemini, OpenAI, Anthropic) cifradas con AES-256-GCM |

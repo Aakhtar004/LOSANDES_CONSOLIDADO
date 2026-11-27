@@ -1,0 +1,1613 @@
+﻿diff --git a/HANDOFF.md b/HANDOFF.md
+index 8a083ba..0a99adb 100644
+--- a/HANDOFF.md
++++ b/HANDOFF.md
+@@ -1,43 +1,11 @@
+ # Resumen de Traspaso y Continuidad Operativa (HANDOFF)
+ 
+ **Proyecto:** Sistema de Gestión Operativa — Los Andes de América
+-**Versión:** 2.12 (`HAL-077` — Optimización de Navegación CAD V11 con Anclaje Subpíxel `<= 0.0004 px`, Marcado Submétrico `10×10 cm` `1×1..5×5`, Preservación Visual V10/V11 y Centro Multi-IA Universal `AIProviderRegistry` 33 Proveedores + NVIDIA NIM + `CatalogoModelosIA` + Anti-SSRF + Circuit Breaker + Failover Estricto: 7/7 Suites Playwright Aprobadas y `17` Documentos en `docs/hal077/`)
+-**Fecha de actualización:** 20 de noviembre de 2026
+-**Rama activa:** `feature/hal077-zoom-marcado-multiai-v01` (creada desde `feature/m03-canvas-cad-optimizado-v11` / `e5fae10`)
+-**Último commit de código previo a docs:** `47f5f42` (junto con `edde2de`, `b67e152`, `1c37ab4`, `b6a2495`, `5bdfbba`, `0dcdea0`, `24f9f4d`, `f432e19`; actualizado en el commit final local `HAL-077` sin `git push`)
+-**Estado actual del proyecto:** Monolito modular (`gestion-operativa-api` NestJS 10 en puerto `4000` + `gestion-operativa-web` Next.js 15 dev en puerto `3000` + `Base_Datos_Gestion_Operativa_v06` PostgreSQL 17 Docker en puerto `5433` + benchmark Vite preview en puerto `5174`), compilando con `0` errores (`tsc --noEmit` en API y Web `exit 0` y `nest build` `exit 0`; sin ejecutar `next build` mientras `next dev` permanece activo). **`"gemini 1"` (`AQ.…••••••••0rQg`, `habilitado=t`, `estado_conexion=validado`) 100 % intacta en PostgreSQL.**
+-
+-### Resumen Consolidado `HAL-077` (Bloques A, B, C y D)
+-1. **Bloque A — Canvas CAD V11 (`controlador-camara-cad-v11.ts`, `marcador-submetrico-10cm.ts`, `motor-capas-v11.ts`, `inventario-deposito/page.tsx`):**
+-   - **Zoom anclado al cursor:** `ControladorCamaraCadV11` incorpora compensación subpíxel acotada (`translate` en `[-0.5, +0.5] px`) neutralizando el redondeo entero de `scrollLeft/Top` en Chromium y ventana de gesto post-layout (`400 ms`). Validado en DPR `1.0`, `1.25`, `1.5` y `2.0` (`29/29` corridas M03 + `#floorCanvas`) con `maxAttrErr = 0.0` y `geomErrPx <= 0.0004 px` CSS.
+-   - **Marcado submétrico configurable (`10×10 cm`):** `MarcadorSubmetrico10cm` con presets `1×1..5×5`, validación atómica completa contra bordes/paredes/pasillos/puertas/ocupación/zona e independencia multi-piso vía clave canónica `clavePisoMarcado10` (`${almKey}::piso:${pisoKey}`). Operación experimental local; persistencia BD oficial permanece a `0,50 × 0,50 m`.
+-   - **Integridad visual y rendimiento:** Paridad pixel-a-pixel exacta V10 vs V11 en `#v4MapCanvas` (`563×662`: `azulEstiba=26822`, `ambarOcup=96`, `grisPlano=127`), benchmark `:5174` (`25k`, `100k`, `300k`, `1M`) a `59.9 FPS` (`16.7–16.8 ms p95`) y `hal076` HUD M03 a `60.0 FPS` (`10.10 ms`, `48 DrawCalls`).
+-2. **Bloque B — Centro Multi-IA Universal (`ai-provider-registry.ts`, `catalogo-modelos-ia.service.ts`, `proveedores-ia.adaptadores.ts`, `seguridad-endpoint-ia.util.ts`, `integraciones-ia.service.ts`, `orquestador-proveedores-ia.service.ts`, `panel-integraciones-ia.tsx`):**
+-   - **Desajuste NVIDIA/Anthropic y `AIProviderRegistry` (33 proveedores):** detección por prefijos/límites de palabra sin falsos positivos `'o1'`/`'o3'`, advertencia en UI sin sobrescribir selector del usuario ni enviar claves cruzadas (`B-MISMATCH` y `B-CROSS` PASS), más adaptadores productivos (`AdaptadorNvidia`, `AdaptadorOpenAiCompatibleGenerico`, `AdaptadorCohere`, `AdaptadorAzureOpenAI`, `AdaptadorCloudflareWorkersAI`, `AdaptadorEmpresarialOAuthIam`).
+-   - **Catálogo, Seguridad y Failover:** `CatalogoModelosIA` (caché 5m, 12 capacidades, modelos manuales persistentes tras `F5`), Anti-SSRF estructural síncrono + DNS (`SeguridadEndpointIaUtil`), sanitización de cabeceras y redacción de secretos, Circuit Breaker (`3` fallos / `30 s`), control de concurrencia y política estricta `permitirFailoverHaciaOtrosProveedores`, RBAC `403` Operador/Gerencia y Asistente solo lectura. Zero-DDL retrocompatible + propuesta SQL sin ejecutar `20261120_17_propuesta_proveedores_universales_hal077.sql`.
+-3. **Bloques C y D — Validación Integral en Chromium (`7/7` Suites, `0` Regresiones) y Documentación:**
+-   - `tests_playwright_hal077_canvas_zoom_marcado.py`: **Exit 0** (`29/29` zoom + 10 cm + colores V10/V11 + benchmark 4 densidades).
+-   - `tests_playwright_hal077_centro_multiai.py`: **Exit 0** (`10/10`: `B-CAT`, `B-MISMATCH`, `B-NVIDIA`, `B-CROSS`, `B-MULTI`, `B-MANUAL`, `B-SSRF`, `B-FAILOVER-ON`, `B-FAILOVER-OFF`, `B-RBAC`).
+-   - Regresiones secuenciales: `post_v07` (**24/24**), `v09` (**20/20**), `hal073` (**45/45**, mediana `226.0 ms`), `hal075` (**Exit 0**, `59.9 FPS`), `hal076` (**3/3**, `1M V11 29.9 FPS`).
+-   - Documentación: `17` informes creados en `docs/hal077/` (`canvas/` 7, `multi-ia/` 9, `DICTAMEN_FINAL.md`) + `registro-hallazgos.md`, `estado-implementacion.md`, `matriz-trazabilidad.md` y `HANDOFF.md` actualizados.
+-   - **Veredictos independientes:** `Canvas CAD` (**APROBADO CON LIMITACIONES**), `Centro Multi-IA` (**APROBADO CON LIMITACIONES**), `Integración global` (**APROBADO CON LIMITACIONES**).
+-
+----
+-
+-## 0. Resumen Ejecutivo de Continuidad Inmediata (Estado Vigente al 20/11/2026)
+-
+-### 0.1 Ficha de Control de Sesión
+-- **Última tarea ejecutada (`HAL-077` Bloque A + Bloque B + Certificación 7 Suites + Documentación):**
+-  1. Estabilización completa de zoom anclado al cursor en `ControladorCamaraCadV11` y clave por piso `clavePisoMarcado10` en `page.tsx`, logrando `<= 0.0004 px` en todos los DPR.
+-  2. Implementación de `AIProviderRegistry` (33 proveedores), NVIDIA NIM, `CatalogoModelosIA`, Anti-SSRF síncrono+DNS, Circuit Breaker, política de failover, UI universal y validación `10/10` (`B-SSRF`, `B-FAILOVER-*`, `B-RBAC`) con `"gemini 1"` intacta.
+-  3. Ejecución secuencial limpia de las 7 suites Playwright en verde, generación de `17` documentos en `docs/hal077/` y actualización de gobierno sin `git push`.
+-- **Próxima acción concreta (si el usuario lo autoriza):**
+-  1. Autorizar revisión/push local cuando lo considere pertinente (`git push` prohibido sin instrucción expresa).
+-  2. Para tráfico pagado real en proveedor Google (`"gemini 1"`, `AQ.…••••••••0rQg`), recargar créditos en Google AI Studio (`HTTP 402`), y suministrar claves reales si desea validar en vivo proveedores adicionales actualmente verificados mediante simuladores `SIM-*`.
+-  3. Si decide persistir microceldas `10 cm` o tabla normalizada multi-proveedor en PostgreSQL, revisar y aprobar formalmente las propuestas SQL sin ejecutar (`mascara_subceldas` / `20261120_17_propuesta_proveedores_universales_hal077.sql`).
+-
+-### Histórico de Referencia Previo (`HAL-076`, 19/11/2026)
+-- **Versión anterior `2.11` (`HAL-076`, rama `feature/m03-canvas-cad-optimizado-v11`, commit `0f361f2` / `e5fae10`):**
++**Versión:** 2.11 (HAL-076 — Motor Canvas CAD V11 de Alto Rendimiento, Spatial Tiling 64×64, TypedArray Uint8Array 1M Celdas 0.95MB, Run-Length Horizontal Batching O(N), LOD Adaptativo con Histéresis, HUD de Telemetría en Vivo, Feature Flag No Destructivo, Evaluación Offscreen Workers, Verificación Matemática y Geométrica de 10 cm, 11 Documentos Normativos y Cero Regresiones en M03/M06: 47/47 Tests Playwright Aprobados)
++**Fecha de actualización:** 19 de noviembre de 2026
++**Rama activa:** `feature/m03-canvas-cad-optimizado-v11` (creada desde `feature/m03-cuadricula-precision-canvas-v10` / `bce6e11`)
++**Último commit local:** `0f361f2` (`feat(m03): arquitectura motor canvas cad v11 de alto rendimiento, spatial tiling y precision 10cm (HAL-076)`, consolidado localmente en rama aislada sin `git push`)
++**Estado actual del proyecto:** Monolito modular (`gestion-operativa-api` NestJS 10 en puerto `4000` + `gestion-operativa-web` Next.js 15 en puerto `3000` + `Base_Datos_Gestion_Operativa_v06` PostgreSQL 17 en puerto `5433` + servidor preview benchmark en puerto `5174`) todos activos y operativos, compilando con `0` errores TypeScript en API/Web (`pnpm exec tsc --noEmit` en Web y API con exit `0`). **Misión HAL-076 completada con éxito rotundo:**
+ 1. **Arquitectura Canvas CAD V11 Modular (`gestion-operativa-web/src/compartido/canvas-v11/`):**
+    - `motor-geometria-10cm.ts`: Geometría afín métrica en centímetros, proyección bidireccional mundo $\leftrightarrow$ pantalla, indexación 1D/2D para 1,000,000 de microceldas y viewport culling estricto.
+    - `canvas-render-scheduler.ts`: Bucle inteligente coordinado por `requestAnimationFrame`, dirty tracking por capas y regiones, coalescing de puntero y suspensión automática en reposo (0 % CPU idle).
+diff --git a/estado-implementacion.md b/estado-implementacion.md
+index 2e5bf11..fc7574a 100644
+--- a/estado-implementacion.md
++++ b/estado-implementacion.md
+@@ -1,8 +1,8 @@
+ # Estado de Implementación
+ 
+-**Última actualización:** 20 de noviembre de 2026
+-**Rama activa:** `feature/hal077-zoom-marcado-multiai-v01` (creada desde `feature/m03-canvas-cad-optimizado-v11` / `e5fae10`)
+-**Fase actual:** **FASE HAL-077 — OPTIMIZACIÓN DE NAVEGACIÓN CAD (ZOOM ANCLADO SUBPÍXEL `<= 0.0004 px`), MARCADO SUBMÉTRICO `10 CM` (`1×1..5×5`), PRESERVACIÓN DE COLORES V10/V11 Y CENTRO MULTI-IA UNIVERSAL EXTENSIBLE (`AIProviderRegistry` DE 33 PROVEEDORES, NVIDIA NIM, `CatalogoModelosIA`, ANTI-SSRF FAIL-CLOSED, CIRCUIT BREAKER, FAILOVER ESTRICTO Y RBAC `403`): 7/7 SUITES PLAYWRIGHT APROBADAS SIN REGRESIONES**
++**Última actualización:** 19 de noviembre de 2026
++**Rama activa:** `feature/m03-canvas-cad-optimizado-v11` (creada desde `feature/m03-cuadricula-precision-canvas-v10` / `bce6e11`)
++**Fase actual:** **FASE V11 + HAL-076 — MOTOR CANVAS CAD V11 DE ALTO RENDIMIENTO (ARQUITECTURA MODULAR CANVASCAD V11, SPATIAL TILING 64×64, TYPEDARRAY UINT8ARRAY 1M CELDAS 0.95MB, RUN-LENGTH HORIZONTAL BATCHING O(N), LOD ADAPTATIVO CON HISTÉRESIS, HUD DE TELEMETRÍA EN VIVO, FEATURE FLAG NO DESTRUCTIVO, EVALUACIÓN OFFSCREEN WORKERS, VERIFICACIÓN MATEMÁTICA Y GEOMÉTRICA DE 10 CM, 11 DOCUMENTOS NORMATIVOS Y CERO REGRESIONES EN M03/M06: 47/47 TESTS PLAYWRIGHT APROBADOS)**
+ 
+ ---
+ 
+@@ -12,7 +12,6 @@
+ 
+ | Módulo / Funcionalidad | Estado Verificable | Evidencia Real Comprobada | Observaciones / Pendientes Reales |
+ |---|---|---|---|
+-| **M03 CAD V11 + Centro Multi-IA Universal (`HAL-077`, Bloques A y B)** | **Validado con limitaciones** | **Bloque A (Canvas):** `ControladorCamaraCadV11` con compensación subpíxel `[-0.5,+0.5] px` logrando error geométrico `0.0000–0.0004 px` CSS en DPR `1.0/1.25/1.5/2.0` (`29/29` escenarios M03 + `#floorCanvas`), `MarcadorSubmetrico10cm` (`1×1..5×5`, rechazo atómico en borde/pasillo/ocupada e independencia `Piso 1 ↔ Piso 2`), paridad exacta V10/V11 (`26822/96/127` px en `563×662`) y benchmark `:5174` `25k..1M` a `59.9 FPS` (`tests_playwright_hal077_canvas_zoom_marcado.py`, `Exit 0`). **Bloque B (Multi-IA):** `AIProviderRegistry` (`33` proveedores), bloqueo NVIDIA/Anthropic sin sobrescritura, `AdaptadorNvidia`, `CatalogoModelosIA` (caché 5m, 12 capacidades, modelos manuales `F5`), Anti-SSRF síncrono+DNS, Circuit Breaker, política `permitirFailoverHaciaOtrosProveedores`, RBAC `403` y Asistente solo lectura (`tests_playwright_hal077_centro_multiai.py`, `10/10`, `Exit 0`). Cero regresiones en `post_v07` (`24/24`), `v09` (`20/20`), `hal073` (`45/45`), `hal075` y `hal076` (`3/3`), con `"gemini 1"` (`AQ.…••••••••0rQg`) intacta y `17` documentos en `docs/hal077/`. | **Aprobado con limitaciones:** 1) Selección geométrica `10 cm` es experimental local mientras PostgreSQL persiste a cuadrante `0,50 m`. 2) Adaptadores Multi-IA fuera de Google Gemini (`"gemini 1"`, `HTTP 402` en generación pagada) validados con simuladores `SIM-*` a falta de claves reales de los 33 proveedores; propuesta SQL 17 sin ejecutar sobre BD activa. |
+ | **M03 — Motor Canvas CAD V11 de Alto Rendimiento (`HAL-076`)** | **Validado con limitaciones** | Implementación completa de la arquitectura Canvas CAD V11 modular (`src/compartido/canvas-v11/`), preparada para 1,000,000 de microceldas (10×10 cm, $100\times 100\text{ m}$). Geometría métrica afín en cm verificada formalmente con caso obligatorio (1 ocupada de 25 celdas, dejando 24 libres sin descalce). Búfer compacto `Uint8Array` de 0.95 MB (-98.6% RAM vs 68 MB de objetos JS). Tiling espacial 64×64 con LRU (0.5 MB) y Render Scheduler con dirty tracking (0% CPU idle). HUD flotante interactivo de telemetría en tiempo real y feature flag `#btnToggleV11Engine` preservando V10 como motor primario por defecto. Pruebas Playwright `tests_playwright_hal076_canvas_v11.py` (3/3 pasos aprobados en 40.23s, 60 FPS en M03 con ALM-LOA-COMPLEJO y reducción a 44 Draw Calls), suite post-v07 (24/24) y suite V09 espacial (20/20) = **47/47 pruebas aprobadas**. 11 documentos normativos en `docs/canvas-v11/`. | Aprobado con limitaciones: renderizado en Main Thread validado a 60 FPS; evaluación de Workers desaconseja OffscreenCanvas por latencia y desincronización DOM; persistencia en PostgreSQL de microceldas documentada con máscara de 25 bits para futura fase. |
+ | **M03 — Auditoría Precisión Submétrica 10 cm & Benchmark Gráfico (`HAL-075`)** | **Validado con limitaciones** | Auditoría integral del commit `8c1f910`, 60 corridas estadísticas completadas en Chromium/Playwright (`resultados_benchmark_hal075.json`) comparando Canvas 2D, Konva y PixiJS v8 en 25k, 100k, 300k y 1M de celdas. Ratificada Opción A (Canvas 2D nativo con batching horizontal y LOD dinámico) con reducción real de 95.6% de llamadas `fillRect` y telemetría en M03 de 59.9 FPS p50 (16.7 ms frame time) en `ALM-LOA-COMPLEJO`. Caso Obligatorio evaluado empíricamente en Chromium: M03 en producción NO permite ocupar 1 microcelda independiente (10×10 cm, 0.01 m²) manteniendo las otras 24 libres; la UI (`page.tsx`) y PostgreSQL operan a 0.50 m. 6 documentos normativos generados en `docs/benchmark/`. | Aprobado con limitaciones: benchmark y optimizaciones Canvas 2D en M03 aprobados; extensión de microceldas a UI y DB documentada en plan de 4 fases sin regresión. |
+ | **M03 — Benchmark Gráfico (1M Celdas, 10×10 cm), Run-Length Batching y LOD Adaptativo (`HAL-074`)** | **Validado** | Evaluación empírica de Canvas 2D nativo vs Konva.js v9.3 vs PixiJS v8.23 sobre 1,000,000 de celdas lógicas (100×100 m, 3 pisos). PixiJS descartado por cuello de botella GPU (6–7 FPS, 166 ms). Canvas 2D ratificado como ganador indiscutible (9.225/10, 60.2 FPS p95, 0.20 ms latencia zoom). Incorporado batching horizontal de ocupación (#efb151) y LOD de malla en M03 (`page.tsx`), más utilidades bidireccionales `convertirCuadrante50a10` / `convertirCuadrante10a50` en backend NestJS. | Validado con `15/15` verificaciones benchmark, `24/24` en `tests_playwright_correcciones_post_v07.py` y `20/20` en `tests_playwright_v09_inteligencia_espacial_multi_ia.py`. |
+@@ -528,8 +527,3 @@
+     - **Motor Conversacional Natural & Contexto (`asistente-logistico.service.ts`, `herramientas-asistente.service.ts`, `asistente-logistico.controller.ts`):** Clasificador en 3 clases (`conversacion_general`, `consulta_operativa`, `seguimiento_contextual`) evitando vuelcos `m²` fuera de lugar, `extraerCodigoIngreso` preciso (`/26` sin falsos positivos), `obtenerCapacidadPiso` estricto y respuestas concisas con `<details>` expandible.
+     - **Integración IA Real, Sondeo Honesto HTTP 402, Consumo y Limpieza de Avisos (`proveedores-ia.adaptadores.ts`, `orquestador-proveedores-ia.service.ts`, `integraciones-ia.service.ts`, `panel-integraciones-ia.tsx`):** Clasificación `HTTP 402 RESOURCE_EXHAUSTED` como `'cuota_agotada'`, sondeo ligero real en `verificarDisponibilidadModelo`, filtrado `-tts`/no texto, unificación única Bóveda + Tarjetas M06 (`['chatbot', 'extraccion_m06']`), persistencia transaccional `sincronizarRuntimePendienteAdmin` bajo RLS y purga de notificaciones residuales `TEST-PW-*` al finalizar las suites.
+     - **Certificación E2E y Servicios Activos (`5433`, `4000`, `3000`):** `tsc --noEmit` API/Web (`exit 0`), `pnpm run build` API (`exit 0`), `impeccable detect` (`exit 0`), `tests_playwright_hal073_asistente_flotante_ia.py` (**45/45 APROBADOS**, incluyendo `A16` y `A17`, mediana UI `254.0 ms`, máx `1699 ms`, `reporte_hal073.json`), `tests_playwright_v09_inteligencia_espacial_multi_ia.py` (**20/20**), más regresiones vigentes `tests_playwright_correcciones_post_v07.py` (**24/24**) y `tests_playwright_m06_iconografia_filtros.py` (**14/14**). Limitación externa documentada: la cuenta real `"gemini 1"` (`AQ.…••••••••0rQg`) mantiene diagnóstico honesto `HTTP 402` por saldo prepago agotado en Google AI Studio hasta recarga por el usuario; pruebas de ejecución/failover/tokens IA verificadas con orquestador real + adaptadores `SIM-*`.
+-
+-29. **Optimización de Navegación CAD, Marcado Submétrico `10 cm` y Centro Multi-IA Universal (`HAL-077`, 20/11/2026):**
+-    - **Bloque A — Canvas CAD V11 (`controlador-camara-cad-v11.ts`, `marcador-submetrico-10cm.ts`, `motor-capas-v11.ts`, `page.tsx`):** Compensación subpíxel acotada `translate` (`[-0.5, +0.5] px`) sobre `#v4MapCanvas` y `#floorCanvas` + sincronización de ventana post-layout (`400 ms`), alcanzando error geométrico `0.0000–0.0004 px` CSS en DPR `1.0`, `1.25`, `1.5` y `2.0`; `MarcadorSubmetrico10cm` configurable (`1×1..5×5`) con validación atómica en borde/pasillo/ocupada e independencia entre pisos (`clavePisoMarcado10`), operando como selección geométrica experimental local mientras PostgreSQL persiste a `0,50 m`; paridad exacta V10/V11 (`26822` estiba, `96` ámbar `#efb151`, `127` gris en `563×662`); y benchmark `:5174` estable en `59.9 FPS` (`25k` a `1M` celdas).
+-    - **Bloque B — Centro Multi-IA Universal (`ai-provider-registry.ts`, `catalogo-modelos-ia.service.ts`, `proveedores-ia.adaptadores.ts`, `seguridad-endpoint-ia.util.ts`, `integraciones-ia.service.ts`, `integraciones-ia.controller.ts`, `orquestador-proveedores-ia.service.ts`, `panel-integraciones-ia.tsx`):** Bloqueo de desajuste NVIDIA/Anthropic sin sobrescritura silenciosa, `AIProviderRegistry` extensible (`33` proveedores), adaptador `AdaptadorNvidia`, `CatalogoModelosIA` (caché 5m, 12 capacidades, modelos manuales persistentes tras `F5`), Anti-SSRF síncrono (`validarEstructuraEndpointSeguroIa`) + DNS (`validarEndpointSeguroIa`) + sanitización de cabeceras + redacción de secretos, Circuit Breaker (`3` fallos / `30 s`), control de concurrencia, política `permitirFailoverHaciaOtrosProveedores`, RBAC estricto (`HTTP 403` Operadores/Gerencia) y UI universal retrocompatible. Propuesta DDL sin ejecutar `20261120_17_propuesta_proveedores_universales_hal077.sql`.
+-    - **Certificación Integral (`7/7` Suites Playwright + `17` Docs `docs/hal077/`):** `tests_playwright_hal077_canvas_zoom_marcado.py` (`Exit 0`), `tests_playwright_hal077_centro_multiai.py` (`10/10`, `Exit 0`), `tests_playwright_correcciones_post_v07.py` (`24/24`), `tests_playwright_v09_inteligencia_espacial_multi_ia.py` (`20/20`), `tests_playwright_hal073_asistente_flotante_ia.py` (`45/45`), `tests_playwright_hal075_precision_10cm.py` (`Exit 0`) y `tests_playwright_hal076_canvas_v11.py` (`3/3`), con `"gemini 1"` (`AQ.…••••••••0rQg`, `habilitado = t`, `estado_conexion = validado`) verificada intacta en PostgreSQL. Dictamen triple (`docs/hal077/DICTAMEN_FINAL.md`): `Canvas CAD`, `Centro Multi-IA` e `Integración global` **APROBADOS CON LIMITACIONES**.
+diff --git a/gestion-operativa-api/src/modulos/integraciones-ia/infraestructura/integraciones-ia.service.ts b/gestion-operativa-api/src/modulos/integraciones-ia/infraestructura/integraciones-ia.service.ts
+index 0987404..98a6740 100644
+--- a/gestion-operativa-api/src/modulos/integraciones-ia/infraestructura/integraciones-ia.service.ts
++++ b/gestion-operativa-api/src/modulos/integraciones-ia/infraestructura/integraciones-ia.service.ts
+@@ -267,10 +267,10 @@ export class IntegracionesIaService {
+     const paramsLimpios: Record<string, string> | null =
+       opts?.parametrosEspecificos && typeof opts.parametrosEspecificos === 'object'
+         ? Object.fromEntries(
+-            Object.entries(opts.parametrosEspecificos)
+-              .map(([k, v]) => [String(k).trim(), String(v ?? '').trim()])
+-              .filter(([k, v]) => Boolean(k && v)),
+-          )
++          Object.entries(opts.parametrosEspecificos)
++            .map(([k, v]) => [String(k).trim(), String(v ?? '').trim()])
++            .filter(([k, v]) => Boolean(k && v)),
++        )
+         : null;
+ 
+     const opcionesPreparadas: OpcionesConexionProveedorIa = {
+@@ -1442,11 +1442,11 @@ export class IntegracionesIaService {
+       const def = this.registry.obtener(actual.proveedor);
+       const capsPistas = Array.isArray(dto.capacidades)
+         ? {
+-            chat: dto.capacidades.includes('chat'),
+-            vision: dto.capacidades.includes('vision'),
+-            razonamiento: dto.capacidades.includes('razonamiento'),
+-            toolCalling: dto.capacidades.includes('tool_calling'),
+-          }
++          chat: dto.capacidades.includes('chat'),
++          vision: dto.capacidades.includes('vision'),
++          razonamiento: dto.capacidades.includes('razonamiento'),
++          toolCalling: dto.capacidades.includes('tool_calling'),
++        }
+         : undefined;
+ 
+       const modeloNorm = this.catalogoModelos.normalizarModelo(
+diff --git a/gestion-operativa-api/src/modulos/integraciones-ia/infraestructura/proveedores-ia.adaptadores.ts b/gestion-operativa-api/src/modulos/integraciones-ia/infraestructura/proveedores-ia.adaptadores.ts
+index de87f9c..cb29622 100644
+--- a/gestion-operativa-api/src/modulos/integraciones-ia/infraestructura/proveedores-ia.adaptadores.ts
++++ b/gestion-operativa-api/src/modulos/integraciones-ia/infraestructura/proveedores-ia.adaptadores.ts
+@@ -280,9 +280,9 @@ async function peticionHttpsJson(
+           Accept: 'application/json',
+           ...(payload
+             ? {
+-                'Content-Type': 'application/json',
+-                'Content-Length': Buffer.byteLength(payload).toString(),
+-              }
++              'Content-Type': 'application/json',
++              'Content-Length': Buffer.byteLength(payload).toString(),
++            }
+             : {}),
+           ...headersPersonalizadosLimpios,
+           ...(opciones.headers || {}),
+@@ -967,12 +967,12 @@ class AdaptadorGoogleGemini implements ProveedorExtraccionIA {
+           err.tipoError === 'credencial_invalida'
+             ? 'credencial_invalida'
+             : err.tipoError === 'sin_permisos'
+-            ? 'sin_permisos'
+-            : err.tipoError === 'cuota_agotada'
+-            ? 'cuota_agotada'
+-            : err.tipoError === 'limite_temporal'
+-            ? 'limite_temporal'
+-            : 'error_conexion',
++              ? 'sin_permisos'
++              : err.tipoError === 'cuota_agotada'
++                ? 'cuota_agotada'
++                : err.tipoError === 'limite_temporal'
++                  ? 'limite_temporal'
++                  : 'error_conexion',
+         mensaje: err.mensaje,
+         modelosDisponibles: [],
+         modeloRecomendado: null,
+@@ -1011,12 +1011,12 @@ class AdaptadorGoogleGemini implements ProveedorExtraccionIA {
+         tipoError: (val.clasificacionValidacion === 'cuota_agotada'
+           ? 'cuota_agotada'
+           : val.clasificacionValidacion === 'limite_temporal'
+-          ? 'limite_temporal'
+-          : val.clasificacionValidacion === 'sin_permisos'
+-          ? 'sin_permisos'
+-          : val.clasificacionValidacion === 'credencial_invalida'
+-          ? 'credencial_invalida'
+-          : 'servicio_indisponible') as TipoErrorProveedorIa,
++            ? 'limite_temporal'
++            : val.clasificacionValidacion === 'sin_permisos'
++              ? 'sin_permisos'
++              : val.clasificacionValidacion === 'credencial_invalida'
++                ? 'credencial_invalida'
++                : 'servicio_indisponible') as TipoErrorProveedorIa,
+         mensaje: val.mensaje,
+       };
+     }
+@@ -1336,12 +1336,12 @@ class AdaptadorOpenAI implements ProveedorExtraccionIA {
+           err.tipoError === 'credencial_invalida'
+             ? 'credencial_invalida'
+             : err.tipoError === 'sin_permisos'
+-            ? 'sin_permisos'
+-            : err.tipoError === 'cuota_agotada'
+-            ? 'cuota_agotada'
+-            : err.tipoError === 'limite_temporal'
+-            ? 'limite_temporal'
+-            : 'error_conexion',
++              ? 'sin_permisos'
++              : err.tipoError === 'cuota_agotada'
++                ? 'cuota_agotada'
++                : err.tipoError === 'limite_temporal'
++                  ? 'limite_temporal'
++                  : 'error_conexion',
+         mensaje: err.mensaje,
+         modelosDisponibles: [],
+         modeloRecomendado: null,
+@@ -1494,34 +1494,34 @@ class AdaptadorOpenAI implements ProveedorExtraccionIA {
+     try {
+       const res = usarResponses
+         ? await peticionHttpsJson(`${baseUrl}/responses`, {
+-            method: 'POST',
+-            headers: { Authorization: `Bearer ${apiKey.trim()}` },
+-            headersPersonalizados: opciones?.conexion?.headersPersonalizados,
+-            timeoutMs: 20000,
+-            body: {
+-              model: modeloId,
+-              temperature: opciones?.temperatura ?? 0.2,
+-              max_output_tokens: opciones?.maxTokens ?? 1024,
+-              input: mensajes.map((m) => ({
+-                role: m.role,
+-                content: m.content,
+-              })),
+-            },
+-          })
++          method: 'POST',
++          headers: { Authorization: `Bearer ${apiKey.trim()}` },
++          headersPersonalizados: opciones?.conexion?.headersPersonalizados,
++          timeoutMs: 20000,
++          body: {
++            model: modeloId,
++            temperature: opciones?.temperatura ?? 0.2,
++            max_output_tokens: opciones?.maxTokens ?? 1024,
++            input: mensajes.map((m) => ({
++              role: m.role,
++              content: m.content,
++            })),
++          },
++        })
+         : await peticionHttpsJson(`${baseUrl}/chat/completions`, {
+-            method: 'POST',
+-            headers: {
+-              Authorization: `Bearer ${apiKey.trim()}`,
+-            },
+-            headersPersonalizados: opciones?.conexion?.headersPersonalizados,
+-            timeoutMs: 20000,
+-            body: {
+-              model: modeloId,
+-              temperature: opciones?.temperatura ?? 0.2,
+-              max_tokens: opciones?.maxTokens ?? 1024,
+-              messages: mensajes,
+-            },
+-          });
++          method: 'POST',
++          headers: {
++            Authorization: `Bearer ${apiKey.trim()}`,
++          },
++          headersPersonalizados: opciones?.conexion?.headersPersonalizados,
++          timeoutMs: 20000,
++          body: {
++            model: modeloId,
++            temperature: opciones?.temperatura ?? 0.2,
++            max_tokens: opciones?.maxTokens ?? 1024,
++            messages: mensajes,
++          },
++        });
+ 
+       const latenciaMs = Date.now() - inicio;
+       if (res.statusCode >= 200 && res.statusCode < 300) {
+@@ -1639,20 +1639,20 @@ class AdaptadorAnthropic implements ProveedorExtraccionIA {
+       if (res.statusCode >= 200 && res.statusCode < 300) {
+         const listaApi: ModeloIaDisponible[] = Array.isArray(res.data?.data)
+           ? res.data.data.map((m: any) => ({
+-              id: String(m.id),
+-              nombre: m.display_name ? `${m.display_name} (${m.id})` : String(m.id),
+-              proveedor: 'anthropic' as const,
+-              soportaExtraccionEstructurada: true,
+-              soportaDocumentos: true,
+-              soportaTexto: true,
+-              soportaHerramientas: true,
+-              soportaRespuestasEstructuradas: true,
+-              limiteContextoTokens: 200000,
+-              estadoObsolescencia: 'activo' as const,
+-              costoEntradaPorMillonUsd: String(m.id).includes('haiku') ? 0.8 : 3.0,
+-              costoSalidaPorMillonUsd: String(m.id).includes('haiku') ? 4.0 : 15.0,
+-              recomendado: String(m.id).includes('sonnet'),
+-            }))
++            id: String(m.id),
++            nombre: m.display_name ? `${m.display_name} (${m.id})` : String(m.id),
++            proveedor: 'anthropic' as const,
++            soportaExtraccionEstructurada: true,
++            soportaDocumentos: true,
++            soportaTexto: true,
++            soportaHerramientas: true,
++            soportaRespuestasEstructuradas: true,
++            limiteContextoTokens: 200000,
++            estadoObsolescencia: 'activo' as const,
++            costoEntradaPorMillonUsd: String(m.id).includes('haiku') ? 0.8 : 3.0,
++            costoSalidaPorMillonUsd: String(m.id).includes('haiku') ? 4.0 : 15.0,
++            recomendado: String(m.id).includes('sonnet'),
++          }))
+           : [];
+         const listaFinal = listaApi.length > 0 ? listaApi : this.modelosCompatiblesFallback;
+         const rec = listaFinal.find((m) => m.recomendado) || listaFinal[0] || null;
+@@ -1676,12 +1676,12 @@ class AdaptadorAnthropic implements ProveedorExtraccionIA {
+           err.tipoError === 'credencial_invalida'
+             ? 'credencial_invalida'
+             : err.tipoError === 'sin_permisos'
+-            ? 'sin_permisos'
+-            : err.tipoError === 'cuota_agotada'
+-            ? 'cuota_agotada'
+-            : err.tipoError === 'limite_temporal'
+-            ? 'limite_temporal'
+-            : 'error_conexion',
++              ? 'sin_permisos'
++              : err.tipoError === 'cuota_agotada'
++                ? 'cuota_agotada'
++                : err.tipoError === 'limite_temporal'
++                  ? 'limite_temporal'
++                  : 'error_conexion',
+         mensaje: err.mensaje,
+         modelosDisponibles: [],
+         modeloRecomendado: null,
+@@ -1927,12 +1927,12 @@ function mapearEstadoValidacionDesdeHttp(
+       err.tipoError === 'credencial_invalida'
+         ? 'credencial_invalida'
+         : err.tipoError === 'sin_permisos'
+-        ? 'sin_permisos'
+-        : err.tipoError === 'cuota_agotada'
+-        ? 'cuota_agotada'
+-        : err.tipoError === 'limite_temporal'
+-        ? 'limite_temporal'
+-        : 'error_conexion',
++          ? 'sin_permisos'
++          : err.tipoError === 'cuota_agotada'
++            ? 'cuota_agotada'
++            : err.tipoError === 'limite_temporal'
++              ? 'limite_temporal'
++              : 'error_conexion',
+     mensaje: err.mensaje,
+     modelosDisponibles: [],
+     modeloRecomendado: null,
+@@ -2038,7 +2038,7 @@ class AdaptadorNvidia implements ProveedorExtraccionIA {
+   constructor(
+     private readonly registry: AIProviderRegistry,
+     private readonly catalogoModelos: CatalogoModelosIA,
+-  ) {}
++  ) { }
+ 
+   async validarCredencialYListarModelos(
+     apiKey: string,
+@@ -2171,10 +2171,10 @@ class AdaptadorNvidia implements ProveedorExtraccionIA {
+         tipoError: (val.clasificacionValidacion === 'cuota_agotada'
+           ? 'cuota_agotada'
+           : val.clasificacionValidacion === 'limite_temporal'
+-          ? 'limite_temporal'
+-          : val.clasificacionValidacion === 'credencial_invalida'
+-          ? 'credencial_invalida'
+-          : 'servicio_indisponible') as TipoErrorProveedorIa,
++            ? 'limite_temporal'
++            : val.clasificacionValidacion === 'credencial_invalida'
++              ? 'credencial_invalida'
++              : 'servicio_indisponible') as TipoErrorProveedorIa,
+         mensaje: val.mensaje,
+       };
+     }
+@@ -2389,16 +2389,16 @@ class AdaptadorOpenAiCompatibleGenerico implements ProveedorExtraccionIA {
+       conocidos && conocidos.length > 0
+         ? conocidos
+         : this.codigo === 'groq'
+-        ? ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant', 'deepseek-r1-distill-llama-70b']
+-        : this.codigo === 'openrouter'
+-        ? ['openai/gpt-4o-mini', 'anthropic/claude-3.5-sonnet', 'meta-llama/llama-3.3-70b-instruct']
+-        : this.codigo === 'deepseek'
+-        ? ['deepseek-chat', 'deepseek-reasoner']
+-        : this.codigo === 'mistral'
+-        ? ['mistral-large-latest', 'mistral-small-latest']
+-        : this.codigo === 'xai'
+-        ? ['grok-3-mini', 'grok-3']
+-        : [`${this.codigo}-chat-default`];
++          ? ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant', 'deepseek-r1-distill-llama-70b']
++          : this.codigo === 'openrouter'
++            ? ['openai/gpt-4o-mini', 'anthropic/claude-3.5-sonnet', 'meta-llama/llama-3.3-70b-instruct']
++            : this.codigo === 'deepseek'
++              ? ['deepseek-chat', 'deepseek-reasoner']
++              : this.codigo === 'mistral'
++                ? ['mistral-large-latest', 'mistral-small-latest']
++                : this.codigo === 'xai'
++                  ? ['grok-3-mini', 'grok-3']
++                  : [`${this.codigo}-chat-default`];
+ 
+     return ids.map((id, idx) =>
+       this.catalogoModelos.normalizarModelo(
+@@ -2456,10 +2456,10 @@ class AdaptadorOpenAiCompatibleGenerico implements ProveedorExtraccionIA {
+         const rawArr: any[] = Array.isArray(res.data?.data)
+           ? res.data.data
+           : Array.isArray(res.data?.models)
+-          ? res.data.models
+-          : Array.isArray(res.data)
+-          ? res.data
+-          : [];
++            ? res.data.models
++            : Array.isArray(res.data)
++              ? res.data
++              : [];
+ 
+         const normalizados: ModeloIaDisponible[] = rawArr
+           .filter((m) => typeof (m?.id || m?.name || m?.model) === 'string')
+@@ -2475,8 +2475,8 @@ class AdaptadorOpenAiCompatibleGenerico implements ProveedorExtraccionIA {
+                   typeof m.context_length === 'number'
+                     ? m.context_length
+                     : typeof m.max_model_len === 'number'
+-                    ? m.max_model_len
+-                    : null,
++                      ? m.max_model_len
++                      : null,
+                 recomendado: i === 0,
+                 fechaUltimaComprobacion: fechaAhora,
+                 origenCatalogo: 'api_remota',
+@@ -2610,8 +2610,8 @@ class AdaptadorOpenAiCompatibleGenerico implements ProveedorExtraccionIA {
+         tipoError: (val.clasificacionValidacion === 'credencial_invalida'
+           ? 'credencial_invalida'
+           : val.clasificacionValidacion === 'cuota_agotada'
+-          ? 'cuota_agotada'
+-          : 'servicio_indisponible') as TipoErrorProveedorIa,
++            ? 'cuota_agotada'
++            : 'servicio_indisponible') as TipoErrorProveedorIa,
+         mensaje: val.mensaje,
+       };
+     }
+@@ -2724,17 +2724,17 @@ class AdaptadorOpenAiCompatibleGenerico implements ProveedorExtraccionIA {
+           permitirHostLocal,
+           body: usarResponses
+             ? {
+-                model: modeloId,
+-                temperature: opciones?.temperatura ?? 0.2,
+-                max_output_tokens: opciones?.maxTokens ?? 1024,
+-                input: mensajes.map((m) => ({ role: m.role, content: m.content })),
+-              }
++              model: modeloId,
++              temperature: opciones?.temperatura ?? 0.2,
++              max_output_tokens: opciones?.maxTokens ?? 1024,
++              input: mensajes.map((m) => ({ role: m.role, content: m.content })),
++            }
+             : {
+-                model: modeloId,
+-                temperature: opciones?.temperatura ?? 0.2,
+-                max_tokens: opciones?.maxTokens ?? 1024,
+-                messages: mensajes,
+-              },
++              model: modeloId,
++              temperature: opciones?.temperatura ?? 0.2,
++              max_tokens: opciones?.maxTokens ?? 1024,
++              messages: mensajes,
++            },
+         },
+       );
+ 
+@@ -2791,7 +2791,7 @@ class AdaptadorCohere implements ProveedorExtraccionIA {
+   constructor(
+     private readonly registry: AIProviderRegistry,
+     private readonly catalogoModelos: CatalogoModelosIA,
+-  ) {}
++  ) { }
+ 
+   async validarCredencialYListarModelos(
+     apiKey: string,
+@@ -2878,10 +2878,10 @@ class AdaptadorCohere implements ProveedorExtraccionIA {
+     return gen.ok
+       ? { disponible: true, mensaje: `Modelo «${modeloId}» operativo en Cohere.` }
+       : {
+-          disponible: false,
+-          tipoError: gen.errorClasificado?.tipoError,
+-          mensaje: gen.errorClasificado?.mensaje || 'Error al probar modelo en Cohere.',
+-        };
++        disponible: false,
++        tipoError: gen.errorClasificado?.tipoError,
++        mensaje: gen.errorClasificado?.mensaje || 'Error al probar modelo en Cohere.',
++      };
+   }
+ 
+   async extraerInformacionGeneralIngreso(
+@@ -2991,7 +2991,7 @@ class AdaptadorAzureOpenAI implements ProveedorExtraccionIA {
+   constructor(
+     private readonly registry: AIProviderRegistry,
+     private readonly catalogoModelos: CatalogoModelosIA,
+-  ) {}
++  ) { }
+ 
+   private validarRequisitosAzure(opciones?: OpcionesConexionProveedorIa) {
+     const endpoint = normalizarUrlBase(opciones?.endpointPersonalizado, null);
+@@ -3204,7 +3204,7 @@ class AdaptadorCloudflareWorkersAI implements ProveedorExtraccionIA {
+   constructor(
+     private readonly registry: AIProviderRegistry,
+     private readonly catalogoModelos: CatalogoModelosIA,
+-  ) {}
++  ) { }
+ 
+   private resolverCuentaYBase(opciones?: OpcionesConexionProveedorIa) {
+     const accountId = (
+@@ -3389,31 +3389,31 @@ class AdaptadorEmpresarialOAuthIam implements ProveedorExtraccionIA {
+     const modelosSim: ModeloIaDisponible[] =
+       this.codigo === 'amazon-bedrock'
+         ? [
+-            {
+-              id: 'anthropic.claude-3-5-sonnet-20241022-v2:0',
+-              nombre: 'Claude 3.5 Sonnet (Bedrock)',
+-              proveedor: 'amazon-bedrock',
+-              soportaExtraccionEstructurada: true,
+-              soportaDocumentos: true,
+-              soportaTexto: true,
+-              soportaHerramientas: true,
+-              soportaRespuestasEstructuradas: true,
+-              recomendado: true,
+-            },
+-          ]
++          {
++            id: 'anthropic.claude-3-5-sonnet-20241022-v2:0',
++            nombre: 'Claude 3.5 Sonnet (Bedrock)',
++            proveedor: 'amazon-bedrock',
++            soportaExtraccionEstructurada: true,
++            soportaDocumentos: true,
++            soportaTexto: true,
++            soportaHerramientas: true,
++            soportaRespuestasEstructuradas: true,
++            recomendado: true,
++          },
++        ]
+         : [
+-            {
+-              id: 'gemini-2.5-flash',
+-              nombre: 'Gemini 2.5 Flash (Vertex AI)',
+-              proveedor: 'google-vertex',
+-              soportaExtraccionEstructurada: true,
+-              soportaDocumentos: true,
+-              soportaTexto: true,
+-              soportaHerramientas: true,
+-              soportaRespuestasEstructuradas: true,
+-              recomendado: true,
+-            },
+-          ];
++          {
++            id: 'gemini-2.5-flash',
++            nombre: 'Gemini 2.5 Flash (Vertex AI)',
++            proveedor: 'google-vertex',
++            soportaExtraccionEstructurada: true,
++            soportaDocumentos: true,
++            soportaTexto: true,
++            soportaHerramientas: true,
++            soportaRespuestasEstructuradas: true,
++            recomendado: true,
++          },
++        ];
+     const sim = evaluarSimulacionControlada(this.codigo, apiKey, modelosSim);
+     if (sim) return sim;
+ 
+diff --git a/gestion-operativa-web/src/app/(sistema)/inventario-deposito/page.tsx b/gestion-operativa-web/src/app/(sistema)/inventario-deposito/page.tsx
+index de6dbdc..4c60e61 100644
+--- a/gestion-operativa-web/src/app/(sistema)/inventario-deposito/page.tsx
++++ b/gestion-operativa-web/src/app/(sistema)/inventario-deposito/page.tsx
+@@ -542,227 +542,227 @@ function dibujarEtiquetasZonas(
+     limitesMap?: Map<string, { minr: number; maxr: number; minc: number; maxc: number }>;
+   },
+ ) {
+-    const { sz, cols, limitesMap } = opts;
+-    const ocultas = opts.ocultas ?? new Set<string>();
+-    const cajasEtiquetasOcupadas: { x: number; y: number; w: number; h: number }[] = [];
+-
+-    // Priorizar zona activa, zonas enfocadas y zonas de estiba
+-    const gruposParaEtiquetas = [...grupos].sort((a, b) => {
+-      if (a.id === opts.activoId || a.id === opts.enfocadoId) return -1;
+-      if (b.id === opts.activoId || b.id === opts.enfocadoId) return 1;
+-      if (a.type === 'estiba' && b.type !== 'estiba') return -1;
+-      if (a.type !== 'estiba' && b.type === 'estiba') return 1;
+-      return b.cells.length - a.cells.length;
+-    });
++  const { sz, cols, limitesMap } = opts;
++  const ocultas = opts.ocultas ?? new Set<string>();
++  const cajasEtiquetasOcupadas: { x: number; y: number; w: number; h: number }[] = [];
++
++  // Priorizar zona activa, zonas enfocadas y zonas de estiba
++  const gruposParaEtiquetas = [...grupos].sort((a, b) => {
++    if (a.id === opts.activoId || a.id === opts.enfocadoId) return -1;
++    if (b.id === opts.activoId || b.id === opts.enfocadoId) return 1;
++    if (a.type === 'estiba' && b.type !== 'estiba') return -1;
++    if (a.type !== 'estiba' && b.type === 'estiba') return 1;
++    return b.cells.length - a.cells.length;
++  });
+ 
+-    for (const g of gruposParaEtiquetas) {
+-      if (ocultas.has(g.id) || !g.cells.length) continue;
++  for (const g of gruposParaEtiquetas) {
++    if (ocultas.has(g.id) || !g.cells.length) continue;
+ 
+-      const esActivo = g.id === opts.activoId;
+-      const esEnfocado = g.id === opts.enfocadoId;
++    const esActivo = g.id === opts.activoId;
++    const esEnfocado = g.id === opts.enfocadoId;
+ 
+-      const lim = limitesMap?.get(g.id);
+-      let minr: number, maxr: number, minc: number, maxc: number;
+-      if (lim) {
+-        minr = lim.minr;
+-        maxr = lim.maxr;
+-        minc = lim.minc;
+-        maxc = lim.maxc;
+-      } else {
+-        minr = Infinity;
+-        maxr = -Infinity;
+-        minc = Infinity;
+-        maxc = -Infinity;
+-        for (const ci of g.cells) {
+-          const r = Math.floor(ci / cols);
+-          const c = ci % cols;
+-          if (r < minr) minr = r;
+-          if (r > maxr) maxr = r;
+-          if (c < minc) minc = c;
+-          if (c > maxc) maxc = c;
+-        }
++    const lim = limitesMap?.get(g.id);
++    let minr: number, maxr: number, minc: number, maxc: number;
++    if (lim) {
++      minr = lim.minr;
++      maxr = lim.maxr;
++      minc = lim.minc;
++      maxc = lim.maxc;
++    } else {
++      minr = Infinity;
++      maxr = -Infinity;
++      minc = Infinity;
++      maxc = -Infinity;
++      for (const ci of g.cells) {
++        const r = Math.floor(ci / cols);
++        const c = ci % cols;
++        if (r < minr) minr = r;
++        if (r > maxr) maxr = r;
++        if (c < minc) minc = c;
++        if (c > maxc) maxc = c;
+       }
++    }
+ 
+-      const anchoCeldas = maxc - minc + 1;
+-      const largoCeldas = maxr - minr + 1;
+-
+-      // Nivel de Detalle 1: Vista general lejana (sz < 10)
+-      if (sz < 10 && !esActivo && !esEnfocado) {
+-        if (g.cells.length >= 180) {
+-          const sigla =
+-            g.name.includes('Franja Superior')
+-              ? 'SC-Sup'
+-              : g.name.includes('Galpón C') || g.name.includes('Estiba C')
++    const anchoCeldas = maxc - minc + 1;
++    const largoCeldas = maxr - minr + 1;
++
++    // Nivel de Detalle 1: Vista general lejana (sz < 10)
++    if (sz < 10 && !esActivo && !esEnfocado) {
++      if (g.cells.length >= 180) {
++        const sigla =
++          g.name.includes('Franja Superior')
++            ? 'SC-Sup'
++            : g.name.includes('Galpón C') || g.name.includes('Estiba C')
++              ? g.name.includes('Izquierda')
++                ? 'C-O'
++                : g.name.includes('Derecha')
++                  ? 'C-E'
++                  : 'C'
++              : g.name.includes('Galpón B') || g.name.includes('Estiba B')
+                 ? g.name.includes('Izquierda')
+-                  ? 'C-O'
++                  ? 'B-O'
+                   : g.name.includes('Derecha')
+-                    ? 'C-E'
+-                    : 'C'
+-                : g.name.includes('Galpón B') || g.name.includes('Estiba B')
+-                  ? g.name.includes('Izquierda')
+-                    ? 'B-O'
+-                    : g.name.includes('Derecha')
+-                      ? 'B-E'
+-                      : 'B'
+-                  : g.name.includes('Almacén A') || g.name.includes('Almacenamiento A')
+-                    ? 'A'
+-                    : g.name.includes('Almacén D') || g.name.includes('Almacenamiento D')
+-                      ? 'D'
+-                      : g.name.includes('Sector Central') || g.name.includes('SC')
+-                        ? g.name.includes('Estiba')
+-                          ? 'SC-Est'
+-                          : g.name.includes('Maniobra')
+-                            ? 'SC-Man'
+-                            : 'SC'
+-                        : g.name.includes('Oficinas')
+-                          ? 'OF'
+-                          : g.name.includes('C-2A')
+-                            ? 'C-2A'
+-                            : g.name.includes('C-2B')
+-                              ? 'C-2B'
+-                              : g.name.length <= 5
+-                                ? g.name
+-                                : g.name.split(/[\s-]+/).map((w) => w[0]).filter(Boolean).slice(0, 4).join('').toUpperCase();
+-
+-          const lodFontPx = g.name.includes('Franja Superior')
+-            ? Math.max(9, Math.min(13, Math.round(sz * 1.45)))
+-            : Math.max(12, Math.min(22, Math.round(sz * 2.1)));
+-          const cx = ((minc + maxc + 1) / 2) * sz;
+-          const cy = ((minr + maxr + 1) / 2) * sz;
++                    ? 'B-E'
++                    : 'B'
++                : g.name.includes('Almacén A') || g.name.includes('Almacenamiento A')
++                  ? 'A'
++                  : g.name.includes('Almacén D') || g.name.includes('Almacenamiento D')
++                    ? 'D'
++                    : g.name.includes('Sector Central') || g.name.includes('SC')
++                      ? g.name.includes('Estiba')
++                        ? 'SC-Est'
++                        : g.name.includes('Maniobra')
++                          ? 'SC-Man'
++                          : 'SC'
++                      : g.name.includes('Oficinas')
++                        ? 'OF'
++                        : g.name.includes('C-2A')
++                          ? 'C-2A'
++                          : g.name.includes('C-2B')
++                            ? 'C-2B'
++                            : g.name.length <= 5
++                              ? g.name
++                              : g.name.split(/[\s-]+/).map((w) => w[0]).filter(Boolean).slice(0, 4).join('').toUpperCase();
++
++        const lodFontPx = g.name.includes('Franja Superior')
++          ? Math.max(9, Math.min(13, Math.round(sz * 1.45)))
++          : Math.max(12, Math.min(22, Math.round(sz * 2.1)));
++        const cx = ((minc + maxc + 1) / 2) * sz;
++        const cy = ((minr + maxr + 1) / 2) * sz;
+ 
+-          ctx.save();
+-          ctx.font = `800 ${lodFontPx}px Inter,system-ui,sans-serif`;
+-          const lodW = ctx.measureText(sigla).width + 6;
+-          const lodH = lodFontPx + 4;
+-          const bx = cx - lodW / 2;
+-          const by = cy - lodH / 2;
+-          const colisionLod1 = cajasEtiquetasOcupadas.some(
+-            (c) => !(bx + lodW + 2 < c.x || bx > c.x + c.w + 2 || by + lodH + 2 < c.y || by > c.y + c.h + 2),
+-          );
+-          if (!colisionLod1) {
+-            cajasEtiquetasOcupadas.push({ x: bx, y: by, w: lodW, h: lodH });
+-            ctx.fillStyle = g.name.includes('Franja Superior') ? 'rgba(20, 83, 45, 0.72)' : 'rgba(25, 56, 74, 0.44)';
+-            ctx.textAlign = 'center';
+-            ctx.textBaseline = 'middle';
+-            ctx.fillText(sigla, cx, cy);
+-          }
+-          ctx.restore();
++        ctx.save();
++        ctx.font = `800 ${lodFontPx}px Inter,system-ui,sans-serif`;
++        const lodW = ctx.measureText(sigla).width + 6;
++        const lodH = lodFontPx + 4;
++        const bx = cx - lodW / 2;
++        const by = cy - lodH / 2;
++        const colisionLod1 = cajasEtiquetasOcupadas.some(
++          (c) => !(bx + lodW + 2 < c.x || bx > c.x + c.w + 2 || by + lodH + 2 < c.y || by > c.y + c.h + 2),
++        );
++        if (!colisionLod1) {
++          cajasEtiquetasOcupadas.push({ x: bx, y: by, w: lodW, h: lodH });
++          ctx.fillStyle = g.name.includes('Franja Superior') ? 'rgba(20, 83, 45, 0.72)' : 'rgba(25, 56, 74, 0.44)';
++          ctx.textAlign = 'center';
++          ctx.textBaseline = 'middle';
++          ctx.fillText(sigla, cx, cy);
+         }
+-        continue;
++        ctx.restore();
+       }
++      continue;
++    }
+ 
+-      // Nivel de Detalle 2 y 3: Vista intermedia y cercana
+-      let textoEtiqueta = g.name;
+-      if (sz < 20 && !esActivo && !esEnfocado) {
+-        if (g.name.includes('Bahía Izquierda') && (g.name.includes('C') || g.name.includes('Galpón C'))) textoEtiqueta = 'Estiba C-Izq';
+-        else if (g.name.includes('Bahía Derecha') && (g.name.includes('C') || g.name.includes('Galpón C'))) textoEtiqueta = 'Estiba C-Der';
+-        else if (g.name.includes('Bahía Izquierda') && (g.name.includes('B') || g.name.includes('Galpón B'))) textoEtiqueta = 'Estiba B-Izq';
+-        else if (g.name.includes('Bahía Derecha') && (g.name.includes('B') || g.name.includes('Galpón B'))) textoEtiqueta = 'Estiba B-Der';
+-        else if (g.name.includes('Franja Superior')) textoEtiqueta = 'Estiba Sup. SC';
+-        else if (g.name.includes('Pasillo Central Galpón C')) textoEtiqueta = 'Pasillo C (4m)';
+-        else if (g.name.includes('Pasillo Central Galpón B')) textoEtiqueta = 'Pasillo B (4m)';
+-        else if (g.name.includes('Carril Camiones C')) textoEtiqueta = 'Vía Camión C';
+-        else if (g.name.includes('Carril Camiones B')) textoEtiqueta = 'Vía Camión B';
+-        else if (g.name.includes('Franja Maniobra y Giros')) textoEtiqueta = 'Maniobra SC';
+-        else if (g.name.includes('Zona Estiba Principal')) textoEtiqueta = 'Estiba Central SC';
+-        else if (g.name.includes('Patio Circulación Lateral')) textoEtiqueta = 'Circulación SC';
+-        else if (g.name.includes('Patio Maniobra Este')) textoEtiqueta = 'Maniobra Este';
+-        else if (g.name.includes('Zona Almacenamiento D')) textoEtiqueta = 'Almacén D';
+-        else if (g.name.includes('Zona Almacenamiento A')) textoEtiqueta = 'Almacén A';
+-        else if (g.name.includes('Oficinas Administrativas')) textoEtiqueta = 'Oficinas OF';
+-        else if (g.name.includes('Plataforma C-2A')) textoEtiqueta = 'C-2A (Piso 2)';
+-        else if (g.name.includes('Plataforma C-2B')) textoEtiqueta = 'C-2B (Piso 2)';
+-        else if (textoEtiqueta.length > 20) textoEtiqueta = textoEtiqueta.slice(0, 18) + '…';
+-      }
++    // Nivel de Detalle 2 y 3: Vista intermedia y cercana
++    let textoEtiqueta = g.name;
++    if (sz < 20 && !esActivo && !esEnfocado) {
++      if (g.name.includes('Bahía Izquierda') && (g.name.includes('C') || g.name.includes('Galpón C'))) textoEtiqueta = 'Estiba C-Izq';
++      else if (g.name.includes('Bahía Derecha') && (g.name.includes('C') || g.name.includes('Galpón C'))) textoEtiqueta = 'Estiba C-Der';
++      else if (g.name.includes('Bahía Izquierda') && (g.name.includes('B') || g.name.includes('Galpón B'))) textoEtiqueta = 'Estiba B-Izq';
++      else if (g.name.includes('Bahía Derecha') && (g.name.includes('B') || g.name.includes('Galpón B'))) textoEtiqueta = 'Estiba B-Der';
++      else if (g.name.includes('Franja Superior')) textoEtiqueta = 'Estiba Sup. SC';
++      else if (g.name.includes('Pasillo Central Galpón C')) textoEtiqueta = 'Pasillo C (4m)';
++      else if (g.name.includes('Pasillo Central Galpón B')) textoEtiqueta = 'Pasillo B (4m)';
++      else if (g.name.includes('Carril Camiones C')) textoEtiqueta = 'Vía Camión C';
++      else if (g.name.includes('Carril Camiones B')) textoEtiqueta = 'Vía Camión B';
++      else if (g.name.includes('Franja Maniobra y Giros')) textoEtiqueta = 'Maniobra SC';
++      else if (g.name.includes('Zona Estiba Principal')) textoEtiqueta = 'Estiba Central SC';
++      else if (g.name.includes('Patio Circulación Lateral')) textoEtiqueta = 'Circulación SC';
++      else if (g.name.includes('Patio Maniobra Este')) textoEtiqueta = 'Maniobra Este';
++      else if (g.name.includes('Zona Almacenamiento D')) textoEtiqueta = 'Almacén D';
++      else if (g.name.includes('Zona Almacenamiento A')) textoEtiqueta = 'Almacén A';
++      else if (g.name.includes('Oficinas Administrativas')) textoEtiqueta = 'Oficinas OF';
++      else if (g.name.includes('Plataforma C-2A')) textoEtiqueta = 'C-2A (Piso 2)';
++      else if (g.name.includes('Plataforma C-2B')) textoEtiqueta = 'C-2B (Piso 2)';
++      else if (textoEtiqueta.length > 20) textoEtiqueta = textoEtiqueta.slice(0, 18) + '…';
++    }
+ 
+-      const fontSize = Math.max(9, Math.min(13, Math.round(sz * 0.52)));
+-      ctx.font = `700 ${fontSize}px Inter,system-ui,sans-serif`;
+-      const textMetrics = ctx.measureText(textoEtiqueta);
+-      const textW = textMetrics.width;
+-      const boxW = textW + 16;
+-      const boxH = fontSize + 10;
++    const fontSize = Math.max(9, Math.min(13, Math.round(sz * 0.52)));
++    ctx.font = `700 ${fontSize}px Inter,system-ui,sans-serif`;
++    const textMetrics = ctx.measureText(textoEtiqueta);
++    const textW = textMetrics.width;
++    const boxW = textW + 16;
++    const boxH = fontSize + 10;
+ 
+-      // Omitir rótulos en zonas diminutas (como puertas de 1 celda de alto) salvo si están activas/enfocadas
+-      if (!esActivo && !esEnfocado && (anchoCeldas * sz < boxW + 4 || largoCeldas * sz < boxH + 2)) {
+-        continue;
+-      }
++    // Omitir rótulos en zonas diminutas (como puertas de 1 celda de alto) salvo si están activas/enfocadas
++    if (!esActivo && !esEnfocado && (anchoCeldas * sz < boxW + 4 || largoCeldas * sz < boxH + 2)) {
++      continue;
++    }
+ 
+-      // Centrado geométrico inicial
+-      let posX = ((minc + maxc + 1) / 2) * sz - boxW / 2;
+-      let posY = ((minr + maxr + 1) / 2) * sz - boxH / 2;
++    // Centrado geométrico inicial
++    let posX = ((minc + maxc + 1) / 2) * sz - boxW / 2;
++    let posY = ((minr + maxr + 1) / 2) * sz - boxH / 2;
+ 
+-      // Para pasillos o vías verticales alargadas, posicionar en un tercio para mayor visibilidad
+-      if (largoCeldas > anchoCeldas * 2.2) {
+-        posY = (minr + Math.min(18, Math.floor(largoCeldas * 0.35))) * sz;
+-      }
++    // Para pasillos o vías verticales alargadas, posicionar en un tercio para mayor visibilidad
++    if (largoCeldas > anchoCeldas * 2.2) {
++      posY = (minr + Math.min(18, Math.floor(largoCeldas * 0.35))) * sz;
++    }
+ 
+-      // Confinar dentro del rectángulo exterior de la zona cuando la caja cabe
+-      const limMinX = minc * sz + 3;
+-      const limMaxX = (maxc + 1) * sz - boxW - 3;
+-      const limMinY = minr * sz + 3;
+-      const limMaxY = (maxr + 1) * sz - boxH - 3;
+-      if (limMaxX >= limMinX) {
+-        posX = Math.max(limMinX, Math.min(limMaxX, posX));
+-      }
+-      if (limMaxY >= limMinY) {
+-        posY = Math.max(limMinY, Math.min(limMaxY, posY));
+-      }
++    // Confinar dentro del rectángulo exterior de la zona cuando la caja cabe
++    const limMinX = minc * sz + 3;
++    const limMaxX = (maxc + 1) * sz - boxW - 3;
++    const limMinY = minr * sz + 3;
++    const limMaxY = (maxr + 1) * sz - boxH - 3;
++    if (limMaxX >= limMinX) {
++      posX = Math.max(limMinX, Math.min(limMaxX, posX));
++    }
++    if (limMaxY >= limMinY) {
++      posY = Math.max(limMinY, Math.min(limMaxY, posY));
++    }
+ 
+-      // Algoritmo anticolisión estricto
+-      const colisiona = (x: number, y: number, w: number, h: number) => {
+-        return cajasEtiquetasOcupadas.some(
+-          (c) => !(x + w + 4 < c.x || x > c.x + c.w + 4 || y + h + 4 < c.y || y > c.y + c.h + 4),
+-        );
+-      };
++    // Algoritmo anticolisión estricto
++    const colisiona = (x: number, y: number, w: number, h: number) => {
++      return cajasEtiquetasOcupadas.some(
++        (c) => !(x + w + 4 < c.x || x > c.x + c.w + 4 || y + h + 4 < c.y || y > c.y + c.h + 4),
++      );
++    };
+ 
+-      if (colisiona(posX, posY, boxW, boxH)) {
+-        let resuelto = false;
+-        const desplazamientosY = [
+-          posY + boxH + 6,
+-          posY - boxH - 6,
+-          posY + (boxH + 6) * 2,
+-          posY - (boxH + 6) * 2,
+-        ];
+-        for (const testY of desplazamientosY) {
+-          if (testY >= minr * sz + 3 && testY + boxH <= (maxr + 1) * sz - 3) {
+-            if (!colisiona(posX, testY, boxW, boxH)) {
+-              posY = testY;
+-              resuelto = true;
+-              break;
+-            }
++    if (colisiona(posX, posY, boxW, boxH)) {
++      let resuelto = false;
++      const desplazamientosY = [
++        posY + boxH + 6,
++        posY - boxH - 6,
++        posY + (boxH + 6) * 2,
++        posY - (boxH + 6) * 2,
++      ];
++      for (const testY of desplazamientosY) {
++        if (testY >= minr * sz + 3 && testY + boxH <= (maxr + 1) * sz - 3) {
++          if (!colisiona(posX, testY, boxW, boxH)) {
++            posY = testY;
++            resuelto = true;
++            break;
+           }
+         }
+-        if (!resuelto && !esActivo && !esEnfocado) {
+-          // Si no cabe sin colisionar y no es la zona prioritaria, se omite el rótulo
+-          continue;
+-        }
+       }
++      if (!resuelto && !esActivo && !esEnfocado) {
++        // Si no cabe sin colisionar y no es la zona prioritaria, se omite el rótulo
++        continue;
++      }
++    }
+ 
+-      cajasEtiquetasOcupadas.push({ x: posX, y: posY, w: boxW, h: boxH });
++    cajasEtiquetasOcupadas.push({ x: posX, y: posY, w: boxW, h: boxH });
+ 
+-      // Renderizado de la etiqueta
+-      ctx.save();
+-      const colorTipo = TYPES[g.type]?.color || '#2b68eb';
+-      if (esActivo || esEnfocado) {
+-        ctx.shadowColor = 'rgba(37, 99, 235, 0.45)';
+-        ctx.shadowBlur = 8;
+-      }
++    // Renderizado de la etiqueta
++    ctx.save();
++    const colorTipo = TYPES[g.type]?.color || '#2b68eb';
++    if (esActivo || esEnfocado) {
++      ctx.shadowColor = 'rgba(37, 99, 235, 0.45)';
++      ctx.shadowBlur = 8;
++    }
+ 
+-      ctx.fillStyle = esActivo ? '#1d4ed8' : colorTipo;
+-      ctx.beginPath();
+-      ctx.roundRect(posX, posY, boxW, boxH, 5);
+-      ctx.fill();
++    ctx.fillStyle = esActivo ? '#1d4ed8' : colorTipo;
++    ctx.beginPath();
++    ctx.roundRect(posX, posY, boxW, boxH, 5);
++    ctx.fill();
+ 
+-      ctx.strokeStyle = esActivo ? '#ffffff' : 'rgba(255,255,255,0.85)';
+-      ctx.lineWidth = esActivo ? 1.5 : 0.8;
+-      ctx.stroke();
++    ctx.strokeStyle = esActivo ? '#ffffff' : 'rgba(255,255,255,0.85)';
++    ctx.lineWidth = esActivo ? 1.5 : 0.8;
++    ctx.stroke();
+ 
+-      ctx.fillStyle = '#ffffff';
+-      ctx.textBaseline = 'middle';
+-      ctx.textAlign = 'left';
+-      ctx.fillText(textoEtiqueta, posX + 8, posY + boxH / 2);
+-      ctx.restore();
+-    }
++    ctx.fillStyle = '#ffffff';
++    ctx.textBaseline = 'middle';
++    ctx.textAlign = 'left';
++    ctx.fillText(textoEtiqueta, posX + 8, posY + boxH / 2);
++    ctx.restore();
++  }
+ 
+ }
+ 
+@@ -1519,14 +1519,14 @@ function ContenidoInventarioDeposito() {
+       !esHistorico && ingresoEnfocado.cuadrantesDetalle && ingresoEnfocado.cuadrantesDetalle.length > 0
+         ? ingresoEnfocado.cuadrantesDetalle
+         : !esHistorico && ingresoEnfocado.cells && ingresoEnfocado.cells.length > 0
+-        ? ingresoEnfocado.cells.map((cell) => ({
++          ? ingresoEnfocado.cells.map((cell) => ({
+             fila: Math.floor(cell / COLS),
+             columna: cell % COLS,
+             codigo: labels(cell),
+           }))
+-        : ingresoEnfocado.cuadrantesHistoricos && ingresoEnfocado.cuadrantesHistoricos.length > 0
+-        ? ingresoEnfocado.cuadrantesHistoricos
+-        : (ingresoEnfocado.cuadrantesDetalle || []);
++          : ingresoEnfocado.cuadrantesHistoricos && ingresoEnfocado.cuadrantesHistoricos.length > 0
++            ? ingresoEnfocado.cuadrantesHistoricos
++            : (ingresoEnfocado.cuadrantesDetalle || []);
+ 
+     const celdasCoords: { fila: number; columna: number; codigo: string }[] = (fuenteCoords || []).map(
+       (cd: any) => ({
+@@ -1721,18 +1721,17 @@ function ContenidoInventarioDeposito() {
+         !esHistorico && e.cuadrantesDetalle && e.cuadrantesDetalle.length > 0
+           ? e.cuadrantesDetalle.map((cd) => ({ fila: Number(cd.fila), columna: Number(cd.columna) }))
+           : !esHistorico && e.cells && e.cells.length > 0
+-          ? e.cells.map((cell) => ({ fila: Math.floor(cell / COLS), columna: cell % COLS }))
+-          : e.cuadrantesHistoricos && e.cuadrantesHistoricos.length > 0
+-          ? e.cuadrantesHistoricos.map((cd) => ({ fila: Number(cd.fila), columna: Number(cd.columna) }))
+-          : (e.cuadrantesDetalle || []).map((cd) => ({ fila: Number(cd.fila), columna: Number(cd.columna) }));
++            ? e.cells.map((cell) => ({ fila: Math.floor(cell / COLS), columna: cell % COLS }))
++            : e.cuadrantesHistoricos && e.cuadrantesHistoricos.length > 0
++              ? e.cuadrantesHistoricos.map((cd) => ({ fila: Number(cd.fila), columna: Number(cd.columna) }))
++              : (e.cuadrantesDetalle || []).map((cd) => ({ fila: Number(cd.fila), columna: Number(cd.columna) }));
+ 
+       setPistaOp(
+         esHistorico
+-          ? `📍 Consulta histórica (solo lectura): Ingreso ${e.number} · Salida completa (0 ${e.unit}). ${
+-              coordsFuente.length > 0
+-                ? `${coordsFuente.length} cuadrante(s) históricos liberados.`
+-                : 'Sin historial de celdas disponible.'
+-            }`
++          ? `📍 Consulta histórica (solo lectura): Ingreso ${e.number} · Salida completa (0 ${e.unit}). ${coordsFuente.length > 0
++            ? `${coordsFuente.length} cuadrante(s) históricos liberados.`
++            : 'Sin historial de celdas disponible.'
++          }`
+           : `📍 Ubicación GPS: Ingreso ${e.number} · ${coordsFuente.length} cuadrante(s) destacados. Saldo disponible: ${saldoReal} ${e.unit}.`,
+       );
+ 
+@@ -2126,14 +2125,14 @@ function ContenidoInventarioDeposito() {
+         typeof g.anchoGeometricoM === 'number' && g.anchoGeometricoM > 0
+           ? g.anchoGeometricoM
+           : lim
+-          ? (lim.maxc - lim.minc + 1) * 0.5
+-          : 0;
++            ? (lim.maxc - lim.minc + 1) * 0.5
++            : 0;
+       const largoGeom =
+         typeof g.largoGeometricoM === 'number' && g.largoGeometricoM > 0
+           ? g.largoGeometricoM
+           : lim
+-          ? (lim.maxr - lim.minr + 1) * 0.5
+-          : 0;
++            ? (lim.maxr - lim.minr + 1) * 0.5
++            : 0;
+       const supGeom =
+         typeof g.superficieGeometricaM2 === 'number' && g.superficieGeometricaM2 > 0
+           ? g.superficieGeometricaM2
+@@ -2343,7 +2342,7 @@ function ContenidoInventarioDeposito() {
+               }
+             }
+           })
+-          .catch(() => {});
++          .catch(() => { });
+       }
+       setIngresoEnfocadoId(null);
+       setModoHerramientaOp('select');
+@@ -6015,14 +6014,14 @@ function ContenidoInventarioDeposito() {
+               {modoReubicacion
+                 ? `Modo Reubicación: Selecciona nuevos cuadrantes libres de estiba para ${ingresoParaTraslado?.number || 'la mercancía'}.`
+                 : searchParams?.get('modo') === 'asignar' && Boolean(formIngreso.trim() || expedienteSeleccionado)
+-                ? `Modo Asignación: Selecciona cuadrantes libres de estiba para el expediente ${formIngreso || ''}.`
+-                : ingresoEnfocadoId
+-                ? `Localización GPS activa: Visualizando cuadrantes ocupados por el ingreso seleccionado.`
+-                : modoHerramientaOp === 'pan'
+-                ? `Modo Mano / Pan: Arrastra para desplazar el plano del depósito.`
+-                : modoHerramientaOp === 'micro10'
+-                ? `Modo Precisión 10 cm (${tamanoBloque10cm.etiqueta} = ${tamanoBloque10cm.areaM2.toFixed(2)} m²): Clic en zona de estiba válida (selección geométrica experimental).`
+-                : 'Selecciona cuadrantes de una misma zona de estiba para ubicar un ingreso.'}
++                  ? `Modo Asignación: Selecciona cuadrantes libres de estiba para el expediente ${formIngreso || ''}.`
++                  : ingresoEnfocadoId
++                    ? `Localización GPS activa: Visualizando cuadrantes ocupados por el ingreso seleccionado.`
++                    : modoHerramientaOp === 'pan'
++                      ? `Modo Mano / Pan: Arrastra para desplazar el plano del depósito.`
++                      : modoHerramientaOp === 'micro10'
++                        ? `Modo Precisión 10 cm (${tamanoBloque10cm.etiqueta} = ${tamanoBloque10cm.areaM2.toFixed(2)} m²): Clic en zona de estiba válida (selección geométrica experimental).`
++                        : 'Selecciona cuadrantes de una misma zona de estiba para ubicar un ingreso.'}
+             </small>
+           </div>
+ 
+@@ -6051,8 +6050,8 @@ function ContenidoInventarioDeposito() {
+                 aria-label="Modo Selección de cuadrantes"
+                 title="Modo Selección de cuadrantes (Clic o arrastre para marcar estiba)"
+                 className={`px-2.5 py-1 text-xs font-semibold rounded transition-colors flex items-center gap-1 ${modoHerramientaOp === 'select'
+-                    ? 'bg-blue-600 text-white shadow-sm'
+-                    : 'text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
++                  ? 'bg-blue-600 text-white shadow-sm'
++                  : 'text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                   }`}
+                 onClick={() => setModoHerramientaOp('select')}
+               >
+@@ -6065,8 +6064,8 @@ function ContenidoInventarioDeposito() {
+                 aria-label="Modo Mano / Panorámica"
+                 title="Modo Mano / Panorámica (Arrastra el plano en cualquier dirección)"
+                 className={`px-2.5 py-1 text-xs font-semibold rounded transition-colors flex items-center gap-1 ${modoHerramientaOp === 'pan'
+-                    ? 'bg-blue-600 text-white shadow-sm'
+-                    : 'text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
++                  ? 'bg-blue-600 text-white shadow-sm'
++                  : 'text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                   }`}
+                 onClick={() => setModoHerramientaOp('pan')}
+               >
+@@ -6080,8 +6079,8 @@ function ContenidoInventarioDeposito() {
+                 aria-label="Marcado de precisión 10 cm (1x1 a 5x5)"
+                 title="Marcado submétrico configurable de 1×1 a 5×5 microceldas de 10 cm"
+                 className={`px-2 py-1 text-xs font-semibold rounded transition-colors flex items-center gap-1 whitespace-nowrap ${modoHerramientaOp === 'micro10'
+-                    ? 'bg-indigo-600 text-white shadow-sm'
+-                    : 'text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
++                  ? 'bg-indigo-600 text-white shadow-sm'
++                  : 'text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                   }`}
+                 onClick={() => {
+                   if (modoMapaOp === 'mediciones') setModoMapaOp('ocupacion');
+@@ -6104,11 +6103,10 @@ function ContenidoInventarioDeposito() {
+                 id="btnModoMapaOcupacion"
+                 data-testid="btnModoMapaOcupacion"
+                 title="Modo Ocupación: mercancía activa y registro"
+-                className={`px-2 py-1 text-xs font-semibold rounded transition-colors ${
+-                  modoMapaOp === 'ocupacion'
+-                    ? 'bg-amber-600 text-white shadow-sm'
+-                    : 'text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+-                }`}
++                className={`px-2 py-1 text-xs font-semibold rounded transition-colors ${modoMapaOp === 'ocupacion'
++                  ? 'bg-amber-600 text-white shadow-sm'
++                  : 'text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
++                  }`}
+                 onClick={() => {
+                   setModoMapaOp('ocupacion');
+                   setPistaOp('Modo Ocupación activo: visualizando mercancías físicas e ingresos.');
+@@ -6121,11 +6119,10 @@ function ContenidoInventarioDeposito() {
+                 id="btnModoMapaDisponibilidad"
+                 data-testid="btnModoMapaDisponibilidad"
+                 title="Modo Disponibilidad: zonas aptas y mayores espacios libres"
+-                className={`px-2 py-1 text-xs font-semibold rounded transition-colors ${
+-                  modoMapaOp === 'disponibilidad'
+-                    ? 'bg-emerald-600 text-white shadow-sm'
+-                    : 'text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+-                }`}
++                className={`px-2 py-1 text-xs font-semibold rounded transition-colors ${modoMapaOp === 'disponibilidad'
++                  ? 'bg-emerald-600 text-white shadow-sm'
++                  : 'text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
++                  }`}
+                 onClick={() => {
+                   setModoMapaOp('disponibilidad');
+                   setPistaOp(
+@@ -6140,11 +6137,10 @@ function ContenidoInventarioDeposito() {
+                 id="btnModoMapaMediciones"
+                 data-testid="btnModoMapaMediciones"
+                 title="Modo Mediciones: arrastra sobre el plano para medir metros y superficie sin modificar datos"
+-                className={`px-2 py-1 text-xs font-semibold rounded transition-colors ${
+-                  modoMapaOp === 'mediciones'
+-                    ? 'bg-sky-600 text-white shadow-sm'
+-                    : 'text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+-                }`}
++                className={`px-2 py-1 text-xs font-semibold rounded transition-colors ${modoMapaOp === 'mediciones'
++                  ? 'bg-sky-600 text-white shadow-sm'
++                  : 'text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
++                  }`}
+                 onClick={() => {
+                   setModoMapaOp('mediciones');
+                   setModoHerramientaOp('select');
+@@ -6390,7 +6386,7 @@ function ContenidoInventarioDeposito() {
+                         setNivelDestinoTraslado(nuevoNivel);
+                         setNivelActivo(nuevoNivel);
+                         console.log('M03_DEBUG: RESETTING celdasSeleccionadasOp due to almacenActivoId change', almacenActivoId);
+-      setCeldasSeleccionadasOp(new Set());
++                        setCeldasSeleccionadasOp(new Set());
+                         setZonaSeleccionadaId(null);
+                       }}
+                     >
+@@ -6450,11 +6446,10 @@ function ContenidoInventarioDeposito() {
+                           data-testid={`btn-micro10-${tam.id}`}
+                           title={`${tam.anchoCm}×${tam.largoCm} cm (${tam.areaM2.toFixed(2)} m²)`}
+                           onClick={() => setTamanoBloque10cm(tam)}
+-                          className={`px-2 py-0.5 rounded font-semibold transition-colors border ${
+-                            activo
+-                              ? 'bg-indigo-600 text-white border-indigo-700'
+-                              : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-600 hover:bg-indigo-50'
+-                          }`}
++                          className={`px-2 py-0.5 rounded font-semibold transition-colors border ${activo
++                            ? 'bg-indigo-600 text-white border-indigo-700'
++                            : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-600 hover:bg-indigo-50'
++                            }`}
+                         >
+                           {tam.etiqueta}
+                         </button>
+@@ -6512,7 +6507,7 @@ function ContenidoInventarioDeposito() {
+                 </button>
+               )}
+ 
+-      <div
++              <div
+                 className="v4-scroll"
+                 id="v4MapScroll"
+                 ref={scrollMapRef}
+@@ -6576,11 +6571,10 @@ function ContenidoInventarioDeposito() {
+                       >
+                         {/* Badge con N° de Ingreso, Zona y Estado */}
+                         <div
+-                          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-white text-[11px] font-bold shadow-2xl border-2 backdrop-blur-sm whitespace-nowrap mb-1 transition-all duration-200 ${
+-                            datosBalizaGps.esHistorico
+-                              ? 'bg-slate-900/95 border-emerald-400'
+-                              : 'bg-marino-900/95 dark:bg-marino-800/95 border-blue-400'
+-                          }`}
++                          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-white text-[11px] font-bold shadow-2xl border-2 backdrop-blur-sm whitespace-nowrap mb-1 transition-all duration-200 ${datosBalizaGps.esHistorico
++                            ? 'bg-slate-900/95 border-emerald-400'
++                            : 'bg-marino-900/95 dark:bg-marino-800/95 border-blue-400'
++                            }`}
+                         >
+                           <span className="flex h-2 w-2 relative">
+                             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"></span>
+@@ -6883,11 +6877,10 @@ function ContenidoInventarioDeposito() {
+                         <div className="flex items-center justify-between">
+                           <strong className="text-sm text-slate-900 dark:text-white">{z.nombre}</strong>
+                           <span
+-                            className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+-                              z.habilitadaParaEstiba
+-                                ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
+-                                : 'bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-300'
+-                            }`}
++                            className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${z.habilitadaParaEstiba
++                              ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
++                              : 'bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-300'
++                              }`}
+                           >
+                             {z.habilitadaParaEstiba ? 'Estiba Habilitada' : z.tipo}
+                           </span>
+@@ -7228,7 +7221,7 @@ function ContenidoInventarioDeposito() {
+                       setNivelDestinoTraslado(nuevoNivel);
+                       setNivelActivo(nuevoNivel);
+                       console.log('M03_DEBUG: RESETTING celdasSeleccionadasOp due to almacenActivoId change', almacenActivoId);
+-      setCeldasSeleccionadasOp(new Set());
++                      setCeldasSeleccionadasOp(new Set());
+                       setZonaSeleccionadaId(null);
+                     }}
+                   >
+@@ -7299,8 +7292,8 @@ function ContenidoInventarioDeposito() {
+                 const celdasCard = !sinSaldoCard && inf.cuadrantesDetalle && inf.cuadrantesDetalle.length > 0
+                   ? inf.cuadrantesDetalle
+                   : !sinSaldoCard && inf.cells.length > 0
+-                  ? inf.cells.map((c) => ({ fila: Math.floor(c / COLS), columna: c % COLS, codigo: labels(c) }))
+-                  : (inf.cuadrantesHistoricos || []);
++                    ? inf.cells.map((c) => ({ fila: Math.floor(c / COLS), columna: c % COLS, codigo: labels(c) }))
++                    : (inf.cuadrantesHistoricos || []);
+                 return (
+                   <div className="v4-context-card" style={{ padding: '6px 2px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start', borderBottom: '1px solid #e2e8f0', paddingBottom: '10px' }}>
+@@ -8011,8 +8004,8 @@ function ContenidoInventarioDeposito() {
+                             !sinSaldoFila && e.cuadrantesDetalle && e.cuadrantesDetalle.length > 0
+                               ? e.cuadrantesDetalle
+                               : !sinSaldoFila && e.cells.length > 0
+-                              ? e.cells.map((ci) => ({ fila: Math.floor(ci / COLS), columna: ci % COLS, codigo: labels(ci) }))
+-                              : (e.cuadrantesHistoricos || []);
++                                ? e.cells.map((ci) => ({ fila: Math.floor(ci / COLS), columna: ci % COLS, codigo: labels(ci) }))
++                                : (e.cuadrantesHistoricos || []);
+                           const textoCeldas = listaCeldasFila
+                             .map(
+                               (cd: any) =>
+@@ -8077,8 +8070,8 @@ function ContenidoInventarioDeposito() {
+                                   !tieneCeldasLoc
+                                     ? 'Sin coordenadas registradas'
+                                     : sinSaldoFila
+-                                    ? 'Consultar última ubicación histórica'
+-                                    : 'Ubicar en plano'
++                                      ? 'Consultar última ubicación histórica'
++                                      : 'Ubicar en plano'
+                                 }
+                                 aria-label={
+                                   sinSaldoFila
+@@ -8089,8 +8082,8 @@ function ContenidoInventarioDeposito() {
+                                   !tieneCeldasLoc
+                                     ? 'Sin coordenadas registradas para ubicar'
+                                     : sinSaldoFila
+-                                    ? 'Consultar última ubicación histórica en el plano'
+-                                    : 'Ver en plano interactivo'
++                                      ? 'Consultar última ubicación histórica en el plano'
++                                      : 'Ver en plano interactivo'
+                                 }
+                               >
+                                 <MapPin className="w-4 h-4" aria-hidden="true" />
+@@ -8169,11 +8162,9 @@ function ContenidoInventarioDeposito() {
+       <div
+         aria-label="Diseñador CAD por cuadrantes V2"
+         aria-labelledby="tabCAD"
+-        className={`main-shell work-pane ${tabActiva === 'cad' ? 'active' : ''} ${
+-          panelIzquierdoColapsado ? 'panel-izq-colapsado' : ''
+-        } ${panelDerechoColapsado ? 'panel-der-colapsado' : ''} ${
+-          modoEnfoqueCad ? 'modo-enfoque' : ''
+-        }`}
++        className={`main-shell work-pane ${tabActiva === 'cad' ? 'active' : ''} ${panelIzquierdoColapsado ? 'panel-izq-colapsado' : ''
++          } ${panelDerechoColapsado ? 'panel-der-colapsado' : ''} ${modoEnfoqueCad ? 'modo-enfoque' : ''
++          }`}
+         id="cadView"
+         role="tabpanel"
+       >
+@@ -9633,8 +9624,8 @@ function ContenidoInventarioDeposito() {
+                     id="groupCellCount"
+                     readOnly
+                     value={`${modoModalGrupo === 'create' || celdasSeleccionadasCad.size > 0
+-                        ? celdasSeleccionadasCad.size
+-                        : gruposNivelActual.find((x) => x.id === grupoActivoId)?.cells.length || 0
++                      ? celdasSeleccionadasCad.size
++                      : gruposNivelActual.find((x) => x.id === grupoActivoId)?.cells.length || 0
+                       } cuadrantes`}
+                   />
+                 </div>
+@@ -10421,12 +10412,12 @@ function ContenidoInventarioDeposito() {
+           !esCompletoHist && historialIngresoModal.cuadrantesDetalle && historialIngresoModal.cuadrantesDetalle.length > 0
+             ? historialIngresoModal.cuadrantesDetalle
+             : !esCompletoHist && historialIngresoModal.cells.length > 0
+-            ? historialIngresoModal.cells.map((ci) => ({
++              ? historialIngresoModal.cells.map((ci) => ({
+                 fila: Math.floor(ci / COLS),
+                 columna: ci % COLS,
+                 codigo: labels(ci),
+               }))
+-            : (historialIngresoModal.cuadrantesHistoricos || []);
++              : (historialIngresoModal.cuadrantesHistoricos || []);
+         const listaSalidas = Array.isArray(historialExpedienteDetalle?.historialSalidas)
+           ? historialExpedienteDetalle.historialSalidas
+           : [];
+@@ -10480,8 +10471,8 @@ function ContenidoInventarioDeposito() {
+                       {esCompletoHist
+                         ? 'Salida Completa'
+                         : historialIngresoModal.estadoLogistico === 'salida_parcial'
+-                        ? 'Salida Parcial'
+-                        : 'En Depósito'}
++                          ? 'Salida Parcial'
++                          : 'En Depósito'}
+                     </div>
+                   </div>
+                   <div>
+@@ -12505,248 +12496,5 @@ function ContenidoInventarioDeposito() {
+           background: #edf4ff;
+           color: #2460d3;
+         }
+-        .dark .warehouse-shapes input:checked + span {
+-          background: #1e3a8a;
+-          color: #bfdbfe;
+-        }
+-        .warehouse-preview-block {
+-          border: 1px solid #e0eaf6;
+-          border-radius: 12px;
+-          background: #f7faff;
+-          padding: 14px;
+-          display: grid;
+-          grid-template-columns: 1fr minmax(190px, 280px);
+-          gap: 13px;
+-          align-items: center;
+-        }
+-        .dark .warehouse-preview-block {
+-          background: #0f172a;
+-          border-color: #334155;
+-        }
+-        #warehousePreview {
+-          width: 100%;
+-          height: auto;
+-          border: 1px solid #dce6f6;
+-          border-radius: 10px;
+-          background: white;
+-        }
+-        .dark #warehousePreview {
+-          border-color: #334155;
+-        }
+-        .warehouse-validation {
+-          padding: 10px 12px;
+-          background: #fff1f1;
+-          border: 1px solid #f6bfc6;
+-          color: #ab3444;
+-          font-size: 12px;
+-          border-radius: 10px;
+-        }
+-        .v5-floor-manager {
+-          width: min(575px, 100%);
+-        }
+-        .v5-floor-note {
+-          background: #f3f7ff;
+-          border: 1px solid #dfeaff;
+-          border-radius: 9px;
+-          padding: 11px;
+-          color: #567291;
+-          font-size: 12px;
+-          line-height: 1.6;
+-        }
+-        .dark .v5-floor-note {
+-          background: #1e293b;
+-          border-color: #334155;
+-          color: #93c5fd;
+-        }
+-        #v5FloorError {
+-          background: #fff1f1;
+-          border: 1px solid #f4c4ca;
+-          color: #aa3448;
+-          padding: 9px;
+-          border-radius: 9px;
+-          font-size: 11px;
+-        }
+-
+-        /* TOASTS PORTAL (Z-INDEX SUPERIOR + ACCESIBILIDAD) */
+-        .toast-container {
+-          position: fixed;
+-          bottom: 20px;
+-          right: 20px;
+-          z-index: 9999;
+-          display: flex;
+-          flex-direction: column;
+-          gap: 9px;
+-          width: min(410px, calc(100vw - 24px));
+-          pointer-events: none;
+-        }
+-        .toast {
+-          color: #f8fafc;
+-          background: #1e293b;
+-          border: 1px solid rgba(148, 163, 184, 0.35);
+-          border-radius: 12px;
+-          padding: 12px 14px;
+-          width: 100%;
+-          box-shadow: 0 16px 42px rgba(15, 23, 42, 0.38);
+-          font-size: 13px;
+-          font-weight: 500;
+-          line-height: 1.4;
+-          display: flex;
+-          gap: 10px;
+-          align-items: flex-start;
+-          pointer-events: auto;
+-        }
+-        .toast.error {
+-          background: #881337;
+-          border-color: rgba(251, 113, 133, 0.55);
+-        }
+-        .toast.success {
+-          background: #064e3b;
+-          border-color: rgba(52, 211, 153, 0.55);
+-        }
+-        .toast-close-btn {
+-          border: none;
+-          background: transparent;
+-          color: rgba(255, 255, 255, 0.78);
+-          cursor: pointer;
+-          padding: 3px;
+-          border-radius: 6px;
+-          display: inline-flex;
+-          align-items: center;
+-          justify-content: center;
+-          flex-shrink: 0;
+-        }
+-        .toast-close-btn:hover {
+-          background: rgba(255, 255, 255, 0.14);
+-          color: #ffffff;
+-        }
+-
+-        @media (max-width: 1380px) {
+-          .main-shell {
+-            grid-template-columns: 218px minmax(360px, 1fr) 272px;
+-            gap: 11px;
+-            padding: 12px;
+-          }
+-          .summary-strip {
+-            gap: 7px;
+-          }
+-        }
+-        @media (max-width: 1080px) {
+-          .main-shell {
+-            grid-template-columns: 220px minmax(0, 1fr);
+-          }
+-          .inspector {
+-            grid-column: 1 / -1;
+-            display: grid;
+-            grid-template-columns: repeat(2, minmax(0, 1fr));
+-          }
+-          .v4-work-layout {
+-            grid-template-columns: minmax(0, 1fr);
+-          }
+-        }
+-        @media (max-width: 700px) {
+-          .warehouse-shapes {
+-            grid-template-columns: repeat(2, 1fr);
+-          }
+-          .warehouse-form-grid,
+-          .warehouse-preview-block {
+-            grid-template-columns: 1fr;
+-          }
+-          .v4-fields {
+-            grid-template-columns: 1fr;
+-          }
+-          .v4-scroll,
+-          .viewport-scroll {
+-            min-height: 360px;
+-            height: 60vh;
+-            padding: 8px;
+-          }
+-          .stage {
+-            padding: 24px 18px;
+-          }
+-          .cad-minimap {
+-            width: 108px;
+-            bottom: 10px;
+-            right: 10px;
+-            padding: 6px;
+-          }
+-          .cad-minimap-svg {
+-            height: 98px;
+-          }
+-          .workflow-tab {
+-            font-size: 11px;
+-            padding: 11px 8px;
+-          }
+-          .main-shell {
+-            display: flex;
+-            flex-direction: column;
+-            padding: 9px;
+-          }
+-        }
+-        @media (prefers-reduced-motion: reduce) {
+-          .main-shell,
+-          .v4-work-layout,
+-          .floating-panel-toggle,
+-          .animacion-respiracion-mercancia,
+-          .animate-ping,
+-          .animate-pulse {
+-            animation: none !important;
+-            transition: none !important;
+-          }
+-        }
+-      `}</style>
+-
+-      {/* PANEL DE DIAGNÓSTICO EXPERIMENTAL V11 (HAL-076) */}
+-      {panelDiagnosticoVisible && (
+-        <PanelDiagnosticoV11
+-          telemetria={telemetriaV11}
+-          onToggleBatching={(activo) => {
+-            if (motorV11Ref.current) {
+-              motorV11Ref.current.enableBatching = activo;
+-              motorV11Ref.current.scheduler.invalidate('all');
+-              ultimoTelemetryTsRef.current = 0;
+-              renderLienzoOperativo();
+-            }
+-          }}
+-          onToggleDirtyRendering={(activo) => {
+-            if (motorV11Ref.current) {
+-              motorV11Ref.current.enableDirtyRendering = activo;
+-              ultimoTelemetryTsRef.current = 0;
+-              renderLienzoOperativo();
+-            }
+-          }}
+-          onToggleTiling={(activo) => {
+-            if (motorV11Ref.current) {
+-              motorV11Ref.current.enableTiling = activo;
+-              motorV11Ref.current.scheduler.invalidate('all');
+-              ultimoTelemetryTsRef.current = 0;
+-              renderLienzoOperativo();
+-            }
+-          }}
+-          onToggleCulling={(activo) => {
+-            if (motorV11Ref.current) {
+-              motorV11Ref.current.enableCulling = activo;
+-              motorV11Ref.current.scheduler.invalidate('all');
+-              ultimoTelemetryTsRef.current = 0;
+-              renderLienzoOperativo();
+-            }
+-          }}
+-        />
+-      )}
+-    </div>
+-  );
+-}
+-
+-export default function PaginaInventarioDeposito() {
+-  return (
+-    <Suspense
+-      fallback={
+-        <div className="flex flex-col items-center justify-center min-h-[65vh] gap-3">
+-          <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
+-          <p className="text-sm font-semibold text-slate-600">Cargando Depósito e Inventario...</p>
+-        </div>
+-      }
+-    >
+-      <ContenidoInventarioDeposito />
+-    </Suspense>
+-  );
+-}
++        .dark .warehouse-
++... [truncated for diff preview]
+\ No newline at end of file
+diff --git a/matriz-trazabilidad.md b/matriz-trazabilidad.md
+index 78e31ba..ebbe293 100644
+--- a/matriz-trazabilidad.md
++++ b/matriz-trazabilidad.md
+@@ -1,8 +1,8 @@
+ # Matriz de Trazabilidad Integral
+ 
+ **Proyecto:** Sistema de Gestión Operativa — Los Andes de América
+-**Versión:** 2.12 (`HAL-077` Zoom CAD Anclado Subpíxel + Marcado `10 cm` + Centro Multi-IA Universal `33` Proveedores, `HAL-076` Canvas CAD V11, `HAL-075`, `HAL-074`, `HAL-073`, V09 `HAL-072`, V08 `HAL-070`, Correcciones Post UI/UX V07 `HAL-069`, UI/UX V07 `HAL-068`, Paridad Mapas M03 `HAL-067` y Gobierno Permanente)
+-**Última actualización:** 20 de noviembre de 2026
++**Versión:** 2.1 (HAL-075 Auditoría Integral de Precisión Submétrica y Benchmark Gráfico, HAL-074 Benchmark Motores Gráficos 2D, HAL-073 Asistente Flotante Global + Conversación Natural + Enrutamiento IA Real, V09 `HAL-072`, V08 `HAL-070`, Correcciones Post UI/UX V07 `HAL-069`, UI/UX V07 `HAL-068`, Paridad Mapas M03 `HAL-067` y Gobierno Permanente)
++**Última actualización:** 19 de noviembre de 2026
+ 
+ | Requisito / Caso de Uso | Módulo / Migración | Entidades / Modelos | Endpoint API | Pantalla Web / Interfaz | Regla de Negocio / Permiso | Evidencia Auditada | Notificación | Prueba / Verificación | Estado |
+ |---|---|---|---|---|---|---|---|---|---|
+@@ -92,6 +92,4 @@
+ | Benchmark Motores Gráficos 2D (1M Celdas, 10×10 cm), Run-Length Horizontal Batching y LOD Adaptativo en M03 (`HAL-074`, V10) | V10 (`HAL-074`), M03 Frontend (`inventario-deposito/page.tsx`), Backend (`inteligencia-espacial.service.ts`) | `WarehouseDataset` con `Uint8Array` (1 MB RAM / piso) + PostgreSQL 17 inalterada | Endpoints M03 y utilidades `convertirCuadrante50a10` / `convertirCuadrante10a50` | `/inventario-deposito` (`#v4MapCanvas`, renderizado base offscreen, capas operativa y CAD con run-length batching y LOD de malla) | Canvas 2D nativo ratificado como ganador (9.225/10) frente a PixiJS v8 (cuello de botella GPU por vertex upload dinámico) y Konva.js; agrupación horizontal por tramos contiguos de ocupación (#efb151, grupos y vacíos) reduciendo >85% llamadas fillRect; cuadrícula con paso adaptativo según zoom (10 cm / 50 cm / 1 m / 5 m) sin alterar datos ni reglas de estiba RN-01..RN-10 | `seguridad.eventos_auditoria` intacta | Outbox transaccional intacto | `ejecutar_benchmark_playwright.py` (**15/15 checks** + 60 corridas estadísticas, 60.2 FPS p95, 0.20 ms latencia zoom), `tests_playwright_correcciones_post_v07.py` (**24/24**), `tests_playwright_v09_inteligencia_espacial_multi_ia.py` (**20/20**) | Validado |
+ | Auditoría Integral Precisión Submétrica 10 cm & Benchmark Gráfico (`HAL-075`) | V10 (`HAL-075`), M03 Frontend, Backend NestJS, Benchmark 1M | `WarehouseDataset`, `operacion.asignaciones_cuadrantes_inventario`, `operacion.almacenes`, `operacion.versiones_planos` | Endpoints M03 `/almacenes/:id/cuadrantes`, utilidades de conversión espacial | `/inventario-deposito` (`#v4MapCanvas`), benchmark experimental (`benchmarks/renderizadores-1m/`) | Auditoría formal del commit `8c1f910`; comprobada reducción real de 95.6% en `fillRect` (~738 llamadas/frame en `ALM-LOA-COMPLEJO`) y fluidez de 59.9 FPS p50 (16.7 ms frame time). Dictamen transparente del Caso Obligatorio 10 cm: M03 en producción NO soporta ocupar 1 microcelda independiente (0.01 m²) manteniendo 24 libres; opera a 0.50 m (0.25 m²). Opción A (Canvas 2D optimizado) ratificada como arquitectura definitiva. Elaborados los 6 informes técnicos normativos y plan de 4 fases sin regresión (PostgreSQL sub_cuadrante_index, NestJS API, UI Zoom Semántico y Playwright E2E). | `seguridad.eventos_auditoria` intacta | Outbox transaccional intacto | `tests_playwright_hal075_precision_10cm.py` (auditoría en Chromium real exit code 0), 60 corridas en `resultados_benchmark_hal075.json`, `tests_playwright_correcciones_post_v07.py` (**24/24**), `tests_playwright_v09_inteligencia_espacial_multi_ia.py` (**20/20**) | Validado con limitaciones |
+ | Motor Canvas CAD V11 de Alto Rendimiento, Spatial Tiling, Uint8Array 1M y Feature Flag M03 (`HAL-076`) | V11 (`HAL-076`), M03 Frontend (`canvas-v11`), Benchmark 1M | `Uint8Array` búfer continuo de 1M microceldas (0.95 MB), Spatial Tiling 64×64 con LRU, esquema DDL propuesto con bitmask de 25 bits | Endpoints M03 existentes intactos (modelo no destructivo sin mutar BD) | `/inventario-deposito` (`#btnToggleV11Engine`, `#btnToggleV11Hud`, `[data-testid="hud-diagnostico-v11"]`), benchmark `canvas2d_v11` | Arquitectura Canvas CAD V11 modular con geometría métrica afín en cm (`MotorGeometria10cm`), Render Scheduler desacoplado coordinado por rAF (0% CPU idle), batching horizontal lineal O(N) en `Uint8Array`, LOD adaptativo con histéresis $\pm 0.05$, verificación formal del Caso Obligatorio (1 microcelda de 10 cm ocupada, 24 libres en cuadrante padre de 50 cm), HUD flotante interactivo de telemetría y alternancia en caliente con V10 sin recarga; evaluación de Web Workers / OffscreenCanvas desaconseja Worker por latencia y desincronización DOM; propuesta de persistencia con máscara de 25 bits en PostgreSQL (`mascara_subceldas integer`) | `seguridad.eventos_auditoria` intacta | Outbox transaccional intacto | `tests_playwright_hal076_canvas_v11.py` (3/3 pasos aprobados: Geometría, Benchmark 1M y HUD M03 en 40.23s), `tests_playwright_correcciones_post_v07.py` (**24/24**), `tests_playwright_v09_inteligencia_espacial_multi_ia.py` (**20/20**) = **47/47 pruebas APROBADAS** | Validado con limitaciones |
+-| Optimización Zoom CAD Anclado Subpíxel (`ControladorCamaraCadV11`), Marcado Submétrico `10 cm` (`1×1..5×5`) y Preservación Visual V10/V11 (`HAL-077`, Bloque A) | V11 (`HAL-077`), M03 (`controlador-camara-cad-v11.ts`, `marcador-submetrico-10cm.ts`, `page.tsx`), Benchmark `:5174` | `MarcadorSubmetrico10cm` experimental local por almacén/piso (`clavePisoMarcado10`); persistencia oficial PostgreSQL conservada en cuadrante `0,50 m` | Endpoints M03 existentes intactos | `/inventario-deposito` (`#v4MapCanvas`, `#floorCanvas`, `#btnToggleV11Engine`), `benchmarks/renderizadores-1m` (`:5174`) | Error de anclaje `<= 1.0 px` CSS (`0.0000–0.0004 px` real en DPR `1.0/1.25/1.5/2.0`) vía `translate(subX, subY)` en `[-0.5, +0.5] px`; validación atómica de bloques `1×1..5×5` contra bordes/paredes/pasillos/puertas/ocupación/zona e independencia de pisos; igualdad pixel-a-pixel V10 vs V11 (`26822/96/127` px en `563×662`) y preservación `#efb151` / `#2563eb` (`M03.consultar`, `M03.escribir`) | `seguridad.eventos_auditoria` intacta | Outbox transaccional intacto | `tests_playwright_hal077_canvas_zoom_marcado.py` (`Exit 0`: `29/29` zoom + 10 cm + V10/V11 + `59.9 FPS` hasta `1M`), `hal075` (`Exit 0`), `hal076` (**3/3**), `post_v07` (**24/24**), `v09` (**20/20**) | Validado con limitaciones |
+-| Centro Multi-IA Universal (`AIProviderRegistry` 33 Proveedores, NVIDIA NIM, `CatalogoModelosIA`, Anti-SSRF, Circuit Breaker y Failover Estricto) (`HAL-077`, Bloque B) | Configuración Multi-IA (`IntegracionesIaService`, `AIProviderRegistry`, `CatalogoModelosIA`, `OrquestadorProveedoresIaService`, `SeguridadEndpointIaUtil`), Propuesta SQL 17 | Bóveda cifrada AES-256-GCM retrocompatible (`configuracionesUniversales` en `'openai'`) preservando `"gemini 1"` (`AQ.…••••••••0rQg`) + propuesta sin ejecutar `20261120_17_propuesta_proveedores_universales_hal077.sql` | `GET /configuracion/integraciones-ia/proveedores`, `GET .../modelos`, `POST .../validar-previa`, `POST/PATCH/DELETE .../credenciales`, `POST .../credenciales/:id/modelos-personalizados`, `POST /asistente-logistico/consultar` | `/configuracion/integraciones-ia` (`input-buscar-proveedor-ia`, chips rápidos, campos dinámicos Azure/Cloudflare/Local, pestaña Modelos manual `form-registrar-modelo-manual`, tablero 16 métricas intacto) | Detección local NVIDIA/Anthropic sin sobrescritura silenciosa; Anti-SSRF síncrono+DNS fail-closed + sanitización de cabeceras + redacción de secretos; validación de `deployment` antes de red sin eludir SSRF; caché de modelos `5 min` + 12 capacidades; Circuit Breaker (`3` fallos / `30 s`) y política estricta `permitirFailoverHaciaOtrosProveedores`; RBAC exclusivo Administración (`HTTP 403` Operadores/Gerencia) y Asistente solo lectura | `seguridad.eventos_auditoria` con `[REDACTADO]` y 0 claves expuestas | Alertas Outbox sin fuga de secretos | `tests_playwright_hal077_centro_multiai.py` (`10/10`, `Exit 0`: `B-CAT`..`B-RBAC`), `hal073` (**45/45**), `v09` (**20/20**) + `psql` `"gemini 1"` intacta | Validado con limitaciones |
+ | **Indicadores KPI Superiores en M06 (`Total Expedientes`, `Archivados en Físico`, `Pendientes`, `Traspasos`)** | **M06 (Retirado en `2af7124` / HAL-043)** | **Eliminado (`KpisDocumentales` retirado de `archivo-documental/page.tsx`)** | **N/A (Retirado)** | **`/archivo-documental` (Sin tarjetas KPI superiores)** | **DECISIÓN FUNCIONAL IRREVERSIBLE: M06 NO debe contener indicadores KPI ni tarjetas estadísticas superiores. Prohibido restaurar.** | **N/A** | **N/A** | **`tests_playwright_verificacion_final.py` (`M06-01`), `tests_playwright_m06_v05_cor.py`, `tests_playwright_reconstruccion_maestra.py` (aserción `count() == 0`)** | **Descartado o retirado (Definitivo)** |
+diff --git a/registro-hallazgos.md b/registro-hallazgos.md
+index 99a25eb..507659d 100644
+--- a/registro-hallazgos.md
++++ b/registro-hallazgos.md
+@@ -1,7 +1,7 @@
+ # Registro de Hallazgos y Decisiones
+ 
+ **Proyecto:** Sistema de Gestión Operativa — Los Andes de América
+-**Última actualización:** 20 de noviembre de 2026
++**Última actualización:** 18 de noviembre de 2026
+ **Nota de trazabilidad histórica:** Los identificadores `HAL-018`, `HAL-019`, `HAL-023`, `HAL-024` y `HAL-037` fueron detallados en `HANDOFF.md` y `estado-implementacion.md` durante los incrementos de octubre de 2026; el identificador `HAL-048` quedó como salto de numeración previo a `HAL-049`. Todos los hallazgos se preservan íntegramente.
+ 
+ | ID | Módulo | Evidencia / Hallazgo | Impacto | Propuesta / Decisión | Estado |
+@@ -77,4 +77,3 @@
+ | HAL-074 | Transversal CAD / Rendimiento Gráfico — Benchmark Motores 2D (1M Celdas, 10×10 cm), Run-Length Horizontal Batching y LOD Adaptativo en M03 (2026-11-19) | Evaluación comparativa experimental en Chromium/Playwright de Canvas 2D nativo, Konva.js v9.3 y PixiJS v8.23 sobre 1,000,000 de celdas lógicas (10 × 10 cm, 100 × 100 m, 3 pisos, densidades 1k a 100k ocupaciones). PixiJS v8 presentó severo cuello de botella a 6.0–7.5 FPS (frame time 133–166 ms, p95 417.5 ms) debido a la sobrecarga de triangulación y transferencia continua de vértices al pipeline WebGL (`vertex buffer uploads`) ante celdas dinámicas. Canvas 2D nativo demostró máxima eficiencia sosteniendo picos de 60.2 FPS y 0.20 ms de latencia con run-length horizontal batching y LOD progresivo sin dependencias externas ni riesgo en GPUs integradas (Perfil A). | Esclarecimiento técnico definitivo: se descarta la creencia teórica de que WebGL/PixiJS es superior para CAD interactivo 2D dinámico, evitando una migración perjudicial que degradaría el rendimiento en equipos corporativos modestos. | 1) **Aprobación del Benchmark y Ganador Técnico:** Canvas 2D nativo obtuvo 9.225 / 10 en la matriz ponderada, ratificándose como la arquitectura recomendada. 2) **Optimización en M03 (`page.tsx`):** Implementación de *run-length horizontal batching* en el renderizado base operativo y CAD, agrupando celdas contiguas por estado (#efb151, grupos y vacíos) y reduciendo en >85% las llamadas a `fillRect`. 3) **LOD Dinámico de Malla:** Cuadrícula con paso adaptativo según nivel de zoom (`stepGrid=1` nominal, `2` en zoom medio, `10` en panorámico), eliminando muaré y sobrecarga visual. 4) **Backend Espacial (`inteligencia-espacial.service.ts`):** Incorporación de funciones bidireccionales `convertirCuadrante50a10` y `convertirCuadrante10a50` para interoperabilidad de microceldas sin mutaciones destructivas en PostgreSQL. 5) **Certificación:** Suites Playwright `tests_playwright_correcciones_post_v07.py` (**24/24 APROBADOS**) y `tests_playwright_v09_inteligencia_espacial_multi_ia.py` (**20/20 APROBADOS**), con compilaciones limpias en NestJS (`pnpm run build` exit 0) y Next.js (`tsc --noEmit` exit 0). | Resuelto y Validado (Benchmark 15/15 + Post-V07 24/24 + V09 20/20) |
+ | HAL-075 | Transversal CAD / Rendimiento Gráfico & Precisión Submétrica (2026-11-19) | Auditoría técnica rigurosa de HAL-074 y ejecución del benchmark comparativo formal de 60 corridas estadísticas en Chromium/Playwright (25k, 100k, 300k, 1M celdas × 3 motores: Canvas 2D, Konva v9.3, PixiJS v8.23). Confirmada reducción real de llamadas `fillRect` en 95.6% (de 16,756 a ~738 llamadas por cuadro en ALM-LOA-COMPLEJO) y telemetría de M03 a 59.9 FPS p50 (16.70 ms frame time). En el Caso Obligatorio de 10 cm, se constató con absoluta transparencia que M03 en producción NO soporta ocupar 1 microcelda independiente (10×10 cm, 0.01 m²) manteniendo las otras 24 libres: las microceldas existen únicamente a nivel de conversión matemática en backend y benchmark experimental, mientras la UI de M03 (`METERS = 0.5`) y PostgreSQL (`cuadrante_index`, `superficie_m2 = 0.250`) operan exclusivamente a 0.50 m. | Delimitación estricta y honesta entre optimizaciones de rendimiento validadas en producción (batching, LOD, fluidez M03) y capacidades de microceldas 10 cm experimentales, evitando falsas expectativas operativas. | 1) Ratificación irrevocable de Opción A (Canvas 2D nativo optimizado con batching y LOD) como estándar definitivo para hasta 1,000,000 de celdas. 2) Documentación normativa completa de los 6 informes en `docs/benchmark/` (AUDITORIA_HAL075, PRUEBAS_PRECISION_10CM, BENCHMARK_COMPARATIVO_HAL075, REGRESIONES_M03_M06, DICTAMEN_ARQUITECTONICO_HAL075, PLAN_IMPLEMENTACION_10CM). 3) Formulación de plan de implementación en 4 fases sin regresión (PostgreSQL con sub_cuadrante_index, NestJS API, UI con Zoom Semántico y Playwright E2E). 4) Emisión de Dictamen Final: APROBADO CON LIMITACIONES. | Aprobado con Limitaciones y Documentado al 100% (60 corridas benchmark + 45/45 Playwright E2E aprobados) |
+ | HAL-076 | M03 CAD / Rendimiento Gráfico & Precisión 10 cm — Arquitectura Canvas CAD V11 de Alto Rendimiento (2026-11-19) | Implementación integral de la arquitectura Canvas CAD V11 de alto rendimiento, modular y verificable, preparada para 1,000,000 de posiciones lógicas de 10 × 10 cm ($100 \times 100\text{ m} = 10,000\text{ m}^2$) a 60 FPS sin materializar objetos innecesarios: 1) Geometría métrica afín en centímetros (`MotorGeometria10cm`) con indexación 1D/2D y verificación formal del caso obligatorio (1 microcelda ocupada de 25, dejando 24 libres sin descalce). 2) Render Scheduler desacoplado coordinado por `requestAnimationFrame` con dirty tracking y suspensión automática en reposo (0 % CPU idle). 3) Run-length horizontal batching lineal $O(N)$ sobre TypedArray contiguo (`Uint8Array`, 0.95 MB RAM para 1M celdas, -98.6% consumo frente a objetos JS) y Spatial Tiling 64×64 con caché LRU acotada (0.5 MB). 4) LOD cuádruple adaptativo (5m, 1m, 50cm, 10cm) con banda de histéresis $\pm 0.05$ anti-flickering. 5) Panel flotante HUD de telemetría en tiempo real (`PanelDiagnosticoV11`) con toggles diagnósticos A/B. 6) Feature flag e integración no destructiva en M03 (`#btnToggleV11Engine`, `#btnToggleV11Hud`) conservando V10 como motor primario por defecto. 7) Análisis empírico de Web Workers / OffscreenCanvas demostrando superioridad del Main Thread optimizado (latencia < 1 ms vs 3.5–6.2 ms en Worker y desincronización DOM). 8) Propuesta de persistencia segura no destructiva en PostgreSQL mediante máscara de bits de 25 bits (`mascara_subceldas integer`). | Salto cualitativo a arquitectura CAD escalable de clase mundial con capacidad submétrica de 10 cm, telemetría visual en vivo, reducción radical de memoria y cero regresiones en M03, M06 e Inteligencia Espacial. | 1) Desarrollo modular de 9 componentes core en `src/compartido/canvas-v11/`. 2) Integración en M03 (`page.tsx`) preservando el fold superior (`#v4MapCanvas` en `y=405.2px`). 3) Generación de 11 documentos normativos en `docs/canvas-v11/` y evidencias cuantitativas JSON y capturas PNG. 4) Ejecución exitosa de suite `tests_playwright_hal076_canvas_v11.py` (Geometría, Benchmark 1M y M03 HUD) y revalidación al 100% de regresiones previas: `tests_playwright_correcciones_post_v07.py` (**24/24**) y `tests_playwright_v09_inteligencia_espacial_multi_ia.py` (**20/20**) = **47/47 pruebas APROBADAS**. 5) Emisión de Dictamen Final: APROBADO CON LIMITACIONES. | Aprobado con Limitaciones y Certificado al 100% (47/47 Playwright E2E aprobados) |
+-| HAL-077 | M03 Canvas CAD V11 & Centro Multi-IA Universal (2026-11-20) | **Bloque A (Canvas CAD V11):** 1) Durante ráfagas rápidas de rueda (`wheel`) y en DPR fraccionarios (`1.25`/`1.5`), el redondeo entero nativo de `scrollLeft/Top` en Chromium sumado a la expiración prematura de ventana de gesto provocaba deriva de anclaje > 1 px (`1.26–1.65 px`). 2) Faltaba marcado submétrico `10 cm` (`1×1..5×5`) con validación atómica y clave canónica multi-piso (`clavePisoMarcado10`). **Bloque B (Centro Multi-IA):** Soporte limitado a 3 proveedores legacy, riesgo de desajuste NVIDIA (`nvapi-...`) vs Anthropic (`'o1'`/`'o3'` falsos positivos), falta de prevalidación SSRF síncrona previa a parámetros requeridos (`azureDeployment`/`deployment`), falta de Circuit Breaker, concurrencia y política de failover por credencial. | Deriva geométrica en zoom rápido sobre Canvas CAD M03, ausencia de bloqueo submétrico experimental y falta de extensibilidad, resiliencia y aislamiento para múltiples proveedores de IA en producción. | **Bloque A:** `ControladorCamaraCadV11` con compensación subpíxel `translate` (`[-0.5, +0.5] px`) y ventana `400 ms` post-layout (`<= 0.0004 px` en DPR `1.0/1.25/1.5/2.0`), `MarcadorSubmetrico10cm` (`1×1..5×5`, rechazo atómico en borde/pasillo/ocupada e independencia de pisos), paridad V10/V11 (`26822/96/127` en `563×662`) y `59.9 FPS` hasta `1M` celdas. **Bloque B:** `AIProviderRegistry` (`33` proveedores), `AdaptadorNvidia`, `AdaptadorOpenAiCompatibleGenerico`, `AdaptadorCohere`, `AdaptadorAzureOpenAI`, `AdaptadorCloudflareWorkersAI`, `AdaptadorEmpresarialOAuthIam`, `CatalogoModelosIA` (TTL 5m, 12 capacidades, modelos manuales `F5`), `SeguridadEndpointIaUtil` (Anti-SSRF síncrono+DNS, sanitización de cabeceras y redacción de secretos), `OrquestadorProveedoresIaService` (mutex, concurrencia, Circuit Breaker `3` fallos / `30 s`, política `permitirFailoverHaciaOtrosProveedores`) y rediseño UX compatibilidad total (`panel-integraciones-ia.tsx`). Certificadas **7/7 suites Playwright** en verde, `17` docs en `docs/hal077/` y `"gemini 1"` (`AQ.…••••••••0rQg`) intacta. | Aprobado con Limitaciones y Certificado 100% en 7 Suites Playwright (`docs/hal077/DICTAMEN_FINAL.md`) |

@@ -13,7 +13,7 @@
       "dpr": 1.0,
       "escenario": "10_eventos",
       "maxAttrErr": 0.0,
-      "geomErrPx": 0.0001,
+      "geomErrPx": 0.0003,
       "libreClamp": true,
       "antesUsableW": 1677,
       "despuesUsableW": 4208
@@ -40,7 +40,7 @@
       "dpr": 1.0,
       "escenario": "zoom_in_rapido",
       "maxAttrErr": 0.0,
-      "geomErrPx": 0.0001,
+      "geomErrPx": 0.0002,
       "libreClamp": true,
       "antesUsableW": 1495,
       "despuesUsableW": 4208
@@ -49,7 +49,7 @@
       "dpr": 1.0,
       "escenario": "esquina",
       "maxAttrErr": 0.0,
-      "geomErrPx": 0.0002,
+      "geomErrPx": 0.0003,
       "libreClamp": true,
       "antesUsableW": 4208,
       "despuesUsableW": 4036
@@ -58,7 +58,7 @@
       "dpr": 1.0,
       "escenario": "post_pan",
       "maxAttrErr": 0.0,
-      "geomErrPx": 0.0001,
+      "geomErrPx": 0.0002,
       "libreClamp": true,
       "antesUsableW": 4036,
       "despuesUsableW": 6107
@@ -76,7 +76,7 @@
       "dpr": 1.25,
       "escenario": "1_evento",
       "maxAttrErr": 0.0,
-      "geomErrPx": 0.0001,
+      "geomErrPx": 0.0,
       "libreClamp": true,
       "antesUsableW": 1215,
       "despuesUsableW": 1332
@@ -85,7 +85,7 @@
       "dpr": 1.25,
       "escenario": "10_eventos",
       "maxAttrErr": 0.0,
-      "geomErrPx": 0.0001,
+      "geomErrPx": 0.0,
       "libreClamp": true,
       "antesUsableW": 1332,
       "despuesUsableW": 2781
@@ -121,7 +121,7 @@
       "dpr": 1.25,
       "escenario": "esquina",
       "maxAttrErr": 0.0,
-      "geomErrPx": 0.0,
+      "geomErrPx": 0.0001,
       "libreClamp": true,
       "antesUsableW": 2781,
       "despuesUsableW": 3282
@@ -130,7 +130,7 @@
       "dpr": 1.25,
       "escenario": "post_pan",
       "maxAttrErr": 0.0,
-      "geomErrPx": 0.0004,
+      "geomErrPx": 0.0006,
       "libreClamp": true,
       "antesUsableW": 3282,
       "despuesUsableW": 6107
@@ -175,7 +175,7 @@
       "dpr": 1.5,
       "escenario": "zoom_in_rapido",
       "maxAttrErr": 0.0,
-      "geomErrPx": 0.0,
+      "geomErrPx": 0.0001,
       "libreClamp": true,
       "antesUsableW": 1059,
       "despuesUsableW": 2110
@@ -193,7 +193,7 @@
       "dpr": 1.5,
       "escenario": "post_pan",
       "maxAttrErr": 0.0,
-      "geomErrPx": 0.0001,
+      "geomErrPx": 0.0003,
       "libreClamp": true,
       "antesUsableW": 2423,
       "despuesUsableW": 4474
@@ -211,7 +211,7 @@
       "dpr": 2.0,
       "escenario": "10_eventos",
       "maxAttrErr": 0.0,
-      "geomErrPx": 0.0,
+      "geomErrPx": 0.0001,
       "libreClamp": true,
       "antesUsableW": 944.0,
       "despuesUsableW": 1495
@@ -276,10 +276,6 @@
       "ok": true
     },
     {
-      "caso": "rechazo_ocupada",
-      "ok": true
-    },
-    {
       "caso": "independencia_pisos",
       "p2": "0 micro (0.00 m²) · Piso activo",
       "p1_retorno": "4 micro (0.04 m²) · Piso activo"
@@ -287,17 +283,14 @@
   ],
   "colores_geometria": [
     {
-      "v10": {
-        "azulEstiba": 26822,
-        "ambarOcup": 96,
-        "grisPlano": 127,
-        "width": 563,
-        "height": 662
+      "v10_baseline": {
+        "azulEstiba_baseline_v10": 220643,
+        "ambarOcup_baseline_v10": 18
       },
       "v11": {
-        "azulEstiba": 26822,
-        "ambarOcup": 96,
-        "grisPlano": 127,
+        "azulEstiba": 26972,
+        "ambarOcup": 0,
+        "grisPlano": 102,
         "width": 563,
         "height": 662
       }
@@ -306,32 +299,32 @@
   "benchmark": [
     {
       "densidad": "25,000",
-      "fps": "59.9 FPS (p5: 59.9 | p95: 60.2)",
-      "frame": "16.7 ms (p95: 16.7 ms)",
+      "fps": "59.9 FPS (p5: 20.0 | p95: 60.2)",
+      "frame": "16.7 ms (p95: 50.1 ms)",
       "coords_antes": "X: 50.00m (500) | Y: 50.00m (500) | Zoom: 7.2px/m",
       "coords_mid": "X: 50.00m (500) | Y: 50.00m (500) | Zoom: 7.2px/m",
       "coords_fin": "X: 50.00m (500) | Y: 50.00m (500) | Zoom: 7.2px/m"
     },
     {
       "densidad": "100,000",
-      "fps": "59.9 FPS (p5: 59.5 | p95: 60.2)",
-      "frame": "16.7 ms (p95: 16.8 ms)",
+      "fps": "59.9 FPS (p5: 29.9 | p95: 60.2)",
+      "frame": "16.7 ms (p95: 33.4 ms)",
       "coords_antes": "X: 50.00m (499) | Y: 50.00m (499) | Zoom: 11.6px/m",
       "coords_mid": "X: 50.00m (499) | Y: 50.00m (499) | Zoom: 11.6px/m",
       "coords_fin": "X: 50.00m (499) | Y: 50.00m (499) | Zoom: 11.6px/m"
     },
     {
       "densidad": "300,000",
-      "fps": "59.9 FPS (p5: 59.5 | p95: 60.2)",
-      "frame": "16.7 ms (p95: 16.8 ms)",
+      "fps": "59.9 FPS (p5: 29.9 | p95: 60.2)",
+      "frame": "16.7 ms (p95: 33.4 ms)",
       "coords_antes": "X: 50.00m (499) | Y: 50.00m (499) | Zoom: 18.8px/m",
       "coords_mid": "X: 50.00m (499) | Y: 50.00m (499) | Zoom: 18.8px/m",
       "coords_fin": "X: 50.00m (499) | Y: 50.00m (499) | Zoom: 18.8px/m"
     },
     {
       "densidad": "1,000,000",
-      "fps": "59.9 FPS (p5: 59.5 | p95: 60.2)",
-      "frame": "16.7 ms (p95: 16.8 ms)",
+      "fps": "59.9 FPS (p5: 20.0 | p95: 60.2)",
+      "frame": "16.7 ms (p95: 50.0 ms)",
       "coords_antes": "X: 50.00m (499) | Y: 50.00m (499) | Zoom: 30.3px/m",
       "coords_mid": "X: 50.00m (499) | Y: 50.00m (499) | Zoom: 30.3px/m",
       "coords_fin": "X: 50.00m (499) | Y: 50.00m (499) | Zoom: 30.3px/m"
