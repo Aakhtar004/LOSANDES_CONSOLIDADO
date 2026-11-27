@@ -22,10 +22,10 @@ export interface BoundingBoxMetros {
 }
 
 export interface ViewportTransform {
-  scale: number;    // zoom factor
-  panX: number;     // offset horizontal en px
-  panY: number;     // offset vertical en px
-  dpr: number;      // devicePixelRatio
+  scale: number;    // píxeles por metro lógico (px/m = cellSize50Px * 2)
+  panX: number;     // offset horizontal en px respecto al borde izquierdo del viewport
+  panY: number;     // offset vertical en px respecto al borde superior del viewport
+  dpr: number;      // devicePixelRatio del navegador
   viewportW: number;
   viewportH: number;
 }
@@ -200,22 +200,37 @@ export class MotorGeometria10cm {
     minRow10: number;
     maxRow10: number;
     totalVisibles: number;
+    macroVisibles: number;
   } {
+    if (vp.scale <= 0 || vp.viewportW <= 0 || vp.viewportH <= 0) {
+      return { minCol10: 0, maxCol10: -1, minRow10: 0, maxRow10: -1, totalVisibles: 0, macroVisibles: 0 };
+    }
     const topLeft = this.pantallaAMundo(0, 0, vp);
-    const bottomRight = this.pantallaAMundo(vp.viewportW, vp.viewportH, vp.dpr ? vp : { ...vp, dpr: 1 });
+    const bottomRight = this.pantallaAMundo(vp.viewportW, vp.viewportH, vp);
 
     const minCol10 = Math.max(0, Math.floor(topLeft.x / 0.1));
-    const maxCol10 = Math.min(this.cols10 - 1, Math.ceil(bottomRight.x / 0.1));
+    const maxCol10 = Math.min(this.cols10 - 1, Math.ceil(bottomRight.x / 0.1) - 1);
     const minRow10 = Math.max(0, Math.floor(topLeft.y / 0.1));
-    const maxRow10 = Math.min(this.rows10 - 1, Math.ceil(bottomRight.y / 0.1));
+    const maxRow10 = Math.min(this.rows10 - 1, Math.ceil(bottomRight.y / 0.1) - 1);
 
-    const totalVisibles = Math.max(0, (maxCol10 - minCol10 + 1) * (maxRow10 - minRow10 + 1));
+    const spanC = Math.max(0, maxCol10 - minCol10 + 1);
+    const spanR = Math.max(0, maxRow10 - minRow10 + 1);
+    const totalVisibles = spanC * spanR;
+
+    const minCol50 = Math.floor(minCol10 / 5);
+    const maxCol50 = Math.floor(Math.max(0, maxCol10) / 5);
+    const minRow50 = Math.floor(minRow10 / 5);
+    const maxRow50 = Math.floor(Math.max(0, maxRow10) / 5);
+    const macroVisibles =
+      totalVisibles > 0 ? Math.max(0, (maxCol50 - minCol50 + 1) * (maxRow50 - minRow50 + 1)) : 0;
+
     return {
       minCol10,
       maxCol10,
       minRow10,
       maxRow10,
       totalVisibles,
+      macroVisibles,
     };
   }
 }

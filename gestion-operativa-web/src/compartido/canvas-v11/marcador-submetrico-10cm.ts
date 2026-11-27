@@ -6,6 +6,33 @@
 
 import { MotorGeometria10cm } from './motor-geometria-10cm';
 
+export const MASCARA_COMPLETA_25 = 33554431; // 0x1FFFFFF (25 microceldas de 10x10 cm)
+
+export function contarBits25(mascara: number): number {
+  let n = Number(mascara) & MASCARA_COMPLETA_25;
+  let c = 0;
+  while (n > 0) {
+    n &= n - 1;
+    c++;
+  }
+  return c;
+}
+
+export interface SubceldaPayload10cm {
+  subFila: number;
+  subCol: number;
+  subIndex: number;
+}
+
+export interface CuadrantePayload10cm {
+  fila: number;
+  columna: number;
+  codigo: string;
+  mascaraSubceldas: number;
+  resolucionCm: 10 | 50;
+  subceldas?: SubceldaPayload10cm[];
+}
+
 export interface TamanoBloque10cm {
   id: string;
   anchoMicro: number; // en unidades de 10 cm (ej. 1..5)
@@ -169,6 +196,7 @@ export class MarcadorSubmetrico10cm {
     celdasPermitidasNivel: Uint8Array;
     mapeoGruposPorCelda: (GrupoZonaLigero | null | undefined)[];
     mapaOcupacionNivel: Map<number, { number?: string }>;
+    mapaMascaraOcupacionNivel?: Map<number, number>;
   }): ResultadoValidacionBloque10cm {
     const {
       geometria,
@@ -178,6 +206,7 @@ export class MarcadorSubmetrico10cm {
       celdasPermitidasNivel,
       mapeoGruposPorCelda,
       mapaOcupacionNivel,
+      mapaMascaraOcupacionNivel,
     } = params;
 
     const conflictos: ConflictoMicrocelda10cm[] = [];
@@ -222,17 +251,40 @@ export class MarcadorSubmetrico10cm {
           continue;
         }
 
-        const ocupante = mapaOcupacionNivel.get(idx50);
-        if (ocupante) {
-          indicesConflicto.add(index10);
-          conflictos.push({
-            col10,
-            row10,
-            index10,
-            motivo: 'ocupado',
-            detalle: `Cuadrante ocupado por ${ocupante.number || 'mercancía activa'}.`,
-          });
-          continue;
+        const mascaraCelda = mapaMascaraOcupacionNivel?.get(idx50);
+        if (mascaraCelda !== undefined && mascaraCelda > 0) {
+          const subCol = col10 % 5;
+          const subRow = row10 % 5;
+          const subIdx = subRow * 5 + subCol;
+          const bit = 1 << subIdx;
+          if ((mascaraCelda & bit) !== 0) {
+            const ocupante = mapaOcupacionNivel.get(idx50);
+            indicesConflicto.add(index10);
+            conflictos.push({
+              col10,
+              row10,
+              index10,
+              motivo: 'ocupado',
+              detalle:
+                mascaraCelda >= MASCARA_COMPLETA_25
+                  ? `Cuadrante ocupado por ${ocupante?.number || 'mercancía activa'}.`
+                  : `Microcelda (${subRow + 1},${subCol + 1}) ocupada por ${ocupante?.number || 'mercancía activa'}.`,
+            });
+            continue;
+          }
+        } else if (!mapaMascaraOcupacionNivel) {
+          const ocupante = mapaOcupacionNivel.get(idx50);
+          if (ocupante) {
+            indicesConflicto.add(index10);
+            conflictos.push({
+              col10,
+              row10,
+              index10,
+              motivo: 'ocupado',
+              detalle: `Cuadrante ocupado por ${ocupante.number || 'mercancía activa'}.`,
+            });
+            continue;
+          }
         }
 
         const grupo = mapeoGruposPorCelda[idx50];
@@ -354,5 +406,50 @@ export class MarcadorSubmetrico10cm {
       accion: 'agregado',
       totalMicroceldas: actual.size,
     };
+  }
+
+  /**
+   * Agrupa todas las microceldas 10×10 cm seleccionadas del piso en cuadrantes 50×50 cm
+   * con su máscara de 25 bits lista para persistir transaccionalmente en API/PostgreSQL.
+   */
+  construirPayloadCuadrantes(
+    pisoId: string,
+    geometria: MotorGeometria10cm,
+    formatearCodigo: (idx50: number) => string,
+  ): CuadrantePayload10cm[] {
+    const sel = this.obtenerSeleccionPiso(pisoId);
+    if (sel.size === 0) return [];
+
+    const porPadre = new Map<string, { fila: number; columna: number; mask: number; subs: SubceldaPayload10cm[] }>();
+    for (const idx10 of Array.from(sel).sort((a, b) => a - b)) {
+      const col10 = idx10 % geometria.cols10;
+      const row10 = Math.floor(idx10 / geometria.cols10);
+      const fila = Math.floor(row10 / 5);
+      const columna = Math.floor(col10 / 5);
+      const subFila = row10 % 5;
+      const subCol = col10 % 5;
+      const subIndex = subFila * 5 + subCol;
+      const clave = `${fila}-${columna}`;
+      let grupo = porPadre.get(clave);
+      if (!grupo) {
+        grupo = { fila, columna, mask: 0, subs: [] };
+        porPadre.set(clave, grupo);
+      }
+      grupo.mask |= 1 << subIndex;
+      grupo.subs.push({ subFila, subCol, subIndex });
+    }
+
+    return Array.from(porPadre.values()).map((g) => {
+      const idx50 = g.fila * geometria.cols50 + g.columna;
+      const completa = (g.mask & MASCARA_COMPLETA_25) === MASCARA_COMPLETA_25;
+      return {
+        fila: g.fila,
+        columna: g.columna,
+        codigo: formatearCodigo(idx50),
+        mascaraSubceldas: g.mask & MASCARA_COMPLETA_25,
+        resolucionCm: completa ? 50 : 10,
+        ...(completa ? {} : { subceldas: g.subs }),
+      };
+    });
   }
 }

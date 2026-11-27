@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import {
   MotorCapasV11,
+  MotorGeometria10cm,
   PanelDiagnosticoV11,
   MetricTelemetryV11,
   ControladorCamaraCadV11,
@@ -29,6 +30,8 @@ import {
   TAMANOS_MARCADO_10CM,
   TamanoBloque10cm,
   ResultadoValidacionBloque10cm,
+  MASCARA_COMPLETA_25,
+  contarBits25,
 } from '@/compartido/canvas-v11';
 
 // ============================================================================
@@ -105,8 +108,26 @@ export interface IngresoDepositoV05 {
   almacenId?: string; // UUID del almacén
   zoneId?: string; // ID de zona de estiba
   cells: number[]; // Índices de cuadrantes activos
-  cuadrantesDetalle?: { fila: number; columna: number; codigo: string; estado?: string }[];
-  cuadrantesHistoricos?: { fila: number; columna: number; codigo: string; estado?: string }[];
+  cuadrantesDetalle?: {
+    fila: number;
+    columna: number;
+    codigo: string;
+    estado?: string;
+    mascaraSubceldas?: number;
+    resolucionCm?: number;
+    subceldas?: { subFila: number; subCol: number; subIndex: number }[];
+  }[];
+  cuadrantesHistoricos?: {
+    fila: number;
+    columna: number;
+    codigo: string;
+    estado?: string;
+    mascaraSubceldas?: number;
+    resolucionCm?: number;
+    subceldas?: { subFila: number; subCol: number; subIndex: number }[];
+  }[];
+  microceldasActivas?: number;
+  superficieOcupadaM2?: number;
   soloLecturaHistorico?: boolean;
   ref?: string; // Referencia expediente M06
   date: string; // Fecha formateada
@@ -926,7 +947,14 @@ function ContenidoInventarioDeposito() {
   const [zoomOp, setZoomOp] = useState<number>(0.65);
   const [modoAutoZoomOp, setModoAutoZoomOp] = useState<boolean>(true);
   const modoAutoZoomOpRef = useRef<boolean>(true);
-  const [modoHerramientaOp, setModoHerramientaOp] = useState<'select' | 'pan' | 'micro10'>('select');
+  const [modoHerramientaOp, setModoHerramientaOp] = useState<'select' | 'rect' | 'pan' | 'micro10'>('select');
+  const [rectSeleccionOp, setRectSeleccionOp] = useState<{
+    filaInicio: number;
+    colInicio: number;
+    filaFin: number;
+    colFin: number;
+  } | null>(null);
+  const arrastreRectOpRef = useRef<{ filaInicio: number; colInicio: number } | null>(null);
   const [tamanoBloque10cm, setTamanoBloque10cm] = useState<TamanoBloque10cm>(TAMANOS_MARCADO_10CM[0]);
   const [selecciones10Tick, setSelecciones10Tick] = useState<number>(0);
   const [conflictoBloque10Msg, setConflictoBloque10Msg] = useState<string | null>(null);
@@ -968,20 +996,26 @@ function ContenidoInventarioDeposito() {
   } | null>(null);
   const arrastreMedicionOpRef = useRef<{ filaInicio: number; colInicio: number } | null>(null);
 
-  // Feature Flag y Diagnóstico Motor Canvas CAD V11 (HAL-076)
-  const [motorV11Activo, setMotorV11Activo] = useState<boolean>(false);
+  // Diagnóstico Motor Único Canvas CAD V11 (HUD oculto por defecto; telemetría real sin valores falsos)
   const [panelDiagnosticoVisible, setPanelDiagnosticoVisible] = useState<boolean>(false);
   const motorV11Ref = useRef<MotorCapasV11 | null>(null);
   const [telemetriaV11, setTelemetriaV11] = useState<MetricTelemetryV11>({
-    fps: 60,
-    frameTimeMs: 16.67,
+    fps: 0,
+    frameTimeMs: 0,
     drawCallsEfectivas: 0,
     celdasLogicasVisibles: 0,
+    macroceldasVisibles: 0,
+    totalMacroAlmacen: 0,
+    totalMicroAlmacen: 0,
+    scalePxPorMetro: 0,
     tilesVisibles: 0,
-    cacheHitRatio: 100,
-    memoriaAproxMb: 18.4,
+    cacheHitRatio: 0,
+    cacheHits: 0,
+    cacheMisses: 0,
+    cacheSinMuestras: true,
+    memoriaAproxMb: 12.0,
     isIdle: true,
-    nivelLod: 2,
+    nivelLod: 0,
     batchingActivo: true,
     dirtyRenderingActivo: true,
     tilingActivo: true,
@@ -999,36 +1033,7 @@ function ContenidoInventarioDeposito() {
   const rafMinimapOpRef = useRef<number | null>(null);
   const rafMinimapCadRef = useRef<number | null>(null);
   const ultimaCeldaHoverCadRef = useRef<string>('');
-  const cacheBaseOpRef = useRef<{
-    canvas: HTMLCanvasElement;
-    almacenActivo: AlmacenV05;
-    nivelActivo: string;
-    size: number;
-    cols: number;
-    rows: number;
-    ghostActivo: boolean;
-    ghostAlpha: number;
-    gruposNivelActual: GrupoCadV05[];
-    gruposPorPiso: Record<string, GrupoCadV05[]>;
-    mapaOcupacionNivel: Map<number, IngresoDepositoV05>;
-    ingresos: IngresoDepositoV05[];
-    celdasPermitidasNivel: Uint8Array;
-  } | null>(null);
-  const cacheBaseCadRef = useRef<{
-    canvas: HTMLCanvasElement;
-    almacenActivo: AlmacenV05;
-    nivelActivo: string;
-    sz: number;
-    cols: number;
-    rows: number;
-    ghostActivo: boolean;
-    ghostAlpha: number;
-    gruposNivelActual: GrupoCadV05[];
-    gruposPorPiso: Record<string, GrupoCadV05[]>;
-    capasOcultas: Set<string>;
-    ingresos: IngresoDepositoV05[];
-    celdasPermitidasNivel: Uint8Array;
-  } | null>(null);
+  const [subceldasSalidaMaskPorCoord, setSubceldasSalidaMaskPorCoord] = useState<Record<string, number>>({});
   const zonaEnfocadaTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const enfoqueScrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const animacionCamaraRef = useRef<number | null>(null);
@@ -1463,8 +1468,15 @@ function ContenidoInventarioDeposito() {
     return map;
   }, [gruposNivelActual, COLS]);
 
-  const mapaOcupacionNivel = useMemo(() => {
+  const {
+    mapaOcupacionNivel,
+    mapaMascaraOcupacionNivel,
+    mapaOcupantesPorCeldaNivel,
+  } = useMemo(() => {
     const map = new Map<number, IngresoDepositoV05>();
+    const mapMask = new Map<number, number>();
+    const mapLista = new Map<number, Array<{ ingreso: IngresoDepositoV05; mascara: number }>>();
+
     ingresos
       .filter(
         (e) =>
@@ -1476,14 +1488,48 @@ function ContenidoInventarioDeposito() {
       .forEach((e) => {
         if (e.cuadrantesDetalle && e.cuadrantesDetalle.length > 0) {
           e.cuadrantesDetalle.forEach((cd) => {
-            map.set(Number(cd.fila) * COLS + Number(cd.columna), e);
+            const ci = Number(cd.fila) * COLS + Number(cd.columna);
+            const mask = Number(cd.mascaraSubceldas ?? MASCARA_COMPLETA_25) & MASCARA_COMPLETA_25;
+            if (!map.has(ci)) map.set(ci, e);
+            mapMask.set(ci, ((mapMask.get(ci) || 0) | mask) & MASCARA_COMPLETA_25);
+            const lista = mapLista.get(ci) || [];
+            if (!lista.some((item) => item.ingreso.movimientoId === e.movimientoId)) {
+              lista.push({ ingreso: e, mascara: mask });
+              mapLista.set(ci, lista);
+            }
           });
         } else {
-          e.cells.forEach((c) => map.set(c, e));
+          e.cells.forEach((ci) => {
+            if (!map.has(ci)) map.set(ci, e);
+            mapMask.set(ci, MASCARA_COMPLETA_25);
+            const lista = mapLista.get(ci) || [];
+            if (!lista.some((item) => item.ingreso.movimientoId === e.movimientoId)) {
+              lista.push({ ingreso: e, mascara: MASCARA_COMPLETA_25 });
+              mapLista.set(ci, lista);
+            }
+          });
         }
       });
-    return map;
+    return {
+      mapaOcupacionNivel: map,
+      mapaMascaraOcupacionNivel: mapMask,
+      mapaOcupantesPorCeldaNivel: mapLista,
+    };
   }, [ingresos, nivelActivo, almacenActivo, COLS, pisoCoincideConNivelActivo]);
+
+  const buscarOcupanteEnCelda = useCallback(
+    (cell50: number, subIndex?: number): IngresoDepositoV05 | undefined => {
+      const lista = mapaOcupantesPorCeldaNivel.get(cell50);
+      if (!lista || lista.length === 0) return undefined;
+      if (subIndex !== undefined && subIndex >= 0 && subIndex < 25) {
+        const bit = 1 << subIndex;
+        const exacto = lista.find((item) => (item.mascara & bit) !== 0);
+        if (exacto) return exacto.ingreso;
+      }
+      return lista[0].ingreso;
+    },
+    [mapaOcupantesPorCeldaNivel],
+  );
 
   const labels = useCallback(
     (i: number) => {
@@ -1528,15 +1574,17 @@ function ContenidoInventarioDeposito() {
         ? ingresoEnfocado.cuadrantesHistoricos
         : (ingresoEnfocado.cuadrantesDetalle || []);
 
-    const celdasCoords: { fila: number; columna: number; codigo: string }[] = (fuenteCoords || []).map(
-      (cd: any) => ({
-        fila: Number(cd.fila),
-        columna: Number(cd.columna),
-        codigo:
-          cd.codigo ||
-          `F${String(Number(cd.fila) + 1).padStart(2, '0')}-C${String(Number(cd.columna) + 1).padStart(2, '0')}`,
-      }),
-    );
+    const celdasCoords: { fila: number; columna: number; codigo: string; mascaraSubceldas?: number }[] = (
+      fuenteCoords || []
+    ).map((cd: any) => ({
+      fila: Number(cd.fila),
+      columna: Number(cd.columna),
+      mascaraSubceldas:
+        cd.mascaraSubceldas !== undefined ? Number(cd.mascaraSubceldas) : MASCARA_COMPLETA_25,
+      codigo:
+        cd.codigo ||
+        `F${String(Number(cd.fila) + 1).padStart(2, '0')}-C${String(Number(cd.columna) + 1).padStart(2, '0')}`,
+    }));
 
     if (celdasCoords.length === 0) return null;
 
@@ -2096,32 +2144,44 @@ function ContenidoInventarioDeposito() {
     const zonasLocales = gruposNivelActual.map((g) => {
       const lim = limitesPorGrupo.get(g.id);
       const zSrv = pisoSrv?.zonas?.find((z: any) => z.id === g.id);
-      let ocup = 0;
+      let ocupCuadrantes = 0;
+      let microOcup = 0;
       const ingresosZonaMap = new Map<string, any>();
       for (const ci of g.cells) {
-        const occ = mapaOcupacionNivel.get(ci);
-        if (occ) {
-          ocup++;
-          const prev = ingresosZonaMap.get(occ.id);
-          if (prev) {
-            prev.cuadrantes += 1;
-            prev.superficieOperativaM2 = Number((prev.cuadrantes * 0.25).toFixed(2));
-          } else {
-            ingresosZonaMap.set(occ.id, {
-              movimientoId: occ.movimientoId,
-              numeroIngreso: occ.number,
-              clienteNombre: occ.client,
-              producto: occ.product,
-              saldoDisponible: occ.saldoDisponible ?? occ.qty,
-              cuadrantes: 1,
-              superficieOperativaM2: 0.25,
-            });
+        const mask = mapaMascaraOcupacionNivel.get(ci) || 0;
+        if (mask > 0) {
+          ocupCuadrantes++;
+          microOcup += contarBits25(mask);
+          const listaOcc = mapaOcupantesPorCeldaNivel.get(ci) || [];
+          for (const item of listaOcc) {
+            const occ = item.ingreso;
+            const bitsItem = contarBits25(item.mascara);
+            const prev = ingresosZonaMap.get(occ.id);
+            if (prev) {
+              prev.cuadrantes += 1;
+              prev.microceldas += bitsItem;
+              prev.superficieOperativaM2 = Number((prev.microceldas * 0.01).toFixed(2));
+            } else {
+              ingresosZonaMap.set(occ.id, {
+                movimientoId: occ.movimientoId,
+                numeroIngreso: occ.number,
+                clienteNombre: occ.client,
+                producto: occ.product,
+                saldoDisponible: occ.saldoDisponible ?? occ.qty,
+                cuadrantes: 1,
+                microceldas: bitsItem,
+                superficieOperativaM2: Number((bitsItem * 0.01).toFixed(2)),
+              });
+            }
           }
         }
       }
-      const bloq = (g.type === 'bloqueada' || (g.type as string) === 'bloqueo') ? g.cells.length : 0;
+      const bloq = g.type === 'bloqueada' || (g.type as string) === 'bloqueo' ? g.cells.length : 0;
       const esEstiba = g.type === 'estiba';
-      const disp = esEstiba ? Math.max(0, g.cells.length - ocup - bloq) : 0;
+      const disp = esEstiba ? Math.max(0, g.cells.length - ocupCuadrantes - bloq) : 0;
+      const microTot = g.cells.length * 25;
+      const microBloq = bloq * 25;
+      const microDisp = esEstiba ? Math.max(0, microTot - microOcup - microBloq) : 0;
       const anchoGeom =
         typeof g.anchoGeometricoM === 'number' && g.anchoGeometricoM > 0
           ? g.anchoGeometricoM
@@ -2150,13 +2210,16 @@ function ContenidoInventarioDeposito() {
         superficieGeometricaM2: supGeom,
         cuadrantesTotales: g.cells.length,
         superficieOperativaM2: supOp,
-        cuadrantesOcupados: ocup,
-        superficieOcupadaM2: Number((ocup * 0.25).toFixed(2)),
+        cuadrantesOcupados: ocupCuadrantes,
+        superficieOcupadaM2: Number((microOcup * 0.01).toFixed(2)),
         cuadrantesBloqueados: bloq,
         superficieBloqueadaM2: Number((bloq * 0.25).toFixed(2)),
         cuadrantesDisponibles: disp,
-        superficieLibreM2: Number((disp * 0.25).toFixed(2)),
-        porcentajeOcupacion: esEstiba && g.cells.length > 0 ? Number(((ocup / g.cells.length) * 100).toFixed(2)) : 0,
+        superficieLibreM2: Number((microDisp * 0.01).toFixed(2)),
+        microceldasTotales: microTot,
+        microceldasOcupadas: microOcup,
+        microceldasDisponibles: microDisp,
+        porcentajeOcupacion: esEstiba && microTot > 0 ? Number(((microOcup / microTot) * 100).toFixed(2)) : 0,
         mayorEspacioRectangularContinuo: zSrv?.mayorEspacioRectangularContinuo || null,
         fragmentacion: zSrv?.fragmentacion || null,
         ingresosActivos: Array.from(ingresosZonaMap.values()),
@@ -2171,6 +2234,9 @@ function ContenidoInventarioDeposito() {
     const ocupCeldas = zonasLocales.filter((z) => z.habilitadaParaEstiba).reduce((a, z) => a + z.cuadrantesOcupados, 0);
     const bloqCeldas = zonasLocales.reduce((a, z) => a + z.cuadrantesBloqueados, 0);
     const dispCeldas = Math.max(0, habCeldas - ocupCeldas);
+    const microHab = habCeldas * 25;
+    const microOcup = zonasLocales.filter((z) => z.habilitadaParaEstiba).reduce((a, z) => a + z.microceldasOcupadas, 0);
+    const microDisp = Math.max(0, microHab - microOcup);
 
     return {
       pisoNumero: pisoObj?.pisoNumero || 1,
@@ -2180,19 +2246,30 @@ function ContenidoInventarioDeposito() {
       superficieHabilitadaEstibaM2: Number((habCeldas * 0.25).toFixed(2)),
       superficieHabilitadaEstibaGeometricaM2: habGeomM2,
       cuadrantesOcupados: ocupCeldas,
-      superficieOcupadaM2: Number((ocupCeldas * 0.25).toFixed(2)),
+      superficieOcupadaM2: Number((microOcup * 0.01).toFixed(2)),
       cuadrantesDisponibles: dispCeldas,
-      superficieLibreM2: Number((dispCeldas * 0.25).toFixed(2)),
+      superficieLibreM2: Number((microDisp * 0.01).toFixed(2)),
       cuadrantesBloqueados: bloqCeldas,
       superficieBloqueadaM2: Number((bloqCeldas * 0.25).toFixed(2)),
-      porcentajeOcupacion: habCeldas > 0 ? Number(((ocupCeldas / habCeldas) * 100).toFixed(2)) : 0,
-      porcentajeDisponibilidad: habCeldas > 0 ? Number(((dispCeldas / habCeldas) * 100).toFixed(2)) : 0,
+      microceldasHabilitadasEstiba: microHab,
+      microceldasOcupadas: microOcup,
+      microceldasDisponibles: microDisp,
+      porcentajeOcupacion: microHab > 0 ? Number(((microOcup / microHab) * 100).toFixed(2)) : 0,
+      porcentajeDisponibilidad: microHab > 0 ? Number(((microDisp / microHab) * 100).toFixed(2)) : 0,
       mayorEspacioRectangularContinuo: pisoSrv?.mayorEspacioRectangularContinuo || null,
       fragmentacion: pisoSrv?.fragmentacion || null,
       zonas: zonasLocales,
       resumenAlmacen: metricasEspaciales?.resumenAlmacen || null,
     };
-  }, [almacenActivo, nivelActivo, metricasEspaciales, gruposNivelActual, limitesPorGrupo, mapaOcupacionNivel]);
+  }, [
+    almacenActivo,
+    nivelActivo,
+    metricasEspaciales,
+    gruposNivelActual,
+    limitesPorGrupo,
+    mapaMascaraOcupacionNivel,
+    mapaOcupantesPorCeldaNivel,
+  ]);
 
   const ejecutarBusquedaEspacios = useCallback(
     async (criteriosOverride?: {
@@ -3145,7 +3222,6 @@ function ContenidoInventarioDeposito() {
     const canvas = canvasMapRef.current;
     if (!canvas || !almacenActivo) return;
 
-    const tInicioRenderOp = typeof performance !== 'undefined' ? performance.now() : 0;
     const size = getCellSizeOp();
     const wPx = Math.round(COLS * size + PAD_OP * 2);
     const hPx = Math.round(ROWS * size + PAD_OP * 2);
@@ -3155,7 +3231,7 @@ function ContenidoInventarioDeposito() {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    // Inicialización perezosa del núcleo V11 (usado tanto para capa precisión 10cm como para telemetría V11)
+    // Motor Único Canvas CAD V11 (scale estrictamente en px/m = size * 2)
     if (
       !motorV11Ref.current ||
       motorV11Ref.current.geometria.anchoMetros !== almacenActivo.width ||
@@ -3168,446 +3244,76 @@ function ContenidoInventarioDeposito() {
     const viewW = scrollEl?.clientWidth || wPx;
     const viewH = scrollEl?.clientHeight || hPx;
     motorV11.setViewport({
-      scale: size / 5,
+      scale: size * 2,
       panX: PAD_OP - (scrollEl?.scrollLeft || 0),
       panY: PAD_OP - (scrollEl?.scrollTop || 0),
       viewportW: viewW,
       viewportH: viewH,
       dpr: typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1,
     });
-    if (motorV11Activo) {
-      motorV11.lod.determinarLod(size / 5);
-    }
 
-    // 1. Obtener o reconstruir capa base estática en Offscreen Canvas (conservando el 100% de colores estructurales y #efb151)
-    let cache = cacheBaseOpRef.current;
-    const baseValida =
-      cache &&
-      cache.canvas.width === wPx &&
-      cache.canvas.height === hPx &&
-      cache.almacenActivo === almacenActivo &&
-      cache.nivelActivo === nivelActivo &&
-      cache.size === size &&
-      cache.cols === COLS &&
-      cache.rows === ROWS &&
-      cache.ghostActivo === ghostActivo &&
-      cache.ghostAlpha === ghostAlpha &&
-      cache.gruposNivelActual === gruposNivelActual &&
-      cache.gruposPorPiso === gruposPorPiso &&
-      cache.mapaOcupacionNivel === mapaOcupacionNivel &&
-      cache.ingresos === ingresos &&
-      cache.celdasPermitidasNivel === celdasPermitidasNivel;
-
-    if (!baseValida) {
-      const offscreen = cache ? cache.canvas : document.createElement('canvas');
-      offscreen.width = wPx;
-      offscreen.height = hPx;
-      const bctx = offscreen.getContext('2d');
-      if (bctx) {
-        bctx.clearRect(0, 0, wPx, hPx);
-        bctx.save();
-        bctx.translate(PAD_OP, PAD_OP);
-
-        // Capa fantasma inferior difuminada (Ghost Layer)
-        geo.ghost(
-          bctx,
-          almacenActivo,
-          nivelActivo,
-          size,
-          COLS,
-          gruposPorPiso,
-          ingresos,
-          ghostAlpha,
-          ghostActivo,
-        );
-
-        bctx.save();
-        geo.path(bctx, almacenActivo, nivelActivo, size);
-        bctx.clip();
-
-        // Fondo uniforme de piso
-        bctx.fillStyle = 'rgba(255, 255, 255, 0.70)';
-        bctx.fillRect(0, 0, COLS * size, ROWS * size);
-
-        // Celdas fuera de perímetro, zonas con color y ocupación permanente (#efb151) con Run-Length Batching
-        for (let r = 0; r < ROWS; r++) {
-          const rowOffset = r * COLS;
-          let currentFill: string | null = null;
-          let runStartCol = -1;
-          let runLength = 0;
-
-          for (let c = 0; c < COLS; c++) {
-            const idx = rowOffset + c;
-            const g = mapeoGruposPorCelda[idx];
-            const ocupante = mapaOcupacionNivel.get(idx);
-            const permitido = celdasPermitidasNivel[idx] === 1;
-            let fill: string | null = null;
-
-            if (ocupante) {
-              fill = '#efb151';
-            } else if (!permitido) {
-              fill = 'rgba(255, 255, 255, 0.08)';
-            } else if (g) {
-              fill = TYPES[g.type as TipoFuncionCelda]?.light || '#edf1f8';
-            }
-
-            if (fill === currentFill) {
-              runLength++;
-            } else {
-              if (currentFill !== null) {
-                bctx.fillStyle = currentFill;
-                bctx.fillRect(runStartCol * size + 0.3, r * size + 0.3, runLength * size - 0.6, size - 0.6);
-              }
-              currentFill = fill;
-              runStartCol = c;
-              runLength = 1;
-            }
-          }
-
-          if (currentFill !== null) {
-            bctx.fillStyle = currentFill;
-            bctx.fillRect(runStartCol * size + 0.3, r * size + 0.3, runLength * size - 0.6, size - 0.6);
-          }
-        }
-
-        // Malla agrupada en un único path con LOD adaptativo (10 celdas si sz<4, 2 si sz<7, 1 nominal)
-        bctx.strokeStyle = '#d6e0f0';
-        bctx.lineWidth = 0.65;
-        bctx.beginPath();
-        const totalW = COLS * size;
-        const totalH = ROWS * size;
-        const stepGrid = size < 4 ? 10 : (size < 7 ? 2 : 1);
-        for (let c = 0; c <= COLS; c += stepGrid) {
-          const gx = c * size;
-          bctx.moveTo(gx, 0);
-          bctx.lineTo(gx, totalH);
-        }
-        for (let r = 0; r <= ROWS; r += stepGrid) {
-          const gy = r * size;
-          bctx.moveTo(0, gy);
-          bctx.lineTo(totalW, gy);
-        }
-        bctx.stroke();
-
-        // Bordes de zonas de estiba y grupos
-        for (let i = 0; i < TOTAL; i++) {
-          const group = mapeoGruposPorCelda[i];
-          if (!group) continue;
-          const r = Math.floor(i / COLS);
-          const c = i % COLS;
-          const x = c * size;
-          const y = r * size;
-          bctx.strokeStyle = TYPES[group.type]?.color || '#607085';
-          bctx.lineWidth = 2;
-          bctx.beginPath();
-          if (!r || mapeoGruposPorCelda[i - COLS]?.id !== group.id) {
-            bctx.moveTo(x, y + 1);
-            bctx.lineTo(x + size, y + 1);
-          }
-          if (c === COLS - 1 || mapeoGruposPorCelda[i + 1]?.id !== group.id) {
-            bctx.moveTo(x + size - 1, y);
-            bctx.lineTo(x + size - 1, y + size);
-          }
-          if (r === ROWS - 1 || mapeoGruposPorCelda[i + COLS]?.id !== group.id) {
-            bctx.moveTo(x, y + size - 1);
-            bctx.lineTo(x + size, y + size - 1);
-          }
-          if (!c || mapeoGruposPorCelda[i - 1]?.id !== group.id) {
-            bctx.moveTo(x + 1, y);
-            bctx.lineTo(x + 1, y + size);
-          }
-          bctx.stroke();
-        }
-
-        // 4b. Contorno geométrico interior usando límites precalculados
-        for (const zone of gruposNivelActual) {
-          if (!zone.cells.length || !zone.anchoGeometricoM || !zone.largoGeometricoM) continue;
-          const lim = limitesPorGrupo.get(zone.id);
-          if (!lim) continue;
-          const inset = 2;
-          const gx = lim.minc * size + inset;
-          const gy = lim.minr * size + inset;
-          const gw = Math.max(1, (lim.maxc - lim.minc + 1) * size - inset * 2);
-          const gh = Math.max(1, (lim.maxr - lim.minr + 1) * size - inset * 2);
-          bctx.save();
-          bctx.strokeStyle = TYPES[zone.type]?.color || '#1f5eff';
-          bctx.lineWidth = 1.4;
-          bctx.setLineDash([4, 3]);
-          bctx.strokeRect(gx, gy, gw, gh);
-          bctx.restore();
-        }
-
-        bctx.restore();
-        bctx.restore();
-
-        cache = {
-          canvas: offscreen,
-          almacenActivo,
-          nivelActivo,
-          size,
-          cols: COLS,
-          rows: ROWS,
-          ghostActivo,
-          ghostAlpha,
-          gruposNivelActual,
-          gruposPorPiso,
-          mapaOcupacionNivel,
-          ingresos,
-          celdasPermitidasNivel,
-        };
-        cacheBaseOpRef.current = cache;
-      }
-    }
-
-    ctx.clearRect(0, 0, wPx, hPx);
-    if (cache) {
-      ctx.drawImage(cache.canvas, 0, 0);
-    }
-
-    ctx.save();
-    ctx.translate(PAD_OP, PAD_OP);
-    ctx.save();
-    geo.path(ctx, almacenActivo, nivelActivo, size);
-    ctx.clip();
-
-    // 2. Capas dinámicas ligeras (modo disponibilidad, medición, zona GPS, selección operativa, pin GPS, salida interactiva, etiquetas y borde)
-    if (modoMapaOp === 'disponibilidad') {
-      // Colorear celdas libres de zonas habilitadas para estiba en esmeralda suave
-      ctx.fillStyle = 'rgba(16, 185, 129, 0.24)';
-      for (const z of gruposNivelActual) {
-        if (z.type !== 'estiba') continue;
-        for (const ci of z.cells) {
-          if (mapaOcupacionNivel.get(ci)) continue;
-          const r = Math.floor(ci / COLS);
-          const c = ci % COLS;
-          ctx.fillRect(c * size + 0.4, r * size + 0.4, size - 0.8, size - 0.8);
-        }
-      }
-      // Atenuar zonas no habilitadas para estiba
-      ctx.fillStyle = 'rgba(148, 163, 184, 0.22)';
-      for (const z of gruposNivelActual) {
-        if (z.type === 'estiba') continue;
-        for (const ci of z.cells) {
-          const r = Math.floor(ci / COLS);
-          const c = ci % COLS;
-          ctx.fillRect(c * size + 0.4, r * size + 0.4, size - 0.8, size - 0.8);
-        }
-      }
-      // Trazar mayor rectángulo continuo libre de cada zona desde métricas
-      for (const zMeta of metricasPisoActivo.zonas || []) {
-        const mr = zMeta.mayorEspacioRectangularContinuo;
-        if (mr && mr.cuadrantes > 0) {
-          ctx.save();
-          ctx.strokeStyle = '#059669';
-          ctx.lineWidth = 2;
-          ctx.setLineDash([5, 3]);
-          ctx.strokeRect(
-            mr.colInicio * size + 1.5,
-            mr.filaInicio * size + 1.5,
-            mr.columnas * size - 3,
-            mr.filas * size - 3,
-          );
-          ctx.restore();
-        }
-      }
-      // Destacar espacio candidato enfocado desde el Buscador o Asistente
-      if (
-        espacioCandidatoEnfocado &&
-        (!espacioCandidatoEnfocado.nivelEdificioId ||
-          String(espacioCandidatoEnfocado.nivelEdificioId) === String(nivelActivo) ||
-          Number(espacioCandidatoEnfocado.pisoNumero) === Number(metricasPisoActivo.pisoNumero))
-      ) {
-        const cx = espacioCandidatoEnfocado.colInicio * size;
-        const cy = espacioCandidatoEnfocado.filaInicio * size;
-        const cw = espacioCandidatoEnfocado.columnas * size;
-        const ch = espacioCandidatoEnfocado.filas * size;
-        ctx.save();
-        ctx.fillStyle = 'rgba(16, 185, 129, 0.44)';
-        ctx.fillRect(cx + 1, cy + 1, Math.max(2, cw - 2), Math.max(2, ch - 2));
-        ctx.strokeStyle = '#047857';
-        ctx.lineWidth = 3.2;
-        ctx.strokeRect(cx + 1.5, cy + 1.5, Math.max(2, cw - 3), Math.max(2, ch - 3));
-        const tag = `${espacioCandidatoEnfocado.anchoM}×${espacioCandidatoEnfocado.largoM} m (${espacioCandidatoEnfocado.superficieM2} m²)`;
-        ctx.font = '700 11px Inter, system-ui, sans-serif';
-        const tw = ctx.measureText(tag).width + 14;
-        ctx.fillStyle = '#065f46';
-        ctx.beginPath();
-        ctx.roundRect(cx + cw / 2 - tw / 2, cy + ch / 2 - 11, tw, 22, 6);
-        ctx.fill();
-        ctx.fillStyle = '#ffffff';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(tag, cx + cw / 2, cy + ch / 2);
-        ctx.restore();
-      }
-    }
-
-    if (modoMapaOp === 'mediciones' && medicionOp) {
-      dibujarRectanguloMedicionCanvas(ctx, medicionOp, size, COLS, ROWS);
-    }
-
-    if (datosBalizaGps?.zona) {
-      ctx.fillStyle = 'rgba(37, 99, 235, 0.12)';
-      for (const ci of datosBalizaGps.zona.cells as number[]) {
-        if (mapaOcupacionNivel.get(ci)) continue;
-        const r = Math.floor(ci / COLS);
-        const c = ci % COLS;
-        ctx.fillRect(c * size + 0.3, r * size + 0.3, size - 0.6, size - 0.6);
-      }
-    }
-
-    if (celdasSeleccionadasOp.size > 0) {
-      celdasSeleccionadasOp.forEach((i) => {
-        const r = Math.floor(i / COLS);
-        const c = i % COLS;
-        const x = c * size;
-        const y = r * size;
-        ctx.fillStyle = '#2467e9';
-        ctx.fillRect(x + 0.3, y + 0.3, size - 0.6, size - 0.6);
-        ctx.strokeStyle = '#113d99';
-        ctx.lineWidth = 1.6;
-        ctx.strokeRect(x + 1, y + 1, size - 2, size - 2);
-      });
-    }
-
-    if (datosBalizaGps && datosBalizaGps.coords.length > 0) {
-      for (const coord of datosBalizaGps.coords) {
-        const x = coord.columna * size;
-        const y = coord.fila * size;
-        if (datosBalizaGps.esHistorico) {
-          ctx.fillStyle = 'rgba(59, 130, 246, 0.22)';
-          ctx.fillRect(x + 0.6, y + 0.6, size - 1.2, size - 1.2);
-          ctx.save();
-          ctx.strokeStyle = '#1d4ed8';
-          ctx.lineWidth = 2;
-          ctx.setLineDash([4, 3]);
-          ctx.strokeRect(x + 1.5, y + 1.5, size - 3, size - 3);
-          ctx.restore();
-        } else {
-          ctx.fillStyle = '#2563eb';
-          ctx.fillRect(x + 0.6, y + 0.6, size - 1.2, size - 1.2);
-          ctx.strokeStyle = '#1e3a8a';
-          ctx.lineWidth = 2.5;
-          ctx.strokeRect(x + 1.2, y + 1.2, size - 2.4, size - 2.4);
-        }
-      }
-    }
-
-    if (modoSalidaLienzoPrincipal && ingresoParaSalida) {
-      for (const cd of ingresoParaSalida.cuadrantesDetalle || []) {
-        const r = Number(cd.fila);
-        const c = Number(cd.columna);
-        const x = c * size;
-        const y = r * size;
-        const estaMarcadaSalida =
-          esSalidaTotal ||
-          celdasSeleccionadasSalida.some((sel) => Number(sel.fila) === r && Number(sel.columna) === c);
-        if (estaMarcadaSalida) {
-          ctx.fillStyle = '#2563eb';
-          ctx.fillRect(x + 0.6, y + 0.6, size - 1.2, size - 1.2);
-          ctx.strokeStyle = '#1d4ed8';
-          ctx.lineWidth = 3.5;
-          ctx.strokeRect(x + 1, y + 1, size - 2, size - 2);
-        } else {
-          ctx.fillStyle = '#ea580c';
-          ctx.fillRect(x + 0.6, y + 0.6, size - 1.2, size - 1.2);
-          ctx.strokeStyle = '#c2410c';
-          ctx.lineWidth = 3;
-          ctx.strokeRect(x + 1.5, y + 1.5, size - 3, size - 3);
-        }
-      }
-    }
-
-    // Resaltar borde azul si hay zona enfocada temporalmente o por GPS
-    const zonaEnfocadaBorderId = zonaEnfocadaTemporal ?? datosBalizaGps?.zona?.id ?? null;
-    if (zonaEnfocadaBorderId) {
-      const zObj = gruposNivelActual.find((z) => z.id === zonaEnfocadaBorderId);
-      if (zObj) {
-        ctx.strokeStyle = '#1d4ed8';
-        ctx.lineWidth = 4;
-        ctx.beginPath();
-        for (const i of zObj.cells) {
-          const r = Math.floor(i / COLS);
-          const c = i % COLS;
-          const x = c * size;
-          const y = r * size;
-          if (!r || mapeoGruposPorCelda[i - COLS]?.id !== zObj.id) {
-            ctx.moveTo(x, y + 1);
-            ctx.lineTo(x + size, y + 1);
-          }
-          if (c === COLS - 1 || mapeoGruposPorCelda[i + 1]?.id !== zObj.id) {
-            ctx.moveTo(x + size - 1, y);
-            ctx.lineTo(x + size - 1, y + size);
-          }
-          if (r === ROWS - 1 || mapeoGruposPorCelda[i + COLS]?.id !== zObj.id) {
-            ctx.moveTo(x, y + size - 1);
-            ctx.lineTo(x + size, y + size - 1);
-          }
-          if (!c || mapeoGruposPorCelda[i - 1]?.id !== zObj.id) {
-            ctx.moveTo(x + 1, y);
-            ctx.lineTo(x + 1, y + size);
-          }
-        }
-        ctx.stroke();
-      }
-    }
-
-    // Capa de Precisión Submétrica 10 cm (HAL-077 Fase A2/A3): sin dividir zonas ni alterar colores base
-    let precisionDrawCalls = 0;
-    const selecciones10Actual = marcador10Ref.current.obtenerSeleccionPiso(clavePisoMarcado10);
-    const mostrarPrecision10 =
-      modoHerramientaOp === 'micro10' ||
-      selecciones10Actual.size > 0 ||
-      preview10Ref.current !== null ||
-      size >= 36;
-    if (mostrarPrecision10 && motorV11Ref.current) {
-      precisionDrawCalls = motorV11Ref.current.renderPrecision10cmOverlay(ctx, {
-        cellSize50Px: size,
-        padPx: 0, // ya estamos dentro de ctx.translate(PAD_OP, PAD_OP)
-        scrollLeft: Math.max(0, (scrollEl?.scrollLeft || 0) - PAD_OP),
-        scrollTop: Math.max(0, (scrollEl?.scrollTop || 0) - PAD_OP),
-        viewW,
-        viewH,
-        cols50: COLS,
-        rows50: ROWS,
-        mostrarMicroGrid: modoHerramientaOp === 'micro10' || size >= 36,
-        selecciones10: selecciones10Actual,
-        previewValidacion: preview10Ref.current,
-      });
-    }
-
-    // Etiquetas compartidas con el CAD (HAL-067) usando límites precalculados
-    dibujarEtiquetasZonas(ctx, gruposNivelActual, {
-      sz: size,
+    const nuevaTel = motorV11.renderEscenaOperativaM03(ctx, {
+      almacenId: String(almacenActivo.id),
+      nivelActivo: String(nivelActivo),
+      wPx,
+      hPx,
+      size,
+      padPx: PAD_OP,
       cols: COLS,
-      activoId: zonaSeleccionadaId,
-      enfocadoId: zonaEnfocadaBorderId,
-      limitesMap: limitesPorGrupo,
+      rows: ROWS,
+      total: TOTAL,
+      scrollLeft: scrollEl?.scrollLeft || 0,
+      scrollTop: scrollEl?.scrollTop || 0,
+      viewW,
+      viewH,
+      ghostActivo,
+      ghostAlpha,
+      gruposNivelActual,
+      gruposPorPiso,
+      limitesPorGrupo,
+      mapeoGruposPorCelda,
+      celdasPermitidasNivel,
+      mapaMascaraOcupacionNivel,
+      palette: TYPES,
+      modoMapaOp,
+      modoHerramientaOp,
+      celdasSeleccionadasOp,
+      rectSeleccionOp,
+      selecciones10: marcador10Ref.current.obtenerSeleccionPiso(clavePisoMarcado10),
+      previewValidacion10: preview10Ref.current,
+      medicionOp,
+      metricasPisoZonas: metricasPisoActivo.zonas || [],
+      espacioCandidatoEnfocado,
+      pisoNumeroActivo: metricasPisoActivo.pisoNumero,
+      datosBalizaGps,
+      modoSalidaLienzoPrincipal,
+      ingresoParaSalida,
+      esSalidaTotal,
+      celdasSeleccionadasSalida,
+      zonaSeleccionadaId,
+      zonaEnfocadaTemporal,
+      errAnclajePx: camaraOpRef.current?.getUltimoError()?.magnitud ?? 0,
+      drawGhost: (bctx) =>
+        geo.ghost(bctx, almacenActivo, nivelActivo, size, COLS, gruposPorPiso, ingresos, ghostAlpha, ghostActivo),
+      traceClip: (tctx) => geo.path(tctx, almacenActivo, nivelActivo, size),
+      drawZoneLabels: (lctx, focusedZoneId) =>
+        dibujarEtiquetasZonas(lctx, gruposNivelActual, {
+          sz: size,
+          cols: COLS,
+          activoId: zonaSeleccionadaId,
+          enfocadoId: focusedZoneId,
+          limitesMap: limitesPorGrupo,
+        }),
+      drawMeasureRect: (mctx) => {
+        if (medicionOp) dibujarRectanguloMedicionCanvas(mctx, medicionOp, size, COLS, ROWS);
+      },
+      drawOutline: (octx) => geo.outline(octx, almacenActivo, nivelActivo, size),
     });
-    ctx.restore();
 
-    // Perímetro exterior negro con sombra nítida
-    geo.outline(ctx, almacenActivo, nivelActivo, size);
-
-    ctx.restore();
-
-    if (motorV11Activo && motorV11Ref.current) {
-      const duracionMs = Math.max(
-        0.1,
-        (typeof performance !== 'undefined' ? performance.now() : 0) - tInicioRenderOp,
-      );
+    if (panelDiagnosticoVisible) {
       const ahoraTel = typeof performance !== 'undefined' ? performance.now() : Date.now();
-      const baseDrawCalls = motorV11Ref.current.enableBatching
-        ? Math.max(12, Math.min(96, gruposNivelActual.length * 2 + 8)) + precisionDrawCalls
-        : Math.max(TOTAL, 250) + precisionDrawCalls;
       if (ahoraTel - ultimoTelemetryTsRef.current >= 120) {
         ultimoTelemetryTsRef.current = ahoraTel;
-        const errAnclaje = camaraOpRef.current?.getUltimoError()?.magnitud ?? 0;
-        const nuevaTel = motorV11Ref.current.registrarTelemetriaExterna(
-          baseDrawCalls,
-          duracionMs,
-          errAnclaje,
-        );
         setTelemetriaV11(nuevaTel);
       }
     }
@@ -3622,10 +3328,11 @@ function ContenidoInventarioDeposito() {
     gruposPorPiso,
     gruposNivelActual,
     mapeoGruposPorCelda,
-    mapaOcupacionNivel,
+    mapaMascaraOcupacionNivel,
     celdasPermitidasNivel,
     limitesPorGrupo,
     celdasSeleccionadasOp,
+    rectSeleccionOp,
     ingresoEnfocadoId,
     datosBalizaGps,
     ghostActivo,
@@ -3643,7 +3350,7 @@ function ContenidoInventarioDeposito() {
     metricasPisoActivo,
     espacioCandidatoEnfocado,
     medicionOp,
-    motorV11Activo,
+    panelDiagnosticoVisible,
   ]);
 
   useLayoutEffect(() => {
@@ -3737,6 +3444,7 @@ function ContenidoInventarioDeposito() {
         celdasPermitidasNivel,
         mapeoGruposPorCelda,
         mapaOcupacionNivel,
+        mapaMascaraOcupacionNivel,
       });
     },
     [
@@ -3748,6 +3456,7 @@ function ContenidoInventarioDeposito() {
       celdasPermitidasNivel,
       mapeoGruposPorCelda,
       mapaOcupacionNivel,
+      mapaMascaraOcupacionNivel,
     ],
   );
 
@@ -3939,6 +3648,21 @@ function ContenidoInventarioDeposito() {
       }
     }
 
+    // Modo Selección Rectangular 50 cm en Plano & Cuadrantes (#v4ToolRect)
+    if (modoHerramientaOp === 'rect' && !modoSalidaLienzoPrincipal) {
+      const r = Math.floor(id / COLS);
+      const c = id % COLS;
+      arrastreRectOpRef.current = { filaInicio: r, colInicio: c };
+      setRectSeleccionOp({ filaInicio: r, colInicio: c, filaFin: r, colFin: c });
+      try {
+        canvasMapRef.current.setPointerCapture(e.pointerId);
+      } catch { }
+      setPistaOp(
+        `Selección rectangular desde ${labels(id)}. Arrastra para seleccionar múltiples cuadrantes de estiba.`,
+      );
+      return;
+    }
+
     arrastreOpRef.current = true;
     accionPintadoOpRef.current = celdasSeleccionadasOp.has(id) ? 'remove' : 'add';
     try {
@@ -3946,13 +3670,27 @@ function ContenidoInventarioDeposito() {
     } catch { }
 
     if (!modoReubicacion) {
-      const ocupante = mapaOcupacionNivel.get(id);
+      const listaOcc = mapaOcupantesPorCeldaNivel.get(id) || [];
+      let ocupante = mapaOcupacionNivel.get(id);
+      if (listaOcc.length > 1) {
+        const metros = obtenerCoordsMetrosDesdePuntero(canvasMapRef.current, e);
+        if (metros) {
+          const sc = Math.floor(metros.xMetros / 0.1) % 5;
+          const sr = Math.floor(metros.yMetros / 0.1) % 5;
+          ocupante = buscarOcupanteEnCelda(id, sr * 5 + sc) || ocupante;
+        }
+      }
       const enAsignacionActiva =
         Boolean(formIngreso.trim() || expedienteSeleccionado) ||
         (searchParams?.get('modo') === 'asignar' && Boolean(formDoc.trim()));
       if (ocupante) {
+        const maskCelda = mapaMascaraOcupacionNivel.get(id) || 0;
         if (enAsignacionActiva) {
-          setPistaOp(`El cuadrante ${labels(id)} está ocupado por ${ocupante.number}. Selecciona cuadrantes libres para asignar.`);
+          setPistaOp(
+            maskCelda > 0 && maskCelda < MASCARA_COMPLETA_25
+              ? `El cuadrante ${labels(id)} tiene microceldas ocupadas por ${ocupante.number}; cambia al modo «10 cm» para usar los espacios libres.`
+              : `El cuadrante ${labels(id)} está ocupado por ${ocupante.number}. Selecciona cuadrantes libres para asignar.`,
+          );
           return;
         }
         setIngresoEnfocadoId(ocupante.id);
@@ -3979,6 +3717,17 @@ function ContenidoInventarioDeposito() {
     }
 
     if (modoHerramientaOp === 'pan' || espacioPresionado) return;
+
+    if (arrastreRectOpRef.current && canvasMapRef.current) {
+      const idRect = obtenerIndiceDesdePuntero(canvasMapRef.current, e, true);
+      if (idRect !== null) {
+        const rf = Math.floor(idRect / COLS);
+        const cf = idRect % COLS;
+        const ini = arrastreRectOpRef.current;
+        setRectSeleccionOp({ filaInicio: ini.filaInicio, colInicio: ini.colInicio, filaFin: rf, colFin: cf });
+      }
+      return;
+    }
 
     // Previsualización en tiempo real para Marcado 10 cm (1×1..5×5) sin reconstruir cache base
     if (modoHerramientaOp === 'micro10' && modoMapaOp !== 'mediciones' && !modoSalidaLienzoPrincipal && canvasMapRef.current) {
@@ -4020,6 +3769,40 @@ function ContenidoInventarioDeposito() {
   };
 
   const manejarPointerUpOp = () => {
+    if (arrastreRectOpRef.current && rectSeleccionOp) {
+      const rMin = Math.min(rectSeleccionOp.filaInicio, rectSeleccionOp.filaFin);
+      const rMax = Math.max(rectSeleccionOp.filaInicio, rectSeleccionOp.filaFin);
+      const cMin = Math.min(rectSeleccionOp.colInicio, rectSeleccionOp.colFin);
+      const cMax = Math.max(rectSeleccionOp.colInicio, rectSeleccionOp.colFin);
+
+      let zonaObjetivo = zonaSeleccionadaId;
+      const candidatas: number[] = [];
+      for (let r = rMin; r <= rMax; r++) {
+        for (let c = cMin; c <= cMax; c++) {
+          const ci = r * COLS + c;
+          if (celdasPermitidasNivel[ci] !== 1) continue;
+          if ((mapaMascaraOcupacionNivel.get(ci) || 0) > 0) continue;
+          const area = mapeoGruposPorCelda[ci];
+          if (!area || area.type !== 'estiba') continue;
+          if (!zonaObjetivo) zonaObjetivo = area.id;
+          if (area.id === zonaObjetivo) candidatas.push(ci);
+        }
+      }
+      if (candidatas.length > 0 && zonaObjetivo) {
+        if (zonaSeleccionadaId !== zonaObjetivo) setZonaSeleccionadaId(zonaObjetivo);
+        setCeldasSeleccionadasOp((prev) => {
+          const next = new Set(prev);
+          candidatas.forEach((ci) => next.add(ci));
+          return next;
+        });
+        setPistaOp(`${candidatas.length} cuadrante(s) seleccionados mediante rectángulo en estiba.`);
+      } else {
+        setPistaOp('El rectángulo no abarcó cuadrantes libres dentro de una zona de estiba.');
+      }
+      arrastreRectOpRef.current = null;
+      setRectSeleccionOp(null);
+    }
+
     arrastreOpRef.current = false;
     arrastreOpPanRef.current = null;
     arrastreMedicionOpRef.current = null;
@@ -4027,6 +3810,11 @@ function ContenidoInventarioDeposito() {
 
   const limpiarSeleccionOp = () => {
     setCeldasSeleccionadasOp(new Set());
+    marcador10Ref.current.limpiarPiso(clavePisoMarcado10);
+    preview10Ref.current = null;
+    ultimoConflicto10MsgRef.current = null;
+    setConflictoBloque10Msg(null);
+    setSelecciones10Tick((t) => t + 1);
     setZonaSeleccionadaId(null);
     setPistaOp('');
     cerrarEnfoqueGps(true);
@@ -4049,242 +3837,78 @@ function ContenidoInventarioDeposito() {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    let cache = cacheBaseCadRef.current;
-    const baseValida =
-      cache &&
-      cache.canvas.width === wPx &&
-      cache.canvas.height === hPx &&
-      cache.almacenActivo === almacenActivo &&
-      cache.nivelActivo === nivelActivo &&
-      cache.sz === sz &&
-      cache.cols === COLS &&
-      cache.rows === ROWS &&
-      cache.ghostActivo === ghostActivo &&
-      cache.ghostAlpha === ghostAlpha &&
-      cache.gruposNivelActual === gruposNivelActual &&
-      cache.gruposPorPiso === gruposPorPiso &&
-      cache.capasOcultas === capasOcultas &&
-      cache.ingresos === ingresos &&
-      cache.celdasPermitidasNivel === celdasPermitidasNivel;
-
-    if (!baseValida) {
-      const offscreen = cache ? cache.canvas : document.createElement('canvas');
-      offscreen.width = wPx;
-      offscreen.height = hPx;
-      const bctx = offscreen.getContext('2d');
-      if (bctx) {
-        bctx.clearRect(0, 0, wPx, hPx);
-
-        // 1. Capa fantasma inferior CAD
-        geo.ghost(
-          bctx,
-          almacenActivo,
-          nivelActivo,
-          sz,
-          COLS,
-          gruposPorPiso,
-          ingresos,
-          ghostAlpha,
-          ghostActivo,
-        );
-
-        // 2. Recorte perimétrico
-        bctx.save();
-        geo.path(bctx, almacenActivo, nivelActivo, sz);
-        bctx.clip();
-
-        // Fondo uniforme
-        bctx.fillStyle = 'rgba(250,252,255,.66)';
-        bctx.fillRect(0, 0, wPx, hPx);
-
-        // Celdas en modo CAD con Run-Length Horizontal Batching
-        for (let r = 0; r < ROWS; r++) {
-          const rowOffset = r * COLS;
-          let currentFill: string | null = null;
-          let runStartCol = -1;
-          let runLength = 0;
-
-          for (let c = 0; c < COLS; c++) {
-            const idx = rowOffset + c;
-            const g = mapeoGruposPorCelda[idx];
-            const hide = g && capasOcultas.has(g.id);
-            const permitido = celdasPermitidasNivel[idx] === 1;
-            let fill: string | null = null;
-
-            if (!permitido) {
-              fill = 'rgba(245,248,255,.08)';
-            } else if (g && !hide) {
-              fill = TYPES[g.type]?.light || '#eaf0fa';
-            }
-
-            if (fill === currentFill) {
-              runLength++;
-            } else {
-              if (currentFill !== null) {
-                bctx.fillStyle = currentFill;
-                bctx.fillRect(runStartCol * sz + 0.4, r * sz + 0.4, runLength * sz - 0.8, sz - 0.8);
-              }
-              currentFill = fill;
-              runStartCol = c;
-              runLength = 1;
-            }
-          }
-
-          if (currentFill !== null) {
-            bctx.fillStyle = currentFill;
-            bctx.fillRect(runStartCol * sz + 0.4, r * sz + 0.4, runLength * sz - 0.8, sz - 0.8);
-          }
-        }
-
-        // Malla CAD con LOD dinámico (10 si sz<4, 2 si sz<7, 1 nominal)
-        bctx.strokeStyle = '#dde6f4';
-        bctx.lineWidth = 0.7;
-        bctx.beginPath();
-        const stepGridCad = sz < 4 ? 10 : (sz < 7 ? 2 : 1);
-        for (let c = 0; c <= COLS; c += stepGridCad) {
-          const gx = c * sz;
-          bctx.moveTo(gx, 0);
-          bctx.lineTo(gx, hPx);
-        }
-        for (let r = 0; r <= ROWS; r += stepGridCad) {
-          const gy = r * sz;
-          bctx.moveTo(0, gy);
-          bctx.lineTo(wPx, gy);
-        }
-        bctx.stroke();
-
-        // 4. Bordes de zonas en CAD
-        for (let i = 0; i < TOTAL; i++) {
-          const g = mapeoGruposPorCelda[i];
-          if (!g || capasOcultas.has(g.id)) continue;
-          const r = Math.floor(i / COLS);
-          const c = i % COLS;
-          const x = c * sz;
-          const y = r * sz;
-          const type = TYPES[g.type];
-
-          bctx.strokeStyle = type?.color || '#2b68eb';
-          bctx.lineWidth = 2.5;
-          bctx.beginPath();
-          if (r === 0 || mapeoGruposPorCelda[i - COLS]?.id !== g.id) {
-            bctx.moveTo(x, y + 1);
-            bctx.lineTo(x + sz, y + 1);
-          }
-          if (c === COLS - 1 || mapeoGruposPorCelda[i + 1]?.id !== g.id) {
-            bctx.moveTo(x + sz - 1, y);
-            bctx.lineTo(x + sz - 1, y + sz);
-          }
-          if (r === ROWS - 1 || mapeoGruposPorCelda[i + COLS]?.id !== g.id) {
-            bctx.moveTo(x, y + sz - 1);
-            bctx.lineTo(x + sz, y + sz - 1);
-          }
-          if (c === 0 || mapeoGruposPorCelda[i - 1]?.id !== g.id) {
-            bctx.moveTo(x + 1, y);
-            bctx.lineTo(x + 1, y + sz);
-          }
-          bctx.stroke();
-        }
-
-        // 4b. Contorno geométrico interior en Diseñador CAD con límites precalculados
-        for (const g of gruposNivelActual) {
-          if (capasOcultas.has(g.id) || !g.cells.length || !g.anchoGeometricoM || !g.largoGeometricoM) continue;
-          const lim = limitesPorGrupo.get(g.id);
-          if (!lim) continue;
-          const inset = 2;
-          const gx = lim.minc * sz + inset;
-          const gy = lim.minr * sz + inset;
-          const gw = Math.max(1, (lim.maxc - lim.minc + 1) * sz - inset * 2);
-          const gh = Math.max(1, (lim.maxr - lim.minr + 1) * sz - inset * 2);
-          bctx.save();
-          bctx.strokeStyle = TYPES[g.type]?.color || '#2b68eb';
-          bctx.lineWidth = 1.5;
-          bctx.setLineDash([5, 3]);
-          bctx.strokeRect(gx, gy, gw, gh);
-          bctx.restore();
-        }
-
-        bctx.restore();
-
-        cache = {
-          canvas: offscreen,
-          almacenActivo,
-          nivelActivo,
-          sz,
-          cols: COLS,
-          rows: ROWS,
-          ghostActivo,
-          ghostAlpha,
-          gruposNivelActual,
-          gruposPorPiso,
-          capasOcultas,
-          ingresos,
-          celdasPermitidasNivel,
-        };
-        cacheBaseCadRef.current = cache;
-      }
+    if (
+      !motorV11Ref.current ||
+      motorV11Ref.current.geometria.anchoMetros !== almacenActivo.width ||
+      motorV11Ref.current.geometria.largoMetros !== almacenActivo.length
+    ) {
+      motorV11Ref.current = new MotorCapasV11(almacenActivo.width, almacenActivo.length);
     }
-
-    ctx.clearRect(0, 0, wPx, hPx);
-    if (cache) {
-      ctx.drawImage(cache.canvas, 0, 0);
-    }
-
-    ctx.save();
-    geo.path(ctx, almacenActivo, nivelActivo, sz);
-    ctx.clip();
-
-    // 5. Etiquetas compartidas (misma estrategia anticolisión que el plano operativo, HAL-067)
-    dibujarEtiquetasZonas(ctx, gruposNivelActual, {
-      sz,
-      cols: COLS,
-      activoId: grupoActivoId,
-      enfocadoId: zonaEnfocadaTemporal,
-      ocultas: capasOcultas,
-      limitesMap: limitesPorGrupo,
+    const motorV11 = motorV11Ref.current;
+    const scrollCadEl = scrollViewportRef.current;
+    const cadW = scrollCadEl?.clientWidth || wPx;
+    const cadH = scrollCadEl?.clientHeight || hPx;
+    motorV11.setViewport({
+      scale: sz * 2,
+      panX: -(scrollCadEl?.scrollLeft || 0),
+      panY: -(scrollCadEl?.scrollTop || 0),
+      viewportW: cadW,
+      viewportH: cadH,
+      dpr: typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1,
     });
 
-    // 6. Grupo activo seleccionado resaltado con línea discontinua
-    if (grupoActivoId) {
-      const g = gruposNivelActual.find((x) => x.id === grupoActivoId);
-      if (g && !capasOcultas.has(g.id)) {
-        ctx.lineWidth = 2.5;
-        ctx.strokeStyle = '#19263b';
-        ctx.setLineDash([5, 4]);
-        for (const ci of g.cells) {
-          const r = Math.floor(ci / COLS);
-          const c = ci % COLS;
-          ctx.strokeRect(c * sz + 3, r * sz + 3, sz - 6, sz - 6);
-        }
-        ctx.setLineDash([]);
-      }
-    }
-
-    // 7. Celdas seleccionadas activamente
     const seleccionadas =
       arrastreCadRef.current && (arrastreCadRef.current.mode === 'rect' || arrastreCadRef.current.mode === 'brush')
         ? arrastreCadRef.current.preview
         : celdasSeleccionadasCad;
 
-    seleccionadas.forEach((i) => {
-      const r = Math.floor(i / COLS);
-      const c = i % COLS;
-      const x = c * sz;
-      const y = r * sz;
-      ctx.fillStyle = 'rgba(39,101,232,.24)';
-      ctx.fillRect(x + 2, y + 2, sz - 4, sz - 4);
-      ctx.strokeStyle = '#234fbc';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(x + 2, y + 2, sz - 4, sz - 4);
+    const nuevaTelCad = motorV11.renderEscenaCadM03(ctx, {
+      almacenId: String(almacenActivo.id),
+      nivelActivo: String(nivelActivo),
+      wPx,
+      hPx,
+      sz,
+      cols: COLS,
+      rows: ROWS,
+      total: TOTAL,
+      ghostActivo,
+      ghostAlpha,
+      gruposNivelActual,
+      gruposPorPiso,
+      limitesPorGrupo,
+      mapeoGruposPorCelda,
+      celdasPermitidasNivel,
+      capasOcultas,
+      palette: TYPES,
+      grupoActivoId,
+      zonaEnfocadaTemporal,
+      celdasSeleccionadasCad: seleccionadas,
+      medicionCad,
+      drawGhost: (bctx) =>
+        geo.ghost(bctx, almacenActivo, nivelActivo, sz, COLS, gruposPorPiso, ingresos, ghostAlpha, ghostActivo),
+      traceClip: (tctx) => geo.path(tctx, almacenActivo, nivelActivo, sz),
+      drawZoneLabels: (lctx) =>
+        dibujarEtiquetasZonas(lctx, gruposNivelActual, {
+          sz,
+          cols: COLS,
+          activoId: grupoActivoId,
+          enfocadoId: zonaEnfocadaTemporal,
+          ocultas: capasOcultas,
+          limitesMap: limitesPorGrupo,
+        }),
+      drawMeasureRect: (mctx) => {
+        if (medicionCad) dibujarRectanguloMedicionCanvas(mctx, medicionCad, sz, COLS, ROWS);
+      },
+      drawOutline: (octx) => geo.outline(octx, almacenActivo, nivelActivo, sz),
     });
 
-    if (medicionCad) {
-      dibujarRectanguloMedicionCanvas(ctx, medicionCad, sz, COLS, ROWS);
+    if (panelDiagnosticoVisible) {
+      const ahoraTel = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      if (ahoraTel - ultimoTelemetryTsRef.current >= 120) {
+        ultimoTelemetryTsRef.current = ahoraTel;
+        setTelemetriaV11(nuevaTelCad);
+      }
     }
-
-    ctx.restore();
-
-    // 8. Perímetro exterior negro
-    geo.outline(ctx, almacenActivo, nivelActivo, sz);
   }, [
     almacenActivo,
     nivelActivo,
@@ -4306,6 +3930,7 @@ function ContenidoInventarioDeposito() {
     ingresos,
     getCellSizeCad,
     medicionCad,
+    panelDiagnosticoVisible,
   ]);
 
   useLayoutEffect(() => {
@@ -4676,8 +4301,18 @@ function ContenidoInventarioDeposito() {
       showToast('Selecciona un almacén activo.', 'error');
       return;
     }
-    if (celdasSeleccionadasOp.size === 0) {
-      showToast('Selecciona al menos un cuadrante libre en una zona de estiba.', 'error');
+    const geo10 =
+      motorV11Ref.current?.geometria || new MotorGeometria10cm(almacenActivo.width, almacenActivo.length);
+    const payloadMicro10 = marcador10Ref.current.construirPayloadCuadrantes(
+      clavePisoMarcado10,
+      geo10,
+      labels,
+    );
+    const zonaMicro10Id = marcador10Ref.current.obtenerZonaPiso(clavePisoMarcado10);
+    const usandoMicro10 = payloadMicro10.length > 0;
+
+    if (celdasSeleccionadasOp.size === 0 && !usandoMicro10) {
+      showToast('Selecciona al menos un cuadrante libre o bloque 10 cm en una zona de estiba.', 'error');
       return;
     }
     if (!formIngreso.trim()) {
@@ -4700,11 +4335,26 @@ function ContenidoInventarioDeposito() {
     setEstadoRegTipo('neutral');
     setEstadoRegTexto('Guardando ingreso de mercancía de forma transaccional...');
 
-    const celdasPayload = [...celdasSeleccionadasOp].map((ci) => {
-      const r = Math.floor(ci / COLS);
-      const c = ci % COLS;
-      return { fila: r, columna: c, codigo: labels(ci) };
-    });
+    const celdasPayload = usandoMicro10
+      ? payloadMicro10
+      : [...celdasSeleccionadasOp].map((ci) => {
+          const r = Math.floor(ci / COLS);
+          const c = ci % COLS;
+          return {
+            fila: r,
+            columna: c,
+            codigo: labels(ci),
+            mascaraSubceldas: MASCARA_COMPLETA_25,
+            resolucionCm: 50,
+          };
+        });
+
+    const zonaFinalId = zonaSeleccionadaId || zonaMicro10Id || null;
+    const microTotalSeleccionado = celdasPayload.reduce(
+      (acc, c: any) => acc + contarBits25(c.mascaraSubceldas ?? MASCARA_COMPLETA_25),
+      0,
+    );
+    const areaTotalM2 = (microTotalSeleccionado * 0.01).toFixed(2);
 
     const esUuid = (val: any) =>
       typeof val === 'string' &&
@@ -4739,8 +4389,8 @@ function ContenidoInventarioDeposito() {
     if (expedienteSeleccionado?.id && esUuid(expedienteSeleccionado.id)) {
       payload.expedienteDocumentalId = expedienteSeleccionado.id;
     }
-    if (zonaSeleccionadaId && esUuid(zonaSeleccionadaId)) {
-      payload.zonaId = zonaSeleccionadaId;
+    if (zonaFinalId && esUuid(zonaFinalId)) {
+      payload.zonaId = zonaFinalId;
     }
 
     try {
@@ -4766,9 +4416,13 @@ function ContenidoInventarioDeposito() {
         pisoNumero: pisoNum,
         nivelEdificioId: nivelEdificioId ? String(nivelEdificioId) : undefined,
         almacenId: almacenActivo.id,
-        zoneId: zonaSeleccionadaId || undefined,
-        cells: [...celdasSeleccionadasOp],
+        zoneId: zonaFinalId || undefined,
+        cells: usandoMicro10
+          ? celdasPayload.map((c: any) => Number(c.fila) * COLS + Number(c.columna))
+          : [...celdasSeleccionadasOp],
         cuadrantesDetalle: celdasPayload,
+        microceldasActivas: microTotalSeleccionado,
+        superficieOcupadaM2: Number(areaTotalM2),
         ref: formDoc.trim(),
         expedienteDocumentalId: expedienteSeleccionado?.id,
         expedienteId: expedienteSeleccionado?.id,
@@ -4781,8 +4435,9 @@ function ContenidoInventarioDeposito() {
       setEstadoGuardado('guardado');
       setEstadoRegTipo('ok');
       setEstadoRegTexto(
-        `✓ Ingreso ${formIngreso.trim()} guardado exitosamente (${cantidadNum} ${formUnidad}; ${celdasSeleccionadasOp.size
-        } cuadrantes en ${almacenActivo.name}).`,
+        usandoMicro10
+          ? `✓ Ingreso ${formIngreso.trim()} guardado en 10 cm (${cantidadNum} ${formUnidad}; ${microTotalSeleccionado} microceldas = ${areaTotalM2} m² en ${almacenActivo.name}).`
+          : `✓ Ingreso ${formIngreso.trim()} guardado exitosamente (${cantidadNum} ${formUnidad}; ${celdasPayload.length} cuadrantes = ${areaTotalM2} m² en ${almacenActivo.name}).`,
       );
       showToast(`Ingreso ${formIngreso.trim()} registrado en PostgreSQL.`, 'success');
 
@@ -5557,6 +5212,7 @@ function ContenidoInventarioDeposito() {
     setEsSalidaTotal(false);
     setCantidadSalida(1);
     setCeldasSeleccionadasSalida([]);
+    setSubceldasSalidaMaskPorCoord({});
     setMotivoSalida('');
     setArchivoPdfSalida(null);
     setNumeroDocSalida('');
@@ -5581,15 +5237,49 @@ function ContenidoInventarioDeposito() {
         return;
       }
 
-      const cuadrantesALiberar = esSalidaTotal
-        ? (ingresoParaSalida.cuadrantesDetalle || [])
-        : celdasSeleccionadasSalida;
-
-      const cuadrantesPayload = (cuadrantesALiberar || []).map((c) => ({
-        fila: Number(c.fila),
-        columna: Number(c.columna),
-        codigo: String(c.codigo || `F${Number(c.fila) + 1}-C${Number(c.columna) + 1}`),
-      }));
+      const cuadrantesPayload: any[] = [];
+      if (esSalidaTotal) {
+        for (const c of ingresoParaSalida.cuadrantesDetalle || []) {
+          const maskC = Number(c.mascaraSubceldas ?? MASCARA_COMPLETA_25);
+          cuadrantesPayload.push({
+            fila: Number(c.fila),
+            columna: Number(c.columna),
+            codigo: String(c.codigo || `F${Number(c.fila) + 1}-C${Number(c.columna) + 1}`),
+            mascaraSubceldas: maskC,
+            resolucionCm: maskC < MASCARA_COMPLETA_25 ? 10 : 50,
+          });
+        }
+      } else {
+        for (const c of ingresoParaSalida.cuadrantesDetalle || []) {
+          const key = `${c.fila}-${c.columna}`;
+          const maskSub = subceldasSalidaMaskPorCoord[key];
+          const seleccionadaCompleta = celdasSeleccionadasSalida.some(
+            (s) => Number(s.fila) === Number(c.fila) && Number(s.columna) === Number(c.columna),
+          );
+          if (maskSub && maskSub > 0) {
+            const maskLote = Number(c.mascaraSubceldas ?? MASCARA_COMPLETA_25);
+            const maskEfectiva = maskSub & maskLote;
+            if (maskEfectiva > 0) {
+              cuadrantesPayload.push({
+                fila: Number(c.fila),
+                columna: Number(c.columna),
+                codigo: String(c.codigo || `F${Number(c.fila) + 1}-C${Number(c.columna) + 1}`),
+                mascaraSubceldas: maskEfectiva,
+                resolucionCm: maskEfectiva < MASCARA_COMPLETA_25 ? 10 : 50,
+              });
+            }
+          } else if (seleccionadaCompleta) {
+            const maskLote = Number(c.mascaraSubceldas ?? MASCARA_COMPLETA_25);
+            cuadrantesPayload.push({
+              fila: Number(c.fila),
+              columna: Number(c.columna),
+              codigo: String(c.codigo || `F${Number(c.fila) + 1}-C${Number(c.columna) + 1}`),
+              mascaraSubceldas: maskLote,
+              resolucionCm: maskLote < MASCARA_COMPLETA_25 ? 10 : 50,
+            });
+          }
+        }
+      }
 
       const res = await ClienteApi.post<any>('/inventario/salidas-deposito', {
         movimientoOrigenId: ingresoParaSalida.movimientoId,
@@ -5616,6 +5306,7 @@ function ContenidoInventarioDeposito() {
       setNumeroDocSalida('');
       setObservacionesDocSalida('');
       setCeldasSeleccionadasSalida([]);
+      setSubceldasSalidaMaskPorCoord({});
       setEsSalidaTotal(false);
       showToast(mensajeSalidaOk, 'success');
     } catch (err: any) {
@@ -5687,17 +5378,28 @@ function ContenidoInventarioDeposito() {
         ? Number(fDestObj.pisoNumero)
         : (!isNaN(Number(nivelDestinoTraslado)) ? Number(nivelDestinoTraslado) : 1);
 
-      if (celdasSeleccionadasOp.size === 0) {
-        showToast('Selecciona en el mapa los cuadrantes de destino donde deseas ubicar la mercancía.', 'error');
+      const geo10 =
+        almacenActivo && (motorV11Ref.current?.geometria || new MotorGeometria10cm(almacenActivo.width, almacenActivo.length));
+      const payloadMicroDest =
+        geo10
+          ? marcador10Ref.current.construirPayloadCuadrantes(clavePisoMarcado10, geo10, labels)
+          : [];
+      const usandoMicroDest = payloadMicroDest.length > 0;
+
+      if (celdasSeleccionadasOp.size === 0 && !usandoMicroDest) {
+        showToast('Selecciona en el mapa los cuadrantes o microceldas 10 cm de destino.', 'error');
         return;
       }
 
-      const celdasElegidas = [...celdasSeleccionadasOp];
+      const celdasElegidas = usandoMicroDest
+        ? payloadMicroDest.map((c) => c.fila * COLS + c.columna)
+        : [...celdasSeleccionadasOp];
 
       const celdasOrigenSet = new Set(ingresoParaTraslado.cells);
       const mismoNivel = String(ingresoParaTraslado.level) === String(nivelDestinoTraslado) ||
         String(ingresoParaTraslado.level) === String(pisoDestinoNumero);
       const sonExactamenteLasMismas =
+        !usandoMicroDest &&
         mismoNivel &&
         celdasElegidas.length === ingresoParaTraslado.cells.length &&
         celdasElegidas.every((c) => celdasOrigenSet.has(c));
@@ -5707,17 +5409,19 @@ function ContenidoInventarioDeposito() {
         return;
       }
 
-      if (celdasElegidas.length !== ingresoParaTraslado.cells.length) {
-        showToast(
-          `ℹ️ Redistribución libre: Reorganizando carga de ${ingresoParaTraslado.cells.length} a ${celdasElegidas.length} cuadrante(s).`,
-        );
-      }
-
-      const cuadrantesDestinoPayload = celdasElegidas.map((ci) => {
-        const r = Math.floor(ci / COLS);
-        const c = ci % COLS;
-        return { fila: r, columna: c, codigo: labels(ci) };
-      });
+      const cuadrantesDestinoPayload = usandoMicroDest
+        ? payloadMicroDest
+        : celdasElegidas.map((ci) => {
+            const r = Math.floor(ci / COLS);
+            const c = ci % COLS;
+            return {
+              fila: r,
+              columna: c,
+              codigo: labels(ci),
+              mascaraSubceldas: MASCARA_COMPLETA_25,
+              resolucionCm: 50,
+            };
+          });
 
       const reubicacionPayload: any = {
         movimientoOrigenId: ingresoParaTraslado.movimientoId,
@@ -5765,7 +5469,11 @@ function ContenidoInventarioDeposito() {
     );
   }
 
-  const zonaEstibaSeleccionada = gruposNivelActual.find((g) => g.id === zonaSeleccionadaId);
+  const microResumenPisoActual = marcador10Ref.current.calcularResumenPiso(clavePisoMarcado10);
+  const zonaEstibaSeleccionada = gruposNivelActual.find(
+    (g) => g.id === (zonaSeleccionadaId || microResumenPisoActual.zonaId),
+  );
+  const usandoSeleccionMicro10 = microResumenPisoActual.cantidadMicroceldas > 0 && celdasSeleccionadasOp.size === 0;
   const celdasAsignadas = gruposNivelActual.reduce((acc, g) => acc + g.cells.length, 0);
   const celdasLibres = totalCeldasValidas - celdasAsignadas;
 
@@ -5978,27 +5686,17 @@ function ContenidoInventarioDeposito() {
             </button>
             <button
               type="button"
-              id="btnToggleV11Engine"
-              data-testid="btn-toggle-v11"
-              className={`btn ${motorV11Activo ? 'bg-indigo-600 text-white font-semibold' : ''}`}
-              style={{ padding: '1px 5px', fontSize: '10px', height: '22px', whiteSpace: 'nowrap' }}
-              onClick={() => {
-                const nuevo = !motorV11Activo;
-                ultimoTelemetryTsRef.current = 0;
-                setMotorV11Activo(nuevo);
-                if (nuevo) setPanelDiagnosticoVisible(true);
-              }}
-              title="Alternar entre motor Canvas V10 y nuevo motor optimizado V11"
-            >
-              {motorV11Activo ? '⚡ V11' : '⚙️ V11'}
-            </button>
-            <button
-              type="button"
               id="btnToggleV11Hud"
               data-testid="btn-toggle-v11-hud"
               className={`btn ${panelDiagnosticoVisible ? 'bg-slate-700 text-white' : ''}`}
               style={{ padding: '1px 5px', fontSize: '10px', height: '22px', whiteSpace: 'nowrap' }}
-              onClick={() => setPanelDiagnosticoVisible(!panelDiagnosticoVisible)}
+              onClick={() => {
+                const prox = !panelDiagnosticoVisible;
+                setPanelDiagnosticoVisible(prox);
+                if (prox && motorV11Ref.current) {
+                  setTelemetriaV11(motorV11Ref.current.getTelemetry());
+                }
+              }}
               title="Mostrar u ocultar HUD de diagnóstico y telemetría V11"
             >
               📊 HUD
@@ -6020,8 +5718,10 @@ function ContenidoInventarioDeposito() {
                 ? `Localización GPS activa: Visualizando cuadrantes ocupados por el ingreso seleccionado.`
                 : modoHerramientaOp === 'pan'
                 ? `Modo Mano / Pan: Arrastra para desplazar el plano del depósito.`
+                : modoHerramientaOp === 'rect'
+                ? `Modo Rectángulo: Arrastra sobre el plano para seleccionar bloques de cuadrantes 50×50 cm libres.`
                 : modoHerramientaOp === 'micro10'
-                ? `Modo Precisión 10 cm (${tamanoBloque10cm.etiqueta} = ${tamanoBloque10cm.areaM2.toFixed(2)} m²): Clic en zona de estiba válida (selección geométrica experimental).`
+                ? `Modo Precisión 10 cm (${tamanoBloque10cm.etiqueta} = ${tamanoBloque10cm.areaM2.toFixed(2)} m²): Clic en zona de estiba o microcelda libre.`
                 : 'Selecciona cuadrantes de una misma zona de estiba para ubicar un ingreso.'}
             </small>
           </div>
@@ -6058,6 +5758,24 @@ function ContenidoInventarioDeposito() {
               >
                 <span>↖</span>
                 <span>Selección</span>
+              </button>
+              <button
+                type="button"
+                id="v4ToolRect"
+                data-testid="btn-tool-rect"
+                aria-label="Modo Selección Rectangular"
+                title="Arrastra un rectángulo para seleccionar múltiples cuadrantes 50 cm libres de estiba"
+                className={`px-2 py-1 text-xs font-semibold rounded transition-colors flex items-center gap-1 whitespace-nowrap ${modoHerramientaOp === 'rect'
+                    ? 'bg-blue-600 text-white shadow-sm'
+                    : 'text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                  }`}
+                onClick={() => {
+                  if (modoMapaOp === 'mediciones') setModoMapaOp('ocupacion');
+                  setModoHerramientaOp((prev) => (prev === 'rect' ? 'select' : 'rect'));
+                }}
+              >
+                <span>▭</span>
+                <span>Rectángulo</span>
               </button>
               <button
                 type="button"
@@ -6486,8 +6204,8 @@ function ContenidoInventarioDeposito() {
                   >
                     Limpiar
                   </button>
-                  <span className="text-[10px] text-slate-500 border-l border-slate-200 pl-2">
-                    Selección geométrica 10 cm (experimental · BD opera a 50 cm)
+                  <span className="text-[10px] text-emerald-700 dark:text-emerald-400 font-medium border-l border-slate-200 pl-2">
+                    Persistencia submétrica real 10×10 cm (0,01 m² / microcelda)
                   </span>
                   {conflictoBloque10Msg && (
                     <span
@@ -7242,9 +6960,13 @@ function ContenidoInventarioDeposito() {
 
                 <div style={{ background: '#f1f5f9', padding: '10px', borderRadius: '8px', fontSize: '12px' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span style={{ color: '#475569', fontWeight: 600 }}>Cuadrantes Destino:</span>
-                    <span style={{ fontWeight: 800, color: celdasSeleccionadasOp.size > 0 ? '#15803d' : '#b91c1c' }}>
-                      {celdasSeleccionadasOp.size > 0 ? `${celdasSeleccionadasOp.size} cuadrantes` : '⚠️ Ninguno (Marca en el plano)'}
+                    <span style={{ color: '#475569', fontWeight: 600 }}>Ubicación Destino:</span>
+                    <span style={{ fontWeight: 800, color: celdasSeleccionadasOp.size > 0 || microResumenPisoActual.cantidadMicroceldas > 0 ? '#15803d' : '#b91c1c' }}>
+                      {microResumenPisoActual.cantidadMicroceldas > 0
+                        ? `${microResumenPisoActual.cantidadMicroceldas} micro (${microResumenPisoActual.superficieM2.toFixed(2)} m²)`
+                        : celdasSeleccionadasOp.size > 0
+                          ? `${celdasSeleccionadasOp.size} cuadrantes (${(celdasSeleccionadasOp.size * 0.25).toFixed(2)} m²)`
+                          : '⚠️ Ninguno (Marca en el plano)'}
                     </span>
                   </div>
                   {celdasSeleccionadasOp.size > 0 && (
@@ -7284,7 +7006,7 @@ function ContenidoInventarioDeposito() {
                   <button
                     type="button"
                     className="btn primary"
-                    disabled={celdasSeleccionadasOp.size === 0}
+                    disabled={celdasSeleccionadasOp.size === 0 && microResumenPisoActual.cantidadMicroceldas === 0}
                     onClick={() => manejarReubicarTraslado()}
                   >
                     Confirmar
@@ -7375,9 +7097,16 @@ function ContenidoInventarioDeposito() {
                         </div>
                       </div>
                       <div>
-                        <span style={{ color: '#64748b', fontSize: '10px', textTransform: 'uppercase' }}>Nivel / Piso:</span>
+                        <span style={{ color: '#64748b', fontSize: '10px', textTransform: 'uppercase' }}>Nivel / Superficie:</span>
                         <div style={{ fontWeight: 700 }}>
-                          Piso {inf.level} ({celdasCard.length} {sinSaldoCard ? 'celdas hist.' : 'celdas'})
+                          {(() => {
+                            const microCard = (celdasCard || []).reduce(
+                              (acc: number, c: any) => acc + contarBits25(c.mascaraSubceldas ?? MASCARA_COMPLETA_25),
+                              0,
+                            );
+                            const areaCardM2 = (microCard * 0.01).toFixed(2);
+                            return `Piso ${inf.level} (${celdasCard.length} ${sinSaldoCard ? 'cel. hist.' : 'cel.'} · ${microCard} micro = ${areaCardM2} m²)`;
+                          })()}
                         </div>
                       </div>
                       <div>
@@ -7390,8 +7119,44 @@ function ContenidoInventarioDeposito() {
                       <span style={{ fontSize: '11px', color: '#64748b', fontWeight: 600, display: 'block', marginBottom: '5px' }}>
                         {sinSaldoCard
                           ? 'Cuadrantes históricos ocupados (ya liberados):'
-                          : 'Cuadrantes físicos ocupados:'}
+                          : 'Cuadrantes físicos y microceldas ocupadas:'}
                       </span>
+                      {!sinSaldoCard && (() => {
+                        const coexistentes = new Map<string, IngresoDepositoV05>();
+                        for (const c of celdasCard as any[]) {
+                          const ci = Number(c.fila) * COLS + Number(c.columna);
+                          const lista = mapaOcupantesPorCeldaNivel.get(ci) || [];
+                          for (const it of lista) {
+                            if (it.ingreso.id !== inf.id) {
+                              coexistentes.set(it.ingreso.id, it.ingreso);
+                            }
+                          }
+                        }
+                        if (coexistentes.size === 0) return null;
+                        return (
+                          <div
+                            data-testid="coexistentes-cuadrante"
+                            style={{ marginBottom: '6px', padding: '6px 8px', borderRadius: '6px', background: '#eff6ff', border: '1px solid #bfdbfe', fontSize: '11px' }}
+                          >
+                            <div style={{ fontWeight: 700, color: '#1e40af', marginBottom: '4px' }}>
+                              Coexistencia 10 cm en este cuadrante:
+                            </div>
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
+                              {Array.from(coexistentes.values()).map((otro) => (
+                                <button
+                                  key={otro.id}
+                                  type="button"
+                                  data-testid={`btn-coexistente-${otro.number}`}
+                                  onClick={() => setIngresoEnfocadoId(otro.id)}
+                                  style={{ padding: '2px 7px', borderRadius: '4px', background: '#ffffff', border: '1px solid #93c5fd', color: '#1d4ed8', fontWeight: 700, cursor: 'pointer' }}
+                                >
+                                  Ver {otro.number}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        );
+                      })()}
                       <div className="v4-cell-tags" style={{ maxHeight: '90px', overflowY: 'auto' }}>
                         {celdasCard.length > 0 ? (
                           celdasCard.map((cd: any, idx: number) => (
@@ -7829,12 +7594,23 @@ function ContenidoInventarioDeposito() {
                     </div>
 
                     <div>
-                      <span>Cuadrantes seleccionados</span>
-                      <strong id="v4Count">{celdasSeleccionadasOp.size}</strong>
+                      <span>
+                        {usandoSeleccionMicro10 ? 'Microceldas 10 cm seleccionadas' : 'Cuadrantes seleccionados'}
+                      </span>
+                      <strong id="v4Count">
+                        {usandoSeleccionMicro10
+                          ? `${microResumenPisoActual.cantidadMicroceldas} (${microResumenPisoActual.superficieM2.toFixed(2)} m²)`
+                          : celdasSeleccionadasOp.size}
+                      </strong>
                     </div>
 
                     <div className="v4-cell-tags" id="v4CellTags">
-                      {celdasSeleccionadasOp.size > 0 ? (
+                      {usandoSeleccionMicro10 ? (
+                        <em>
+                          10×10 cm · {microResumenPisoActual.cantidadMicroceldas} microceldas ·{' '}
+                          {microResumenPisoActual.superficieM2.toFixed(2)} m²
+                        </em>
+                      ) : celdasSeleccionadasOp.size > 0 ? (
                         <>
                           {[...celdasSeleccionadasOp]
                             .sort((a, b) => a - b)
@@ -7881,7 +7657,11 @@ function ContenidoInventarioDeposito() {
                       className="btn primary"
                       id="v4SubmitIngreso"
                       type="submit"
-                      disabled={!zonaEstibaSeleccionada || zonaEstibaSeleccionada.type !== 'estiba' || celdasSeleccionadasOp.size === 0}
+                      disabled={
+                        !zonaEstibaSeleccionada ||
+                        zonaEstibaSeleccionada.type !== 'estiba' ||
+                        (celdasSeleccionadasOp.size === 0 && microResumenPisoActual.cantidadMicroceldas === 0)
+                      }
                     >
                       Registrar ingreso
                     </button>
@@ -9936,7 +9716,14 @@ function ContenidoInventarioDeposito() {
                               className="btn"
                               id="btnMarcarTodosCuadrantes"
                               style={{ fontSize: '11px', padding: '3px 8px' }}
-                              onClick={() => setCeldasSeleccionadasSalida([...celdasDisponibles])}
+                              onClick={() => {
+                                setCeldasSeleccionadasSalida([...celdasDisponibles]);
+                                const todasMasks: Record<string, number> = {};
+                                for (const cd of celdasDisponibles) {
+                                  todasMasks[`${cd.fila}-${cd.columna}`] = Number(cd.mascaraSubceldas ?? MASCARA_COMPLETA_25);
+                                }
+                                setSubceldasSalidaMaskPorCoord(todasMasks);
+                              }}
                             >
                               Marcar todos
                             </button>
@@ -9945,7 +9732,10 @@ function ContenidoInventarioDeposito() {
                               className="btn"
                               id="btnDesmarcarCuadrantes"
                               style={{ fontSize: '11px', padding: '3px 8px' }}
-                              onClick={() => setCeldasSeleccionadasSalida([])}
+                              onClick={() => {
+                                setCeldasSeleccionadasSalida([]);
+                                setSubceldasSalidaMaskPorCoord({});
+                              }}
                             >
                               Limpiar
                             </button>
@@ -10086,14 +9876,14 @@ function ContenidoInventarioDeposito() {
                           </div>
                         );
                       })() : (
-                        /* Grilla visual interactiva sólo de cuadrantes del lote */
+                        /* Grilla visual interactiva de cuadrantes y microceldas 10×10 cm del lote */
                         <div
                           id="mapaInteractivoSalida"
                           style={{
-                            display: 'grid',
-                            gridTemplateColumns: `repeat(${Math.max(1, Math.min(6, celdasDisponibles.length))}, minmax(48px, 1fr))`,
+                            display: 'flex',
+                            flexDirection: 'column',
                             gap: '8px',
-                            maxHeight: '230px',
+                            maxHeight: '260px',
                             overflowY: 'auto',
                             padding: '10px',
                             backgroundColor: 'rgba(255,255,255,0.85)',
@@ -10102,68 +9892,137 @@ function ContenidoInventarioDeposito() {
                           }}
                         >
                           {celdasDisponibles.length === 0 ? (
-                            <span style={{ fontSize: '12px', color: '#64748b', gridColumn: '1 / -1', textAlign: 'center', padding: '12px' }}>
+                            <span style={{ fontSize: '12px', color: '#64748b', textAlign: 'center', padding: '12px' }}>
                               No hay cuadrantes activos asociados a este movimiento.
                             </span>
                           ) : (
                             celdasDisponibles.map((c) => {
-                              const estaMarcada = esSalidaTotal || celdasSeleccionadasSalida.some(
+                              const keyCoord = `${c.fila}-${c.columna}`;
+                              const maskLote = Number(c.mascaraSubceldas ?? MASCARA_COMPLETA_25);
+                              const bitsLote = contarBits25(maskLote);
+                              const maskSubSel = subceldasSalidaMaskPorCoord[keyCoord] || 0;
+                              const completoMarcado = celdasSeleccionadasSalida.some(
                                 (sel) => sel.fila === c.fila && sel.columna === c.columna
                               );
+                              const estaMarcada = esSalidaTotal || completoMarcado || maskSubSel > 0;
                               const codigo = c.codigo || `F${c.fila + 1}-C${c.columna + 1}`;
+                              const bitsSel = esSalidaTotal
+                                ? bitsLote
+                                : maskSubSel > 0
+                                  ? contarBits25(maskSubSel)
+                                  : completoMarcado
+                                    ? bitsLote
+                                    : 0;
                               return (
-                                <button
-                                  key={`map-cell-${c.fila}-${c.columna}`}
-                                  type="button"
-                                  disabled={esSalidaTotal}
-                                  id={`mapaCeldaSalida-${codigo}`}
-                                  onClick={() => {
-                                    if (esSalidaTotal) return;
-                                    if (estaMarcada) {
-                                      setCeldasSeleccionadasSalida(prev => prev.filter(s => !(s.fila === c.fila && s.columna === c.columna)));
-                                    } else {
-                                      setCeldasSeleccionadasSalida(prev => [...prev, c]);
-                                    }
-                                  }}
-                                  title={estaMarcada ? `Cuadrante ${codigo}: Marcado para LIBERAR` : `Cuadrante ${codigo}: Permanece OCUPADO con saldo`}
+                                <div
+                                  key={`map-cell-${keyCoord}`}
                                   style={{
-                                    display: 'flex',
-                                    flexDirection: 'column',
-                                    alignItems: 'center',
-                                    justifyContent: 'center',
-                                    padding: '8px 4px',
                                     borderRadius: '6px',
-                                    minHeight: '52px',
-                                    cursor: esSalidaTotal ? 'default' : 'pointer',
-                                    transition: 'all 0.15s ease',
-                                    border: estaMarcada
-                                      ? '2px solid #2563eb'
-                                      : '2px solid #d97706',
-                                    backgroundColor: estaMarcada
-                                      ? 'rgba(37, 99, 235, 0.14)'
-                                      : 'rgba(245, 158, 11, 0.16)',
-                                    boxShadow: estaMarcada ? '0 0 0 1px #2563eb' : 'none'
+                                    padding: '6px 8px',
+                                    border: estaMarcada ? '1.5px solid #2563eb' : '1.5px solid #d97706',
+                                    backgroundColor: estaMarcada ? 'rgba(37, 99, 235, 0.08)' : 'rgba(245, 158, 11, 0.08)',
                                   }}
                                 >
-                                  <span style={{ fontSize: '14px', lineHeight: 1 }}>
-                                    {estaMarcada ? '🟦' : '🟧'}
-                                  </span>
-                                  <span style={{
-                                    fontSize: '11px',
-                                    fontWeight: 700,
-                                    color: estaMarcada ? '#1d4ed8' : '#b45309',
-                                    marginTop: '3px'
-                                  }}>
-                                    {codigo}
-                                  </span>
-                                  <span style={{
-                                    fontSize: '9px',
-                                    color: estaMarcada ? '#2563eb' : '#d97706',
-                                    fontWeight: 700
-                                  }}>
-                                    {estaMarcada ? 'A LIBERAR' : 'OCUPADO'}
-                                  </span>
-                                </button>
+                                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                                    <button
+                                      type="button"
+                                      disabled={esSalidaTotal}
+                                      id={`mapaCeldaSalida-${codigo}`}
+                                      onClick={() => {
+                                        if (esSalidaTotal) return;
+                                        if (completoMarcado || maskSubSel > 0) {
+                                          setCeldasSeleccionadasSalida(prev => prev.filter(s => !(s.fila === c.fila && s.columna === c.columna)));
+                                          setSubceldasSalidaMaskPorCoord(prev => {
+                                            const copy = { ...prev };
+                                            delete copy[keyCoord];
+                                            return copy;
+                                          });
+                                        } else {
+                                          setCeldasSeleccionadasSalida(prev => [...prev, c]);
+                                          setSubceldasSalidaMaskPorCoord(prev => ({ ...prev, [keyCoord]: maskLote }));
+                                        }
+                                      }}
+                                      style={{
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        gap: '6px',
+                                        padding: '4px 8px',
+                                        borderRadius: '5px',
+                                        cursor: esSalidaTotal ? 'default' : 'pointer',
+                                        border: '1px solid rgba(148,163,184,0.5)',
+                                        backgroundColor: '#ffffff',
+                                        fontWeight: 700,
+                                        fontSize: '11px',
+                                        color: estaMarcada ? '#1d4ed8' : '#b45309',
+                                      }}
+                                    >
+                                      <span>{estaMarcada ? '🟦' : '🟧'}</span>
+                                      <span>{codigo}</span>
+                                      <span style={{ fontSize: '10px', opacity: 0.8 }}>
+                                        ({bitsSel}/{bitsLote} micro · {(bitsSel * 0.01).toFixed(2)} m²)
+                                      </span>
+                                    </button>
+                                  </div>
+                                  {!esSalidaTotal && (
+                                    <div
+                                      data-testid={`grid-subceldas-salida-${codigo}`}
+                                      style={{
+                                        display: 'grid',
+                                        gridTemplateColumns: 'repeat(5, 22px)',
+                                        gap: '3px',
+                                        marginTop: '6px',
+                                      }}
+                                    >
+                                      {Array.from({ length: 25 }, (_, subIdx) => {
+                                        const bit = 1 << subIdx;
+                                        const perteneceAlLote = (maskLote & bit) !== 0;
+                                        if (!perteneceAlLote) {
+                                          return (
+                                            <span
+                                              key={subIdx}
+                                              style={{ width: 22, height: 18, borderRadius: 3, background: '#f1f5f9', border: '1px dashed #cbd5e1' }}
+                                            />
+                                          );
+                                        }
+                                        const subMarcada =
+                                          maskSubSel > 0 ? (maskSubSel & bit) !== 0 : completoMarcado;
+                                        return (
+                                          <button
+                                            key={subIdx}
+                                            type="button"
+                                            data-testid={`subcelda-salida-${codigo}-${subIdx}`}
+                                            title={`Microcelda (${Math.floor(subIdx / 5) + 1},${(subIdx % 5) + 1})`}
+                                            onClick={() => {
+                                              const baseMask =
+                                                maskSubSel > 0 ? maskSubSel : completoMarcado ? maskLote : 0;
+                                              const nextMask = (baseMask & bit) !== 0 ? baseMask & ~bit : baseMask | bit;
+                                              setSubceldasSalidaMaskPorCoord(prev => ({
+                                                ...prev,
+                                                [keyCoord]: nextMask,
+                                              }));
+                                              if (nextMask === 0) {
+                                                setCeldasSeleccionadasSalida(prev => prev.filter(s => !(s.fila === c.fila && s.columna === c.columna)));
+                                              }
+                                            }}
+                                            style={{
+                                              width: 22,
+                                              height: 18,
+                                              borderRadius: 3,
+                                              fontSize: '8px',
+                                              fontWeight: 700,
+                                              cursor: 'pointer',
+                                              border: subMarcada ? '1px solid #1d4ed8' : '1px solid #d97706',
+                                              backgroundColor: subMarcada ? '#3b82f6' : '#efb151',
+                                              color: subMarcada ? '#ffffff' : '#7c2d12',
+                                            }}
+                                          >
+                                            {subIdx + 1}
+                                          </button>
+                                        );
+                                      })}
+                                    </div>
+                                  )}
+                                </div>
                               );
                             })
                           )}
@@ -12702,7 +12561,7 @@ function ContenidoInventarioDeposito() {
           onToggleBatching={(activo) => {
             if (motorV11Ref.current) {
               motorV11Ref.current.enableBatching = activo;
-              motorV11Ref.current.scheduler.invalidate('all');
+              motorV11Ref.current.limpiarCacheBase();
               ultimoTelemetryTsRef.current = 0;
               renderLienzoOperativo();
             }
@@ -12717,7 +12576,7 @@ function ContenidoInventarioDeposito() {
           onToggleTiling={(activo) => {
             if (motorV11Ref.current) {
               motorV11Ref.current.enableTiling = activo;
-              motorV11Ref.current.scheduler.invalidate('all');
+              motorV11Ref.current.limpiarCacheBase();
               ultimoTelemetryTsRef.current = 0;
               renderLienzoOperativo();
             }

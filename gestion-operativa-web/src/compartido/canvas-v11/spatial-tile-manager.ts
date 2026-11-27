@@ -101,14 +101,24 @@ export class SpatialTileManager {
     this.cacheMisses = 0;
   }
 
+  registrarHitExterno() {
+    this.cacheHits++;
+  }
+
+  registrarMissExterno() {
+    this.cacheMisses++;
+  }
+
   getMetrics() {
     const totalRequests = this.cacheHits + this.cacheMisses;
-    const hitRatio = totalRequests > 0 ? (this.cacheHits / totalRequests) * 100 : 100;
+    const sinMuestras = totalRequests === 0;
+    const hitRatio = totalRequests > 0 ? (this.cacheHits / totalRequests) * 100 : 0;
 
     return {
       totalTilesEnCache: this.tileCache.size,
       cacheHits: this.cacheHits,
       cacheMisses: this.cacheMisses,
+      sinMuestras,
       hitRatioPorcentaje: hitRatio,
     };
   }

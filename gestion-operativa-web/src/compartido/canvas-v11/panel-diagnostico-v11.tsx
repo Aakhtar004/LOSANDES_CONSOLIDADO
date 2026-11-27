@@ -54,17 +54,23 @@ export const PanelDiagnosticoV11: React.FC<PanelDiagnosticoV11Props> = ({
 
       {!colapsado && (
         <div className="space-y-2">
-          {/* Métricas de Cuadro y FPS */}
+          {/* Métricas de Cuadro y FPS reales */}
           <div className="grid grid-cols-2 gap-2 bg-slate-800/60 p-2 rounded">
             <div>
-              <span className="text-slate-400 block text-[10px]">FPS Real / p50:</span>
+              <span className="text-slate-400 block text-[10px]">FPS Real / Estado:</span>
               <span
                 data-testid="hud-metric-fps"
                 className={`font-mono font-bold text-sm ${
-                  telemetria.fps >= 50 ? 'text-emerald-400' : 'text-amber-400'
+                  telemetria.isIdle
+                    ? 'text-slate-300'
+                    : telemetria.fps >= 50
+                      ? 'text-emerald-400'
+                      : 'text-amber-400'
                 }`}
               >
-                {telemetria.fps.toFixed(1)} FPS
+                {telemetria.isIdle
+                  ? 'En reposo (0 FPS)'
+                  : `${telemetria.fps.toFixed(1)} FPS`}
               </span>
             </div>
             <div>
@@ -78,7 +84,7 @@ export const PanelDiagnosticoV11: React.FC<PanelDiagnosticoV11Props> = ({
             </div>
           </div>
 
-          {/* Métricas Gráficas y Memoria */}
+          {/* Métricas Gráficas y Memoria verificadas */}
           <div className="grid grid-cols-2 gap-x-2 gap-y-1 text-[11px] pt-1">
             <div>
               <span className="text-slate-400">Draw Calls:</span>{' '}
@@ -87,17 +93,36 @@ export const PanelDiagnosticoV11: React.FC<PanelDiagnosticoV11Props> = ({
               </span>
             </div>
             <div>
-              <span className="text-slate-400">Celdas en Viewport:</span>{' '}
-              <span className="font-mono">{telemetria.celdasLogicasVisibles.toLocaleString()}</span>
+              <span className="text-slate-400">Macro 50cm (vista/piso):</span>{' '}
+              <span data-testid="hud-metric-macro-cells" className="font-mono">
+                {(telemetria.macroceldasVisibles ?? 0).toLocaleString()} / {(telemetria.totalMacroAlmacen ?? 0).toLocaleString()}
+              </span>
+            </div>
+            <div>
+              <span className="text-slate-400">Micro 10cm (vista/piso):</span>{' '}
+              <span data-testid="hud-metric-viewport-cells" className="font-mono">
+                {telemetria.celdasLogicasVisibles.toLocaleString()} / {(telemetria.totalMicroAlmacen ?? 0).toLocaleString()}
+              </span>
+            </div>
+            <div>
+              <span className="text-slate-400">Escala real:</span>{' '}
+              <span data-testid="hud-metric-scale" className="font-mono">
+                {(telemetria.scalePxPorMetro ?? 0).toFixed(1)} px/m
+              </span>
             </div>
             <div>
               <span className="text-slate-400">Tiles Visibles:</span>{' '}
               <span className="font-mono">{telemetria.tilesVisibles}</span>
             </div>
             <div>
-              <span className="text-slate-400">Caché Hit:</span>{' '}
-              <span className="font-mono text-emerald-400">
-                {telemetria.cacheHitRatio.toFixed(1)}%
+              <span className="text-slate-400">Caché Base:</span>{' '}
+              <span
+                data-testid="hud-metric-cache"
+                className={`font-mono ${telemetria.cacheSinMuestras ? 'text-slate-400' : 'text-emerald-400'}`}
+              >
+                {telemetria.cacheSinMuestras
+                  ? 'Sin muestras'
+                  : `${telemetria.cacheHitRatio.toFixed(1)}% (${telemetria.cacheHits ?? 0}/${(telemetria.cacheHits ?? 0) + (telemetria.cacheMisses ?? 0)})`}
               </span>
             </div>
             <div>
