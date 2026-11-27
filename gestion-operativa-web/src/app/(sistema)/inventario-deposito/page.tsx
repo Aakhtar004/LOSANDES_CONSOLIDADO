@@ -3808,9 +3808,12 @@ function ContenidoInventarioDeposito() {
     arrastreMedicionOpRef.current = null;
   };
 
-  const limpiarSeleccionOp = () => {
+  const limpiarSeleccionOp = (opciones?: boolean | React.MouseEvent) => {
+    const preservarMicro10Piso = opciones === true;
     setCeldasSeleccionadasOp(new Set());
-    marcador10Ref.current.limpiarPiso(clavePisoMarcado10);
+    if (!preservarMicro10Piso) {
+      marcador10Ref.current.limpiarPiso(clavePisoMarcado10);
+    }
     preview10Ref.current = null;
     ultimoConflicto10MsgRef.current = null;
     setConflictoBloque10Msg(null);
@@ -5347,6 +5350,12 @@ function ContenidoInventarioDeposito() {
     setModoReubicacion(true);
     setModalTrasladoAbierto(false);
     setCeldasSeleccionadasOp(new Set());
+    marcador10Ref.current.limpiarPiso(clavePisoMarcado10);
+    marcador10Ref.current.limpiarPiso(`${almacenActivoId || 'alm'}:${pisoId}`);
+    preview10Ref.current = null;
+    ultimoConflicto10MsgRef.current = null;
+    setConflictoBloque10Msg(null);
+    setSelecciones10Tick((t) => t + 1);
     setZonaSeleccionadaId(null);
     setTabActiva('visualizacion');
     setPistaOp(
@@ -5733,7 +5742,7 @@ function ContenidoInventarioDeposito() {
               value={nivelActivo}
               onChange={(e) => {
                 setNivelActivo(e.target.value);
-                limpiarSeleccionOp();
+                limpiarSeleccionOp(true);
               }}
             >
               {(almacenActivo?.floors || [{ id: '1', name: 'Planta baja' }]).map((f, idx) => (
@@ -6107,8 +6116,13 @@ function ContenidoInventarioDeposito() {
                         const nuevoNivel = e.target.value;
                         setNivelDestinoTraslado(nuevoNivel);
                         setNivelActivo(nuevoNivel);
-                        console.log('M03_DEBUG: RESETTING celdasSeleccionadasOp due to almacenActivoId change', almacenActivoId);
-      setCeldasSeleccionadasOp(new Set());
+                        setCeldasSeleccionadasOp(new Set());
+                        marcador10Ref.current.limpiarPiso(clavePisoMarcado10);
+                        marcador10Ref.current.limpiarPiso(`${almacenActivoId || 'alm'}:${nuevoNivel}`);
+                        preview10Ref.current = null;
+                        ultimoConflicto10MsgRef.current = null;
+                        setConflictoBloque10Msg(null);
+                        setSelecciones10Tick((t) => t + 1);
                         setZonaSeleccionadaId(null);
                       }}
                     >
@@ -6120,33 +6134,48 @@ function ContenidoInventarioDeposito() {
                     </select>
                   </div>
 
-                  <div className="px-3 py-1.5 rounded-md bg-blue-950/70 border border-blue-700/60 text-xs font-bold">
-                    {celdasSeleccionadasOp.size > 0 ? (
-                      <span className="text-emerald-300 font-black">
-                        ✓ {celdasSeleccionadasOp.size} celdas marcadas
-                      </span>
-                    ) : (
-                      <span className="text-amber-300 font-medium">0 celdas marcadas</span>
-                    )}
-                  </div>
+                  {(() => {
+                    const _tick = selecciones10Tick;
+                    void _tick;
+                    const resumenMicroReub = marcador10Ref.current.calcularResumenPiso(clavePisoMarcado10);
+                    const tieneDestinoValido =
+                      celdasSeleccionadasOp.size > 0 || resumenMicroReub.cantidadMicroceldas > 0;
+                    return (
+                      <>
+                        <div className="px-3 py-1.5 rounded-md bg-blue-950/70 border border-blue-700/60 text-xs font-bold">
+                          {resumenMicroReub.cantidadMicroceldas > 0 ? (
+                            <span className="text-emerald-300 font-black">
+                              ✓ {resumenMicroReub.cantidadMicroceldas} micro ({resumenMicroReub.superficieM2.toFixed(2)} m²) marcadas
+                            </span>
+                          ) : celdasSeleccionadasOp.size > 0 ? (
+                            <span className="text-emerald-300 font-black">
+                              ✓ {celdasSeleccionadasOp.size} celdas marcadas
+                            </span>
+                          ) : (
+                            <span className="text-amber-300 font-medium">0 celdas marcadas</span>
+                          )}
+                        </div>
 
-                  <button
-                    type="button"
-                    className="px-3 py-1.5 rounded-md bg-white/10 hover:bg-white/20 text-white text-xs font-bold transition-all border border-white/20"
-                    onClick={cancelarReubicacion}
-                  >
-                    ✕ Cancelar
-                  </button>
+                        <button
+                          type="button"
+                          className="px-3 py-1.5 rounded-md bg-white/10 hover:bg-white/20 text-white text-xs font-bold transition-all border border-white/20"
+                          onClick={cancelarReubicacion}
+                        >
+                          ✕ Cancelar
+                        </button>
 
-                  <button
-                    type="button"
-                    disabled={celdasSeleccionadasOp.size === 0}
-                    className="px-3.5 py-1.5 rounded-md bg-blue-500 hover:bg-blue-400 disabled:opacity-40 disabled:hover:bg-blue-500 text-white text-xs font-black transition-all shadow-md flex items-center gap-1.5"
-                    onClick={() => manejarReubicarTraslado()}
-                  >
-                    <Check className="w-3.5 h-3.5" />
-                    Confirmar Reubicación
-                  </button>
+                        <button
+                          type="button"
+                          disabled={!tieneDestinoValido}
+                          className="px-3.5 py-1.5 rounded-md bg-blue-500 hover:bg-blue-400 disabled:opacity-40 disabled:hover:bg-blue-500 text-white text-xs font-black transition-all shadow-md flex items-center gap-1.5"
+                          onClick={() => manejarReubicarTraslado()}
+                        >
+                          <Check className="w-3.5 h-3.5" />
+                          Confirmar Reubicación
+                        </button>
+                      </>
+                    );
+                  })()}
                 </div>
               </div>
             )}
