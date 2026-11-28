@@ -10,10 +10,12 @@ BEGIN;
 
 DO $$
 DECLARE
-  v_conflictos integer;
+  v_celdas_compartidas integer;
+  v_activos_submetricos integer;
+  v_historicos_submetricos integer;
 BEGIN
   SELECT COUNT(*)
-  INTO v_conflictos
+  INTO v_celdas_compartidas
   FROM (
     SELECT organizacion_id, almacen_id, nivel_edificio_id, fila, columna
     FROM operacion.asignaciones_cuadrantes_inventario
@@ -22,15 +24,31 @@ BEGIN
     HAVING COUNT(*) > 1
   ) sub;
 
-  IF v_conflictos > 0 THEN
+  SELECT COUNT(*)
+  INTO v_activos_submetricos
+  FROM operacion.asignaciones_cuadrantes_inventario
+  WHERE estado = 'activo'
+    AND (mascara_subceldas <> 33554431 OR resolucion_cm <> 50);
+
+  SELECT COUNT(*)
+  INTO v_historicos_submetricos
+  FROM operacion.asignaciones_cuadrantes_inventario
+  WHERE estado <> 'activo'
+    AND (mascara_subceldas <> 33554431 OR resolucion_cm <> 50);
+
+  IF (v_celdas_compartidas + v_activos_submetricos + v_historicos_submetricos) > 0 THEN
     RAISE EXCEPTION
-      'ROLLBACK_BLOQUEADO: Existen % cuadrante(s) con múltiples movimientos activos compartiendo microceldas. Consolide o libere dichas ocupaciones antes de revertir a resolución única de 50 cm.',
-      v_conflictos;
+      'ROLLBACK_BLOQUEADO_DATOS_10CM: Reversión abortada para evitar pérdida silenciosa de precisión submétrica (activos_10cm=%, historicos_10cm=%, celdas_compartidas=%). Consolide o respalde explícitamente las ocupaciones de 10 cm antes de revertir a 50 cm.',
+      v_activos_submetricos, v_historicos_submetricos, v_celdas_compartidas;
   END IF;
 END $$;
 
+ALTER TABLE operacion.asignaciones_cuadrantes_inventario
+  DROP CONSTRAINT IF EXISTS asignaciones_cuadrantes_no_solapamiento_excl;
+
 DROP TRIGGER IF EXISTS trg_validar_no_solapamiento_subceldas ON operacion.asignaciones_cuadrantes_inventario;
 DROP FUNCTION IF EXISTS operacion.validar_no_solapamiento_subceldas();
+DROP FUNCTION IF EXISTS operacion.mascara_a_indices_subceldas(integer);
 
 DROP INDEX IF EXISTS operacion.asignaciones_cuadrantes_activas_celda_idx;
 DROP INDEX IF EXISTS operacion.asignaciones_cuadrantes_activas_mov_unicas;

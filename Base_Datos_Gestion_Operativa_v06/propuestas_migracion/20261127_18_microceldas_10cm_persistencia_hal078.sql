@@ -12,6 +12,11 @@
 
 BEGIN;
 
+-- 0. Extensiones GiST para restricción de exclusión a nivel de motor (SnapshotDirty / READ COMMITTED)
+CREATE EXTENSION IF NOT EXISTS btree_gist WITH SCHEMA public;
+CREATE EXTENSION IF NOT EXISTS intarray WITH SCHEMA public;
+GRANT USAGE ON SCHEMA public TO ejecucion_operativa, ejecucion_autenticacion, conexion_operativa;
+
 -- 1. Extensión aditiva y retrocompatible sobre operacion.asignaciones_cuadrantes_inventario
 ALTER TABLE operacion.asignaciones_cuadrantes_inventario
   ADD COLUMN IF NOT EXISTS mascara_subceldas integer NOT NULL DEFAULT 33554431,
@@ -112,5 +117,48 @@ CREATE TRIGGER trg_validar_no_solapamiento_subceldas
   BEFORE INSERT OR UPDATE ON operacion.asignaciones_cuadrantes_inventario
   FOR EACH ROW
   EXECUTE FUNCTION operacion.validar_no_solapamiento_subceldas();
+
+-- 5. Índice/restricción de exclusión GiST (SnapshotDirty en READ COMMITTED) contra solapamientos crudos SQL
+CREATE OR REPLACE FUNCTION operacion.mascara_a_indices_subceldas(p_mascara integer)
+RETURNS integer[]
+LANGUAGE plpgsql
+IMMUTABLE
+PARALLEL SAFE
+STRICT
+AS $$
+DECLARE
+  v_indices integer[] := '{}';
+  v_bit integer;
+BEGIN
+  FOR v_bit IN 0..24 LOOP
+    IF (p_mascara & (1 << v_bit)) <> 0 THEN
+      v_indices := array_append(v_indices, v_bit);
+    END IF;
+  END LOOP;
+  RETURN v_indices;
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION operacion.mascara_a_indices_subceldas(integer)
+  TO ejecucion_operativa, ejecucion_autenticacion, conexion_operativa;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint WHERE conname = 'asignaciones_cuadrantes_no_solapamiento_excl'
+  ) THEN
+    ALTER TABLE operacion.asignaciones_cuadrantes_inventario
+      ADD CONSTRAINT asignaciones_cuadrantes_no_solapamiento_excl
+      EXCLUDE USING gist (
+        organizacion_id WITH =,
+        almacen_id WITH =,
+        nivel_edificio_id WITH =,
+        fila WITH =,
+        columna WITH =,
+        operacion.mascara_a_indices_subceldas(mascara_subceldas) WITH OPERATOR(public.&&)
+      )
+      WHERE (estado = 'activo');
+  END IF;
+END $$;
 
 COMMIT;

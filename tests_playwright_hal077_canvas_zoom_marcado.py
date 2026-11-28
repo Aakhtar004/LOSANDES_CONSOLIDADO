@@ -38,9 +38,42 @@ ADMIN_EMAIL = os.environ.get("SGO_ADMIN_EMAIL", "administrador@losandes.pe")
 ADMIN_PASSWORD = obtener_admin_password()
 BASE_URL = os.environ.get("SGO_BASE_URL", "http://localhost:3000")
 API_URL = os.environ.get("SGO_API_URL", "http://127.0.0.1:4000/api/v1")
+API_OVERRIDE_URL = os.environ.get("SGO_API_OVERRIDE_URL", "").rstrip("/")
 BENCH_URL = os.environ.get("SGO_BENCH_URL", "http://localhost:5174")
 EVIDENCE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "docs", "hal077", "canvas", "evidencias"))
 os.makedirs(EVIDENCE_DIR, exist_ok=True)
+
+
+def instalar_redireccion_api(context):
+    if not API_OVERRIDE_URL:
+        return
+
+    def redirigir_api(route):
+        url_orig = route.request.url
+        idx = url_orig.find("/api/v1")
+        if idx == -1:
+            route.continue_()
+            return
+        nueva_url = API_OVERRIDE_URL + url_orig[idx + len("/api/v1"):]
+        hdrs = {}
+        try:
+            raw_hdrs = route.request.all_headers()
+        except Exception:
+            raw_hdrs = route.request.headers
+        for k, v in raw_hdrs.items():
+            lk = k.lower()
+            if lk in ("host", "content-length", "connection"):
+                continue
+            hdrs[k] = v
+        if "cookie" not in {k.lower() for k in hdrs}:
+            urls_ck = [u for u in (BASE_URL, API_OVERRIDE_URL) if u]
+            cks = context.cookies(urls_ck)
+            if cks:
+                hdrs["cookie"] = "; ".join(f"{c['name']}={c['value']}" for c in cks)
+        resp = route.fetch(url=nueva_url, headers=hdrs)
+        route.fulfill(response=resp)
+
+    context.route("**/api/v1/**", redirigir_api)
 
 PAD_OP = 16
 
@@ -247,6 +280,7 @@ def main():
         # 1) Probar DPR 1, 1.25, 1.5, 2 en M03 (#v4MapCanvas) + múltiples ráfagas de zoom
         for dpr in [1.0, 1.25, 1.5, 2.0]:
             context = browser.new_context(viewport={"width": 1440, "height": 900}, device_scale_factor=dpr)
+            instalar_redireccion_api(context)
             page = context.new_page()
             ui_login(page)
             page.goto(f"{BASE_URL}/inventario-deposito", wait_until="networkidle")

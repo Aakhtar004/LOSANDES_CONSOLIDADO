@@ -1,0 +1,109 @@
+{
+  "timestamp": "2026-11-28 11:48:05",
+  "benchmark_5174_1M": {
+    "fit_sin_culling": {
+      "zoomPxPerM": 7.18,
+      "visibleCells": 1000000,
+      "totalCells": 1000000,
+      "cullingPct": 0,
+      "drawCallsPorFrame": 143583,
+      "renderedRectsPorFrame": 143572,
+      "renderDurationMs": 95.2,
+      "fpsP50": 10,
+      "frameTimeP50Ms": 99.9,
+      "frameTimeP95Ms": 102.6,
+      "offscreenGridUsado": false
+    },
+    "zoom_operativo_con_culling": {
+      "zoomPxPerM": 100,
+      "visibleCells": 11826,
+      "totalCells": 1000000,
+      "cullingPct": 98.82,
+      "drawCallsPorFrame": 1757,
+      "renderedRectsPorFrame": 1746,
+      "renderDurationMs": 0.6,
+      "fpsP50": 59.9,
+      "frameTimeP50Ms": 16.7,
+      "frameTimeP95Ms": 16.8
+    }
+  },
+  "m03_real_3000_segmentado": {
+    "pan_zoom_mismo_piso": {
+      "muestras": 91,
+      "p50Ms": 16.7,
+      "p95Ms": 74.95,
+      "maxMs": 116.8,
+      "hudCanvas": {
+        "frameTime": "18.00 ms",
+        "drawCalls": "734",
+        "cache": "13.0% (3/23)"
+      }
+    },
+    "cambio_piso_react_offscreen": {
+      "muestras": 115,
+      "p50Ms": 16.7,
+      "p95Ms": 16.8,
+      "maxMs": 66.6
+    }
+  },
+  "paridad_cromatica_v11": {
+    "v11_vista_general_p1": {
+      "w": 563,
+      "h": 671,
+      "ambarOcup": 0,
+      "estibaExacta": 106202,
+      "estibaTolerancia": 288487,
+      "estibaBorder": 8052,
+      "veloAzul": 0,
+      "pasillo": 283141
+    },
+    "v10_baseline_vista_general_p1": {
+      "estibaLight": 214273,
+      "estibaBorder": 6370,
+      "pasilloLight": 204543,
+      "pasilloBorder": 2258,
+      "rampaLight": 0,
+      "rampaBorder": 257,
+      "maniobraLight": 43659,
+      "maniobraBorder": 5023,
+      "serviciosLight": 102910,
+      "serviciosBorder": 250,
+      "bloqueadaLight": 0,
+      "bloqueadaBorder": 0,
+      "recepcionLight": 3,
+      "recepcionBorder": 0,
+      "ocupacionAmbar": 18,
+      "perimetro": 8262
+    },
+    "v11_zoom_100_p1": {
+      "w": 2746,
+      "h": 3298,
+      "ambarOcup": 0,
+      "estibaExacta": 5034844,
+      "estibaTolerancia": 8289476,
+      "estibaBorder": 64293,
+      "veloAzul": 0,
+      "pasillo": 8244897
+    },
+    "v10_baseline_zoom_100_p1": {
+      "estibaLight": 6702870,
+      "estibaBorder": 64122,
+      "pasilloLight": 6914913,
+      "pasilloBorder": 17978,
+      "rampaLight": 14412,
+      "rampaBorder": 3040,
+      "maniobraLight": 1489015,
+      "maniobraBorder": 39702,
+      "serviciosLight": 2508523,
+      "serviciosBorder": 4522,
+      "bloqueadaLight": 0,
+      "bloqueadaBorder": 0,
+      "recepcionLight": 0,
+      "recepcionBorder": 0,
+      "ocupacionAmbar": 1417,
+      "perimetro": 47836
+    },
+    "veloAzulPixels": 0,
+    "estibaExactMatch": true
+  }
+}

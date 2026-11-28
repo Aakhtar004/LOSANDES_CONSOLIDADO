@@ -823,7 +823,7 @@ export class ArchivoRepositorio {
         cuadrantes_exp AS MATERIALIZED (
           SELECT
             COALESCE(aci.expediente_documental_id, ed.id) AS exp_id,
-            COUNT(*) FILTER (WHERE aci.estado = 'activo')::int AS activos
+            COUNT(DISTINCT (aci.almacen_id, aci.nivel_edificio_id, aci.fila, aci.columna)) FILTER (WHERE aci.estado = 'activo')::int AS activos
           FROM operacion.asignaciones_cuadrantes_inventario aci
           LEFT JOIN operacion.expedientes_documentales ed
             ON ed.organizacion_id = aci.organizacion_id
@@ -917,8 +917,8 @@ export class ArchivoRepositorio {
         cuadrantes_exp AS MATERIALIZED (
           SELECT
             COALESCE(aci.expediente_documental_id, ed.id) AS exp_id,
-            COUNT(*) FILTER (WHERE aci.estado = 'activo')::int AS activos,
-            COUNT(*) FILTER (WHERE aci.estado = 'liberado')::int AS liberados
+            COUNT(DISTINCT (aci.almacen_id, aci.nivel_edificio_id, aci.fila, aci.columna)) FILTER (WHERE aci.estado = 'activo')::int AS activos,
+            COUNT(DISTINCT (aci.almacen_id, aci.nivel_edificio_id, aci.fila, aci.columna)) FILTER (WHERE aci.estado = 'liberado')::int AS liberados
           FROM operacion.asignaciones_cuadrantes_inventario aci
           LEFT JOIN operacion.expedientes_documentales ed
             ON ed.organizacion_id = aci.organizacion_id
@@ -1720,19 +1720,19 @@ export class ArchivoRepositorio {
           ed.motivo_pendiente AS "motivoPendiente",
           ed.ubicacion_fisica AS "ubicacionFisica",
           COALESCE((
-            SELECT COUNT(*)::int
+            SELECT COUNT(DISTINCT (aci.almacen_id, aci.nivel_edificio_id, aci.fila, aci.columna))::int
             FROM operacion.asignaciones_cuadrantes_inventario aci
             WHERE (aci.movimiento_id = ed.movimiento_operativo_id OR aci.expediente_documental_id = ed.id)
               AND aci.estado = 'activo'
           ), 0) AS "cantidadCuadrantesAsignados",
           COALESCE((
-            SELECT COUNT(*)::int
+            SELECT COUNT(DISTINCT (aci_h.almacen_id, aci_h.nivel_edificio_id, aci_h.fila, aci_h.columna))::int
             FROM operacion.asignaciones_cuadrantes_inventario aci_h
             WHERE (aci_h.movimiento_id = ed.movimiento_operativo_id OR aci_h.expediente_documental_id = ed.id)
               AND aci_h.estado = 'liberado'
           ), 0) AS "cuadrantesHistoricosAsignados",
           (
-            SELECT json_agg(aci.codigo_cuadrante)
+            SELECT json_agg(DISTINCT aci.codigo_cuadrante)
             FROM operacion.asignaciones_cuadrantes_inventario aci
             WHERE (aci.movimiento_id = ed.movimiento_operativo_id OR aci.expediente_documental_id = ed.id)
               AND aci.estado = 'activo'

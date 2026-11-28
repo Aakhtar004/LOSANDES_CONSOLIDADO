@@ -1139,6 +1139,14 @@ export class InventariosRepositorio {
       );
 
       // 9. Validar conflicto de celdas/microceldas ocupadas activas (TEC-02 + HAL-078 10cm)
+      // Serializar concurrencia por coordenada física ordenada para evitar carreras READ COMMITTED y deadlocks
+      await this.bloquearCeldasPorCoordenada(
+        cliente,
+        contexto.organizacionId,
+        dto.almacenId,
+        nivelId,
+        cuadrantesNormalizados,
+      );
       for (const celda of cuadrantesNormalizados) {
         if (soportaMascara) {
           const celdasOcupadas = await cliente.query(
@@ -1233,11 +1241,7 @@ export class InventariosRepositorio {
           }
         }
       } catch (err: any) {
-        if (
-          err?.code === '23505' &&
-          (String(err?.message || '').includes('CONFLICTO_SOLAPAMIENTO_SUBCELDAS') ||
-            String(err?.constraint || '').includes('asignaciones_cuadrantes'))
-        ) {
+        if (this.esErrorSolapamientoSubceldas(err)) {
           throw new ConflictException(
             'Conflicto concurrente detectado: una o más microceldas/cuadrantes ya fueron ocupados por otra operación.',
           );
@@ -1867,6 +1871,14 @@ export class InventariosRepositorio {
       }
 
       // 4. Validar conflicto en cuadrantes/microceldas destino (TEC-02 + HAL-078 10cm)
+      // Serializar concurrencia por coordenada física ordenada en destino antes de leer estado activo
+      await this.bloquearCeldasPorCoordenada(
+        cliente,
+        contexto.organizacionId,
+        dto.almacenDestinoId,
+        nivelDestinoId,
+        destinosNormalizados,
+      );
       for (const celda of destinosNormalizados) {
         if (soportaMascara) {
           const conflictos = await cliente.query(
@@ -1969,11 +1981,7 @@ export class InventariosRepositorio {
           }
         }
       } catch (err: any) {
-        if (
-          err?.code === '23505' &&
-          (String(err?.message || '').includes('CONFLICTO_SOLAPAMIENTO_SUBCELDAS') ||
-            String(err?.constraint || '').includes('asignaciones_cuadrantes'))
-        ) {
+        if (this.esErrorSolapamientoSubceldas(err)) {
           throw new ConflictException(
             'Conflicto concurrente en destino: una o más microceldas/cuadrantes ya fueron ocupados.',
           );
@@ -2169,7 +2177,8 @@ export class InventariosRepositorio {
                FROM operacion.asignaciones_cuadrantes_inventario
                WHERE organizacion_id = $1 AND movimiento_id = $2
                  AND fila = $3 AND columna = $4 AND estado = 'activo'
-               LIMIT 1`,
+               LIMIT 1
+               FOR UPDATE`,
               [contexto.organizacionId, dto.movimientoOrigenId, c.fila, c.columna],
             );
             if (actRes.rows.length === 0) {
@@ -2460,6 +2469,53 @@ export class InventariosRepositorio {
     }
 
     return { zonaId: zonaIdFinal, zonaNombre: grupoEstibaSeleccionado.name };
+  }
+
+  /**
+   * Serializa operaciones concurrentes sobre las mismas coordenadas físicas (fila, columna)
+   * en orden determinístico para prevenir condiciones de carrera READ COMMITTED y deadlocks.
+   */
+  private async bloquearCeldasPorCoordenada(
+    cliente: any,
+    organizacionId: UUID | undefined,
+    almacenId: string,
+    nivelId: string,
+    celdas: Array<{ fila: number; columna: number }>,
+  ): Promise<void> {
+    if (!organizacionId || !celdas || celdas.length === 0) return;
+    const unicas = new Map<string, { fila: number; columna: number }>();
+    for (const c of celdas) {
+      const f = Number(c.fila);
+      const col = Number(c.columna);
+      if (!Number.isInteger(f) || !Number.isInteger(col)) continue;
+      const key = `${f}:${col}`;
+      if (!unicas.has(key)) unicas.set(key, { fila: f, columna: col });
+    }
+    const ordenadas = Array.from(unicas.values()).sort((a, b) =>
+      a.fila !== b.fila ? a.fila - b.fila : a.columna - b.columna,
+    );
+    const prefijo = `${organizacionId}:${almacenId}:${nivelId}`;
+    for (const c of ordenadas) {
+      await cliente.query(
+        `SELECT pg_advisory_xact_lock(hashtext($1::text), ($2::int * 10000 + $3::int))`,
+        [prefijo, c.fila, c.columna],
+      );
+    }
+  }
+
+  /**
+   * Detecta violaciones de unicidad o exclusión GiST (23505 / 23P01) sobre subceldas o cuadrantes activos.
+   */
+  private esErrorSolapamientoSubceldas(err: any): boolean {
+    const code = err?.code;
+    if (code !== '23505' && code !== '23P01') return false;
+    const msg = String(err?.message || '');
+    const constraint = String(err?.constraint || '');
+    return (
+      code === '23P01' ||
+      msg.includes('CONFLICTO_SOLAPAMIENTO_SUBCELDAS') ||
+      constraint.includes('asignaciones_cuadrantes')
+    );
   }
 }
 

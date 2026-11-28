@@ -1,0 +1,226 @@
+{
+  "backupFile": "Base_Datos_Gestion_Operativa_v06/backups/respaldo_pre_hal078_20261127.sql",
+  "sizeBytes": 211250813,
+  "sizeMB": 201.46,
+  "lineCount": 132676,
+  "dangerousCommandsDetected": 0,
+  "tempDatabase": "gestion_operativa_hal078_efimera_restore",
+  "restoreExitCode": 0,
+  "restoreDurationSeconds": 13.28,
+  "restoreStderrWarnings": [],
+  "schemas": [
+    {
+      "table_schema": "control_migraciones",
+      "tablas": 1
+    },
+    {
+      "table_schema": "operacion",
+      "tablas": 62
+    },
+    {
+      "table_schema": "seguridad",
+      "tablas": 10
+    }
+  ],
+  "invalidConstraints": 0,
+  "colsV18InBackup": 0,
+  "orphanChecks": [
+    {
+      "check_name": "aci_sin_movimiento",
+      "huerfanos": 0
+    },
+    {
+      "check_name": "aci_sin_almacen",
+      "huerfanos": 0
+    },
+    {
+      "check_name": "aci_sin_nivel",
+      "huerfanos": 0
+    },
+    {
+      "check_name": "aci_sin_zona",
+      "huerfanos": 0
+    },
+    {
+      "check_name": "aci_sin_expediente",
+      "huerfanos": 0
+    },
+    {
+      "check_name": "asientos_sin_movimiento",
+      "huerfanos": 0
+    },
+    {
+      "check_name": "asientos_sin_partida",
+      "huerfanos": 0
+    },
+    {
+      "check_name": "exp_sin_info_general",
+      "huerfanos": 0
+    }
+  ],
+  "totalOrphans": 0,
+  "reconciliacion465": {
+    "total": 465,
+    "porEstado": [
+      {
+        "estado": "liberado",
+        "filas": 296,
+        "movimientos_distintos": 77,
+        "almacenes_distintos": 4,
+        "coordenadas_distintas": 174
+      },
+      {
+        "estado": "activo",
+        "filas": 136,
+        "movimientos_distintos": 26,
+        "almacenes_distintos": 6,
+        "coordenadas_distintas": 136
+      },
+      {
+        "estado": "reubicado",
+        "filas": 33,
+        "movimientos_distintos": 11,
+        "almacenes_distintos": 3,
+        "coordenadas_distintas": 13
+      }
+    ],
+    "porAlmacenYEstado": [
+      {
+        "almacen_codigo": "ALM-LOA-A",
+        "almacen_nombre": "A - Almacén de 240 m²",
+        "estado": "activo",
+        "filas": 23,
+        "movimientos": 10
+      },
+      {
+        "almacen_codigo": "ALM-LOA-A",
+        "almacen_nombre": "A - Almacén de 240 m²",
+        "estado": "liberado",
+        "filas": 31,
+        "movimientos": 16
+      },
+      {
+        "almacen_codigo": "ALM-LOA-B",
+        "almacen_nombre": "B - Galpón 2 (G2)",
+        "estado": "activo",
+        "filas": 4,
+        "movimientos": 2
+      },
+      {
+        "almacen_codigo": "ALM-LOA-C",
+        "almacen_nombre": "C - Galpón 1 (G1)",
+        "estado": "activo",
+        "filas": 32,
+        "movimientos": 5
+      },
+      {
+        "almacen_codigo": "ALM-LOA-C",
+        "almacen_nombre": "C - Galpón 1 (G1)",
+        "estado": "liberado",
+        "filas": 16,
+        "movimientos": 8
+      },
+      {
+        "almacen_codigo": "ALM-LOA-C",
+        "almacen_nombre": "C - Galpón 1 (G1)",
+        "estado": "reubicado",
+        "filas": 2,
+        "movimientos": 1
+      },
+      {
+        "almacen_codigo": "ALM-LOA-COMPLEJO",
+        "almacen_nombre": "COMPLEJO GENERAL LOS ANDES DE AMÉRICA",
+        "estado": "activo",
+        "filas": 63,
+        "movimientos": 3
+      },
+      {
+        "almacen_codigo": "ALM-LOA-COMPLEJO",
+        "almacen_nombre": "COMPLEJO GENERAL LOS ANDES DE AMÉRICA",
+        "estado": "liberado",
+        "filas": 210,
+        "movimientos": 43
+      },
+      {
+        "almacen_codigo": "ALM-LOA-COMPLEJO",
+        "almacen_nombre": "COMPLEJO GENERAL LOS ANDES DE AMÉRICA",
+        "estado": "reubicado",
+        "filas": 24,
+        "movimientos": 8
+      },
+      {
+        "almacen_codigo": "ALM-LOA-D",
+        "almacen_nombre": "D - Almacén lateral",
+        "estado": "activo",
+        "filas": 4,
+        "movimientos": 1
+      },
+      {
+        "almacen_codigo": "ALM-PW-CENTRAL",
+        "almacen_nombre": "Depósito Central Playwright",
+        "estado": "activo",
+        "filas": 10,
+        "movimientos": 5
+      },
+      {
+        "almacen_codigo": "ALM-PW-CENTRAL",
+        "almacen_nombre": "Depósito Central Playwright",
+        "estado": "liberado",
+        "filas": 39,
+        "movimientos": 10
+      },
+      {
+        "almacen_codigo": "ALM-PW-CENTRAL",
+        "almacen_nombre": "Depósito Central Playwright",
+        "estado": "reubicado",
+        "filas": 7,
+        "movimientos": 2
+      }
+    ],
+    "explicacionDiferencia432vs465": "activo (136) + liberado (296) = 432; los 33 registros restantes corresponden al estado histórico 'reubicado' (11 movimientos en ALM-LOA-COMPLEJO=24, ALM-PW-CENTRAL=7, ALM-LOA-C=2). Suma exacta: 136 + 296 + 33 = 465."
+  },
+  "paridadConGestionOperativa": [
+    {
+      "entidad": "almacenes",
+      "backupRestore": 8,
+      "gestionOperativaActual": 8,
+      "coincide": true
+    },
+    {
+      "entidad": "movimientos_inventario",
+      "backupRestore": 240,
+      "gestionOperativaActual": 240,
+      "coincide": true
+    },
+    {
+      "entidad": "asientos_inventario",
+      "backupRestore": 240,
+      "gestionOperativaActual": 240,
+      "coincide": true
+    },
+    {
+      "entidad": "asignaciones_cuadrantes_inventario",
+      "backupRestore": 465,
+      "gestionOperativaActual": 465,
+      "coincide": true
+    },
+    {
+      "entidad": "expedientes_documentales",
+      "backupRestore": 135,
+      "gestionOperativaActual": 135,
+      "coincide": true
+    },
+    {
+      "entidad": "usuarios",
+      "backupRestore": 13,
+      "gestionOperativaActual": 13,
+      "coincide": true
+    },
+    {
+      "entidad": "configuraciones_ia_organizacion",
+      "backupRestore": 3,
+      "gestionOperativaActual": 3,
+      "coincide": true
+    }
+  ]
+}

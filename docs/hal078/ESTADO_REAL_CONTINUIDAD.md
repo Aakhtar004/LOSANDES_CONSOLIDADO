@@ -3,7 +3,7 @@
 **Proyecto:** Sistema de Gestión Operativa — Los Andes de América (`LOSANDES_CONSOLIDADO`)  
 **Hito:** `HAL-078` — Migración Integral a Canvas CAD V11 Único, Paridad Visual V10, Persistencia Real de `10×10 cm` en PostgreSQL 17, Estadísticas Reales y Certificación E2E M03–M06  
 **Fecha de auditoría inicial:** 27 de noviembre de 2026  
-**Última actualización:** 27 de noviembre de 2026 (Cierre integral certificado en clon aislado `gestion_operativa_hal078_pruebas`; `gestion_operativa` 100 % intacta)
+**Última actualización:** 28 de noviembre de 2026 (Auditoría independiente pre-producción **`HAL-078.1`** completada: `AUD-01..AUD-04` corregidos, `10/10` verificaciones aprobadas en clones efímeros, `16/16` E2E + `HAL-076` + `HAL-077` en verde, **`gestion_operativa` 100 % intacta**; Dictamen: **`APROBADO CON LIMITACIONES`**)
 
 ---
 
@@ -11,11 +11,12 @@
 
 - **Ruta raíz del repositorio:** `d:/PY_LOSANDES_CONSOLIDADO`
 - **Rama activa:** `feature/m03-canvas-v11-migracion-integral-hal078` (creada desde `9763368`)
-- **Commits confirmados de `HAL-078` en esta rama:**
+- **Commits confirmados en esta rama:**
   1. `42475e4` — `feat(m03-api-db): persistencia transaccional 10 cm (bitmask 25 bits) y métricas espaciales reales [HAL-078]`
   2. `964dbca` — `feat(m03-v11): motor único Canvas V11, paridad visual V10 y operaciones 10 cm [HAL-078]`
   3. `4d90797` — `fix(m03-v11): habilitar reubicacion 10 cm y preservar seleccion submetrica por piso [HAL-078]`
-  4. Commit final local `test(hal078)` — suite E2E 14 flujos, ajustes de regresión HAL-076/HAL-077, informes `docs/hal078/` y gobierno (sin `git push`, `merge` ni `PR`).
+  4. `edb09a7` — `test(hal078): suite E2E 14 flujos, benchmarks V11 y actualizacion documental de gobierno [HAL-078]`
+  5. Commit local `HAL-078.1` — Remediación `AUD-01..AUD-04`, restricción GiST `SnapshotDirty`, protección de rollback post-`10 cm`, `F15–F16` E2E e informe [AUDITORIA_PRE_PRODUCCION_HAL078_1.md](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/hal078/AUDITORIA_PRE_PRODUCCION_HAL078_1.md) (sin `git push`, `merge` ni `PR`).
 - **Integridad de alcance:** `gestion-operativa-api/src/modulos/integraciones-ia/` sin modificaciones.
 
 ---
@@ -62,3 +63,16 @@
   1. Aplicar [20261127_18_microceldas_10cm_persistencia_hal078.sql](file:///d:/PY_LOSANDES_CONSOLIDADO/Base_Datos_Gestion_Operativa_v06/propuestas_migracion/20261127_18_microceldas_10cm_persistencia_hal078.sql) a la base empresarial `gestion_operativa` (tras confirmar respaldo).
   2. Cambiar `BD_NOMBRE=gestion_operativa` en producción/local si se desea operar con persistencia `10 cm` en la base principal.
   3. Autorizar `git push` / fusión de rama cuando el responsable lo instruya.
+
+---
+
+## 6. Cierre de Auditoría Pre-Producción `HAL-078.1` (28 de noviembre de 2026)
+
+1. **Defectos corregidos (`AUD-01..AUD-04`):** Firma MD5 sin `SUM(mascara_subceldas)` en `InteligenciaEspacialService`; `COUNT(DISTINCT (almacen_id, nivel_edificio_id, fila, columna))` en `ArchivoRepositorio`; restricción `EXCLUDE USING gist` (`btree_gist` + `intarray` + `mascara_a_indices_subceldas`) más bloqueo ordenado `(fila, columna)` y `FOR UPDATE` en `InventariosRepositorio`; bloqueo estricto de `.rollback.sql` (`ROLLBACK_BLOQUEADO_DATOS_10CM`) ante cualquier registro activo o histórico de `10 cm`.
+2. **Certificación en clones efímeros desechables (`0` residuales):**
+   - Restore `211,250,813` B (`13.28 s`, `0` huérfanos FK) y reconciliación `465 = 296 liberado + 136 activo + 33 reubicado` ([auditoria_hal078_1_restore_y_reconciliacion_465.json](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/hal078/evidencias/auditoria_hal078_1_restore_y_reconciliacion_465.json)).
+   - Concurrencia SQL cruda (`READ COMMITTED` y `REPEATABLE READ` GiST `SnapshotDirty` bajo RLS) y rollback `RB-4a..4d` ([auditoria_hal078_1_sql_concurrencia_y_rollback.json](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/hal078/evidencias/auditoria_hal078_1_sql_concurrencia_y_rollback.json)).
+   - Suite E2E **`16/16` PASS** (`85.56 s`, incluyendo `F15` `9/9` `HTTP 400` y `F16` `6/6` baterías concurrentes) ([auditoria_hal078_1_e2e_16_flujos.json](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/hal078/evidencias/auditoria_hal078_1_e2e_16_flujos.json)) + `HAL-076` (`38.12 s`) + `HAL-077` (`Exit 0`).
+   - Explicación técnica de `:5174` `1M` (`143,583` `fillRect`/frame y `offscreenGrid = null` en `#btn-fit` → `10–12 FPS` frente a `59.9 FPS` con culling `98.82 %`) y M03 `:3000` ([auditoria_hal078_1_rendimiento_y_paridad.json](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/hal078/evidencias/auditoria_hal078_1_rendimiento_y_paridad.json)).
+   - Exclusión Git (`0` backups/secretos rastreados) e inmutabilidad `gestion_operativa` ([auditoria_hal078_1_integridad_empresarial_final.json](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/hal078/evidencias/auditoria_hal078_1_integridad_empresarial_final.json)).
+3. **Dictamen formal (`AUDITORIA_PRE_PRODUCCION_HAL078_1.md`):** **`APROBADO CON LIMITACIONES`**.

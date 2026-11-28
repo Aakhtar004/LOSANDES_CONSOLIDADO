@@ -1,10 +1,11 @@
 # -*- coding: utf-8 -*-
 """
-Suite Playwright E2E Integral HAL-078 — 14 Flujos Obligatorios
+Suite Playwright E2E Integral HAL-078 — 16 Flujos Obligatorios (HAL-078 + HAL-078.1)
 Valida Canvas CAD V11 como motor único operativo y CAD en M03, paridad de colores,
 persistencia real a 10×10 cm (bitmask 25 bits) en PostgreSQL, coexistencia multi-ingreso,
 anti-solapamiento HTTP 409, salidas parciales por microcelda, reubicación, integración
-M03 <-> M06 (0 KPIs y COR-08) y telemetría honesta del HUD.
+M03 <-> M06 (0 KPIs y COR-08), telemetría honesta del HUD, validaciones negativas HTTP 400 (F15)
+y concurrencia real API/BD sobre macro/micro/reubicación/salidas (F16).
 """
 
 import os
@@ -12,7 +13,11 @@ import sys
 import re
 import json
 import time
+import threading
 import subprocess
+import urllib.request
+import urllib.error
+from concurrent.futures import ThreadPoolExecutor
 from playwright.sync_api import sync_playwright
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -39,9 +44,66 @@ ADMIN_EMAIL = os.environ.get("SGO_ADMIN_EMAIL", "administrador@losandes.pe")
 ADMIN_PASSWORD = obtener_admin_password()
 BASE_URL = os.environ.get("SGO_BASE_URL", "http://localhost:3000")
 API_URL = os.environ.get("SGO_API_URL", "http://localhost:4000/api/v1")
+API_OVERRIDE_URL = os.environ.get("SGO_API_OVERRIDE_URL", "").rstrip("/")
 DB_PRUEBAS = os.environ.get("SGO_TEST_DB", "gestion_operativa_hal078_pruebas")
 EVIDENCE_DIR = os.path.abspath(r"d:\PY_LOSANDES_CONSOLIDADO\docs\hal078\evidencias")
 os.makedirs(EVIDENCE_DIR, exist_ok=True)
+
+
+def instalar_redireccion_api(context):
+    if not API_OVERRIDE_URL:
+        return
+
+    def redirigir_api(route):
+        url_orig = route.request.url
+        idx = url_orig.find("/api/v1")
+        if idx == -1:
+            route.continue_()
+            return
+        nueva_url = API_OVERRIDE_URL + url_orig[idx + len("/api/v1"):]
+        hdrs = {}
+        try:
+            raw_hdrs = route.request.all_headers()
+        except Exception:
+            raw_hdrs = route.request.headers
+        for k, v in raw_hdrs.items():
+            lk = k.lower()
+            if lk in ("host", "content-length", "connection"):
+                continue
+            hdrs[k] = v
+        if "cookie" not in {k.lower() for k in hdrs}:
+            urls_ck = [u for u in (BASE_URL, API_OVERRIDE_URL) if u]
+            cks = context.cookies(urls_ck)
+            if cks:
+                hdrs["cookie"] = "; ".join(f"{c['name']}={c['value']}" for c in cks)
+        resp = route.fetch(url=nueva_url, headers=hdrs)
+        route.fulfill(response=resp)
+
+    context.route("**/api/v1/**", redirigir_api)
+
+
+def api_json_request(method: str, path: str, headers: dict, payload=None):
+    target_base = (API_OVERRIDE_URL or API_URL).rstrip("/")
+    url = f"{target_base}{path}"
+    data = json.dumps(payload).encode("utf-8") if payload is not None else None
+    req_hdrs = {
+        "Content-Type": "application/json",
+        **headers,
+    }
+    req = urllib.request.Request(url, data=data, headers=req_hdrs, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=25) as resp:
+            raw = resp.read().decode("utf-8", errors="replace")
+            try:
+                return resp.status, json.loads(raw) if raw else {}
+            except Exception:
+                return resp.status, raw
+    except urllib.error.HTTPError as err:
+        raw = err.read().decode("utf-8", errors="replace")
+        try:
+            return err.code, json.loads(raw) if raw else {}
+        except Exception:
+            return err.code, raw
 
 
 def psql_scalar(sql: str) -> str:
@@ -170,6 +232,7 @@ def main():
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
         context = browser.new_context(viewport={"width": 1440, "height": 900}, device_scale_factor=1.0)
+        instalar_redireccion_api(context)
         page = context.new_page()
 
         # ======================================================================
@@ -744,14 +807,483 @@ def main():
         }
         print(f"[PASS][F14] Telemetría honesta HUD: micro vista vg={v_vg} -> 100%={v_100} -> 150%={v_150}, caché='{cache_txt}'.")
 
+        # ======================================================================
+        # FLUJO 15: Batería negativa 10 cm y reglas de negocio (HTTP 400)
+        # ======================================================================
+        auth_meta = page.evaluate("""() => ({
+            token: localStorage.getItem('sesion_token') || '',
+            orgId: localStorage.getItem('organizacion_activa_id') || ''
+        })""")
+        cks_list = context.cookies([BASE_URL])
+        api_hdrs = {}
+        if auth_meta["token"]:
+            api_hdrs["Authorization"] = f"Bearer {auth_meta['token']}"
+        if auth_meta["orgId"]:
+            api_hdrs["x-organizacion-id"] = auth_meta["orgId"]
+        if cks_list:
+            api_hdrs["Cookie"] = "; ".join(f"{c['name']}={c['value']}" for c in cks_list)
+
+        f_f16 = base_rect["filaInicio"] + 2
+        f_neg = f_f16
+        c_neg = c_base
+
+        def cod_celda(f_idx: int, c_idx: int) -> str:
+            return f"F{f_idx + 1:02d}-C{c_idx + 1:02d}"
+
+        # Encontrar una celda de pasillo real en Piso 1 de ALM-LOA-COMPLEJO
+        pasillo_raw = psql_scalar(
+            f"SELECT json_build_object('f', (c::int) / 118, 'c', (c::int) % 118)::text "
+            f"FROM operacion.versiones_planos vp, "
+            f"     jsonb_array_elements(vp.datos_malla->'groups'->'1') g, "
+            f"     jsonb_array_elements_text(g->'cells') c "
+            f"WHERE vp.almacen_id = '{alm_id}' AND g->>'type' = 'pasillo' "
+            f"ORDER BY vp.numero_revision DESC LIMIT 1;"
+        )
+        pasillo_pt = json.loads(pasillo_raw) if pasillo_raw else {"f": 10, "c": 27}
+
+        neg_results = {}
+        for tag_mask, bad_mask in [("mask_0", 0), ("mask_neg", -1), ("mask_overflow", 33554432)]:
+            st, _ = api_json_request("POST", "/inventario/ingresos-deposito", api_hdrs, {
+                "almacenId": alm_id,
+                "pisoNumero": 1,
+                "cuadrantes": [{"fila": f_neg, "columna": c_neg, "codigo": cod_celda(f_neg, c_neg), "mascaraSubceldas": bad_mask, "resolucionCm": 10}],
+                "producto": "Producto Semilla F16 HAL078",
+                "cantidad": 1,
+                "unidad": "BULTOS",
+                "cliente": "TEST NEGATIVO HAL078",
+                "numeroIngreso": f"TEST-PW-NEG-{tag_mask}-{sufijo}",
+            })
+            assert st == 400, f"F15 ({tag_mask}): esperaba HTTP 400, got {st}"
+            neg_results[tag_mask] = st
+
+        st_mismatch, _ = api_json_request("POST", "/inventario/ingresos-deposito", api_hdrs, {
+            "almacenId": alm_id,
+            "pisoNumero": 1,
+            "cuadrantes": [{
+                "fila": f_neg,
+                "columna": c_neg,
+                "codigo": cod_celda(f_neg, c_neg),
+                "mascaraSubceldas": 1,
+                "resolucionCm": 10,
+                "subceldas": [{"subFila": 4, "subCol": 4}],
+            }],
+            "producto": "Producto Semilla F16 HAL078",
+            "cantidad": 1,
+            "unidad": "BULTOS",
+            "cliente": "TEST NEGATIVO HAL078",
+            "numeroIngreso": f"TEST-PW-NEG-MISMATCH-{sufijo}",
+        })
+        assert st_mismatch == 400, f"F15 (mismatch): esperaba HTTP 400, got {st_mismatch}"
+        neg_results["mismatch_mascara_subceldas"] = st_mismatch
+
+        st_pasillo, _ = api_json_request("POST", "/inventario/ingresos-deposito", api_hdrs, {
+            "almacenId": alm_id,
+            "pisoNumero": 1,
+            "cuadrantes": [{
+                "fila": pasillo_pt["f"],
+                "columna": pasillo_pt["c"],
+                "codigo": cod_celda(pasillo_pt["f"], pasillo_pt["c"]),
+                "mascaraSubceldas": 1,
+                "resolucionCm": 10,
+            }],
+            "producto": "Producto Semilla F16 HAL078",
+            "cantidad": 1,
+            "unidad": "BULTOS",
+            "cliente": "TEST NEGATIVO HAL078",
+            "numeroIngreso": f"TEST-PW-NEG-PASILLO-{sufijo}",
+        })
+        assert st_pasillo == 400, f"F15 (pasillo RN-03): esperaba HTTP 400, got {st_pasillo}"
+        neg_results["ingreso_10cm_en_pasillo"] = st_pasillo
+
+        # Crear ingreso temporal (mascara=3, cantidad=4) que además siembra el producto para F16
+        st_seed, body_seed = api_json_request("POST", "/inventario/ingresos-deposito", api_hdrs, {
+            "almacenId": alm_id,
+            "pisoNumero": 1,
+            "cuadrantes": [{
+                "fila": f_neg,
+                "columna": c_neg,
+                "codigo": cod_celda(f_neg, c_neg),
+                "mascaraSubceldas": 3,
+                "resolucionCm": 10,
+            }],
+            "producto": "Producto Semilla F16 HAL078",
+            "cantidad": 4,
+            "unidad": "BULTOS",
+            "cliente": "TEST NEGATIVO HAL078",
+            "numeroIngreso": f"TEST-PW-NEG-SEED-{sufijo}",
+        })
+        assert st_seed == 201, f"F15 seed ingreso falló ({st_seed}): {body_seed}"
+        mov_neg_id = body_seed["movimientoId"]
+
+        st_bit_no_poseido, _ = api_json_request("POST", "/inventario/salidas-deposito", api_hdrs, {
+            "movimientoOrigenId": mov_neg_id,
+            "cantidadSalida": 1,
+            "cuadrantesLiberar": [{
+                "fila": f_neg,
+                "columna": c_neg,
+                "codigo": cod_celda(f_neg, c_neg),
+                "mascaraSubceldas": 16,
+                "resolucionCm": 10,
+            }],
+        })
+        assert st_bit_no_poseido == 400, f"F15 bit no poseído esperaba 400, got {st_bit_no_poseido}"
+        neg_results["salida_bit_no_poseido"] = st_bit_no_poseido
+
+        st_excede_saldo, _ = api_json_request("POST", "/inventario/salidas-deposito", api_hdrs, {
+            "movimientoOrigenId": mov_neg_id,
+            "cantidadSalida": 999,
+            "liberarTodo": False,
+        })
+        assert st_excede_saldo == 400, f"F15 excede saldo esperaba 400, got {st_excede_saldo}"
+        neg_results["salida_excede_saldo"] = st_excede_saldo
+
+        st_sal_ok, _ = api_json_request("POST", "/inventario/salidas-deposito", api_hdrs, {
+            "movimientoOrigenId": mov_neg_id,
+            "cantidadSalida": 4,
+            "liberarTodo": True,
+        })
+        assert st_sal_ok in (200, 201), f"F15 salida total limpieza falló: {st_sal_ok}"
+
+        st_post_sal_out, _ = api_json_request("POST", "/inventario/salidas-deposito", api_hdrs, {
+            "movimientoOrigenId": mov_neg_id,
+            "cantidadSalida": 1,
+        })
+        assert st_post_sal_out == 400, f"F15 doble salida esperaba 400, got {st_post_sal_out}"
+        neg_results["doble_salida_post_agotado"] = st_post_sal_out
+
+        st_post_sal_reub, _ = api_json_request("POST", "/inventario/reubicaciones-deposito", api_hdrs, {
+            "movimientoOrigenId": mov_neg_id,
+            "almacenDestinoId": alm_id,
+            "pisoDestinoNumero": 1,
+            "cuadrantesDestino": [{
+                "fila": f_neg,
+                "columna": c_neg + 1,
+                "codigo": cod_celda(f_neg, c_neg + 1),
+                "mascaraSubceldas": 1,
+                "resolucionCm": 10,
+            }],
+        })
+        assert st_post_sal_reub == 400, f"F15 reubicación post-salida esperaba 400, got {st_post_sal_reub}"
+        neg_results["reubicacion_post_salida_completa"] = st_post_sal_reub
+
+        act_post_f15 = int(psql_scalar(
+            f"SELECT COUNT(*) FROM operacion.asignaciones_cuadrantes_inventario WHERE almacen_id = '{alm_id}' AND estado = 'activo';"
+        ))
+        assert act_post_f15 == 0, f"F15 dejó {act_post_f15} filas activas residuales"
+        informe["flujos"]["F15_validaciones_negativas_10cm"] = {"ok": True, **neg_results}
+        print(f"[PASS][F15] Validaciones negativas 10 cm HTTP 400 (8/8 casos): {neg_results}")
+
+        # ======================================================================
+        # FLUJO 16: Concurrencia real API/BD (macro/micro, disjunta, reubicación, salidas)
+        # ======================================================================
+        movs_limpiar_f16 = {}  # mov_id -> cantidad_saldo
+        f16_ev = {}
+
+        # 16.1: 8 ingresos 10cm simultáneos sobre la misma microcelda -> 1 x 201 + 7 x 409
+        bar8 = threading.Barrier(8)
+        def worker_f16_1(idx: int):
+            bar8.wait(timeout=15)
+            return api_json_request("POST", "/inventario/ingresos-deposito", api_hdrs, {
+                "almacenId": alm_id,
+                "pisoNumero": 1,
+                "cuadrantes": [{
+                    "fila": f_f16,
+                    "columna": c_base,
+                    "codigo": cod_celda(f_f16, c_base),
+                    "mascaraSubceldas": 1,
+                    "resolucionCm": 10,
+                }],
+                "producto": "Producto Semilla F16 HAL078",
+                "cantidad": 5,
+                "unidad": "BULTOS",
+                "cliente": "CONCURRENCIA F16",
+                "numeroIngreso": f"TEST-PW-F16-8X-{idx}-{sufijo}",
+            })
+        with ThreadPoolExecutor(max_workers=8) as ex:
+            res8 = list(ex.map(worker_f16_1, range(8)))
+        st8 = [s for s, _ in res8]
+        assert st8.count(201) == 1 and st8.count(409) == 7, f"F16.1 esperaba 1x201 y 7x409, got {st8} / {res8}"
+        win8 = next(b for s, b in res8 if s == 201)
+        movs_limpiar_f16[win8["movimientoId"]] = 5
+        cnt_16_1 = int(psql_scalar(
+            f"SELECT COUNT(*) FROM operacion.asignaciones_cuadrantes_inventario WHERE almacen_id='{alm_id}' AND fila={f_f16} AND columna={c_base} AND estado='activo';"
+        ))
+        assert cnt_16_1 == 1
+        f16_ev["race_8_ingresos_misma_micro"] = {"statuses": st8, "activosDB": cnt_16_1}
+
+        # 16.2: Macro (33554431, 50cm) vs Micro (4096, 10cm) simultáneos en misma celda -> 1 x 201 + 1 x 409
+        bar2_mac = threading.Barrier(2)
+        def worker_f16_2(kind: str):
+            bar2_mac.wait(timeout=15)
+            mask_val = 33554431 if kind == "macro" else 4096
+            res_cm = 50 if kind == "macro" else 10
+            return api_json_request("POST", "/inventario/ingresos-deposito", api_hdrs, {
+                "almacenId": alm_id,
+                "pisoNumero": 1,
+                "cuadrantes": [{
+                    "fila": f_f16,
+                    "columna": c_base + 1,
+                    "codigo": cod_celda(f_f16, c_base + 1),
+                    "mascaraSubceldas": mask_val,
+                    "resolucionCm": res_cm,
+                }],
+                "producto": "Producto Semilla F16 HAL078",
+                "cantidad": 5,
+                "unidad": "BULTOS",
+                "cliente": "CONCURRENCIA F16",
+                "numeroIngreso": f"TEST-PW-F16-MM-{kind}-{sufijo}",
+            })
+        with ThreadPoolExecutor(max_workers=2) as ex:
+            res_mm = list(ex.map(worker_f16_2, ["macro", "micro"]))
+        st_mm = [s for s, _ in res_mm]
+        assert sorted(st_mm) == [201, 409], f"F16.2 esperaba [201, 409], got {res_mm}"
+        win_mm = next(b for s, b in res_mm if s == 201)
+        movs_limpiar_f16[win_mm["movimientoId"]] = 5
+        cnt_16_2 = int(psql_scalar(
+            f"SELECT COUNT(*) FROM operacion.asignaciones_cuadrantes_inventario WHERE almacen_id='{alm_id}' AND fila={f_f16} AND columna={c_base + 1} AND estado='activo';"
+        ))
+        assert cnt_16_2 == 1
+        f16_ev["race_macro_vs_micro"] = {"statuses": st_mm, "activosDB": cnt_16_2}
+
+        # 16.3: 2 microceldas disjuntas simultáneas (mascara=1 y mascara=16777216) -> 2 x 201, área +0.02 m²
+        st_m_pre, met_pre = api_json_request("GET", f"/almacenes/{alm_id}/metricas-espaciales", api_hdrs)
+        assert st_m_pre == 200
+        area_pre = float(met_pre["resumenAlmacen"]["superficieOcupadaM2"])
+        bar2_dis = threading.Barrier(2)
+        def worker_f16_3(mask_val: int):
+            bar2_dis.wait(timeout=15)
+            return api_json_request("POST", "/inventario/ingresos-deposito", api_hdrs, {
+                "almacenId": alm_id,
+                "pisoNumero": 1,
+                "cuadrantes": [{
+                    "fila": f_f16,
+                    "columna": c_base + 2,
+                    "codigo": cod_celda(f_f16, c_base + 2),
+                    "mascaraSubceldas": mask_val,
+                    "resolucionCm": 10,
+                }],
+                "producto": "Producto Semilla F16 HAL078",
+                "cantidad": 5,
+                "unidad": "BULTOS",
+                "cliente": "CONCURRENCIA F16",
+                "numeroIngreso": f"TEST-PW-F16-DIS-{mask_val}-{sufijo}",
+            })
+        with ThreadPoolExecutor(max_workers=2) as ex:
+            res_dis = list(ex.map(worker_f16_3, [1, 16777216]))
+        st_dis = [s for s, _ in res_dis]
+        assert st_dis == [201, 201], f"F16.3 disjuntas esperaba [201, 201], got {res_dis}"
+        for _, b_dis in res_dis:
+            movs_limpiar_f16[b_dis["movimientoId"]] = 5
+        st_m_post, met_post = api_json_request("GET", f"/almacenes/{alm_id}/metricas-espaciales", api_hdrs)
+        assert st_m_post == 200
+        area_post = float(met_post["resumenAlmacen"]["superficieOcupadaM2"])
+        delta_area = round(area_post - area_pre, 4)
+        assert delta_area == 0.02, f"F16.3 delta área esperaba 0.02 m² (popcount), got {delta_area}"
+        f16_ev["concurrent_disjoint_popcount"] = {"statuses": st_dis, "areaPre": area_pre, "areaPost": area_post, "deltaM2": delta_area}
+
+        # 16.4: Reubicación vs Ingreso simultáneos hacia misma microcelda destino -> 1 éxito + 1 x 409
+        st_rsrc, body_rsrc = api_json_request("POST", "/inventario/ingresos-deposito", api_hdrs, {
+            "almacenId": alm_id,
+            "pisoNumero": 1,
+            "cuadrantes": [{
+                "fila": f_f16,
+                "columna": c_base + 4,
+                "codigo": cod_celda(f_f16, c_base + 4),
+                "mascaraSubceldas": 1,
+                "resolucionCm": 10,
+            }],
+            "producto": "Producto Semilla F16 HAL078",
+            "cantidad": 5,
+            "unidad": "BULTOS",
+            "cliente": "CONCURRENCIA F16",
+            "numeroIngreso": f"TEST-PW-F16-RSRC-{sufijo}",
+        })
+        assert st_rsrc == 201
+        mov_rsrc_id = body_rsrc["movimientoId"]
+        movs_limpiar_f16[mov_rsrc_id] = 5
+
+        bar2_ri = threading.Barrier(2)
+        def worker_f16_4(op: str):
+            bar2_ri.wait(timeout=15)
+            if op == "reub":
+                return ("reub", *api_json_request("POST", "/inventario/reubicaciones-deposito", api_hdrs, {
+                    "movimientoOrigenId": mov_rsrc_id,
+                    "almacenDestinoId": alm_id,
+                    "pisoDestinoNumero": 1,
+                    "cuadrantesDestino": [{
+                        "fila": f_f16,
+                        "columna": c_base + 3,
+                        "codigo": cod_celda(f_f16, c_base + 3),
+                        "mascaraSubceldas": 1,
+                        "resolucionCm": 10,
+                    }],
+                }))
+            return ("ing", *api_json_request("POST", "/inventario/ingresos-deposito", api_hdrs, {
+                "almacenId": alm_id,
+                "pisoNumero": 1,
+                "cuadrantes": [{
+                    "fila": f_f16,
+                    "columna": c_base + 3,
+                    "codigo": cod_celda(f_f16, c_base + 3),
+                    "mascaraSubceldas": 1,
+                    "resolucionCm": 10,
+                }],
+                "producto": "Producto Semilla F16 HAL078",
+                "cantidad": 5,
+                "unidad": "BULTOS",
+                "cliente": "CONCURRENCIA F16",
+                "numeroIngreso": f"TEST-PW-F16-RING-{sufijo}",
+            }))
+        with ThreadPoolExecutor(max_workers=2) as ex:
+            res_ri = dict((r[0], (r[1], r[2])) for r in ex.map(worker_f16_4, ["reub", "ing"]))
+        s_reub, b_reub = res_ri["reub"]
+        s_ring, b_ring = res_ri["ing"]
+        assert sorted([s_reub, s_ring]) == [201, 409], f"F16.4 esperaba [201, 409], got {res_ri}"
+        if s_ring == 201:
+            movs_limpiar_f16[b_ring["movimientoId"]] = 5
+            # Si perdió la reubicación, origen (c_base + 4) debe seguir intacto (1 fila activa)
+            orig_intact = int(psql_scalar(
+                f"SELECT COUNT(*) FROM operacion.asignaciones_cuadrantes_inventario WHERE movimiento_id='{mov_rsrc_id}' AND fila={f_f16} AND columna={c_base + 4} AND estado='activo';"
+            ))
+            assert orig_intact == 1, "F16.4 perdió origen tras rollback de reubicación 409"
+        dest_cnt = int(psql_scalar(
+            f"SELECT COUNT(*) FROM operacion.asignaciones_cuadrantes_inventario WHERE almacen_id='{alm_id}' AND fila={f_f16} AND columna={c_base + 3} AND estado='activo';"
+        ))
+        assert dest_cnt == 1, f"F16.4 destino debe tener exactamente 1 fila activa, got {dest_cnt}"
+        f16_ev["race_reubicacion_vs_ingreso"] = {"statusReub": s_reub, "statusIng": s_ring, "activosDestino": dest_cnt}
+
+        # 16.5: 2 salidas parciales disjuntas simultáneas (mascara=1 y mascara=2 sobre mascara=7, saldo=30 -> 10) + AUD-02 M06
+        st_e16, b_e16 = api_json_request("POST", "/archivo/expedientes-documentales", api_hdrs, {
+            "tipoMovimiento": "ingreso",
+            "numeroDocumento": f"TEST-PW-EXP-F16-{sufijo}",
+            "anio": 2026,
+            "clienteNombre": "CONCURRENCIA M06 F16",
+            "procedencia": "Callao",
+            "lugar": "Almacén Central",
+            "fechaDocumento": "2026-11-28",
+            "numeroParte": 1,
+            "totalPartes": 1,
+            "estado": "archivado_fisico",
+            "ubicacionFisica": "ARCH-F16",
+        })
+        assert st_e16 == 201, f"F16.5 creación expediente falló ({st_e16}): {b_e16}"
+        exp_f16_id = b_e16["id"]
+
+        st_p16, b_p16 = api_json_request("POST", "/inventario/ingresos-deposito", api_hdrs, {
+            "almacenId": alm_id,
+            "pisoNumero": 1,
+            "cuadrantes": [{
+                "fila": f_f16,
+                "columna": c_base + 5,
+                "codigo": cod_celda(f_f16, c_base + 5),
+                "mascaraSubceldas": 7,
+                "resolucionCm": 10,
+            }],
+            "producto": "Producto Semilla F16 HAL078",
+            "cantidad": 30,
+            "unidad": "BULTOS",
+            "cliente": "CONCURRENCIA M06 F16",
+            "numeroIngreso": f"TEST-PW-F16-PART-{sufijo}",
+            "expedienteDocumentalId": exp_f16_id,
+        })
+        assert st_p16 == 201, f"F16.5 ingreso vinculado falló ({st_p16}): {b_p16}"
+        mov_part_id = b_p16["movimientoId"]
+
+        bar2_sp = threading.Barrier(2)
+        def worker_f16_5(mask_lib: int):
+            bar2_sp.wait(timeout=15)
+            return api_json_request("POST", "/inventario/salidas-deposito", api_hdrs, {
+                "movimientoOrigenId": mov_part_id,
+                "cantidadSalida": 10,
+                "cuadrantesLiberar": [{
+                    "fila": f_f16,
+                    "columna": c_base + 5,
+                    "codigo": cod_celda(f_f16, c_base + 5),
+                    "mascaraSubceldas": mask_lib,
+                    "resolucionCm": 10,
+                }],
+            })
+        with ThreadPoolExecutor(max_workers=2) as ex:
+            res_sp = list(ex.map(worker_f16_5, [1, 2]))
+        st_sp = [s for s, _ in res_sp]
+        assert all(s in (200, 201) for s in st_sp), f"F16.5 ambas salidas parciales debían confirmarse serializadas: {res_sp}"
+        mask_rem = int(psql_scalar(
+            f"SELECT mascara_subceldas FROM operacion.asignaciones_cuadrantes_inventario WHERE movimiento_id='{mov_part_id}' AND estado='activo';"
+        ))
+        assert mask_rem == 4, f"F16.5 esperaba mascara restante = 4 (7 & ~1 & ~2), got {mask_rem}"
+        st_m06_d, m06_det = api_json_request("GET", f"/archivo/expedientes-documentales/{exp_f16_id}", api_hdrs)
+        assert st_m06_d == 200
+        assert int(m06_det["cuadrantesHistoricosAsignados"]) == 1, f"F16.5 AUD-02 infló cuadrantesHistoricosAsignados={m06_det.get('cuadrantesHistoricosAsignados')}"
+        f16_ev["concurrent_dual_partial_exits_aud02"] = {
+            "statuses": st_sp,
+            "mascaraRestante": mask_rem,
+            "m06CuadrantesHistoricosDistintos": m06_det["cuadrantesHistoricosAsignados"],
+        }
+
+        # 16.6: Salida Total (10) vs Reubicación simultáneas sobre mov_part_id -> 0 celdas activas finales
+        bar2_sr = threading.Barrier(2)
+        def worker_f16_6(op: str):
+            bar2_sr.wait(timeout=15)
+            if op == "salida_total":
+                return ("salida", *api_json_request("POST", "/inventario/salidas-deposito", api_hdrs, {
+                    "movimientoOrigenId": mov_part_id,
+                    "cantidadSalida": 10,
+                    "liberarTodo": True,
+                }))
+            return ("reub", *api_json_request("POST", "/inventario/reubicaciones-deposito", api_hdrs, {
+                "movimientoOrigenId": mov_part_id,
+                "almacenDestinoId": alm_id,
+                "pisoDestinoNumero": 1,
+                "cuadrantesDestino": [{
+                    "fila": f_f16,
+                    "columna": c_base + 6,
+                    "codigo": cod_celda(f_f16, c_base + 6),
+                    "mascaraSubceldas": 4,
+                    "resolucionCm": 10,
+                }],
+            }))
+        with ThreadPoolExecutor(max_workers=2) as ex:
+            res_sr = dict((r[0], (r[1], r[2])) for r in ex.map(worker_f16_6, ["salida_total", "reub"]))
+        s_fin_sal, _ = res_sr["salida"]
+        s_fin_reub, _ = res_sr["reub"]
+        assert s_fin_sal in (200, 201) and s_fin_reub in (200, 201, 400), f"F16.6 estados inválidos: {res_sr}"
+        act_mov_part = int(psql_scalar(
+            f"SELECT COUNT(*) FROM operacion.asignaciones_cuadrantes_inventario WHERE movimiento_id='{mov_part_id}' AND estado='activo';"
+        ))
+        assert act_mov_part == 0, f"F16.6 dejó {act_mov_part} filas activas tras salida total vs reubicación"
+        f16_ev["race_salida_total_vs_reubicacion"] = {"statusSalida": s_fin_sal, "statusReub": s_fin_reub, "activosPost": act_mov_part}
+
+        # Limpiar movimientos remanentes creados en F16 para dejar ALM-LOA-COMPLEJO en 0 m²
+        for m_id, cant_rem in movs_limpiar_f16.items():
+            st_cl, b_cl = api_json_request("POST", "/inventario/salidas-deposito", api_hdrs, {
+                "movimientoOrigenId": m_id,
+                "cantidadSalida": cant_rem,
+                "liberarTodo": True,
+            })
+            assert st_cl in (200, 201), f"F16 limpieza mov {m_id} falló ({st_cl}): {b_cl}"
+
+        act_final_total = int(psql_scalar(
+            f"SELECT COUNT(*) FROM operacion.asignaciones_cuadrantes_inventario WHERE almacen_id='{alm_id}' AND estado='activo';"
+        ))
+        assert act_final_total == 0, f"F16 dejó {act_final_total} celdas activas residuales en ALM-LOA-COMPLEJO"
+        informe["flujos"]["F16_concurrencia_api_macro_micro_reubicacion_salidas"] = {
+            "ok": True,
+            **f16_ev,
+            "celdasActivasFinales": act_final_total,
+        }
+        print(f"[PASS][F16] Concurrencia API/BD (6 baterías + AUD-02 M06 + limpieza 0 m²): {f16_ev}")
+
         context.close()
         browser.close()
 
     informe["duracionSegundos"] = round(time.time() - t0, 2)
     out_json = os.path.join(EVIDENCE_DIR, "resultados_e2e_14_flujos_hal078.json")
+    out_json_aud = os.path.join(EVIDENCE_DIR, "auditoria_hal078_1_e2e_16_flujos.json")
     with open(out_json, "w", encoding="utf-8") as f:
         json.dump(informe, f, indent=2, ensure_ascii=False)
-    print(f"\nSUITE E2E HAL-078 (14 FLUJOS) APROBADA 100% en {informe['duracionSegundos']}s -> {out_json}")
+    with open(out_json_aud, "w", encoding="utf-8") as f:
+        json.dump(informe, f, indent=2, ensure_ascii=False)
+    print(f"\nSUITE E2E HAL-078 (16 FLUJOS) APROBADA 100% en {informe['duracionSegundos']}s -> {out_json_aud}")
 
 
 if __name__ == "__main__":

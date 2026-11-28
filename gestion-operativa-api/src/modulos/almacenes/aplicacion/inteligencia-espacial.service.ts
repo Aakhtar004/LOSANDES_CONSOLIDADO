@@ -330,7 +330,11 @@ export class InteligenciaEspacialService {
       const firmaRes = await cliente.query(
         soportaMascara
           ? `SELECT
-               (SELECT COALESCE(COUNT(*), 0)::text || ':' || COALESCE(MAX(version_fila), 0)::text || ':' || COALESCE(SUM(mascara_subceldas::bigint), 0)::text
+               (SELECT COALESCE(COUNT(*), 0)::text || ':' || COALESCE(MAX(version_fila), 0)::text || ':' ||
+                       md5(COALESCE(string_agg(
+                         nivel_edificio_id::text || ':' || fila::text || ':' || columna::text || ':' || mascara_subceldas::text || ':' || movimiento_id::text,
+                         '|' ORDER BY nivel_edificio_id, fila, columna, movimiento_id
+                       ), ''))
                 FROM operacion.asignaciones_cuadrantes_inventario
                 WHERE organizacion_id = $1 AND almacen_id = $2 AND estado = 'activo') AS "sigAc",
                (SELECT COALESCE(COUNT(*), 0)::text

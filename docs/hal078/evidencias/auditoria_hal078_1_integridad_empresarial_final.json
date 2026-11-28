@@ -1,0 +1,60 @@
+{
+  "timestamp": "2026-11-28 11:51:12",
+  "gitExclusion": {
+    "ignoreRules": {
+      "Base_Datos_Gestion_Operativa_v06/backups/respaldo_pre_hal078_20261127.sql": ".gitignore:49:Base_Datos_Gestion_Operativa_v06/backups/\tBase_Datos_Gestion_Operativa_v06/backups/respaldo_pre_hal078_20261127.sql",
+      "Base_Datos_Gestion_Operativa_v06/secretos/llave-maestra-ia.txt": "Base_Datos_Gestion_Operativa_v06/.gitignore:2:secretos/\tBase_Datos_Gestion_Operativa_v06/secretos/llave-maestra-ia.txt",
+      "gestion-operativa-api/.env": ".gitignore:9:.env\tgestion-operativa-api/.env"
+    },
+    "suspiciousTrackedCount": 0,
+    "secretScanHits": 0
+  },
+  "basesEfimerasResiduales": 0,
+  "gestionOperativa": {
+    "conteosActual": {
+      "usuarios": 13,
+      "organizaciones": 1,
+      "roles": 15,
+      "almacenes": 8,
+      "almacenes_pw_legacy": 3,
+      "niveles_edificio": 10,
+      "zonas": 49,
+      "movimientos_inventario": 240,
+      "asignaciones_cuadrantes": 465,
+      "asignaciones_activas": 136,
+      "asignaciones_liberadas": 296,
+      "asignaciones_reubicadas": 33,
+      "expedientes_documentales": 135,
+      "documentos_archivo": 0,
+      "eventos_auditoria": 116595,
+      "configuraciones_ia_organizacion": 3
+    },
+    "operacionalesYMaestrosIdenticosABaselinePreHal078": true,
+    "eventosAuditoriaIdenticosAPostSmokeEdb09a7": true,
+    "ultimoEventoAuditoriaUtc": "2026-11-27 19:47:09.696829",
+    "colsV18EnProduccion": 0,
+    "geminiIntacto": {
+      "proveedor": "google",
+      "nombre_proveedor": "Google Gemini",
+      "modelo_seleccionado": "gemini-3-flash-preview",
+      "habilitado": true,
+      "mascara_visible": "AQ.…••••••••0rQg",
+      "estado_conexion": "validado"
+    },
+    "conexionesActivas": [
+      {
+        "datname": "gestion_operativa_hal078_pruebas",
+        "conexiones": 1
+      }
+    ]
+  },
+  "clonPruebasHal078": {
+    "base": "gestion_operativa_hal078_pruebas",
+    "restriccionGistActiva": true
+  },
+  "serviciosLocalesVivos": {
+    "web_3000": 200,
+    "api_4000": 401,
+    "bench_5174": 200
+  }
+}

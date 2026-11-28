@@ -1,0 +1,155 @@
+{
+  "timestamp": "2026-11-28 11:38:04",
+  "base_datos": "gestion_operativa_hal078_efimera_e2e",
+  "flujos": {
+    "F01_canvas_v11_unico": {
+      "ok": true,
+      "canvasY": 416.5
+    },
+    "F02_cambio_almacen_y_piso": {
+      "ok": true,
+      "ocupadoInicial": "0 m²"
+    },
+    "F03_zoom_pan_rectangulo": {
+      "ok": true,
+      "zoomErrPx": 0,
+      "celdasRect": 4
+    },
+    "F04_cad_measure_5390_4900": {
+      "ok": true,
+      "grupos": "20",
+      "franjaGeomM2": 53.9,
+      "franjaOpM2": 49
+    },
+    "F05_ingreso_macro_rn08": {
+      "ok": true,
+      "ingMacro": "TEST-PW-HAL078-MAC-113804",
+      "ocupadoM2": "0.25 m²"
+    },
+    "F06_ingreso_10cm_1x1": {
+      "ok": true,
+      "ingM1": "TEST-PW-HAL078-M1-113804",
+      "mascara": 1,
+      "ocupadoM2": "0.26 m²"
+    },
+    "F07_coexistencia_mismo_cuadrante": {
+      "ok": true,
+      "ingM2": "TEST-PW-HAL078-M2-113804",
+      "coexistentes": 2,
+      "ocupadoM2": "0.3 m²"
+    },
+    "F08_rechazo_solapamiento_409": {
+      "ok": true,
+      "httpMicro": 409,
+      "httpMacro": 409
+    },
+    "F09_persistencia_f5_gps": {
+      "ok": true,
+      "muestraParcial": {
+        "ocup": [
+          239,
+          177,
+          81
+        ],
+        "libre": [
+          219,
+          231,
+          255
+        ]
+      },
+      "ocupPostF5": "0.3 m²"
+    },
+    "F10_salida_parcial_10cm": {
+      "ok": true,
+      "mascaras": {
+        "act": 393216,
+        "lib": 12288
+      },
+      "ocupadoM2": "0.28 m²"
+    },
+    "F11_reubicacion_10cm": {
+      "ok": true,
+      "act_col": 36,
+      "reub_cnt": 1
+    },
+    "F12_F13_salida_total_m06_cor08": {
+      "ok": true,
+      "expedienteId": "71c2be8b-5fc3-48a1-a271-d29a52b7c718",
+      "estadoPostSalidaTotal": "archivado_fisico",
+      "celdasActivasPost": 0
+    },
+    "F14_telemetria_hud_honesta": {
+      "ok": true,
+      "microVistaGeneral": 418900,
+      "microZoom100": 23405,
+      "microZoom150": 10504,
+      "cache": "25.0% (2/8)",
+      "fpsTexto": "1.4 FPS",
+      "ocupFinal": "0 m²"
+    },
+    "F15_validaciones_negativas_10cm": {
+      "ok": true,
+      "mask_0": 400,
+      "mask_neg": 400,
+      "mask_overflow": 400,
+      "mismatch_mascara_subceldas": 400,
+      "ingreso_10cm_en_pasillo": 400,
+      "salida_bit_no_poseido": 400,
+      "salida_excede_saldo": 400,
+      "doble_salida_post_agotado": 400,
+      "reubicacion_post_salida_completa": 400
+    },
+    "F16_concurrencia_api_macro_micro_reubicacion_salidas": {
+      "ok": true,
+      "race_8_ingresos_misma_micro": {
+        "statuses": [
+          409,
+          201,
+          409,
+          409,
+          409,
+          409,
+          409,
+          409
+        ],
+        "activosDB": 1
+      },
+      "race_macro_vs_micro": {
+        "statuses": [
+          201,
+          409
+        ],
+        "activosDB": 1
+      },
+      "concurrent_disjoint_popcount": {
+        "statuses": [
+          201,
+          201
+        ],
+        "areaPre": 0.26,
+        "areaPost": 0.28,
+        "deltaM2": 0.02
+      },
+      "race_reubicacion_vs_ingreso": {
+        "statusReub": 201,
+        "statusIng": 409,
+        "activosDestino": 1
+      },
+      "concurrent_dual_partial_exits_aud02": {
+        "statuses": [
+          201,
+          201
+        ],
+        "mascaraRestante": 4,
+        "m06CuadrantesHistoricosDistintos": 1
+      },
+      "race_salida_total_vs_reubicacion": {
+        "statusSalida": 201,
+        "statusReub": 400,
+        "activosPost": 0
+      },
+      "celdasActivasFinales": 0
+    }
+  },
+  "duracionSegundos": 85.56
+}

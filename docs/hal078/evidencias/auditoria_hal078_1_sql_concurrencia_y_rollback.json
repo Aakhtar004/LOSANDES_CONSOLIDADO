@@ -1,0 +1,59 @@
+{
+  "tempDatabase": "gestion_operativa_hal078_efimera_sql",
+  "casos": {
+    "migracion_idempotencia_gist": {
+      "ok": true,
+      "rc1": 0,
+      "rc2": 0,
+      "constraintDef": "EXCLUDE USING gist (organizacion_id WITH =, almacen_id WITH =, nivel_edificio_id WITH =, fila WITH =, columna WITH =, operacion.mascara_a_indices_subceldas(mascara_subceldas) WITH &&) WHERE ((estado = 'activo'::text))"
+    },
+    "concurrent_sql_rc_micro_overlap": {
+      "ok": true,
+      "rcs": [
+        0,
+        1
+      ],
+      "activos": 1,
+      "errorSample": "ERROR:  CONFLICTO_SOLAPAMIENTO_SUBCELDAS: Solapamiento físico detectado en cuadrante (fila 75, columna 90) entre máscara activa 7 (movimiento d559f777-4aea-45f2-a985-d6e548bf54ca) y máscara solicitada 4.\nCONTEXT:  PL/pgSQL function operacion.validar_no_solapam"
+    },
+    "concurrent_sql_rr_macro_vs_micro_gist": {
+      "ok": true,
+      "rcs": [
+        0,
+        1
+      ],
+      "activos": 1,
+      "errorSample": "ERROR:  conflicting key value violates exclusion constraint \"asignaciones_cuadrantes_no_solapamiento_excl\"\nDETAIL:  Key conflicts with existing key."
+    },
+    "concurrent_sql_disjoint_coexist": {
+      "ok": true,
+      "rcA": 0,
+      "rcB": 0,
+      "activos": 2
+    },
+    "rollback_bloqueado_celda_compartida": {
+      "ok": true,
+      "rc": 3,
+      "mensaje": "ERROR:  ROLLBACK_BLOQUEADO_DATOS_10CM: Reversión abortada para evitar pérdida silenciosa de precisión submétrica (activos_10cm=3, historicos_10cm=0, celdas_compartidas=1). Consolide o respalde explícitamente las ocupaciones de 10 cm antes d"
+    },
+    "rollback_bloqueado_unica_fila_1x1_aud04": {
+      "ok": true,
+      "rc": 3,
+      "mascaraPreservada": 1,
+      "mensaje": "ERROR:  ROLLBACK_BLOQUEADO_DATOS_10CM: Reversión abortada para evitar pérdida silenciosa de precisión submétrica (activos_10cm=1, historicos_10cm=0, celdas_compartidas=0). Consolide o respalde explícitamente las ocupaciones de 10 cm antes d"
+    },
+    "rollback_bloqueado_historico_10cm_aud04": {
+      "ok": true,
+      "rc": 3,
+      "mensaje": "ERROR:  ROLLBACK_BLOQUEADO_DATOS_10CM: Reversión abortada para evitar pérdida silenciosa de precisión submétrica (activos_10cm=0, historicos_10cm=1, celdas_compartidas=0). Consolide o respalde explícitamente las ocupaciones de 10 cm antes d"
+    },
+    "rollback_limpio_y_reaplicacion": {
+      "ok": true,
+      "rcRollback": 0,
+      "filasPostRollback": 465,
+      "colsV18PostRollback": 0,
+      "indiceLegacyRestaurado": true,
+      "rcReaplicacion": 0
+    }
+  }
+}
