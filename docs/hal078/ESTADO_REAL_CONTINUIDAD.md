@@ -3,7 +3,7 @@
 **Proyecto:** Sistema de Gestión Operativa — Los Andes de América (`LOSANDES_CONSOLIDADO`)  
 **Hito:** `HAL-078` — Migración Integral a Canvas CAD V11 Único, Paridad Visual V10, Persistencia Real de `10×10 cm` en PostgreSQL 17, Estadísticas Reales y Certificación E2E M03–M06  
 **Fecha de auditoría inicial:** 27 de noviembre de 2026  
-**Última actualización:** 28 de noviembre de 2026 (Auditoría independiente pre-producción **`HAL-078.1`** completada: `AUD-01..AUD-04` corregidos, `10/10` verificaciones aprobadas en clones efímeros, `16/16` E2E + `HAL-076` + `HAL-077` en verde, **`gestion_operativa` 100 % intacta**; Dictamen: **`APROBADO CON LIMITACIONES`**)
+**Última actualización:** 1 de diciembre de 2026 (`HAL-078.2` completado: optimización gráfica LOD + tiles LRU `8×8` / `32×32` + pan/zoom/pisos M03 a `59.88 FPS` y `16.80 ms p95`, benchmarks frescos `n = 5`, Playwright `4/4` suites + `16/16` flujos en clon efímero, `next build` + `nest build` `Exit 0`; Dictamen: **`APROBADO PARA DESPLIEGUE`** con `gestion_operativa` e `integraciones-ia/` 100 % intactos)
 
 ---
 
@@ -16,7 +16,9 @@
   2. `964dbca` — `feat(m03-v11): motor único Canvas V11, paridad visual V10 y operaciones 10 cm [HAL-078]`
   3. `4d90797` — `fix(m03-v11): habilitar reubicacion 10 cm y preservar seleccion submetrica por piso [HAL-078]`
   4. `edb09a7` — `test(hal078): suite E2E 14 flujos, benchmarks V11 y actualizacion documental de gobierno [HAL-078]`
-  5. Commit local `HAL-078.1` — Remediación `AUD-01..AUD-04`, restricción GiST `SnapshotDirty`, protección de rollback post-`10 cm`, `F15–F16` E2E e informe [AUDITORIA_PRE_PRODUCCION_HAL078_1.md](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/hal078/AUDITORIA_PRE_PRODUCCION_HAL078_1.md) (sin `git push`, `merge` ni `PR`).
+  5. `9229cdc` — `fix(hal078.1): blindaje GiST y rollback 10 cm, conteo M06, E2E 16/16 y auditoria pre-produccion [HAL-078.1]`
+  6. `6c2d7cf` — `perf(m03-v11): agregacion visual LOD, mosaicos espaciales LRU y optimizacion pan/zoom/pisos [HAL-078.2]`
+  7. Commit local documental `HAL-078.2` — Entregables `docs/hal078/hal078-2/` y actualización de gobierno (sin `git push`, `merge` ni `PR`).
 - **Integridad de alcance:** `gestion-operativa-api/src/modulos/integraciones-ia/` sin modificaciones.
 
 ---
@@ -76,3 +78,16 @@
    - Explicación técnica de `:5174` `1M` (`143,583` `fillRect`/frame y `offscreenGrid = null` en `#btn-fit` → `10–12 FPS` frente a `59.9 FPS` con culling `98.82 %`) y M03 `:3000` ([auditoria_hal078_1_rendimiento_y_paridad.json](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/hal078/evidencias/auditoria_hal078_1_rendimiento_y_paridad.json)).
    - Exclusión Git (`0` backups/secretos rastreados) e inmutabilidad `gestion_operativa` ([auditoria_hal078_1_integridad_empresarial_final.json](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/hal078/evidencias/auditoria_hal078_1_integridad_empresarial_final.json)).
 3. **Dictamen formal (`AUDITORIA_PRE_PRODUCCION_HAL078_1.md`):** **`APROBADO CON LIMITACIONES`**.
+
+---
+
+## 7. Cierre de Optimización Gráfica y Certificación Integral `HAL-078.2` (`HAL-080`, 1 de diciembre de 2026)
+
+1. **Superación de limitaciones gráficas de `HAL-078.1` (`6c2d7cf`):**
+   - **Banco `1,000,000` (`:5174`, `canvas2d_v11`):** Eliminadas las `143,583` llamadas `fillRect`/frame mediante tiles mipmap `8×8` (`125×125`), agregación visual en 4 niveles LOD (`5×5`, `2×2` con corte exacto `62.5`, `1×1` texel, RLE 2D streaming sin GC en `LOD 3`) con histéresis `±0,08 px` e `idleSkipped` en reposo (`0` draw calls) sin alterar la matriz física `10×10 cm` (`Uint8Array`).
+   - **Motor M03 V11 (`MotorCapasV11` + `SpatialTileManager` + `page.tsx`):** Híbrido Panorama Multi-Piso LRU (`<= 1,1 MP`, `8` slots) + mosaicos espaciales `32×32` (`128 MiB`, pool `24`), topología de bordes precalculada, firmas `WeakMap` + FNV-1a/dual-64-bit, pintura incremental en pan (`esSoloScroll` + `clip()` a bordes nuevos), doble trazo nítido en `geo.outline` (`size >= 16`) y escalado CSS transitorio en ráfagas `wheel` (`95 ms` settle `1:1`) preservando anclaje `<= 0,0004 px`.
+2. **Mediciones frescas (`n = 5` por escenario) y certificación Playwright (`4/4` suites):**
+   - **`:5174` (`25k`, `100k`, `300k`, `1M`):** Todos en **`59.88 FPS p50`** en reposo e interacción continua (`1M` reposo `12.00 → 59.88 FPS`, `143,583 → 0` draws, CPU `94.18 % → 3.64 %`; `1M` interacción `p5: 12.90 → 59.88 FPS`, `8.53` draws `-99.97 %`, CPU `91.82 % → 6.13 %`).
+   - **`:3000` M03 (`ALM-LOA-COMPLEJO`):** Zoom `ft_p95: 1,308.11 → 16.80 ms` (`-98.72 %`), Pan `150 %` `draws: 735 → 0` (`rebuild 178.60 → 0.02 ms`, `28` hits), Cambio de piso `P1 ↔ P2 @100%`: `ft_p95: 189.98 → 16.80 ms` (`lat_p95: 228.12 → 34.82 ms`, `4` hits / `0` misses).
+   - **Playwright & Compilación:** `tests_playwright_hal078_2_optimizacion_v11.py` (`Exit 0`), `tests_playwright_hal078_migracion_v11_integral.py` (**`16/16` PASS**, `83.94 s`), `HAL-076` (`51.50 s`) y `HAL-077` (`116.64 s`) sobre clon efímero `gestion_operativa_hal078_efimera_cert2` (ya eliminado); `next build` (`HAL-071`, `21/21` páginas) y `nest build` `Exit 0`; **`gestion_operativa` (`465`, `0` DDL v18) e `integraciones-ia/` (`0` bytes) 100 % intactos**.
+3. **Documentación exclusiva (`docs/hal078/hal078-2/`) y Dictamen:** [ESTADO_INICIAL.md](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/hal078/hal078-2/ESTADO_INICIAL.md), [OPTIMIZACIONES_IMPLEMENTADAS.md](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/hal078/hal078-2/OPTIMIZACIONES_IMPLEMENTADAS.md), [BENCHMARK_ANTES_DESPUES.md](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/hal078/hal078-2/BENCHMARK_ANTES_DESPUES.md), [RESULTADOS_PLAYWRIGHT.md](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/hal078/hal078-2/RESULTADOS_PLAYWRIGHT.md), [COMPILACION_PRODUCCION.md](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/hal078/hal078-2/COMPILACION_PRODUCCION.md) y [DICTAMEN_FINAL_HAL078_2.md](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/hal078/hal078-2/DICTAMEN_FINAL_HAL078_2.md) (**`APROBADO PARA DESPLIEGUE`**).

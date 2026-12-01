@@ -1,0 +1,1051 @@
+{
+  "hito": "HAL-078.2",
+  "generadoIso": "2026-12-01T06:17:36.440626+00:00",
+  "antesFechaIso": "2026-12-01T05:33:44.987520+00:00",
+  "despuesFechaIso": "2026-12-01T06:17:17.574479+00:00",
+  "repeticiones": 5,
+  "banco_1m_5174": {
+    "25000": {
+      "reposo_panoramico": {
+        "fpsP50": {
+          "antes": 59.88,
+          "despues": 59.88,
+          "deltaAbs": 0.0,
+          "deltaPct": 0.0
+        },
+        "fpsP5": {
+          "antes": 59.88,
+          "despues": 59.88,
+          "deltaAbs": 0.0,
+          "deltaPct": 0.0
+        },
+        "frameTimeP50Ms": {
+          "antes": 16.7,
+          "despues": 16.7,
+          "deltaAbs": 0.0,
+          "deltaPct": 0.0
+        },
+        "frameTimeP95Ms": {
+          "antes": 16.7,
+          "despues": 16.7,
+          "deltaAbs": 0.0,
+          "deltaPct": 0.0
+        },
+        "frameTimeP99Ms": {
+          "antes": 16.8,
+          "despues": 16.8,
+          "deltaAbs": 0.0,
+          "deltaPct": 0.0
+        },
+        "latenciaVisualP50Ms": {
+          "antes": null,
+          "despues": null,
+          "deltaAbs": null,
+          "deltaPct": null
+        },
+        "latenciaVisualP95Ms": {
+          "antes": null,
+          "despues": null,
+          "deltaAbs": null,
+          "deltaPct": null
+        },
+        "memoriaJsHeapMb": {
+          "antes": 12.78,
+          "despues": 15.35,
+          "deltaAbs": 2.57,
+          "deltaPct": 20.11
+        },
+        "cpuPct": {
+          "antes": 30.91,
+          "despues": 3.87,
+          "deltaAbs": -27.04,
+          "deltaPct": -87.48
+        },
+        "drawCallsProm": {
+          "antes": 2285.0,
+          "despues": 0.0,
+          "deltaAbs": -2285.0,
+          "deltaPct": -100.0
+        },
+        "drawCallsMax": {
+          "antes": 2285.0,
+          "despues": 0.0,
+          "deltaAbs": -2285.0,
+          "deltaPct": -100.0
+        },
+        "tiempoReconstruccionCapaMs": {
+          "antes": 7.075,
+          "despues": 0.0,
+          "deltaAbs": -7.075,
+          "deltaPct": -100.0
+        },
+        "cacheHitsDelta": {
+          "antes": null,
+          "despues": null,
+          "deltaAbs": null,
+          "deltaPct": null
+        },
+        "cacheMissesDelta": {
+          "antes": null,
+          "despues": null,
+          "deltaAbs": null,
+          "deltaPct": null
+        }
+      },
+      "interaccion_continua": {
+        "fpsP50": {
+          "antes": 59.88,
+          "despues": 59.88,
+          "deltaAbs": 0.0,
+          "deltaPct": 0.0
+        },
+        "fpsP5": {
+          "antes": 59.88,
+          "despues": 59.88,
+          "deltaAbs": 0.0,
+          "deltaPct": 0.0
+        },
+        "frameTimeP50Ms": {
+          "antes": 16.7,
+          "despues": 16.7,
+          "deltaAbs": 0.0,
+          "deltaPct": 0.0
+        },
+        "frameTimeP95Ms": {
+          "antes": 16.7,
+          "despues": 16.7,
+          "deltaAbs": 0.0,
+          "deltaPct": 0.0
+        },
+        "frameTimeP99Ms": {
+          "antes": 16.8,
+          "despues": 16.8,
+          "deltaAbs": 0.0,
+          "deltaPct": 0.0
+        },
+        "latenciaVisualP50Ms": {
+          "antes": 2.5,
+          "despues": 0.8,
+          "deltaAbs": -1.7,
+          "deltaPct": -68.0
+        },
+        "latenciaVisualP95Ms": {
+          "antes": 10.22,
+          "despues": 13.12,
+          "deltaAbs": 2.9,
+          "deltaPct": 28.38
+        },
+        "memoriaJsHeapMb": {
+          "antes": 12.78,
+          "despues": 15.35,
+          "deltaAbs": 2.57,
+          "deltaPct": 20.11
+        },
+        "cpuPct": {
+          "antes": 15.61,
+          "despues": 6.44,
+          "deltaAbs": -9.17,
+          "deltaPct": -58.74
+        },
+        "drawCallsProm": {
+          "antes": 724.53,
+          "despues": 8.12,
+          "deltaAbs": -716.41,
+          "deltaPct": -98.88
+        },
+        "drawCallsMax": {
+          "antes": 2285.0,
+          "despues": 73.0,
+          "deltaAbs": -2212.0,
+          "deltaPct": -96.81
+        },
+        "tiempoReconstruccionCapaMs": {
+          "antes": 4.24,
+          "despues": 0.0,
+          "deltaAbs": -4.24,
+          "deltaPct": -100.0
+        },
+        "cacheHitsDelta": {
+          "antes": 0.0,
+          "despues": 656.0,
+          "deltaAbs": 656.0,
+          "deltaPct": null
+        },
+        "cacheMissesDelta": {
+          "antes": 0.0,
+          "despues": 0.0,
+          "deltaAbs": 0.0,
+          "deltaPct": 0.0
+        }
+      }
+    },
+    "100000": {
+      "reposo_panoramico": {
+        "fpsP50": {
+          "antes": 59.88,
+          "despues": 59.88,
+          "deltaAbs": 0.0,
+          "deltaPct": 0.0
+        },
+        "fpsP5": {
+          "antes": 59.6,
+          "despues": 59.88,
+          "deltaAbs": 0.28,
+          "deltaPct": 0.47
+        },
+        "frameTimeP50Ms": {
+          "antes": 16.7,
+          "despues": 16.7,
+          "deltaAbs": 0.0,
+          "deltaPct": 0.0
+        },
+        "frameTimeP95Ms": {
+          "antes": 16.78,
+          "despues": 16.7,
+          "deltaAbs": -0.08,
+          "deltaPct": -0.48
+        },
+        "frameTimeP99Ms": {
+          "antes": 16.8,
+          "despues": 16.8,
+          "deltaAbs": 0.0,
+          "deltaPct": 0.0
+        },
+        "latenciaVisualP50Ms": {
+          "antes": null,
+          "despues": null,
+          "deltaAbs": null,
+          "deltaPct": null
+        },
+        "latenciaVisualP95Ms": {
+          "antes": null,
+          "despues": null,
+          "deltaAbs": null,
+          "deltaPct": null
+        },
+        "memoriaJsHeapMb": {
+          "antes": 12.78,
+          "despues": 15.35,
+          "deltaAbs": 2.57,
+          "deltaPct": 20.11
+        },
+        "cpuPct": {
+          "antes": 39.8,
+          "despues": 3.73,
+          "deltaAbs": -36.07,
+          "deltaPct": -90.63
+        },
+        "drawCallsProm": {
+          "antes": 8295.0,
+          "despues": 0.0,
+          "deltaAbs": -8295.0,
+          "deltaPct": -100.0
+        },
+        "drawCallsMax": {
+          "antes": 8295.0,
+          "despues": 0.0,
+          "deltaAbs": -8295.0,
+          "deltaPct": -100.0
+        },
+        "tiempoReconstruccionCapaMs": {
+          "antes": 9.57,
+          "despues": 0.0,
+          "deltaAbs": -9.57,
+          "deltaPct": -100.0
+        },
+        "cacheHitsDelta": {
+          "antes": null,
+          "despues": null,
+          "deltaAbs": null,
+          "deltaPct": null
+        },
+        "cacheMissesDelta": {
+          "antes": null,
+          "despues": null,
+          "deltaAbs": null,
+          "deltaPct": null
+        }
+      },
+      "interaccion_continua": {
+        "fpsP50": {
+          "antes": 59.88,
+          "despues": 59.88,
+          "deltaAbs": 0.0,
+          "deltaPct": 0.0
+        },
+        "fpsP5": {
+          "antes": 59.63,
+          "despues": 59.67,
+          "deltaAbs": 0.04,
+          "deltaPct": 0.07
+        },
+        "frameTimeP50Ms": {
+          "antes": 16.7,
+          "despues": 16.7,
+          "deltaAbs": 0.0,
+          "deltaPct": 0.0
+        },
+        "frameTimeP95Ms": {
+          "antes": 16.77,
+          "despues": 16.76,
+          "deltaAbs": -0.01,
+          "deltaPct": -0.06
+        },
+        "frameTimeP99Ms": {
+          "antes": 16.8,
+          "despues": 16.8,
+          "deltaAbs": 0.0,
+          "deltaPct": 0.0
+        },
+        "latenciaVisualP50Ms": {
+          "antes": 3.5,
+          "despues": 0.8,
+          "deltaAbs": -2.7,
+          "deltaPct": -77.14
+        },
+        "latenciaVisualP95Ms": {
+          "antes": 10.0,
+          "despues": 12.66,
+          "deltaAbs": 2.66,
+          "deltaPct": 26.6
+        },
+        "memoriaJsHeapMb": {
+          "antes": 12.78,
+          "despues": 15.35,
+          "deltaAbs": 2.57,
+          "deltaPct": 20.11
+        },
+        "cpuPct": {
+          "antes": 18.09,
+          "despues": 6.53,
+          "deltaAbs": -11.56,
+          "deltaPct": -63.9
+        },
+        "drawCallsProm": {
+          "antes": 2633.6,
+          "despues": 8.37,
+          "deltaAbs": -2625.23,
+          "deltaPct": -99.68
+        },
+        "drawCallsMax": {
+          "antes": 8295.0,
+          "despues": 75.0,
+          "deltaAbs": -8220.0,
+          "deltaPct": -99.1
+        },
+        "tiempoReconstruccionCapaMs": {
+          "antes": 5.565,
+          "despues": 0.0,
+          "deltaAbs": -5.565,
+          "deltaPct": -100.0
+        },
+        "cacheHitsDelta": {
+          "antes": 0.0,
+          "despues": 656.0,
+          "deltaAbs": 656.0,
+          "deltaPct": null
+        },
+        "cacheMissesDelta": {
+          "antes": 0.0,
+          "despues": 0.0,
+          "deltaAbs": 0.0,
+          "deltaPct": 0.0
+        }
+      }
+    },
+    "300000": {
+      "reposo_panoramico": {
+        "fpsP50": {
+          "antes": 59.88,
+          "despues": 59.88,
+          "deltaAbs": 0.0,
+          "deltaPct": 0.0
+        },
+        "fpsP5": {
+          "antes": 30.11,
+          "despues": 59.88,
+          "deltaAbs": 29.77,
+          "deltaPct": 98.87
+        },
+        "frameTimeP50Ms": {
+          "antes": 16.7,
+          "despues": 16.7,
+          "deltaAbs": 0.0,
+          "deltaPct": 0.0
+        },
+        "frameTimeP95Ms": {
+          "antes": 33.215,
+          "despues": 16.7,
+          "deltaAbs": -16.515,
+          "deltaPct": -49.72
+        },
+        "frameTimeP99Ms": {
+          "antes": 33.4,
+          "despues": 16.8,
+          "deltaAbs": -16.6,
+          "deltaPct": -49.7
+        },
+        "latenciaVisualP50Ms": {
+          "antes": null,
+          "despues": null,
+          "deltaAbs": null,
+          "deltaPct": null
+        },
+        "latenciaVisualP95Ms": {
+          "antes": null,
+          "despues": null,
+          "deltaAbs": null,
+          "deltaPct": null
+        },
+        "memoriaJsHeapMb": {
+          "antes": 12.78,
+          "despues": 15.35,
+          "deltaAbs": 2.57,
+          "deltaPct": 20.11
+        },
+        "cpuPct": {
+          "antes": 94.32,
+          "despues": 4.04,
+          "deltaAbs": -90.28,
+          "deltaPct": -95.72
+        },
+        "drawCallsProm": {
+          "antes": 22184.0,
+          "despues": 0.0,
+          "deltaAbs": -22184.0,
+          "deltaPct": -100.0
+        },
+        "drawCallsMax": {
+          "antes": 22184.0,
+          "despues": 0.0,
+          "deltaAbs": -22184.0,
+          "deltaPct": -100.0
+        },
+        "tiempoReconstruccionCapaMs": {
+          "antes": 22.66,
+          "despues": 0.0,
+          "deltaAbs": -22.66,
+          "deltaPct": -100.0
+        },
+        "cacheHitsDelta": {
+          "antes": null,
+          "despues": null,
+          "deltaAbs": null,
+          "deltaPct": null
+        },
+        "cacheMissesDelta": {
+          "antes": null,
+          "despues": null,
+          "deltaAbs": null,
+          "deltaPct": null
+        }
+      },
+      "interaccion_continua": {
+        "fpsP50": {
+          "antes": 59.88,
+          "despues": 59.88,
+          "deltaAbs": 0.0,
+          "deltaPct": 0.0
+        },
+        "fpsP5": {
+          "antes": 59.88,
+          "despues": 59.52,
+          "deltaAbs": -0.36,
+          "deltaPct": -0.6
+        },
+        "frameTimeP50Ms": {
+          "antes": 16.7,
+          "despues": 16.7,
+          "deltaAbs": 0.0,
+          "deltaPct": 0.0
+        },
+        "frameTimeP95Ms": {
+          "antes": 16.7,
+          "despues": 16.8,
+          "deltaAbs": 0.1,
+          "deltaPct": 0.6
+        },
+        "frameTimeP99Ms": {
+          "antes": 16.8,
+          "despues": 16.8,
+          "deltaAbs": 0.0,
+          "deltaPct": 0.0
+        },
+        "latenciaVisualP50Ms": {
+          "antes": 4.35,
+          "despues": 0.7,
+          "deltaAbs": -3.65,
+          "deltaPct": -83.91
+        },
+        "latenciaVisualP95Ms": {
+          "antes": 12.345,
+          "despues": 11.52,
+          "deltaAbs": -0.825,
+          "deltaPct": -6.68
+        },
+        "memoriaJsHeapMb": {
+          "antes": 12.78,
+          "despues": 15.35,
+          "deltaAbs": 2.57,
+          "deltaPct": 20.11
+        },
+        "cpuPct": {
+          "antes": 24.95,
+          "despues": 6.61,
+          "deltaAbs": -18.34,
+          "deltaPct": -73.51
+        },
+        "drawCallsProm": {
+          "antes": 7185.76,
+          "despues": 8.06,
+          "deltaAbs": -7177.7,
+          "deltaPct": -99.89
+        },
+        "drawCallsMax": {
+          "antes": 22184.0,
+          "despues": 75.0,
+          "deltaAbs": -22109.0,
+          "deltaPct": -99.66
+        },
+        "tiempoReconstruccionCapaMs": {
+          "antes": 13.34,
+          "despues": 0.0,
+          "deltaAbs": -13.34,
+          "deltaPct": -100.0
+        },
+        "cacheHitsDelta": {
+          "antes": 0.0,
+          "despues": 656.0,
+          "deltaAbs": 656.0,
+          "deltaPct": null
+        },
+        "cacheMissesDelta": {
+          "antes": 0.0,
+          "despues": 0.0,
+          "deltaAbs": 0.0,
+          "deltaPct": 0.0
+        }
+      }
+    },
+    "1000000": {
+      "reposo_panoramico": {
+        "fpsP50": {
+          "antes": 12.0,
+          "despues": 59.88,
+          "deltaAbs": 47.88,
+          "deltaPct": 399.0
+        },
+        "fpsP5": {
+          "antes": 9.72,
+          "despues": 59.58,
+          "deltaAbs": 49.86,
+          "deltaPct": 512.96
+        },
+        "frameTimeP50Ms": {
+          "antes": 83.3,
+          "despues": 16.7,
+          "deltaAbs": -66.6,
+          "deltaPct": -79.95
+        },
+        "frameTimeP95Ms": {
+          "antes": 103.32,
+          "despues": 16.785,
+          "deltaAbs": -86.535,
+          "deltaPct": -83.75
+        },
+        "frameTimeP99Ms": {
+          "antes": 113.944,
+          "despues": 16.8,
+          "deltaAbs": -97.144,
+          "deltaPct": -85.26
+        },
+        "latenciaVisualP50Ms": {
+          "antes": null,
+          "despues": null,
+          "deltaAbs": null,
+          "deltaPct": null
+        },
+        "latenciaVisualP95Ms": {
+          "antes": null,
+          "despues": null,
+          "deltaAbs": null,
+          "deltaPct": null
+        },
+        "memoriaJsHeapMb": {
+          "antes": 12.78,
+          "despues": 15.35,
+          "deltaAbs": 2.57,
+          "deltaPct": 20.11
+        },
+        "cpuPct": {
+          "antes": 94.18,
+          "despues": 3.64,
+          "deltaAbs": -90.54,
+          "deltaPct": -96.14
+        },
+        "drawCallsProm": {
+          "antes": 143583.0,
+          "despues": 0.0,
+          "deltaAbs": -143583.0,
+          "deltaPct": -100.0
+        },
+        "drawCallsMax": {
+          "antes": 143583.0,
+          "despues": 0.0,
+          "deltaAbs": -143583.0,
+          "deltaPct": -100.0
+        },
+        "tiempoReconstruccionCapaMs": {
+          "antes": 95.205,
+          "despues": 0.0,
+          "deltaAbs": -95.205,
+          "deltaPct": -100.0
+        },
+        "cacheHitsDelta": {
+          "antes": null,
+          "despues": null,
+          "deltaAbs": null,
+          "deltaPct": null
+        },
+        "cacheMissesDelta": {
+          "antes": null,
+          "despues": null,
+          "deltaAbs": null,
+          "deltaPct": null
+        }
+      },
+      "interaccion_continua": {
+        "fpsP50": {
+          "antes": 59.88,
+          "despues": 59.88,
+          "deltaAbs": 0.0,
+          "deltaPct": 0.0
+        },
+        "fpsP5": {
+          "antes": 12.9,
+          "despues": 59.88,
+          "deltaAbs": 46.98,
+          "deltaPct": 364.19
+        },
+        "frameTimeP50Ms": {
+          "antes": 16.7,
+          "despues": 16.7,
+          "deltaAbs": 0.0,
+          "deltaPct": 0.0
+        },
+        "frameTimeP95Ms": {
+          "antes": 78.32,
+          "despues": 16.7,
+          "deltaAbs": -61.62,
+          "deltaPct": -78.68
+        },
+        "frameTimeP99Ms": {
+          "antes": 99.954,
+          "despues": 16.8,
+          "deltaAbs": -83.154,
+          "deltaPct": -83.19
+        },
+        "latenciaVisualP50Ms": {
+          "antes": 18.6,
+          "despues": 0.6,
+          "deltaAbs": -18.0,
+          "deltaPct": -96.77
+        },
+        "latenciaVisualP95Ms": {
+          "antes": 72.305,
+          "despues": 12.24,
+          "deltaAbs": -60.065,
+          "deltaPct": -83.07
+        },
+        "memoriaJsHeapMb": {
+          "antes": 12.78,
+          "despues": 15.35,
+          "deltaAbs": 2.57,
+          "deltaPct": 20.11
+        },
+        "cpuPct": {
+          "antes": 91.82,
+          "despues": 6.13,
+          "deltaAbs": -85.69,
+          "deltaPct": -93.32
+        },
+        "drawCallsProm": {
+          "antes": 33141.9,
+          "despues": 8.53,
+          "deltaAbs": -33133.37,
+          "deltaPct": -99.97
+        },
+        "drawCallsMax": {
+          "antes": 143583.0,
+          "despues": 75.0,
+          "deltaAbs": -143508.0,
+          "deltaPct": -99.95
+        },
+        "tiempoReconstruccionCapaMs": {
+          "antes": 61.89,
+          "despues": 0.0,
+          "deltaAbs": -61.89,
+          "deltaPct": -100.0
+        },
+        "cacheHitsDelta": {
+          "antes": 0.0,
+          "despues": 656.0,
+          "deltaAbs": 656.0,
+          "deltaPct": null
+        },
+        "cacheMissesDelta": {
+          "antes": 0.0,
+          "despues": 0.0,
+          "deltaAbs": 0.0,
+          "deltaPct": 0.0
+        }
+      }
+    }
+  },
+  "m03_real_3000": {
+    "reposo": {
+      "fpsP50": {
+        "antes": 59.88,
+        "despues": 59.88,
+        "deltaAbs": 0.0,
+        "deltaPct": 0.0
+      },
+      "fpsP5": {
+        "antes": 59.88,
+        "despues": 59.88,
+        "deltaAbs": 0.0,
+        "deltaPct": 0.0
+      },
+      "frameTimeP50Ms": {
+        "antes": 16.7,
+        "despues": 16.7,
+        "deltaAbs": 0.0,
+        "deltaPct": 0.0
+      },
+      "frameTimeP95Ms": {
+        "antes": 16.7,
+        "despues": 16.7,
+        "deltaAbs": 0.0,
+        "deltaPct": 0.0
+      },
+      "frameTimeP99Ms": {
+        "antes": 16.8,
+        "despues": 16.8,
+        "deltaAbs": 0.0,
+        "deltaPct": 0.0
+      },
+      "latenciaVisualP50Ms": {
+        "antes": null,
+        "despues": null,
+        "deltaAbs": null,
+        "deltaPct": null
+      },
+      "latenciaVisualP95Ms": {
+        "antes": null,
+        "despues": null,
+        "deltaAbs": null,
+        "deltaPct": null
+      },
+      "memoriaJsHeapMb": {
+        "antes": 87.45,
+        "despues": 87.45,
+        "deltaAbs": 0.0,
+        "deltaPct": 0.0
+      },
+      "cpuPct": {
+        "antes": 2.61,
+        "despues": 2.59,
+        "deltaAbs": -0.02,
+        "deltaPct": -0.77
+      },
+      "drawCallsProm": {
+        "antes": 22.0,
+        "despues": 24.0,
+        "deltaAbs": 2.0,
+        "deltaPct": 9.09
+      },
+      "drawCallsMax": {
+        "antes": 22.0,
+        "despues": 24.0,
+        "deltaAbs": 2.0,
+        "deltaPct": 9.09
+      },
+      "tiempoReconstruccionCapaMs": {
+        "antes": 0.0,
+        "despues": 0.0,
+        "deltaAbs": 0.0,
+        "deltaPct": 0.0
+      },
+      "cacheHitsDelta": {
+        "antes": 0.0,
+        "despues": 0.0,
+        "deltaAbs": 0.0,
+        "deltaPct": 0.0
+      },
+      "cacheMissesDelta": {
+        "antes": 0.0,
+        "despues": 0.0,
+        "deltaAbs": 0.0,
+        "deltaPct": 0.0
+      }
+    },
+    "zoom_continuo": {
+      "fpsP50": {
+        "antes": 59.88,
+        "despues": 59.88,
+        "deltaAbs": 0.0,
+        "deltaPct": 0.0
+      },
+      "fpsP5": {
+        "antes": 0.77,
+        "despues": 59.52,
+        "deltaAbs": 58.75,
+        "deltaPct": 7629.87
+      },
+      "frameTimeP50Ms": {
+        "antes": 16.7,
+        "despues": 16.7,
+        "deltaAbs": 0.0,
+        "deltaPct": 0.0
+      },
+      "frameTimeP95Ms": {
+        "antes": 1308.11,
+        "despues": 16.8,
+        "deltaAbs": -1291.31,
+        "deltaPct": -98.72
+      },
+      "frameTimeP99Ms": {
+        "antes": 1639.96,
+        "despues": 16.8,
+        "deltaAbs": -1623.16,
+        "deltaPct": -98.98
+      },
+      "latenciaVisualP50Ms": {
+        "antes": 0.3,
+        "despues": 0.2,
+        "deltaAbs": -0.1,
+        "deltaPct": -33.33
+      },
+      "latenciaVisualP95Ms": {
+        "antes": 0.535,
+        "despues": 0.41,
+        "deltaAbs": -0.125,
+        "deltaPct": -23.36
+      },
+      "memoriaJsHeapMb": {
+        "antes": 87.45,
+        "despues": 87.45,
+        "deltaAbs": 0.0,
+        "deltaPct": 0.0
+      },
+      "cpuPct": {
+        "antes": 41.18,
+        "despues": 40.23,
+        "deltaAbs": -0.95,
+        "deltaPct": -2.31
+      },
+      "drawCallsProm": {
+        "antes": 734.0,
+        "despues": 0.0,
+        "deltaAbs": -734.0,
+        "deltaPct": -100.0
+      },
+      "drawCallsMax": {
+        "antes": 734.0,
+        "despues": 0.0,
+        "deltaAbs": -734.0,
+        "deltaPct": -100.0
+      },
+      "tiempoReconstruccionCapaMs": {
+        "antes": 77.0,
+        "despues": 0.0,
+        "deltaAbs": -77.0,
+        "deltaPct": -100.0
+      },
+      "cacheHitsDelta": {
+        "antes": 0.0,
+        "despues": 2.0,
+        "deltaAbs": 2.0,
+        "deltaPct": null
+      },
+      "cacheMissesDelta": {
+        "antes": 20.0,
+        "despues": 0.0,
+        "deltaAbs": -20.0,
+        "deltaPct": -100.0
+      }
+    },
+    "pan_continuo_150": {
+      "fpsP50": {
+        "antes": 59.88,
+        "despues": 59.88,
+        "deltaAbs": 0.0,
+        "deltaPct": 0.0
+      },
+      "fpsP5": {
+        "antes": 59.88,
+        "despues": 59.52,
+        "deltaAbs": -0.36,
+        "deltaPct": -0.6
+      },
+      "frameTimeP50Ms": {
+        "antes": 16.7,
+        "despues": 16.7,
+        "deltaAbs": 0.0,
+        "deltaPct": 0.0
+      },
+      "frameTimeP95Ms": {
+        "antes": 16.7,
+        "despues": 16.8,
+        "deltaAbs": 0.1,
+        "deltaPct": 0.6
+      },
+      "frameTimeP99Ms": {
+        "antes": 16.8,
+        "despues": 29.416,
+        "deltaAbs": 12.616,
+        "deltaPct": 75.1
+      },
+      "latenciaVisualP50Ms": {
+        "antes": 0.5,
+        "despues": 0.6,
+        "deltaAbs": 0.1,
+        "deltaPct": 20.0
+      },
+      "latenciaVisualP95Ms": {
+        "antes": 1.06,
+        "despues": 1.16,
+        "deltaAbs": 0.1,
+        "deltaPct": 9.43
+      },
+      "memoriaJsHeapMb": {
+        "antes": 87.45,
+        "despues": 87.45,
+        "deltaAbs": 0.0,
+        "deltaPct": 0.0
+      },
+      "cpuPct": {
+        "antes": 31.66,
+        "despues": 40.46,
+        "deltaAbs": 8.8,
+        "deltaPct": 27.8
+      },
+      "drawCallsProm": {
+        "antes": 735.0,
+        "despues": 0.0,
+        "deltaAbs": -735.0,
+        "deltaPct": -100.0
+      },
+      "drawCallsMax": {
+        "antes": 735.0,
+        "despues": 0.0,
+        "deltaAbs": -735.0,
+        "deltaPct": -100.0
+      },
+      "tiempoReconstruccionCapaMs": {
+        "antes": 178.6,
+        "despues": 0.02,
+        "deltaAbs": -178.58,
+        "deltaPct": -99.99
+      },
+      "cacheHitsDelta": {
+        "antes": 0.0,
+        "despues": 28.0,
+        "deltaAbs": 28.0,
+        "deltaPct": null
+      },
+      "cacheMissesDelta": {
+        "antes": 0.0,
+        "despues": 0.0,
+        "deltaAbs": 0.0,
+        "deltaPct": 0.0
+      }
+    },
+    "cambio_piso_100": {
+      "fpsP50": {
+        "antes": 59.88,
+        "despues": 59.88,
+        "deltaAbs": 0.0,
+        "deltaPct": 0.0
+      },
+      "fpsP5": {
+        "antes": 5.27,
+        "despues": 59.52,
+        "deltaAbs": 54.25,
+        "deltaPct": 1029.41
+      },
+      "frameTimeP50Ms": {
+        "antes": 16.7,
+        "despues": 16.7,
+        "deltaAbs": 0.0,
+        "deltaPct": 0.0
+      },
+      "frameTimeP95Ms": {
+        "antes": 189.98,
+        "despues": 16.8,
+        "deltaAbs": -173.18,
+        "deltaPct": -91.16
+      },
+      "frameTimeP99Ms": {
+        "antes": 216.976,
+        "despues": 29.34,
+        "deltaAbs": -187.636,
+        "deltaPct": -86.48
+      },
+      "latenciaVisualP50Ms": {
+        "antes": 192.35,
+        "despues": 32.5,
+        "deltaAbs": -159.85,
+        "deltaPct": -83.1
+      },
+      "latenciaVisualP95Ms": {
+        "antes": 228.12,
+        "despues": 34.815,
+        "deltaAbs": -193.305,
+        "deltaPct": -84.74
+      },
+      "memoriaJsHeapMb": {
+        "antes": 87.45,
+        "despues": 87.45,
+        "deltaAbs": 0.0,
+        "deltaPct": 0.0
+      },
+      "cpuPct": {
+        "antes": 30.82,
+        "despues": 18.81,
+        "deltaAbs": -12.01,
+        "deltaPct": -38.97
+      },
+      "drawCallsProm": {
+        "antes": 734.0,
+        "despues": 25.0,
+        "deltaAbs": -709.0,
+        "deltaPct": -96.59
+      },
+      "drawCallsMax": {
+        "antes": 734.0,
+        "despues": 25.0,
+        "deltaAbs": -709.0,
+        "deltaPct": -96.59
+      },
+      "tiempoReconstruccionCapaMs": {
+        "antes": 64.8,
+        "despues": 1.2,
+        "deltaAbs": -63.6,
+        "deltaPct": -98.15
+      },
+      "cacheHitsDelta": {
+        "antes": 0.0,
+        "despues": 4.0,
+        "deltaAbs": 4.0,
+        "deltaPct": null
+      },
+      "cacheMissesDelta": {
+        "antes": 2.0,
+        "despues": 0.0,
+        "deltaAbs": -2.0,
+        "deltaPct": -100.0
+      }
+    }
+  }
+}

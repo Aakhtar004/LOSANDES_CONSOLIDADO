@@ -1,0 +1,49 @@
+{
+  "hito": "HAL-078.2",
+  "fechaIso": "2026-12-01T06:35:22.235040+00:00",
+  "servicios": {
+    "web_3000_login_http": 200,
+    "web_3000_m03_http": 200,
+    "api_4000_auth_http": 401,
+    "bench_5174_http": 200
+  },
+  "postgresql_gestion_operativa": {
+    "asignaciones_por_estado": {
+      "activo": 136,
+      "liberado": 296,
+      "reubicado": 33
+    },
+    "total_asignaciones": 465,
+    "columnas_v18_en_produccion": 0,
+    "bases_efimeras_residuales": [],
+    "ia_tabla_columnas_seguras": "id,organizacion_id,proveedor,nombre_proveedor,habilitado,credencial_cifrada,vector_inicializacion,etiqueta_autenticacion,mascara_visible,modelo_seleccionado,modelos_disponibles,estado_conexion,ultimo_mensaje_validacion,fecha_ultima_validacion,version_fila,fecha_creacion,usuario_creacion_id,fecha_modificacion,usuario_modificacion_id",
+    "ia_registros_metadata": [
+      {
+        "proveedor": "anthropic",
+        "nombre_proveedor": "Anthropic Claude",
+        "habilitado": false,
+        "mascara_visible": null,
+        "modelo_seleccionado": null,
+        "estado_conexion": "sin_configurar"
+      },
+      {
+        "proveedor": "google",
+        "nombre_proveedor": "Google Gemini",
+        "habilitado": true,
+        "mascara_visible": "AQ.…••••••••0rQg",
+        "modelo_seleccionado": "gemini-3-flash-preview",
+        "estado_conexion": "validado"
+      },
+      {
+        "proveedor": "openai",
+        "nombre_proveedor": "OpenAI",
+        "habilitado": false,
+        "mascara_visible": null,
+        "modelo_seleccionado": null,
+        "estado_conexion": "sin_configurar"
+      }
+    ]
+  },
+  "centro_multi_ia_git_diff_vacio": true,
+  "centro_multi_ia_git_diff_bytes": 0
+}

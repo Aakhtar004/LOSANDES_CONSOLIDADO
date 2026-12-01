@@ -1,0 +1,53 @@
+{
+  "hito": "HAL-078.2",
+  "timestamp": "2026-12-01 01:20:40",
+  "pruebas": {
+    "banco_1m_5174": {
+      "ok": true,
+      "idleSkippedReposo": true,
+      "drawCallsReposo": 0,
+      "maxDrawCallsActivos": 75,
+      "minDrawCallsActivos": 75,
+      "reduccionPctVs143583": 99.9478,
+      "invariancia10cm": {
+        "antes": 1000000,
+        "trasLiberar": 999999,
+        "trasPintar": 1000000
+      },
+      "trazaRendersActivos": [
+        {
+          "drawCalls": 75,
+          "rebuildDurationMs": 7.600000619888306,
+          "lodTier": 0,
+          "tilesVisible": 64,
+          "cacheHits": 64,
+          "cacheMisses": 256
+        }
+      ]
+    },
+    "m03_cad_m06_3000": {
+      "ok": true,
+      "cacheHitsAlternanciaP1P2_100": 4,
+      "cacheMissesAlternanciaP1P2_100": 0,
+      "rebuildP1PostHitMs": 0.0,
+      "tilesVisiblesP1": 2,
+      "cacheTextoFinal": "33.3% (7/21)",
+      "pan150ColorCheck": {
+        "estibaLight": 18072,
+        "estibaBorde": 0,
+        "blancoFondo": 0,
+        "transparentes": 0,
+        "totalMuestras": 22500,
+        "w": 4103,
+        "h": 4931
+      },
+      "franjaSuperiorSC": {
+        "geometricaM2": 53.9,
+        "operativaM2": 49,
+        "cuadrantes": 196
+      },
+      "cadMeasureLabel": "Medición CAD: 9.50 × 11.00 m · Perímetro 41.00 m · Sup. 104.50 m²",
+      "m06Kpis": 0
+    }
+  }
+}

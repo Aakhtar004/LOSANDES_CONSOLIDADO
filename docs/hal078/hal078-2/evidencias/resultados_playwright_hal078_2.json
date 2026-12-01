@@ -1,0 +1,630 @@
+{
+  "hito": "HAL-078.2",
+  "fechaIso": "2026-12-01T06:26:05.623155+00:00",
+  "clonEfimero": "gestion_operativa_hal078_efimera_cert2",
+  "origenClon": "gestion_operativa_hal078_pruebas",
+  "puertoApiTemporal": 4001,
+  "suites": {
+    "hal078_2_especifico": {
+      "exitCode": 0,
+      "aprobado": true,
+      "datos": {
+        "hito": "HAL-078.2",
+        "timestamp": "2026-12-01 01:20:40",
+        "pruebas": {
+          "banco_1m_5174": {
+            "ok": true,
+            "idleSkippedReposo": true,
+            "drawCallsReposo": 0,
+            "maxDrawCallsActivos": 75,
+            "minDrawCallsActivos": 75,
+            "reduccionPctVs143583": 99.9478,
+            "invariancia10cm": {
+              "antes": 1000000,
+              "trasLiberar": 999999,
+              "trasPintar": 1000000
+            },
+            "trazaRendersActivos": [
+              {
+                "drawCalls": 75,
+                "rebuildDurationMs": 7.600000619888306,
+                "lodTier": 0,
+                "tilesVisible": 64,
+                "cacheHits": 64,
+                "cacheMisses": 256
+              }
+            ]
+          },
+          "m03_cad_m06_3000": {
+            "ok": true,
+            "cacheHitsAlternanciaP1P2_100": 4,
+            "cacheMissesAlternanciaP1P2_100": 0,
+            "rebuildP1PostHitMs": 0.0,
+            "tilesVisiblesP1": 2,
+            "cacheTextoFinal": "33.3% (7/21)",
+            "pan150ColorCheck": {
+              "estibaLight": 18072,
+              "estibaBorde": 0,
+              "blancoFondo": 0,
+              "transparentes": 0,
+              "totalMuestras": 22500,
+              "w": 4103,
+              "h": 4931
+            },
+            "franjaSuperiorSC": {
+              "geometricaM2": 53.9,
+              "operativaM2": 49,
+              "cuadrantes": 196
+            },
+            "cadMeasureLabel": "Medición CAD: 9.50 × 11.00 m · Perímetro 41.00 m · Sup. 104.50 m²",
+            "m06Kpis": 0
+          }
+        }
+      }
+    },
+    "hal078_1_integral_16_flujos": {
+      "script": "tests_playwright_hal078_migracion_v11_integral.py",
+      "exitCode": 0,
+      "aprobado": true,
+      "duracionSegundos": 83.94,
+      "stdoutCola": "[PASS][F01] Canvas V11 único, HUD oculto por defecto y abrible, y <= 420.\n[PASS][F02] Cambio entre ALM-LOA-A/COMPLEJO y Piso 1/2 con 0 m² inicial.\n[PASS][F03] Zoom cursor err=0px, Pan ok, #v4ToolRect seleccionó 4 celdas.\n[PASS][F04] CAD #modeMeasure solo lectura y preservación 53,90 m² CAD vs 49,00 m² / 196 cel.\n[PASS][F05] Ingreso 50×50 cm (TEST-PW-HAL078-MAC-012656 = 0.25 m²) y protección RN-08 verificados.\n[PASS][F06] Ingreso 1×1 = 0,01 m² persistido (mascara=1, 24 micro libres, total=0.26 m²).\n[PASS][F07] Coexistencia multi-ingreso verificada en (72,35): 2 activos, total=0.3 m².\n[PASS][F08] Solapamiento bloqueado en UI y API (HTTP 409 micro, HTTP 409 macro).\n[PASS][F09] F5 persistió 0,30 m², #efb151 parcial coexistiendo con #dbe7ff, y GPS preservó ocupación.\n[PASS][F10] Salida parcial 10 cm: activo=393216, liberado=12288, total=0.28 m².\n[PASS][F11] Reubicación 10 cm verificada post-F5: origen reubicado, destino col=36.\n[PASS][F12-F13] Salida total liberó 100 % celdas, M06 sin KPIs y COR-08 intacto (estado='archivado_fisico').\n[PASS][F14] Telemetría honesta HUD: micro vista vg=418900 -> 100%=23405 -> 150%=10504, caché='50.0% (9/18)'.\n[PASS][F15] Validaciones negativas 10 cm HTTP 400 (8/8 casos): {'mask_0': 400, 'mask_neg': 400, 'mask_overflow': 400, 'mismatch_mascara_subceldas': 400, 'ingreso_10cm_en_pasillo': 400, 'salida_bit_no_poseido': 400, 'salida_excede_saldo': 400, 'doble_salida_post_agotado': 400, 'reubicacion_post_salida_completa': 400}\n[PASS][F16] Concurrencia API/BD (6 baterías + AUD-02 M06 + limpieza 0 m²): {'race_8_ingresos_misma_micro': {'statuses': [409, 409, 409, 409, 409, 201, 409, 409], 'activosDB': 1}, 'race_macro_vs_micro': {'statuses': [201, 409], 'activosDB': 1}, 'concurrent_disjoint_popcount': {'statuses': [201, 201], 'areaPre': 0.26, 'areaPost': 0.28, 'deltaM2': 0.02}, 'race_reubicacion_vs_ingreso': {'statusReub': 201, 'statusIng': 409, 'activosDestino': 1}, 'concurrent_dual_partial_exits_aud02': {'statuses': [201, 201], 'mascaraRestante': 4, 'm06CuadrantesHistoricosDistintos': 1}, 'race_salida_total_vs_reubicacion': {'statusSalida': 201, 'statusReub': 201, 'activosPost': 0}}\n\nSUITE E2E HAL-078 (16 FLUJOS) APROBADA 100% en 82.89s -> d:\\PY_LOSANDES_CONSOLIDADO\\docs\\hal078\\evidencias\\auditoria_hal078_1_e2e_16_flujos.json",
+      "stderrCola": "",
+      "totalFlujos": 15,
+      "flujosAprobados": 15,
+      "flujos": {
+        "F01_canvas_v11_unico": {
+          "ok": true,
+          "canvasY": 416.5
+        },
+        "F02_cambio_almacen_y_piso": {
+          "ok": true,
+          "ocupadoInicial": "0 m²"
+        },
+        "F03_zoom_pan_rectangulo": {
+          "ok": true,
+          "zoomErrPx": 0,
+          "celdasRect": 4
+        },
+        "F04_cad_measure_5390_4900": {
+          "ok": true,
+          "grupos": "20",
+          "franjaGeomM2": 53.9,
+          "franjaOpM2": 49
+        },
+        "F05_ingreso_macro_rn08": {
+          "ok": true,
+          "ingMacro": "TEST-PW-HAL078-MAC-012656",
+          "ocupadoM2": "0.25 m²"
+        },
+        "F06_ingreso_10cm_1x1": {
+          "ok": true,
+          "ingM1": "TEST-PW-HAL078-M1-012656",
+          "mascara": 1,
+          "ocupadoM2": "0.26 m²"
+        },
+        "F07_coexistencia_mismo_cuadrante": {
+          "ok": true,
+          "ingM2": "TEST-PW-HAL078-M2-012656",
+          "coexistentes": 2,
+          "ocupadoM2": "0.3 m²"
+        },
+        "F08_rechazo_solapamiento_409": {
+          "ok": true,
+          "httpMicro": 409,
+          "httpMacro": 409
+        },
+        "F09_persistencia_f5_gps": {
+          "ok": true,
+          "muestraParcial": {
+            "ocup": [
+              239,
+              177,
+              81
+            ],
+            "libre": [
+              219,
+              231,
+              255
+            ]
+          },
+          "ocupPostF5": "0.3 m²"
+        },
+        "F10_salida_parcial_10cm": {
+          "ok": true,
+          "mascaras": {
+            "act": 393216,
+            "lib": 12288
+          },
+          "ocupadoM2": "0.28 m²"
+        },
+        "F11_reubicacion_10cm": {
+          "ok": true,
+          "act_col": 36,
+          "reub_cnt": 1
+        },
+        "F12_F13_salida_total_m06_cor08": {
+          "ok": true,
+          "expedienteId": "a1c855e6-3d4b-460b-9f7b-b300e2217fdc",
+          "estadoPostSalidaTotal": "archivado_fisico",
+          "celdasActivasPost": 0
+        },
+        "F14_telemetria_hud_honesta": {
+          "ok": true,
+          "microVistaGeneral": 418900,
+          "microZoom100": 23405,
+          "microZoom150": 10504,
+          "cache": "50.0% (9/18)",
+          "fpsTexto": "1.6 FPS",
+          "ocupFinal": "0 m²"
+        },
+        "F15_validaciones_negativas_10cm": {
+          "ok": true,
+          "mask_0": 400,
+          "mask_neg": 400,
+          "mask_overflow": 400,
+          "mismatch_mascara_subceldas": 400,
+          "ingreso_10cm_en_pasillo": 400,
+          "salida_bit_no_poseido": 400,
+          "salida_excede_saldo": 400,
+          "doble_salida_post_agotado": 400,
+          "reubicacion_post_salida_completa": 400
+        },
+        "F16_concurrencia_api_macro_micro_reubicacion_salidas": {
+          "ok": true,
+          "race_8_ingresos_misma_micro": {
+            "statuses": [
+              409,
+              409,
+              409,
+              409,
+              409,
+              201,
+              409,
+              409
+            ],
+            "activosDB": 1
+          },
+          "race_macro_vs_micro": {
+            "statuses": [
+              201,
+              409
+            ],
+            "activosDB": 1
+          },
+          "concurrent_disjoint_popcount": {
+            "statuses": [
+              201,
+              201
+            ],
+            "areaPre": 0.26,
+            "areaPost": 0.28,
+            "deltaM2": 0.02
+          },
+          "race_reubicacion_vs_ingreso": {
+            "statusReub": 201,
+            "statusIng": 409,
+            "activosDestino": 1
+          },
+          "concurrent_dual_partial_exits_aud02": {
+            "statuses": [
+              201,
+              201
+            ],
+            "mascaraRestante": 4,
+            "m06CuadrantesHistoricosDistintos": 1
+          },
+          "race_salida_total_vs_reubicacion": {
+            "statusSalida": 201,
+            "statusReub": 201,
+            "activosPost": 0
+          },
+          "celdasActivasFinales": 0
+        }
+      }
+    },
+    "hal076_canvas_v11": {
+      "script": "tests_playwright_hal076_canvas_v11.py",
+      "exitCode": 0,
+      "aprobado": true,
+      "duracionSegundos": 51.5,
+      "stdoutCola": "  -> Total microceldas (10 cm): 1,000,000\n  -> Caso Obligatorio verificado:\n     * Microcelda seleccionada: col=2, row=2 (sub-index 12/24)\n     * Microceldas ocupadas en cuadrante: 1\n     * Microceldas libres disponibles para otros ingresos: 24\n  -> [OK] Pruebas geométricas puras APROBADAS.\n\n================================================================================\nPASO 2: BENCHMARK COMPARATIVO V10 vs V11 (1,000,000 CELDAS) EN CHROMIUM\n================================================================================\nNavegando a http://localhost:5174/...\n\n--- Evaluando Motor: CANVAS2D ---\n  [25,000 celdas] -> FPS p50: 59.9 | Frame Time p50: 16.7 ms | p95: 16.8 ms\n  [100,000 celdas] -> FPS p50: 59.9 | Frame Time p50: 16.7 ms | p95: 16.7 ms\n  [1,000,000 celdas] -> FPS p50: 10.0 | Frame Time p50: 99.9 ms | p95: 116.7 ms\n\n--- Evaluando Motor: CANVAS2D_V11 ---\n  [25,000 celdas] -> FPS p50: 59.9 | Frame Time p50: 16.7 ms | p95: 16.8 ms\n  [100,000 celdas] -> FPS p50: 59.9 | Frame Time p50: 16.7 ms | p95: 16.8 ms\n  [1,000,000 celdas] -> FPS p50: 59.9 | Frame Time p50: 16.7 ms | p95: 16.7 ms\n\nResultados del benchmark guardados en: d:\\PY_LOSANDES_CONSOLIDADO\\docs\\canvas-v11\\evidencias\\resultados_benchmark_v11.json\n\n================================================================================\nPASO 3: VALIDACIÓN E2E DE INTEGRACIÓN M03 Y HUD DIAGNÓSTICO EN SGO\n================================================================================\nIniciando sesión en http://localhost:3000/iniciar-sesion...\nNavegando a M03 (/inventario-deposito)...\n  -> [OK] Motor único V11 (sin selector V10) y botón HUD V11 detectados en interfaz.\nAbriendo HUD Diagnóstico Canvas CAD V11...\n  -> Telemetría HUD V11: FPS=212.8 FPS, FrameTime=0.40 ms, DrawCalls=24\n  -> [OK] Toggles de diagnóstico A/B interactivos y funcionales.\n  -> Captura de evidencia guardada en: d:\\PY_LOSANDES_CONSOLIDADO\\docs\\canvas-v11\\evidencias\\captura_m03_canvas_v11_hud.png\n  -> [OK] Apertura y cierre de HUD en motor V11 único verificados sin regresión.\n  -> [OK] Validación M03 E2E APROBADA.\n\n================================================================================\nBATERÍA COMPLETA HAL-076 EJECUTADA CON ÉXITO EN 49.78 s\n================================================================================",
+      "stderrCola": "",
+      "datos": {
+        "timestamp": "2026-12-01 01:28:21",
+        "motores": {
+          "canvas2d": {
+            "25000": {
+              "totalFrames": 91,
+              "frameTimeP50": 16.699999999999818,
+              "frameTimeP95": 16.800000000000182,
+              "fpsP50": 59.88023952095874,
+              "fpsP95": 59.52380952380888
+            },
+            "100000": {
+              "totalFrames": 91,
+              "frameTimeP50": 16.69999999999891,
+              "frameTimeP95": 16.700000000000728,
+              "fpsP50": 59.880239520962,
+              "fpsP95": 59.88023952095548
+            },
+            "1000000": {
+              "totalFrames": 16,
+              "frameTimeP50": 99.89999999999964,
+              "frameTimeP95": 116.70000000000073,
+              "fpsP50": 10.010010010010047,
+              "fpsP95": 8.568980291345277
+            }
+          },
+          "canvas2d_v11": {
+            "25000": {
+              "totalFrames": 91,
+              "frameTimeP50": 16.700000000000728,
+              "frameTimeP95": 16.799999999999272,
+              "fpsP50": 59.88023952095548,
+              "fpsP95": 59.523809523812105
+            },
+            "100000": {
+              "totalFrames": 91,
+              "frameTimeP50": 16.69999999999709,
+              "frameTimeP95": 16.799999999999272,
+              "fpsP50": 59.880239520968516,
+              "fpsP95": 59.523809523812105
+            },
+            "1000000": {
+              "totalFrames": 91,
+              "frameTimeP50": 16.700000000000728,
+              "frameTimeP95": 16.700000000000728,
+              "fpsP50": 59.88023952095548,
+              "fpsP95": 59.88023952095548
+            }
+          }
+        }
+      }
+    },
+    "hal077_canvas_zoom_marcado": {
+      "script": "tests_playwright_hal077_canvas_zoom_marcado.py",
+      "exitCode": 0,
+      "aprobado": true,
+      "duracionSegundos": 116.64,
+      "stdoutCola": "[PASS][ZOOM][DPR=1.0][1_evento] attrErr=0.0 geomErr=0.0 libreClamp=True\n[PASS][ZOOM][DPR=1.0][10_eventos] attrErr=0.0 geomErr=0.0001 libreClamp=True\n[PASS][ZOOM][DPR=1.0][30_alternados_LOD] attrErr=0.0 geomErr=0.0 libreClamp=True\n[PASS][ZOOM][DPR=1.0][100_rafaga] attrErr=0.0 geomErr=0.0 libreClamp=True\n[PASS][ZOOM][DPR=1.0][zoom_in_rapido] attrErr=0.0 geomErr=0.0 libreClamp=True\n[PASS][ZOOM][DPR=1.0][esquina] attrErr=0.0 geomErr=0.0001 libreClamp=True\n[PASS][ZOOM][DPR=1.0][post_pan] attrErr=0.0 geomErr=0.0001 libreClamp=True\n[PASS][ZOOM][CAD] attrErr=0.0 geomErr=0.0\n[PASS][10CM][2x2] 4 micro (0.04 m²) · Piso activo\n[PASS][10CM][BORDE] Bloque 5×5 rechazado atómicamente: Área sin función de estiba asignada en el plano CAD. (25 microcelda(s) en conflicto).\n[PASS][10CM][PASILLO] Rechazo atómico confirmado\n[PASS][10CM][PISOS] Piso2=0 micro (0.00 m²) · Piso activo | Piso1=4 micro (0.04 m²) · Piso activo\n[PASS][COLORES V11 vs Baseline V10] V10_baseline={'azulEstiba_baseline_v10': 220643, 'ambarOcup_baseline_v10': 18} | V11={'azulEstiba': 26972, 'ambarOcup': 0, 'grisPlano': 102, 'width': 563, 'height': 662}\n[PASS][ZOOM][DPR=1.25][1_evento] attrErr=0.0 geomErr=0.0 libreClamp=True\n[PASS][ZOOM][DPR=1.25][10_eventos] attrErr=0.0 geomErr=0.0 libreClamp=True\n[PASS][ZOOM][DPR=1.25][30_alternados_LOD] attrErr=0.0 geomErr=0.0 libreClamp=True\n[PASS][ZOOM][DPR=1.25][100_rafaga] attrErr=0.0 geomErr=0.0 libreClamp=True\n[PASS][ZOOM][DPR=1.25][zoom_in_rapido] attrErr=0.0 geomErr=0.0 libreClamp=True\n[PASS][ZOOM][DPR=1.25][esquina] attrErr=0.0 geomErr=0.0 libreClamp=True\n[PASS][ZOOM][DPR=1.25][post_pan] attrErr=0.0 geomErr=0.0001 libreClamp=True\n[PASS][ZOOM][DPR=1.5][1_evento] attrErr=0.0 geomErr=0.0 libreClamp=True\n[PASS][ZOOM][DPR=1.5][10_eventos] attrErr=0.0 geomErr=0.0 libreClamp=True\n[PASS][ZOOM][DPR=1.5][30_alternados_LOD] attrErr=0.0 geomErr=0.0 libreClamp=True\n[PASS][ZOOM][DPR=1.5][100_rafaga] attrErr=0.0 geomErr=0.0 libreClamp=True\n[PASS][ZOOM][DPR=1.5][zoom_in_rapido] attrErr=0.0 geomErr=0.0001 libreClamp=True\n[PASS][ZOOM][DPR=1.5][esquina] attrErr=0.0 geomErr=0.0001 libreClamp=True\n[PASS][ZOOM][DPR=1.5][post_pan] attrErr=0.0 geomErr=0.0 libreClamp=True\n[PASS][ZOOM][DPR=2.0][1_evento] attrErr=0.0 geomErr=0.0 libreClamp=True\n[PASS][ZOOM][DPR=2.0][10_eventos] attrErr=0.0 geomErr=0.0001 libreClamp=True\n[PASS][ZOOM][DPR=2.0][30_alternados_LOD] attrErr=0.0 geomErr=0.0 libreClamp=True\n[PASS][ZOOM][DPR=2.0][100_rafaga] attrErr=0.0 geomErr=0.0 libreClamp=True\n[PASS][ZOOM][DPR=2.0][zoom_in_rapido] attrErr=0.0 geomErr=0.0 libreClamp=True\n[PASS][ZOOM][DPR=2.0][esquina] attrErr=0.0 geomErr=0.0 libreClamp=True\n[PASS][ZOOM][DPR=2.0][post_pan] attrErr=0.0 geomErr=0.0001 libreClamp=True\n[PASS][BENCH][25,000] 59.9 FPS (p5: 59.5 | p95: 60.2) | 16.7 ms (p95: 16.8 ms) | X: 50.00m (500) | Y: 50.00m (500) | Zoom: 7.2px/m\n[PASS][BENCH][100,000] 59.9 FPS (p5: 59.5 | p95: 60.2) | 16.7 ms (p95: 16.8 ms) | X: 50.00m (499) | Y: 50.00m (499) | Zoom: 11.6px/m\n[PASS][BENCH][300,000] 59.9 FPS (p5: 59.5 | p95: 60.2) | 16.7 ms (p95: 16.8 ms) | X: 50.00m (499) | Y: 50.00m (499) | Zoom: 18.8px/m\n[PASS][BENCH][1,000,000] 59.9 FPS (p5: 59.9 | p95: 60.2) | 16.7 ms (p95: 16.7 ms) | X: 50.00m (499) | Y: 50.00m (499) | Zoom: 30.3px/m\n\n=== TODAS LAS PRUEBAS HAL-077 CANVAS CAD V11 SUPERADAS ===",
+      "stderrCola": "",
+      "datos": {
+        "canvas_zoom": [
+          {
+            "dpr": 1.0,
+            "escenario": "1_evento",
+            "maxAttrErr": 0.0,
+            "geomErrPx": 0.0,
+            "libreClamp": true,
+            "antesUsableW": 1495,
+            "despuesUsableW": 1677
+          },
+          {
+            "dpr": 1.0,
+            "escenario": "10_eventos",
+            "maxAttrErr": 0.0,
+            "geomErrPx": 0.0001,
+            "libreClamp": true,
+            "antesUsableW": 1677,
+            "despuesUsableW": 4208
+          },
+          {
+            "dpr": 1.0,
+            "escenario": "30_alternados_LOD",
+            "maxAttrErr": 0.0,
+            "geomErrPx": 0.0,
+            "libreClamp": true,
+            "antesUsableW": 1495,
+            "despuesUsableW": 1495
+          },
+          {
+            "dpr": 1.0,
+            "escenario": "100_rafaga",
+            "maxAttrErr": 0.0,
+            "geomErrPx": 0.0,
+            "libreClamp": true,
+            "antesUsableW": 1495,
+            "despuesUsableW": 1495
+          },
+          {
+            "dpr": 1.0,
+            "escenario": "zoom_in_rapido",
+            "maxAttrErr": 0.0,
+            "geomErrPx": 0.0,
+            "libreClamp": true,
+            "antesUsableW": 1495,
+            "despuesUsableW": 4208
+          },
+          {
+            "dpr": 1.0,
+            "escenario": "esquina",
+            "maxAttrErr": 0.0,
+            "geomErrPx": 0.0001,
+            "libreClamp": true,
+            "antesUsableW": 4208,
+            "despuesUsableW": 4036
+          },
+          {
+            "dpr": 1.0,
+            "escenario": "post_pan",
+            "maxAttrErr": 0.0,
+            "geomErrPx": 0.0001,
+            "libreClamp": true,
+            "antesUsableW": 4036,
+            "despuesUsableW": 6107
+          },
+          {
+            "dpr": 1.0,
+            "escenario": "cad_floorCanvas",
+            "maxAttrErr": 0.0,
+            "geomErrPx": 0.0,
+            "libreClamp": true,
+            "antesUsableW": 1817,
+            "despuesUsableW": 4560
+          },
+          {
+            "dpr": 1.25,
+            "escenario": "1_evento",
+            "maxAttrErr": 0.0,
+            "geomErrPx": 0.0,
+            "libreClamp": true,
+            "antesUsableW": 1215,
+            "despuesUsableW": 1332
+          },
+          {
+            "dpr": 1.25,
+            "escenario": "10_eventos",
+            "maxAttrErr": 0.0,
+            "geomErrPx": 0.0,
+            "libreClamp": true,
+            "antesUsableW": 1332,
+            "despuesUsableW": 2781
+          },
+          {
+            "dpr": 1.25,
+            "escenario": "30_alternados_LOD",
+            "maxAttrErr": 0.0,
+            "geomErrPx": 0.0,
+            "libreClamp": true,
+            "antesUsableW": 1215,
+            "despuesUsableW": 1215
+          },
+          {
+            "dpr": 1.25,
+            "escenario": "100_rafaga",
+            "maxAttrErr": 0.0,
+            "geomErrPx": 0.0,
+            "libreClamp": true,
+            "antesUsableW": 1215,
+            "despuesUsableW": 1215
+          },
+          {
+            "dpr": 1.25,
+            "escenario": "zoom_in_rapido",
+            "maxAttrErr": 0.0,
+            "geomErrPx": 0.0,
+            "libreClamp": true,
+            "antesUsableW": 1215,
+            "despuesUsableW": 2781
+          },
+          {
+            "dpr": 1.25,
+            "escenario": "esquina",
+            "maxAttrErr": 0.0,
+            "geomErrPx": 0.0,
+            "libreClamp": true,
+            "antesUsableW": 2781,
+            "despuesUsableW": 3282
+          },
+          {
+            "dpr": 1.25,
+            "escenario": "post_pan",
+            "maxAttrErr": 0.0,
+            "geomErrPx": 0.0001,
+            "libreClamp": true,
+            "antesUsableW": 3282,
+            "despuesUsableW": 6107
+          },
+          {
+            "dpr": 1.5,
+            "escenario": "1_evento",
+            "maxAttrErr": 0.0,
+            "geomErrPx": 0.0,
+            "libreClamp": true,
+            "antesUsableW": 1059,
+            "despuesUsableW": 1143
+          },
+          {
+            "dpr": 1.5,
+            "escenario": "10_eventos",
+            "maxAttrErr": 0.0,
+            "geomErrPx": 0.0,
+            "libreClamp": true,
+            "antesUsableW": 1143,
+            "despuesUsableW": 2111
+          },
+          {
+            "dpr": 1.5,
+            "escenario": "30_alternados_LOD",
+            "maxAttrErr": 0.0,
+            "geomErrPx": 0.0,
+            "libreClamp": true,
+            "antesUsableW": 1059,
+            "despuesUsableW": 1059
+          },
+          {
+            "dpr": 1.5,
+            "escenario": "100_rafaga",
+            "maxAttrErr": 0.0,
+            "geomErrPx": 0.0,
+            "libreClamp": true,
+            "antesUsableW": 1059,
+            "despuesUsableW": 1059
+          },
+          {
+            "dpr": 1.5,
+            "escenario": "zoom_in_rapido",
+            "maxAttrErr": 0.0,
+            "geomErrPx": 0.0001,
+            "libreClamp": true,
+            "antesUsableW": 1059,
+            "despuesUsableW": 2110
+          },
+          {
+            "dpr": 1.5,
+            "escenario": "esquina",
+            "maxAttrErr": 0.0,
+            "geomErrPx": 0.0001,
+            "libreClamp": true,
+            "antesUsableW": 2110,
+            "despuesUsableW": 2423
+          },
+          {
+            "dpr": 1.5,
+            "escenario": "post_pan",
+            "maxAttrErr": 0.0,
+            "geomErrPx": 0.0,
+            "libreClamp": true,
+            "antesUsableW": 2423,
+            "despuesUsableW": 4474
+          },
+          {
+            "dpr": 2.0,
+            "escenario": "1_evento",
+            "maxAttrErr": 0.0,
+            "geomErrPx": 0.0,
+            "libreClamp": true,
+            "antesUsableW": 891,
+            "despuesUsableW": 944.0
+          },
+          {
+            "dpr": 2.0,
+            "escenario": "10_eventos",
+            "maxAttrErr": 0.0,
+            "geomErrPx": 0.0001,
+            "libreClamp": true,
+            "antesUsableW": 944.0,
+            "despuesUsableW": 1495
+          },
+          {
+            "dpr": 2.0,
+            "escenario": "30_alternados_LOD",
+            "maxAttrErr": 0.0,
+            "geomErrPx": 0.0,
+            "libreClamp": true,
+            "antesUsableW": 891,
+            "despuesUsableW": 891
+          },
+          {
+            "dpr": 2.0,
+            "escenario": "100_rafaga",
+            "maxAttrErr": 0.0,
+            "geomErrPx": 0.0,
+            "libreClamp": true,
+            "antesUsableW": 891,
+            "despuesUsableW": 891
+          },
+          {
+            "dpr": 2.0,
+            "escenario": "zoom_in_rapido",
+            "maxAttrErr": 0.0,
+            "geomErrPx": 0.0,
+            "libreClamp": true,
+            "antesUsableW": 891,
+            "despuesUsableW": 1495
+          },
+          {
+            "dpr": 2.0,
+            "escenario": "esquina",
+            "maxAttrErr": 0.0,
+            "geomErrPx": 0.0,
+            "libreClamp": true,
+            "antesUsableW": 1495,
+            "despuesUsableW": 1658
+          },
+          {
+            "dpr": 2.0,
+            "escenario": "post_pan",
+            "maxAttrErr": 0.0,
+            "geomErrPx": 0.0001,
+            "libreClamp": true,
+            "antesUsableW": 1658,
+            "despuesUsableW": 2626
+          }
+        ],
+        "marcado_10cm": [
+          {
+            "caso": "marcado_2x2_estiba",
+            "resumen": "4 micro (0.04 m²) · Piso activo"
+          },
+          {
+            "caso": "rechazo_borde",
+            "alerta": "Bloque 5×5 rechazado atómicamente: Área sin función de estiba asignada en el plano CAD. (25 microcelda(s) en conflicto)."
+          },
+          {
+            "caso": "rechazo_pasillo",
+            "ok": true
+          },
+          {
+            "caso": "independencia_pisos",
+            "p2": "0 micro (0.00 m²) · Piso activo",
+            "p1_retorno": "4 micro (0.04 m²) · Piso activo"
+          }
+        ],
+        "colores_geometria": [
+          {
+            "v10_baseline": {
+              "azulEstiba_baseline_v10": 220643,
+              "ambarOcup_baseline_v10": 18
+            },
+            "v11": {
+              "azulEstiba": 26972,
+              "ambarOcup": 0,
+              "grisPlano": 102,
+              "width": 563,
+              "height": 662
+            }
+          }
+        ],
+        "benchmark": [
+          {
+            "densidad": "25,000",
+            "fps": "59.9 FPS (p5: 59.5 | p95: 60.2)",
+            "frame": "16.7 ms (p95: 16.8 ms)",
+            "coords_antes": "X: 50.00m (500) | Y: 50.00m (500) | Zoom: 7.2px/m",
+            "coords_mid": "X: 50.00m (500) | Y: 50.00m (500) | Zoom: 7.2px/m",
+            "coords_fin": "X: 50.00m (500) | Y: 50.00m (500) | Zoom: 7.2px/m"
+          },
+          {
+            "densidad": "100,000",
+            "fps": "59.9 FPS (p5: 59.5 | p95: 60.2)",
+            "frame": "16.7 ms (p95: 16.8 ms)",
+            "coords_antes": "X: 50.00m (499) | Y: 50.00m (499) | Zoom: 11.6px/m",
+            "coords_mid": "X: 50.00m (499) | Y: 50.00m (499) | Zoom: 11.6px/m",
+            "coords_fin": "X: 50.00m (499) | Y: 50.00m (499) | Zoom: 11.6px/m"
+          },
+          {
+            "densidad": "300,000",
+            "fps": "59.9 FPS (p5: 59.5 | p95: 60.2)",
+            "frame": "16.7 ms (p95: 16.8 ms)",
+            "coords_antes": "X: 50.00m (499) | Y: 50.00m (499) | Zoom: 18.8px/m",
+            "coords_mid": "X: 50.00m (499) | Y: 50.00m (499) | Zoom: 18.8px/m",
+            "coords_fin": "X: 50.00m (499) | Y: 50.00m (499) | Zoom: 18.8px/m"
+          },
+          {
+            "densidad": "1,000,000",
+            "fps": "59.9 FPS (p5: 59.9 | p95: 60.2)",
+            "frame": "16.7 ms (p95: 16.7 ms)",
+            "coords_antes": "X: 50.00m (499) | Y: 50.00m (499) | Zoom: 30.3px/m",
+            "coords_mid": "X: 50.00m (499) | Y: 50.00m (499) | Zoom: 30.3px/m",
+            "coords_fin": "X: 50.00m (499) | Y: 50.00m (499) | Zoom: 30.3px/m"
+          }
+        ]
+      }
+    }
+  },
+  "limpiezaEfimera": {
+    "dropOk": true,
+    "residualesEfimeras": 0
+  }
+}
