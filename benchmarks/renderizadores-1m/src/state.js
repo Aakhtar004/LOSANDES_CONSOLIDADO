@@ -11,6 +11,9 @@ export const CELL_METERS = 0.1; // 10 cm = 0.10 m
 export const TOTAL_METERS = GRID_SIZE * CELL_METERS; // 100 metros
 export const TOTAL_CELLS = GRID_SIZE * GRID_SIZE; // 1,000,000 celdas por piso
 export const NUM_FLOORS = 3;
+export const TILE_CELLS = 125; // 8 x 8 tiles por piso (12.5 x 12.5 m)
+export const TILE_GRID = 8;
+export const TOTAL_TILES_PER_FLOOR = TILE_GRID * TILE_GRID;
 
 // Estados de celda
 export const CELL_STATE = {
@@ -67,6 +70,30 @@ export class WarehouseDataset {
     
     // Historial y métricas
     this.density = 1000;
+    this.floorVersion = new Array(NUM_FLOORS).fill(1);
+    this.tileVersions = Array.from(
+      { length: NUM_FLOORS },
+      () => new Uint32Array(TOTAL_TILES_PER_FLOOR).fill(1)
+    );
+    this.cadVersion = new Array(NUM_FLOORS).fill(1);
+  }
+
+  touchFloor(floorIndex) {
+    this.floorVersion[floorIndex] = (this.floorVersion[floorIndex] + 1) >>> 0;
+    this.cadVersion[floorIndex] = (this.cadVersion[floorIndex] + 1) >>> 0;
+    const tv = this.tileVersions[floorIndex];
+    for (let i = 0; i < tv.length; i++) {
+      tv[i] = (tv[i] + 1) >>> 0;
+    }
+  }
+
+  touchTileForCell(xIndex, yIndex, floorIndex) {
+    const tx = Math.floor(xIndex / TILE_CELLS);
+    const ty = Math.floor(yIndex / TILE_CELLS);
+    const tileIdx = ty * TILE_GRID + tx;
+    const tv = this.tileVersions[floorIndex];
+    tv[tileIdx] = (tv[tileIdx] + 1) >>> 0;
+    this.floorVersion[floorIndex] = (this.floorVersion[floorIndex] + 1) >>> 0;
   }
 
   resetFloor(floorIndex) {
@@ -74,6 +101,7 @@ export class WarehouseDataset {
     this.occupiedCountByFloor[floorIndex] = 0;
     this.cadZones[floorIndex] = [];
     this.selectedCells.clear();
+    this.touchFloor(floorIndex);
   }
 
   /**
@@ -104,6 +132,7 @@ export class WarehouseDataset {
           { id: `cad-${f}-3`, name: 'Pasillo Principal Despacho', x: 10, y: 55, w: 80, h: 10, color: '#8b5cf6' },
           { id: `cad-${f}-4`, name: 'Zona Cuarentena e Inspección', x: 10, y: 70, w: 35, h: 20, color: '#f59e0b' }
         ];
+        this.touchFloor(f);
         continue;
       }
 
@@ -144,6 +173,7 @@ export class WarehouseDataset {
         { id: `cad-${f}-3`, name: 'Pasillo Principal Despacho', x: 10, y: 55, w: 80, h: 10, color: '#8b5cf6' },
         { id: `cad-${f}-4`, name: 'Zona Cuarentena e Inspección', x: 10, y: 70, w: 35, h: 20, color: '#f59e0b' }
       ];
+      this.touchFloor(f);
     }
   }
 
@@ -164,6 +194,7 @@ export class WarehouseDataset {
     } else if (old !== CELL_STATE.VACIA && state === CELL_STATE.VACIA) {
       this.occupiedCountByFloor[floor]--;
     }
+    this.touchTileForCell(xIndex, yIndex, floor);
   }
 
   occupyRect(x0, y0, x1, y1, state = CELL_STATE.OCUPADA, floor = this.currentFloor) {

@@ -137,6 +137,12 @@ export const PanelDiagnosticoV11: React.FC<PanelDiagnosticoV11Props> = ({
                 {nombresLod[telemetria.nivelLod] || telemetria.nivelLod}
               </span>
             </div>
+            <div>
+              <span className="text-slate-400">Rebuild Capa:</span>{' '}
+              <span data-testid="hud-metric-rebuild" className="font-mono text-cyan-300">
+                {(telemetria.tiempoReconstruccionCapaMs ?? 0).toFixed(2)} ms
+              </span>
+            </div>
             {telemetria.errorAnclajePx !== undefined && (
               <div>
                 <span className="text-slate-400">Anclaje Zoom:</span>{' '}

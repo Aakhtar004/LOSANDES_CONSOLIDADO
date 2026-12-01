@@ -81,6 +81,68 @@ export class BatchingOcupacionesV11 {
   }
 
   /**
+   * Agregación visual de ocupaciones por LOD (sin mutar this.bufferOcupacion de 10 cm):
+   * - lodFactor = 1: microceldas exactas 10×10 cm con fusión 2D.
+   * - lodFactor = 2 o 5: agregación visual en bloques 2×2 / 5×5 para vista panorámica.
+   */
+  generarInstruccionesLod2D(
+    cellPx: number,
+    offsetX: number,
+    offsetY: number,
+    minCol: number = 0,
+    maxCol: number = this.cols - 1,
+    minRow: number = 0,
+    maxRow: number = this.rows - 1,
+    lodFactor: 1 | 2 | 5 = 1,
+  ): InstruccionDibujoRect[] {
+    if (lodFactor === 1) {
+      return this.generarInstrucciones2D(cellPx, offsetX, offsetY, minCol, maxCol, minRow, maxRow);
+    }
+
+    const clampedMinCol = Math.max(0, minCol);
+    const clampedMaxCol = Math.min(this.cols - 1, maxCol);
+    const clampedMinRow = Math.max(0, minRow);
+    const clampedMaxRow = Math.min(this.rows - 1, maxRow);
+    const instrucciones: InstruccionDibujoRect[] = [];
+    const blockPx = cellPx * lodFactor;
+
+    const rStart = Math.floor(clampedMinRow / lodFactor) * lodFactor;
+    const cStart = Math.floor(clampedMinCol / lodFactor) * lodFactor;
+
+    for (let r = rStart; r <= clampedMaxRow; r += lodFactor) {
+      const rEnd = Math.min(this.rows - 1, r + lodFactor - 1);
+      for (let c = cStart; c <= clampedMaxCol; c += lodFactor) {
+        const cEnd = Math.min(this.cols - 1, c + lodFactor - 1);
+        let occCount = 0;
+        let domEstado: number = ESTADO_CELDA.OCUPADO_50CM;
+        const area = (rEnd - r + 1) * (cEnd - c + 1);
+
+        for (let rr = r; rr <= rEnd; rr++) {
+          const rowOff = rr * this.cols;
+          for (let cc = c; cc <= cEnd; cc++) {
+            const st = this.bufferOcupacion[rowOff + cc];
+            if (st !== ESTADO_CELDA.LIBRE && this.colores[st]) {
+              occCount++;
+              domEstado = st;
+            }
+          }
+        }
+        if (occCount === 0) continue;
+        const alpha = occCount === area ? 1 : Math.max(0.35, occCount / area);
+        const baseHex = this.colores[domEstado] || '#efb151';
+        instrucciones.push({
+          x: offsetX + c * cellPx,
+          y: offsetY + r * cellPx,
+          w: (cEnd - c + 1) * cellPx,
+          h: (rEnd - r + 1) * cellPx,
+          fillStyle: alpha >= 0.99 ? baseHex : `rgba(239, 177, 81, ${alpha.toFixed(2)})`,
+        });
+      }
+    }
+    return instrucciones;
+  }
+
+  /**
    * Genera instrucciones de dibujo optimizadas mediante Run-Length Batching Horizontal
    * y fusión vertical de tramos homogéneos adyacentes.
    */

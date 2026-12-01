@@ -281,6 +281,9 @@ class BenchmarkController {
             x, y, w, h,
             color: '#10b981'
           });
+          if (this.dataset.cadVersion) {
+            this.dataset.cadVersion[floor] = (this.dataset.cadVersion[floor] + 1) >>> 0;
+          }
         }
         this.dataset.drawingRect = null;
       }
@@ -472,6 +475,7 @@ class BenchmarkController {
           fpsP5: this.calcPercentile(this.fpsHistory, 5),
           frameTimeP50: this.calcPercentile(this.frameTimes, 50),
           frameTimeP95: this.calcPercentile(this.frameTimes, 95),
+          frameTimeP99: this.calcPercentile(this.frameTimes, 99),
           latencyZoomP95: this.calcPercentile(this.latencies.zoom, 95),
           latencyPanP95: this.calcPercentile(this.latencies.pan, 95),
           latencySelectP95: this.calcPercentile(this.latencies.select, 95),
@@ -479,7 +483,8 @@ class BenchmarkController {
           memoryMB: performance.memory ? (performance.memory.usedJSHeapSize / 1048576) : null,
           occupiedFloorCount: this.dataset.occupiedCountByFloor[this.dataset.currentFloor],
           selectedCellsCount: this.dataset.selectedCells.size,
-          cadZonesCount: this.dataset.cadZones[this.dataset.currentFloor].length
+          cadZonesCount: this.dataset.cadZones[this.dataset.currentFloor].length,
+          lastRenderMetrics: this.currentRenderer?.lastRenderMetrics ?? null
         };
       }
     };

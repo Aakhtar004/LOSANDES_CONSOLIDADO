@@ -23,29 +23,30 @@ export interface LodConfig {
   colorHex: string;
 }
 
+export type ModoOcupacionVisual = 'agregado_lod' | 'micro_sin_borde' | 'micro_con_borde';
+
 export class LodAdaptativoV11 {
   private nivelActual: TipoNivelLod = NIVEL_LOD.OPERATIVO;
   private readonly bandaHisteresis: number = 0.05;
+  private modoOcupacionActual: ModoOcupacionVisual = 'micro_con_borde';
 
   determinarLod(zoomFactor: number): LodConfig {
-    let nuevoNivel = this.nivelActual;
+    // Salto directo multi-nivel con banda de histéresis ±0.05 (evita parpadeo y lag multi-frame)
+    const up1 = this.nivelActual >= NIVEL_LOD.MEDIO ? 0.25 - this.bandaHisteresis : 0.25 + this.bandaHisteresis;
+    const up2 = this.nivelActual >= NIVEL_LOD.OPERATIVO ? 0.75 - this.bandaHisteresis : 0.75 + this.bandaHisteresis;
+    const up3 = this.nivelActual >= NIVEL_LOD.PRECISION_10CM ? 2.0 - this.bandaHisteresis : 2.0 + this.bandaHisteresis;
 
-    // Conmutación con histéresis para evitar parpadeos
-    if (this.nivelActual === NIVEL_LOD.PRECISION_10CM) {
-      if (zoomFactor < 2.0 - this.bandaHisteresis) nuevoNivel = NIVEL_LOD.OPERATIVO;
-    } else if (this.nivelActual === NIVEL_LOD.OPERATIVO) {
-      if (zoomFactor >= 2.0 + this.bandaHisteresis) nuevoNivel = NIVEL_LOD.PRECISION_10CM;
-      else if (zoomFactor < 0.75 - this.bandaHisteresis) nuevoNivel = NIVEL_LOD.MEDIO;
-    } else if (this.nivelActual === NIVEL_LOD.MEDIO) {
-      if (zoomFactor >= 0.75 + this.bandaHisteresis) nuevoNivel = NIVEL_LOD.OPERATIVO;
-      else if (zoomFactor < 0.25 - this.bandaHisteresis) nuevoNivel = NIVEL_LOD.PANORAMICO;
-    } else { // PANORAMICO
-      if (zoomFactor >= 0.25 + this.bandaHisteresis) nuevoNivel = NIVEL_LOD.MEDIO;
+    if (zoomFactor >= up3) {
+      this.nivelActual = NIVEL_LOD.PRECISION_10CM;
+    } else if (zoomFactor >= up2) {
+      this.nivelActual = NIVEL_LOD.OPERATIVO;
+    } else if (zoomFactor >= up1) {
+      this.nivelActual = NIVEL_LOD.MEDIO;
+    } else {
+      this.nivelActual = NIVEL_LOD.PANORAMICO;
     }
 
-    this.nivelActual = nuevoNivel;
-
-    switch (nuevoNivel) {
+    switch (this.nivelActual) {
       case NIVEL_LOD.PRECISION_10CM:
         return {
           nivel: NIVEL_LOD.PRECISION_10CM,
@@ -91,5 +92,24 @@ export class LodAdaptativoV11 {
 
   getNivelActual(): TipoNivelLod {
     return this.nivelActual;
+  }
+
+  /**
+   * Determina el modo visual de ocupación con histéresis ±0.25 px (sin mutar datos 10 cm):
+   * - agregado_lod: vista panorámica donde una microcelda 10 cm mide < 1.3 px (agregación por cuadrante)
+   * - micro_sin_borde: microceldas individuales 10 cm sin stroke interior
+   * - micro_con_borde: microceldas individuales 10 cm con borde nítido #b45309
+   */
+  modoOcupacionVisual(cellSize50Px: number): ModoOcupacionVisual {
+    const upSinBorde = this.modoOcupacionActual !== 'agregado_lod' ? 6.25 : 6.75;
+    const upConBorde = this.modoOcupacionActual === 'micro_con_borde' ? 13.75 : 14.25;
+    if (cellSize50Px >= upConBorde) {
+      this.modoOcupacionActual = 'micro_con_borde';
+    } else if (cellSize50Px >= upSinBorde) {
+      this.modoOcupacionActual = 'micro_sin_borde';
+    } else {
+      this.modoOcupacionActual = 'agregado_lod';
+    }
+    return this.modoOcupacionActual;
   }
 }
