@@ -1,8 +1,8 @@
 # Guía de Ejecución y Validación Local
 
 **Proyecto:** Sistema de Gestión Operativa — Los Andes de América
-**Versión:** 1.1 (`HAL-078`: Motor Único Canvas CAD V11, Persistencia `10×10 cm` en Clon Aislado `gestion_operativa_hal078_pruebas`, Migración 18 + Rollback, Multi-IA/PDF y Playwright Exclusivo)
-**Última actualización:** 27 de noviembre de 2026
+**Versión:** 1.2 (`canvas-v11-hal078.2` — Versión Estable de Referencia Canvas CAD V11: Persistencia `10×10 cm` en `gestion_operativa_hal078_pruebas`, Next.js `next start :3000` Producción Local, Multi-IA/PDF, Playwright Exclusivo y Reglas Incrementales)
+**Última actualización:** 1 de diciembre de 2026
 
 ## 1. Requisitos del Entorno
 
@@ -197,3 +197,15 @@ docker compose up -d base-datos
 ```
 
 *Nunca ejecutar `docker compose down -v` para proteger la persistencia de datos reales.*
+
+---
+
+## 8. Versión Estable `canvas-v11-hal078.2`, Migraciones Pendientes y Estrategia Git
+
+- **Versión estable de referencia en GitHub:** Tag anotado **`canvas-v11-hal078.2`** sobre la rama **`feature/m03-canvas-v11-migracion-integral-hal078`**.
+- **Migraciones aplicadas (`01`–`15`):** registradas en `Base_Datos_Gestion_Operativa_v06/manifiesto.json`.
+- **Propuestas DDL pendientes en `Base_Datos_Gestion_Operativa_v06/propuestas_migracion/` (NO ejecutar sobre `gestion_operativa` sin autorización expresa):**
+  - `20261118_16_propuesta_multi_ia_espacial_v09.sql`
+  - `20261120_17_propuesta_proveedores_universales_hal077.sql`
+  - `20261127_18_microceldas_10cm_persistencia_hal078.sql` y `.rollback.sql` (ver runbook [`docs/hal078/hal078-2/PROCEDIMIENTO_DESPLIEGUE_MIGRACION_18.md`](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/hal078/hal078-2/PROCEDIMIENTO_DESPLIEGUE_MIGRACION_18.md)).
+- **Estrategia de evolución continua y entornos:** `main` (producción aprobada) · `develop` (integración) · `feature/*` · `fix/*` · `hotfix/*` · `Tags` (`canvas-v11-hal078.2`, puntos de recuperación), manteniendo aislados desarrollo (`*_pruebas`), certificación efímera y producción (`gestion_operativa`), y conservando siempre las regresiones de Canvas V11 y M03–M06.

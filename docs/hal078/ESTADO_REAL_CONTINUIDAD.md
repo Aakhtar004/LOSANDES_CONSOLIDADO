@@ -3,14 +3,16 @@
 **Proyecto:** Sistema de Gestión Operativa — Los Andes de América (`LOSANDES_CONSOLIDADO`)  
 **Hito:** `HAL-078` — Migración Integral a Canvas CAD V11 Único, Paridad Visual V10, Persistencia Real de `10×10 cm` en PostgreSQL 17, Estadísticas Reales y Certificación E2E M03–M06  
 **Fecha de auditoría inicial:** 27 de noviembre de 2026  
-**Última actualización:** 1 de diciembre de 2026 (`HAL-078.2` cerrada y preparada para validación manual empresarial sobre `next start :3000` en `5570ed3`: carga fría `719.86 ms`, `60` ciclos zoom/pan/piso a `59.88 FPS p50` sin errores, datos coherentes `TEST-PW-MAN-*` en `gestion_operativa_hal078_pruebas`, guía manual y runbook Migración 18 sin ejecutar; `gestion_operativa` e `integraciones-ia/` 100 % intactos)
+**Última actualización:** 1 de diciembre de 2026 (`HAL-081` — Consolidación de Versión Estable Canvas CAD V11 **`canvas-v11-hal078.2`** y Publicación Completa Auditada en GitHub desde `5b7403b`: `5` ramas válidas publicadas con upstream, `README.md` + estrategia `main/develop/feature/fix/hotfix/tags`, `0` secretos, `gestion_operativa` y `main` intactos)
 
 ---
 
 ## 1. Estado Git y Control de Versiones
 
 - **Ruta raíz del repositorio:** `d:/PY_LOSANDES_CONSOLIDADO`
-- **Rama activa:** `feature/m03-canvas-v11-migracion-integral-hal078` (creada desde `9763368`)
+- **Remoto oficial:** `https://github.com/Aakhtar004/LOSANDES_CONSOLIDADO`
+- **Rama activa y publicada:** `feature/m03-canvas-v11-migracion-integral-hal078` (creada desde `9763368`, upstream `origin/feature/m03-canvas-v11-migracion-integral-hal078`)
+- **Tag anotado de versión estable:** `canvas-v11-hal078.2`
 - **Commits confirmados en esta rama:**
   1. `42475e4` — `feat(m03-api-db): persistencia transaccional 10 cm (bitmask 25 bits) y métricas espaciales reales [HAL-078]`
   2. `964dbca` — `feat(m03-v11): motor único Canvas V11, paridad visual V10 y operaciones 10 cm [HAL-078]`
@@ -19,8 +21,9 @@
   5. `9229cdc` — `fix(hal078.1): blindaje GiST y rollback 10 cm, conteo M06, E2E 16/16 y auditoria pre-produccion [HAL-078.1]`
   6. `6c2d7cf` — `perf(m03-v11): agregacion visual LOD, mosaicos espaciales LRU y optimizacion pan/zoom/pisos [HAL-078.2]`
   7. `5570ed3` — `docs(hal078-2): evidencias benchmark n=5, certificacion playwright y actualizacion de gobierno [HAL-080]`
-  8. Commit local de cierre — Preparación de validación manual empresarial en compilación de producción (`next start`), verificación carga fría + `60` ciclos y procedimiento no ejecutado de Migración 18 (sin `git push`, `merge` ni `PR`).
-- **Integridad de alcance:** `gestion-operativa-api/src/modulos/integraciones-ia/` sin modificaciones.
+  8. `5b7403b` — `docs(hal078-2): preparacion validacion manual en produccion, carga fria, memoria y plan despliegue M18`
+  9. Commit definitivo de consolidación (`docs(release): consolidar version estable canvas-v11-hal078.2, estrategia git y continuidad`) — referenciado directamente por el tag anotado `canvas-v11-hal078.2`.
+- **Integridad de alcance:** `gestion-operativa-api/src/modulos/integraciones-ia/` y código funcional `6c2d7cf` sin modificaciones; `main` y `gestion_operativa` intactos.
 
 ---
 
@@ -107,3 +110,17 @@
    - **Estabilidad `60` ciclos:** `0` errores, `1.1 m²` preservado, `59.88 FPS p50` (`ft_p95 16.8 ms`, `Rebuild 0.00 ms`, `Caché 99.6%`), `domNodes` `2885 → 2886` (`+1`), `jsHeapUsed` `9.64 → 17.05 MB` (`+7.41 MB` de C10 a C60, por debajo del umbral `15 MB`).
 4. **Guía Manual y Procedimiento de Despliegue Migración 18 (Sin Ejecutar):**
    - [GUIA_VALIDACION_MANUAL_EMPRESARIAL.md](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/hal078/hal078-2/GUIA_VALIDACION_MANUAL_EMPRESARIAL.md) y [PROCEDIMIENTO_DESPLIEGUE_MIGRACION_18.md](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/hal078/hal078-2/PROCEDIMIENTO_DESPLIEGUE_MIGRACION_18.md) listos para autorización expresa del responsable, manteniendo `gestion_operativa` (`465 = 136/296/33`, `0` DDL v18, `0` conexiones activas) y `main` (`3c6c253`) intactos.
+
+---
+
+## 9. Consolidación de Versión Estable `canvas-v11-hal078.2`, Publicación en GitHub y Estrategia Incremental (1 de diciembre de 2026)
+
+1. **Auditoría Pre-Push (`HAL-081`):**
+   - Escaneados íntegramente los `8` commits salientes (`9763368`..`5b7403b`) y las `25` ramas locales frente a `git ls-remote origin`: **`0` secretos**, **`0` API keys**, **`0` `.env`**, **`0` respaldos SQL grandes** (`respaldo_pre_hal078_20261127.sql` de `211 MB` y `respaldo_fase0_diagnostico_20261027.sql` de `119 MB` excluidos por `.gitignore`) y **`0` truncamientos**.
+   - Ampliado `.gitignore` (`!Base_Datos_Gestion_Operativa_v06/propuestas_migracion/*.sql`) para versionar también `20261120_17_propuesta_proveedores_universales_hal077.sql` junto con `16`, `18` y `18.rollback`.
+2. **Versión Estable de Referencia y Publicación en GitHub:**
+   - Tag anotado **`canvas-v11-hal078.2`** creado sobre el commit definitivo de consolidación en `feature/m03-canvas-v11-migracion-integral-hal078` y publicado en `https://github.com/Aakhtar004/LOSANDES_CONSOLIDADO`.
+   - Publicadas individualmente con `-u` (sin `--force` ni `--all`) las `5` ramas válidas con historial propio pendiente (`hal078`, `m03-m06-ingresos-unificados-pdf-ia-v01`, `m03-cad-navegacion-ux-v01`, `m03-paridad-mapas-correcciones-v01`, `ui-ux-v07-design-system-pro`); `18` ramas ya sincronizadas quedaron en paridad (`0` pendientes) y se excluyeron `main` y `experiment/benchmark-renderizadores-1m-v01` (divergida con commits remotos posteriores, `63e0a0d` ya incluido en `9763368`).
+3. **Estrategia de Evolución Continua y Guía para Futuras Sesiones:**
+   - **Ramas:** `main` (producción aprobada) · `develop` (integración) · `feature/*` · `fix/*` · `hotfix/*` · `Tags` (`canvas-v11-hal078.2`).
+   - **Protocolo:** Toda futura conversación leerá [`README.md`](file:///d:/PY_LOSANDES_CONSOLIDADO/README.md), [`AGENTS.md`](file:///d:/PY_LOSANDES_CONSOLIDADO/AGENTS.md), [`HANDOFF.md`](file:///d:/PY_LOSANDES_CONSOLIDADO/HANDOFF.md) y este documento, aplicará `ANALIZAR → IMPLEMENTAR → PROBAR → ACTUALIZAR TRAZABILIDAD → ACTUALIZAR HANDOFF → VERIFICAR ESTADO → ENTREGAR RESULTADO`, preservará regresiones de Canvas V11 y M03–M06 y respetará el aislamiento entre desarrollo (`*_pruebas`), clones efímeros y producción (`gestion_operativa`).

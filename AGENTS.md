@@ -2,7 +2,7 @@
 
 **Proyecto:** Sistema de Gestión Operativa — Los Andes de América
 **Repositorio:** `https://github.com/Aakhtar004/LOSANDES_CONSOLIDADO`
-**Última actualización:** 18 de noviembre de 2026
+**Última actualización:** 1 de diciembre de 2026
 **Directrices Permanentes de Arquitectura, Gobierno, Seguridad, Pruebas y Continuidad para Agentes de IA**
 
 ---
@@ -13,7 +13,7 @@
    - Proyectos en el workspace:
      - `gestion-operativa-api`: NestJS 10 + TypeScript (Capas de Dominio, Aplicación, Infraestructura y Presentación). Prefijo `/api/v1`, puerto local `4000`. Incluye `InteligenciaEspacialService` (M03), `IntegracionesIaModule` / `OrquestadorProveedoresIaService` (Multi-IA AES-256-GCM) y `AsistenteLogisticoModule` (solo lectura).
      - `gestion-operativa-web`: Next.js 15 App Router + React 19 + TypeScript + TailwindCSS / variables CSS semánticas. Puerto local `3000`. Prohibido ejecutar `next build` mientras `next dev` permanezca activo (`HAL-071`).
-     - `Base_Datos_Gestion_Operativa_v06`: PostgreSQL 17 en Docker Compose (puerto local `5433`, BD `gestion_operativa`), migraciones SQL versionadas (`01` a `14` registradas en `manifiesto.json`, más propuestas futuras en `propuestas_migracion/`), Row-Level Security (RLS) y separación de roles (`ejecucion_autenticacion` y `ejecucion_operativa`).
+     - `Base_Datos_Gestion_Operativa_v06`: PostgreSQL 17 en Docker Compose (puerto local `5433`, BD `gestion_operativa`), migraciones SQL versionadas (`01` a `15` registradas en `manifiesto.json`, más propuestas futuras en `propuestas_migracion/`), Row-Level Security (RLS) y separación de roles (`ejecucion_autenticacion` y `ejecucion_operativa`).
      - `gestion-operativa-movil`: Expo / React Native (Fase futura aún no iniciada en el repositorio; no declararla implementada).
 2. **Nomenclatura Obligatoria en Español:**
    - Tablas y columnas: `snake_case` (ej. `movimientos_inventario`, `cantidad_disponible`).
@@ -55,15 +55,25 @@
    - Únicamente usuarios con rol `Administracion` / `Administrador` (o permiso `transversal: configurar`) pueden listar, registrar, editar, reordenar prioridades `1..N`, probar o revocar credenciales de IA, límites y bitácoras; **`Gerencia` sin rol de administración y los demás roles permanecen bloqueados (`HTTP 403`)**. No inventar saldos externos cuando el proveedor no los expone (`"Saldo externo no disponible para consulta automática"`).
 8. **Asistente Logístico «Los Andes» en Solo Lectura (`HAL-072` V09):**
    - El Asistente nunca modifica inventario, zonas, expedientes ni credenciales; distingue explícitamente ubicación física activa (`saldo > 0`) frente a historial post-salida completa y opera con degradación automática a Modo A determinístico local sin exponer llaves ni facturación a operadores.
+9. **Versión Estable Canvas CAD V11 (`canvas-v11-hal078.2`) y Regresión Obligatoria (`HAL-078`–`HAL-081`):**
+   - `MotorCapasV11` es el único motor operativo (`#v4MapCanvas` y `#floorCanvas`); prohibido reintroducir renderizadores duales V10 o mutar datos físicos al optimizar visualización. Toda nueva funcionalidad debe preservar íntegramente las suites Playwright de Canvas V11 (`10×10 cm`, `EXCLUDE USING gist`, anclaje subpíxel, `59.88 FPS` hasta `1M`, `ft_p95 <= 16.80 ms`) y la integridad M03–M06.
 
 ---
 
-## 3. Gestión de Git y Ramas
+## 3. Gestión de Git, Versión Estable y Estrategia de Evolución Continua
 
-- Rama consolidada de trabajo actual: `feature/m03-inteligencia-espacial-asistente-v09` (creada desde `perf/ui-ux-fluidez-sistema-v08` / `648a6f6`).
-- Ramas previas consolidadas: `perf/ui-ux-fluidez-sistema-v08`, `feature/m03-multi-almacen-cuadrantes-pisos-v05`, `feature/lay01-fundacion-shell`, `feature/lay02-06-deposito-plano`, `feature/lay07-08-deposito-inventario`, `feature/m00-finanzas`, `feature/m01-gastos`, `feature/m02-asistencia`, `feature/m04-acceso`, `feature/m05-expedientes`, `feature/m06-archivo`.
-- Prohibido ejecutar `git reset --hard`, `git clean -fd`, `git restore .` o cambios de rama que descarten trabajo local sin autorización expresa.
-- Realizar commits atómicos y descriptivos en español. No ejecutar `git push` sin verificar previamente compilación, pruebas pertinentes y actualización documental.
+- **Versión estable de referencia en GitHub:** Tag anotado **`canvas-v11-hal078.2`** sobre la rama **`feature/m03-canvas-v11-migracion-integral-hal078`** (sucesora de `feature/hal077-zoom-marcado-multiai-v01` / `9763368`).
+- **Estrategia oficial de ramas para futuras implementaciones:**
+  - `main`: código oficialmente aprobado y listo para producción.
+  - `develop`: integración de nuevas funcionalidades a partir de la versión estable vigente.
+  - `feature/*`: desarrollo aislado de nuevas funcionalidades.
+  - `fix/*`: correcciones específicas planificadas.
+  - `hotfix/*`: correcciones urgentes originadas sobre producción.
+  - `Tags` anotados (`canvas-v11-hal078.2`, etc.): versiones estables verificadas y puntos de recuperación inmutables.
+- **Entornos aislados obligatorios:** mantener estrictamente separados desarrollo (`*_pruebas`), certificación Playwright (clones efímeros descartables) y producción (`gestion_operativa`). No ejecutar la Migración 18 (ni propuestas `16`/`17`) ni fusionar a `main` sin autorización expresa.
+- **Ramas previas consolidadas:** `perf/ui-ux-fluidez-sistema-v08`, `feature/m03-multi-almacen-cuadrantes-pisos-v05`, `feature/lay01-fundacion-shell`, `feature/lay02-06-deposito-plano`, `feature/lay07-08-deposito-inventario`, `feature/m00-finanzas`, `feature/m01-gastos`, `feature/m02-asistencia`, `feature/m04-acceso`, `feature/m05-expedientes`, `feature/m06-archivo`, `feature/ui-ux-v07-design-system-pro`, `fix/m03-m06-estabilidad-post-v07-v01`, `feature/m03-inteligencia-espacial-asistente-v09`, `feature/m03-cuadricula-precision-canvas-v10`, `feature/m03-canvas-cad-optimizado-v11`, `feature/hal077-zoom-marcado-multiai-v01`.
+- Prohibido ejecutar `git reset --hard`, `git clean -fd`, `git restore .`, `--force` push, ni descartar trabajo local o crear ramas innecesarias sin verificar compatibilidad.
+- Realizar commits atómicos y descriptivos en español. No ejecutar `git push` sin verificar previamente compilación, pruebas pertinentes, ausencia de secretos/respaldos y actualización documental.
 
 ---
 
