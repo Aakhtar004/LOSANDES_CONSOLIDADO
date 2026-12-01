@@ -3,7 +3,7 @@
 **Proyecto:** Sistema de Gestión Operativa — Los Andes de América (`LOSANDES_CONSOLIDADO`)  
 **Hito:** `HAL-078` — Migración Integral a Canvas CAD V11 Único, Paridad Visual V10, Persistencia Real de `10×10 cm` en PostgreSQL 17, Estadísticas Reales y Certificación E2E M03–M06  
 **Fecha de auditoría inicial:** 27 de noviembre de 2026  
-**Última actualización:** 1 de diciembre de 2026 (`HAL-078.2` completado: optimización gráfica LOD + tiles LRU `8×8` / `32×32` + pan/zoom/pisos M03 a `59.88 FPS` y `16.80 ms p95`, benchmarks frescos `n = 5`, Playwright `4/4` suites + `16/16` flujos en clon efímero, `next build` + `nest build` `Exit 0`; Dictamen: **`APROBADO PARA DESPLIEGUE`** con `gestion_operativa` e `integraciones-ia/` 100 % intactos)
+**Última actualización:** 1 de diciembre de 2026 (`HAL-078.2` cerrada y preparada para validación manual empresarial sobre `next start :3000` en `5570ed3`: carga fría `719.86 ms`, `60` ciclos zoom/pan/piso a `59.88 FPS p50` sin errores, datos coherentes `TEST-PW-MAN-*` en `gestion_operativa_hal078_pruebas`, guía manual y runbook Migración 18 sin ejecutar; `gestion_operativa` e `integraciones-ia/` 100 % intactos)
 
 ---
 
@@ -18,7 +18,8 @@
   4. `edb09a7` — `test(hal078): suite E2E 14 flujos, benchmarks V11 y actualizacion documental de gobierno [HAL-078]`
   5. `9229cdc` — `fix(hal078.1): blindaje GiST y rollback 10 cm, conteo M06, E2E 16/16 y auditoria pre-produccion [HAL-078.1]`
   6. `6c2d7cf` — `perf(m03-v11): agregacion visual LOD, mosaicos espaciales LRU y optimizacion pan/zoom/pisos [HAL-078.2]`
-  7. Commit local documental `HAL-078.2` — Entregables `docs/hal078/hal078-2/` y actualización de gobierno (sin `git push`, `merge` ni `PR`).
+  7. `5570ed3` — `docs(hal078-2): evidencias benchmark n=5, certificacion playwright y actualizacion de gobierno [HAL-080]`
+  8. Commit local de cierre — Preparación de validación manual empresarial en compilación de producción (`next start`), verificación carga fría + `60` ciclos y procedimiento no ejecutado de Migración 18 (sin `git push`, `merge` ni `PR`).
 - **Integridad de alcance:** `gestion-operativa-api/src/modulos/integraciones-ia/` sin modificaciones.
 
 ---
@@ -91,3 +92,18 @@
    - **`:3000` M03 (`ALM-LOA-COMPLEJO`):** Zoom `ft_p95: 1,308.11 → 16.80 ms` (`-98.72 %`), Pan `150 %` `draws: 735 → 0` (`rebuild 178.60 → 0.02 ms`, `28` hits), Cambio de piso `P1 ↔ P2 @100%`: `ft_p95: 189.98 → 16.80 ms` (`lat_p95: 228.12 → 34.82 ms`, `4` hits / `0` misses).
    - **Playwright & Compilación:** `tests_playwright_hal078_2_optimizacion_v11.py` (`Exit 0`), `tests_playwright_hal078_migracion_v11_integral.py` (**`16/16` PASS**, `83.94 s`), `HAL-076` (`51.50 s`) y `HAL-077` (`116.64 s`) sobre clon efímero `gestion_operativa_hal078_efimera_cert2` (ya eliminado); `next build` (`HAL-071`, `21/21` páginas) y `nest build` `Exit 0`; **`gestion_operativa` (`465`, `0` DDL v18) e `integraciones-ia/` (`0` bytes) 100 % intactos**.
 3. **Documentación exclusiva (`docs/hal078/hal078-2/`) y Dictamen:** [ESTADO_INICIAL.md](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/hal078/hal078-2/ESTADO_INICIAL.md), [OPTIMIZACIONES_IMPLEMENTADAS.md](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/hal078/hal078-2/OPTIMIZACIONES_IMPLEMENTADAS.md), [BENCHMARK_ANTES_DESPUES.md](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/hal078/hal078-2/BENCHMARK_ANTES_DESPUES.md), [RESULTADOS_PLAYWRIGHT.md](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/hal078/hal078-2/RESULTADOS_PLAYWRIGHT.md), [COMPILACION_PRODUCCION.md](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/hal078/hal078-2/COMPILACION_PRODUCCION.md) y [DICTAMEN_FINAL_HAL078_2.md](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/hal078/hal078-2/DICTAMEN_FINAL_HAL078_2.md) (**`APROBADO PARA DESPLIEGUE`**).
+
+---
+
+## 8. Preparación de Validación Manual Empresarial y Despliegue (1 de diciembre de 2026)
+
+1. **Estabilización en Compilación de Producción (`next start -p 3000`):**
+   - Restaurado `inventario-deposito/page.tsx` al estado limpio de `5570ed3` (`527,378` B / `12,789` líneas, `0` bytes modificados en Canvas V11 ni en `integraciones-ia/`), verificado `tsc --noEmit` (`Exit 0`), `pnpm run build` (`21/21` páginas, `Exit 0`) y levantado `pnpm exec next start -p 3000` con proxy `/api/v1` hacia `:4000` (conectado **exclusivamente** a `gestion_operativa_hal078_pruebas`).
+2. **Datos de Prueba Coherentes (`TEST-PW-MAN-*`) e Integridad de Configuración Existente:**
+   - Ejecutado [preparar_datos_validacion_manual.py](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/hal078/hal078-2/evidencias/preparar_datos_validacion_manual.py) vía interfaz real en `:3000` ([datos_prueba_validacion_manual.json](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/hal078/hal078-2/evidencias/datos_prueba_validacion_manual.json)), conservando `5` almacenes y `32` zonas activas: `TEST-PW-MAN-PEND-01/26` (pendiente M06), `TEST-PW-MAN-MAC-01` (`50×50 cm`, `1,00 m²` Piso 1), `TEST-PW-MAN-MIC-A` + `TEST-PW-MAN-MIC-B` (`10×10 cm` coexistentes en `F73-C40`, `0,04 + 0,04 m²`), `TEST-PW-MAN-PARC-01` (salida parcial `10 cm`, `mascara=6144` activa + `192` liberada, `↓ ↑` M06), `TEST-PW-MAN-REUB-01` (`Plataforma C-2A (Piso 2)`, `0,50 m²` mediante `Piso Destino *`) y `TEST-PW-MAN-HIST-01` (`liberado`, desacople `COR-08` intacto). Capturas: [manual_piso1_prod.png](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/hal078/hal078-2/evidencias/manual_piso1_prod.png), [manual_piso2_prod.png](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/hal078/hal078-2/evidencias/manual_piso2_prod.png), [manual_m06_prod.png](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/hal078/hal078-2/evidencias/manual_m06_prod.png).
+3. **Verificación de Carga Inicial Fría y Estabilidad `60` Ciclos en Producción (`next start`):**
+   - [verificar_carga_fria_y_memoria_prod.py](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/hal078/hal078-2/evidencias/verificar_carga_fria_y_memoria_prod.py) → [verificacion_carga_fria_y_memoria_prod.json](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/hal078/hal078-2/evidencias/verificacion_carga_fria_y_memoria_prod.json) & [manual_post_60_ciclos_prod.png](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/hal078/hal078-2/evidencias/manual_post_60_ciclos_prod.png):
+   - **Caché fría (`n=3`, `cacheDisabled=true`):** mediana `m03Ready = 719.86 ms` (`TTFB 6.1 ms`, `loadEvent 83.5 ms`, transferencia `482.5 KB`, `0/54` cacheados); recarga tibia `404.62 ms` (`30.7 KB`, `28/49` cacheados).
+   - **Estabilidad `60` ciclos:** `0` errores, `1.1 m²` preservado, `59.88 FPS p50` (`ft_p95 16.8 ms`, `Rebuild 0.00 ms`, `Caché 99.6%`), `domNodes` `2885 → 2886` (`+1`), `jsHeapUsed` `9.64 → 17.05 MB` (`+7.41 MB` de C10 a C60, por debajo del umbral `15 MB`).
+4. **Guía Manual y Procedimiento de Despliegue Migración 18 (Sin Ejecutar):**
+   - [GUIA_VALIDACION_MANUAL_EMPRESARIAL.md](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/hal078/hal078-2/GUIA_VALIDACION_MANUAL_EMPRESARIAL.md) y [PROCEDIMIENTO_DESPLIEGUE_MIGRACION_18.md](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/hal078/hal078-2/PROCEDIMIENTO_DESPLIEGUE_MIGRACION_18.md) listos para autorización expresa del responsable, manteniendo `gestion_operativa` (`465 = 136/296/33`, `0` DDL v18, `0` conexiones activas) y `main` (`3c6c253`) intactos.

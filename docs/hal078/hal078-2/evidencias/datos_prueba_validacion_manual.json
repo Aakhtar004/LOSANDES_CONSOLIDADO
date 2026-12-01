@@ -1,0 +1,242 @@
+{
+  "hito": "HAL-078.2",
+  "fechaIso": "2026-12-01T13:59:00.472553+00:00",
+  "baseDatos": "gestion_operativa_hal078_pruebas",
+  "almacen": "ALM-LOA-COMPLEJO",
+  "almacenesActivos": 5,
+  "zonasActivas": 32,
+  "asignacionesCreadas": [
+    {
+      "numero_ingreso": "TEST-PW-MAN-HIST-01",
+      "cliente_nombre": "COMERCIO HISTORICO COR08 S.A.C.",
+      "zona_nombre": "Franja Superior de Estiba SC",
+      "estado": "liberado",
+      "resolucion_cm": 50,
+      "mascara_subceldas": 33554431,
+      "fila": 72,
+      "columna": 46,
+      "codigo_cuadrante": "F73-C47",
+      "piso_numero": 1
+    },
+    {
+      "numero_ingreso": "TEST-PW-MAN-MAC-01",
+      "cliente_nombre": "TEXTILES LOS ANDES S.A.C.",
+      "zona_nombre": "Franja Superior de Estiba SC",
+      "estado": "activo",
+      "resolucion_cm": 50,
+      "mascara_subceldas": 33554431,
+      "fila": 72,
+      "columna": 36,
+      "codigo_cuadrante": "F73-C37",
+      "piso_numero": 1
+    },
+    {
+      "numero_ingreso": "TEST-PW-MAN-MAC-01",
+      "cliente_nombre": "TEXTILES LOS ANDES S.A.C.",
+      "zona_nombre": "Franja Superior de Estiba SC",
+      "estado": "activo",
+      "resolucion_cm": 50,
+      "mascara_subceldas": 33554431,
+      "fila": 72,
+      "columna": 37,
+      "codigo_cuadrante": "F73-C38",
+      "piso_numero": 1
+    },
+    {
+      "numero_ingreso": "TEST-PW-MAN-MAC-01",
+      "cliente_nombre": "TEXTILES LOS ANDES S.A.C.",
+      "zona_nombre": "Franja Superior de Estiba SC",
+      "estado": "activo",
+      "resolucion_cm": 50,
+      "mascara_subceldas": 33554431,
+      "fila": 73,
+      "columna": 36,
+      "codigo_cuadrante": "F74-C37",
+      "piso_numero": 1
+    },
+    {
+      "numero_ingreso": "TEST-PW-MAN-MAC-01",
+      "cliente_nombre": "TEXTILES LOS ANDES S.A.C.",
+      "zona_nombre": "Franja Superior de Estiba SC",
+      "estado": "activo",
+      "resolucion_cm": 50,
+      "mascara_subceldas": 33554431,
+      "fila": 73,
+      "columna": 37,
+      "codigo_cuadrante": "F74-C38",
+      "piso_numero": 1
+    },
+    {
+      "numero_ingreso": "TEST-PW-MAN-MIC-A",
+      "cliente_nombre": "IMPORTADORA MICRO ALFA S.A.C.",
+      "zona_nombre": "Franja Superior de Estiba SC",
+      "estado": "activo",
+      "resolucion_cm": 10,
+      "mascara_subceldas": 99,
+      "fila": 72,
+      "columna": 39,
+      "codigo_cuadrante": "F73-C40",
+      "piso_numero": 1
+    },
+    {
+      "numero_ingreso": "TEST-PW-MAN-MIC-B",
+      "cliente_nombre": "COMERCIALIZADORA MICRO BETA S.R.L.",
+      "zona_nombre": "Franja Superior de Estiba SC",
+      "estado": "activo",
+      "resolucion_cm": 10,
+      "mascara_subceldas": 25952256,
+      "fila": 72,
+      "columna": 39,
+      "codigo_cuadrante": "F73-C40",
+      "piso_numero": 1
+    },
+    {
+      "numero_ingreso": "TEST-PW-MAN-PARC-01",
+      "cliente_nombre": "DISTRIBUIDORA PARCIAL SUR S.A.C.",
+      "zona_nombre": "Franja Superior de Estiba SC",
+      "estado": "activo",
+      "resolucion_cm": 10,
+      "mascara_subceldas": 6144,
+      "fila": 72,
+      "columna": 41,
+      "codigo_cuadrante": "F73-C42",
+      "piso_numero": 1
+    },
+    {
+      "numero_ingreso": "TEST-PW-MAN-PARC-01",
+      "cliente_nombre": "DISTRIBUIDORA PARCIAL SUR S.A.C.",
+      "zona_nombre": "Franja Superior de Estiba SC",
+      "estado": "liberado",
+      "resolucion_cm": 10,
+      "mascara_subceldas": 192,
+      "fila": 72,
+      "columna": 41,
+      "codigo_cuadrante": "F73-C42",
+      "piso_numero": 1
+    },
+    {
+      "numero_ingreso": "TEST-PW-MAN-REUB-01",
+      "cliente_nombre": "LOGISTICA MEZZANINE PERU S.A.",
+      "zona_nombre": "Plataforma C-2A (Piso 2)",
+      "estado": "activo",
+      "resolucion_cm": 50,
+      "mascara_subceldas": 33554431,
+      "fila": 1,
+      "columna": 2,
+      "codigo_cuadrante": "F02-C03",
+      "piso_numero": 2
+    },
+    {
+      "numero_ingreso": "TEST-PW-MAN-REUB-01",
+      "cliente_nombre": "LOGISTICA MEZZANINE PERU S.A.",
+      "zona_nombre": "Plataforma C-2A (Piso 2)",
+      "estado": "activo",
+      "resolucion_cm": 50,
+      "mascara_subceldas": 33554431,
+      "fila": 1,
+      "columna": 3,
+      "codigo_cuadrante": "F02-C04",
+      "piso_numero": 2
+    },
+    {
+      "numero_ingreso": "TEST-PW-MAN-REUB-01",
+      "cliente_nombre": "LOGISTICA MEZZANINE PERU S.A.",
+      "zona_nombre": "Estiba C - Bahía Izquierda",
+      "estado": "reubicado",
+      "resolucion_cm": 50,
+      "mascara_subceldas": 33554431,
+      "fila": 1,
+      "columna": 2,
+      "codigo_cuadrante": "F02-C03",
+      "piso_numero": 1
+    },
+    {
+      "numero_ingreso": "TEST-PW-MAN-REUB-01",
+      "cliente_nombre": "LOGISTICA MEZZANINE PERU S.A.",
+      "zona_nombre": "Estiba C - Bahía Izquierda",
+      "estado": "reubicado",
+      "resolucion_cm": 50,
+      "mascara_subceldas": 33554431,
+      "fila": 1,
+      "columna": 3,
+      "codigo_cuadrante": "F02-C04",
+      "piso_numero": 1
+    },
+    {
+      "numero_ingreso": "TEST-PW-MAN-REUB-01",
+      "cliente_nombre": "LOGISTICA MEZZANINE PERU S.A.",
+      "zona_nombre": "Franja Superior de Estiba SC",
+      "estado": "reubicado",
+      "resolucion_cm": 50,
+      "mascara_subceldas": 33554431,
+      "fila": 72,
+      "columna": 43,
+      "codigo_cuadrante": "F73-C44",
+      "piso_numero": 1
+    },
+    {
+      "numero_ingreso": "TEST-PW-MAN-REUB-01",
+      "cliente_nombre": "LOGISTICA MEZZANINE PERU S.A.",
+      "zona_nombre": "Franja Superior de Estiba SC",
+      "estado": "reubicado",
+      "resolucion_cm": 50,
+      "mascara_subceldas": 33554431,
+      "fila": 72,
+      "columna": 44,
+      "codigo_cuadrante": "F73-C45",
+      "piso_numero": 1
+    }
+  ],
+  "expedientesCreados": [
+    {
+      "id": "04f858f5-e78b-4aef-a51b-dd2bd8402855",
+      "numero_documento": "TEST-PW-MAN-DOC-01/26",
+      "cliente_nombre": "TEXTILES LOS ANDES S.A.C.",
+      "estado": "archivado_fisico",
+      "almacen_codigo": "ALM-LOA-COMPLEJO"
+    },
+    {
+      "id": "3a43ef6d-5d07-4a6e-a9f2-a2dc41badf74",
+      "numero_documento": "TEST-PW-MAN-DOC-02A/26",
+      "cliente_nombre": "IMPORTADORA MICRO ALFA S.A.C.",
+      "estado": "archivado_fisico",
+      "almacen_codigo": "ALM-LOA-COMPLEJO"
+    },
+    {
+      "id": "9999c1f0-2582-485f-9be6-2246565f8da8",
+      "numero_documento": "TEST-PW-MAN-DOC-02B/26",
+      "cliente_nombre": "COMERCIALIZADORA MICRO BETA S.R.L.",
+      "estado": "archivado_fisico",
+      "almacen_codigo": "ALM-LOA-COMPLEJO"
+    },
+    {
+      "id": "6ee6fc8f-6df8-4385-b6dd-60638a6fc5b7",
+      "numero_documento": "TEST-PW-MAN-DOC-03/26",
+      "cliente_nombre": "DISTRIBUIDORA PARCIAL SUR S.A.C.",
+      "estado": "archivado_fisico",
+      "almacen_codigo": "ALM-LOA-COMPLEJO"
+    },
+    {
+      "id": "b043810d-f707-4fb1-ae10-0155b0149c0a",
+      "numero_documento": "TEST-PW-MAN-DOC-04/26",
+      "cliente_nombre": "LOGISTICA MEZZANINE PERU S.A.",
+      "estado": "archivado_fisico",
+      "almacen_codigo": "ALM-LOA-COMPLEJO"
+    },
+    {
+      "id": "e2b3d85f-c1b5-4a97-809b-a20949f1f654",
+      "numero_documento": "TEST-PW-MAN-DOC-05/26",
+      "cliente_nombre": "COMERCIO HISTORICO COR08 S.A.C.",
+      "estado": "archivado_fisico",
+      "almacen_codigo": "ALM-LOA-COMPLEJO"
+    },
+    {
+      "id": "86a6bb06-d705-489b-bbf6-d49855231b56",
+      "numero_documento": "TEST-PW-MAN-PEND-01/26",
+      "cliente_nombre": "IMPORTADORA ANDINA MANUAL S.A.C.",
+      "estado": "pendiente",
+      "almacen_codigo": "SIN_ASIGNAR"
+    }
+  ],
+  "baseEmpresarialIntactaCheck": "465|136|296|33"
+}
