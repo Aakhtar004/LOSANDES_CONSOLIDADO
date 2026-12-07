@@ -1,0 +1,158 @@
+# ==============================================================================
+# Docker Compose de Producción / Laboratorio Aislado — Los Andes de América
+# ==============================================================================
+# Todas las rutas y parámetros críticos se parametrizan mediante ${VAR:-default}
+# para operar sin cambios tanto en el VPS (/opt/losandes, /etc/losandes) como
+# en entornos de laboratorio Docker aislados.
+# ==============================================================================
+
+name: ${SGO_COMPOSE_PROJECT:-losandes-prod}
+
+services:
+  base-datos:
+    image: postgres:17-bookworm
+    restart: unless-stopped
+    init: true
+    shm_size: 256mb
+    security_opt:
+      - no-new-privileges:true
+    env_file:
+      - ${SGO_ENV_FILE:-/etc/losandes/production.env}
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-gestion_operativa}
+      POSTGRES_USER: ${POSTGRES_USER:-administrador_bd}
+      POSTGRES_PASSWORD_FILE: /run/secrets/contrasena_bd
+      POSTGRES_INITDB_ARGS: --encoding=UTF8 --auth-host=scram-sha-256
+      TZ: America/Lima
+    networks:
+      - red_interna_bd
+    volumes:
+      - ${SGO_DATA_PG_DIR:-/opt/losandes/shared/postgresql}:/var/lib/postgresql/data
+    secrets:
+      - contrasena_bd
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+    deploy:
+      resources:
+        limits:
+          cpus: "${SGO_DB_CPU_LIMIT:-1.5}"
+          memory: "${SGO_DB_MEM_LIMIT:-1536m}"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  api:
+    image: losandes/gestion-operativa-api:${SGO_IMAGE_TAG:-canvas-v11-hal078.2}
+    restart: unless-stopped
+    init: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    env_file:
+      - ${SGO_ENV_FILE:-/etc/losandes/production.env}
+    environment:
+      NODE_ENV: production
+      PUERTO_API: 4000
+      BD_HOST: base-datos
+      BD_PUERTO: 5432
+      RUTA_ALMACENAMIENTO_LOCAL: /var/lib/losandes/archivos
+      SGO_IA_MASTER_KEY_FILE: /run/secrets/llave_maestra_ia
+      TZ: America/Lima
+    ports:
+      - "127.0.0.1:${SGO_PORT_API:-4000}:4000"
+    networks:
+      - red_interna_bd
+      - red_aplicacion
+    depends_on:
+      base-datos:
+        condition: service_healthy
+    volumes:
+      - ${SGO_DATA_DOCS_DIR:-/opt/losandes/shared/documentos}:/var/lib/losandes/archivos
+    secrets:
+      - llave_maestra_ia
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+    deploy:
+      resources:
+        limits:
+          cpus: "${SGO_API_CPU_LIMIT:-1.5}"
+          memory: "${SGO_API_MEM_LIMIT:-1024m}"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "const http=require('http');const req=http.get('http://127.0.0.1:4000/api/v1/autenticacion/estado-inicial',(res)=>{res.resume();process.exit(res.statusCode>=200&&res.statusCode<400?0:1);});req.on('error',()=>process.exit(1));req.setTimeout(4000,()=>{req.destroy();process.exit(1);});"
+        ]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 25s
+
+  web:
+    image: losandes/gestion-operativa-web:${SGO_IMAGE_TAG:-canvas-v11-hal078.2}
+    restart: unless-stopped
+    init: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    environment:
+      NODE_ENV: production
+      NEXT_TELEMETRY_DISABLED: "1"
+      PORT: "3000"
+      HOSTNAME: 0.0.0.0
+      TZ: America/Lima
+    ports:
+      - "127.0.0.1:${SGO_PORT_WEB:-3000}:3000"
+    networks:
+      - red_aplicacion
+    depends_on:
+      api:
+        condition: service_healthy
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+    deploy:
+      resources:
+        limits:
+          cpus: "${SGO_WEB_CPU_LIMIT:-1.0}"
+          memory: "${SGO_WEB_MEM_LIMIT:-768m}"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "const http=require('http');const req=http.get('http://127.0.0.1:3000/iniciar-sesion',(res)=>{res.resume();process.exit(res.statusCode>=200&&res.statusCode<400?0:1);});req.on('error',()=>process.exit(1));req.setTimeout(4000,()=>{req.destroy();process.exit(1);});"
+        ]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 25s
+
+networks:
+  red_interna_bd:
+    driver: bridge
+    internal: true
+  red_aplicacion:
+    driver: bridge
+
+secrets:
+  contrasena_bd:
+    file: ${SGO_SECRET_DB_FILE:-/etc/losandes/secrets/contrasena-bd.txt}
+  llave_maestra_ia:
+    file: ${SGO_SECRET_IA_FILE:-/etc/losandes/secrets/llave-maestra-ia.txt}

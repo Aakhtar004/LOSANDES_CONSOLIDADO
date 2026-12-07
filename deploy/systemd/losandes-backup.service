@@ -1,0 +1,15 @@
+[Unit]
+Description=Respaldo Automático Diario Los Andes de América (PostgreSQL y Documentos)
+After=docker.service losandes-stack.service
+Wants=losandes-stack.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/losandes
+EnvironmentFile=-/etc/losandes/production.env
+ExecStart=/opt/losandes/scripts/respaldo.sh --destino /var/backups/losandes
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,11 @@
+[Unit]
+Description=Temporizador Diario de Respaldo Los Andes de América (02:30 America/Lima)
+
+[Timer]
+OnCalendar=*-*-* 02:30:00 America/Lima
+Persistent=true
+RandomizedDelaySec=120
+Unit=losandes-backup.service
+
+[Install]
+WantedBy=timers.target

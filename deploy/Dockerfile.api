@@ -1,0 +1,108 @@
+# syntax=docker/dockerfile:1
+# ==============================================================================
+# Dockerfile de Producción — gestion-operativa-api (NestJS 10 + PyMuPDF)
+# Contexto de construcción esperado: ./gestion-operativa-api
+# ==============================================================================
+
+FROM node:22-bookworm-slim AS base
+
+ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0 \
+    PNPM_HOME="/pnpm" \
+    PATH="/pnpm:${PATH}"
+
+RUN corepack enable && corepack prepare pnpm@9.15.9 --activate
+
+WORKDIR /app
+
+# ------------------------------------------------------------------------------
+# Stage builder: compilación TypeScript y módulos nativos
+# ------------------------------------------------------------------------------
+FROM base AS builder
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      python3 \
+      make \
+      g++ \
+      ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY package.json pnpm-lock.yaml ./
+RUN pnpm install --frozen-lockfile
+
+COPY tsconfig.json nest-cli.json ./
+COPY src ./src
+
+RUN pnpm run build \
+    && find dist -type f \( -name '*.map' -o -name '*.d.ts' \) -delete
+
+# ------------------------------------------------------------------------------
+# Stage prod-deps: dependencias únicamente de producción (sin @nestjs/cli, kill-port, etc.)
+# ------------------------------------------------------------------------------
+FROM base AS prod-deps
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      python3 \
+      make \
+      g++ \
+      ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY package.json pnpm-lock.yaml ./
+RUN pnpm install --prod --frozen-lockfile
+
+# ------------------------------------------------------------------------------
+# Stage runner: imagen mínima de ejecución no-root + entorno virtual Python PDF
+# ------------------------------------------------------------------------------
+FROM node:22-bookworm-slim AS runner
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      tini \
+      python3 \
+      python3-venv \
+      libstdc++6 \
+      ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+# Entorno aislado Python para ExtractorPdfDeclaracionService (PyMuPDF + pypdf)
+RUN python3 -m venv /opt/pyvenv \
+    && /opt/pyvenv/bin/pip install --no-cache-dir pymupdf pypdf \
+    && chmod -R a+rX /opt/pyvenv
+
+ENV PATH="/opt/pyvenv/bin:${PATH}"
+
+# Usuario no-root dedicado (uid=10001, gid=10001)
+RUN groupadd -g 10001 sgoapi \
+    && useradd -u 10001 -g sgoapi -m -d /home/sgoapi -s /usr/sbin/nologin sgoapi
+
+# Almacenamiento privado local con las 7 subcarpetas operativas del sistema
+RUN mkdir -p \
+      /app \
+      /var/lib/losandes/archivos/archivo-documental \
+      /var/lib/losandes/archivos/borradores-pdf \
+      /var/lib/losandes/archivos/documentos-deposito \
+      /var/lib/losandes/archivos/comprobantes-financieros \
+      /var/lib/losandes/archivos/evidencias-asistencia \
+      /var/lib/losandes/archivos/evidencias-acceso \
+      /var/lib/losandes/archivos/documentos-aduaneros \
+    && chown -R sgoapi:sgoapi /app /var/lib/losandes \
+    && chmod 0750 /var/lib/losandes /var/lib/losandes/archivos /var/lib/losandes/archivos/*
+
+WORKDIR /app
+
+COPY --from=prod-deps --chown=sgoapi:sgoapi /app/package.json ./package.json
+COPY --from=prod-deps --chown=sgoapi:sgoapi /app/node_modules ./node_modules
+COPY --from=builder --chown=sgoapi:sgoapi /app/dist ./dist
+
+ENV NODE_ENV=production \
+    PUERTO_API=4000 \
+    RUTA_ALMACENAMIENTO_LOCAL=/var/lib/losandes/archivos
+
+USER sgoapi
+
+EXPOSE 4000
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=25s --retries=3 \
+  CMD ["node", "-e", "const http=require('http');const req=http.get('http://127.0.0.1:4000/api/v1/autenticacion/estado-inicial',(res)=>{res.resume();process.exit(res.statusCode>=200&&res.statusCode<400?0:1);});req.on('error',()=>process.exit(1));req.setTimeout(4000,()=>{req.destroy();process.exit(1);});"]
+
+ENTRYPOINT ["/usr/bin/tini", "--"]
+CMD ["node", "dist/main.js"]

@@ -75,3 +75,9 @@ evidencias_playwright_diagnostico_nextjs/
 
 # Evidencias locales de pruebas Playwright V09 HAL-072
 evidencias_playwright_v09/
+
+# Paquetes y artefactos temporales de empaquetado VPS (HAL-082)
+losandes-*-linux-*.tar.gz
+losandes-*.tar.gz.sha256
+build-deploy/
+.deploy-staging/

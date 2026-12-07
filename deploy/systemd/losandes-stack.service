@@ -1,0 +1,19 @@
+[Unit]
+Description=Stack Operativo Los Andes de América (Docker Compose)
+Documentation=https://github.com/Aakhtar004/LOSANDES_CONSOLIDADO
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=/opt/losandes/current
+EnvironmentFile=/etc/losandes/production.env
+ExecStart=/usr/bin/docker compose --project-directory /opt/losandes/current --env-file /etc/losandes/production.env -f /opt/losandes/current/compose.production.yml up -d --remove-orphans
+ExecStop=/usr/bin/docker compose --project-directory /opt/losandes/current --env-file /etc/losandes/production.env -f /opt/losandes/current/compose.production.yml stop
+TimeoutStartSec=180
+TimeoutStopSec=120
+
+[Install]
+WantedBy=multi-user.target

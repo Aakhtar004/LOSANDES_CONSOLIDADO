@@ -1,0 +1,341 @@
+name: Build Production Package (VPS Offline Bundle)
+
+on:
+  workflow_dispatch:
+    inputs:
+      git_ref:
+        description: 'Tag, rama o commit SHA a empaquetar'
+        required: true
+        default: 'canvas-v11-hal078.2'
+        type: string
+      target_arch:
+        description: 'Arquitectura Linux objetivo'
+        required: true
+        default: 'amd64'
+        type: choice
+        options:
+          - amd64
+          - arm64
+      retention_days:
+        description: 'Días de retención del artefacto en GitHub Actions (1 a 90)'
+        required: true
+        default: '14'
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-package:
+    name: Empaquetar Release Linux (${{ inputs.target_arch }})
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout del repositorio (historial completo para resolver tags/refs)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Validar parámetros y extraer código fuente limpio con git archive
+        id: preparar
+        env:
+          INPUT_GIT_REF: ${{ inputs.git_ref }}
+          INPUT_TARGET_ARCH: ${{ inputs.target_arch }}
+          INPUT_RETENTION_DAYS: ${{ inputs.retention_days }}
+        run: |
+          set -Eeuo pipefail
+
+          if [[ ! "${INPUT_TARGET_ARCH}" =~ ^(amd64|arm64)$ ]]; then
+            echo "Arquitectura inválida: ${INPUT_TARGET_ARCH}" >&2
+            exit 1
+          fi
+
+          if [[ ! "${INPUT_RETENTION_DAYS}" =~ ^[0-9]+$ ]] || [[ "${INPUT_RETENTION_DAYS}" -lt 1 || "${INPUT_RETENTION_DAYS}" -gt 90 ]]; then
+            echo "retention_days debe ser un entero entre 1 y 90." >&2
+            exit 1
+          fi
+
+          if ! COMMIT_SHA="$(git rev-parse --verify "${INPUT_GIT_REF}^{commit}" 2>/dev/null)"; then
+            echo "La referencia Git '${INPUT_GIT_REF}' no existe." >&2
+            exit 1
+          fi
+
+          REF_SANITIZADA="$(printf '%s' "${INPUT_GIT_REF}" | tr -c 'A-Za-z0-9._-' '-' | sed 's/-*$//')"
+          STAGING_SRC="${RUNNER_TEMP}/staging-src"
+          SCAN_DIR="${RUNNER_TEMP}/scan-prod"
+          REPORTS_DIR="${RUNNER_TEMP}/security-reports"
+          OUTPUT_DIR="${RUNNER_TEMP}/package-out"
+
+          rm -rf "${STAGING_SRC}" "${SCAN_DIR}" "${REPORTS_DIR}" "${OUTPUT_DIR}"
+          mkdir -p "${STAGING_SRC}" "${SCAN_DIR}" "${REPORTS_DIR}" "${OUTPUT_DIR}"
+
+          git archive --format=tar "${INPUT_GIT_REF}" | tar -xf - -C "${STAGING_SRC}"
+
+          if [[ ! -d "${STAGING_SRC}/gestion-operativa-api" || ! -d "${STAGING_SRC}/gestion-operativa-web" || ! -d "${STAGING_SRC}/Base_Datos_Gestion_Operativa_v06" ]]; then
+            echo "Estructura incompleta en referencia ${INPUT_GIT_REF}." >&2
+            exit 1
+          fi
+
+          # Si la referencia histórica aún no incluía deploy/, tomar deploy/ del workspace actual
+          if [[ -f "${STAGING_SRC}/deploy/Dockerfile.api" ]]; then
+            DEPLOY_SRC="${STAGING_SRC}/deploy"
+          else
+            DEPLOY_SRC="${GITHUB_WORKSPACE}/deploy"
+          fi
+
+          # Preparar vista exacta del código productivo a escanear (excluyendo fixtures Playwright de tests)
+          cp -a "${STAGING_SRC}/gestion-operativa-api" "${SCAN_DIR}/gestion-operativa-api"
+          cp -a "${STAGING_SRC}/gestion-operativa-web" "${SCAN_DIR}/gestion-operativa-web"
+          cp -a "${STAGING_SRC}/Base_Datos_Gestion_Operativa_v06" "${SCAN_DIR}/Base_Datos_Gestion_Operativa_v06"
+          cp -a "${DEPLOY_SRC}" "${SCAN_DIR}/deploy"
+
+          {
+            echo "commit_sha=${COMMIT_SHA}"
+            echo "ref_sanitizada=${REF_SANITIZADA}"
+            echo "staging_src=${STAGING_SRC}"
+            echo "deploy_src=${DEPLOY_SRC}"
+            echo "scan_dir=${SCAN_DIR}"
+            echo "reports_dir=${REPORTS_DIR}"
+            echo "output_dir=${OUTPUT_DIR}"
+            echo "package_name=losandes-${REF_SANITIZADA}-linux-${INPUT_TARGET_ARCH}"
+          } >> "${GITHUB_ENV}"
+
+      - name: Configurar pnpm 9.15.9
+        uses: pnpm/action-setup@v4
+        with:
+          version: '9.15.9'
+
+      - name: Configurar Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Verificar TypeScript y compilación API (gestion-operativa-api)
+        run: |
+          set -Eeuo pipefail
+          cd "${staging_src}/gestion-operativa-api"
+          pnpm install --frozen-lockfile --ignore-workspace
+          ./node_modules/.bin/tsc --noEmit
+          npm run build
+          rm -rf node_modules dist
+
+      - name: Verificar TypeScript y compilación Web (gestion-operativa-web)
+        env:
+          NEXT_PUBLIC_API_URL: '/api/v1'
+          NEXT_TELEMETRY_DISABLED: '1'
+        run: |
+          set -Eeuo pipefail
+          cd "${staging_src}/gestion-operativa-web"
+          pnpm install --frozen-lockfile --ignore-workspace
+          ./node_modules/.bin/tsc --noEmit
+          npm run build
+          rm -rf node_modules .next
+
+      - name: Escanear secretos en código fuente y scripts de despliegue (Trivy)
+        uses: aquasecurity/trivy-action@0.36.0
+        with:
+          scan-type: 'fs'
+          scan-ref: '${{ env.scan_dir }}'
+          scanners: 'secret'
+          severity: 'CRITICAL,HIGH,MEDIUM'
+          exit-code: '1'
+
+      - name: Configurar QEMU para compilación multi-arquitectura
+        uses: docker/setup-qemu-action@v3
+
+      - name: Configurar Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Construir imagen Docker API (linux/${{ inputs.target_arch }})
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ env.staging_src }}/gestion-operativa-api
+          file: ${{ env.deploy_src }}/Dockerfile.api
+          platforms: linux/${{ inputs.target_arch }}
+          load: true
+          tags: losandes/gestion-operativa-api:${{ env.ref_sanitizada }}
+          cache-from: type=gha,scope=api-${{ inputs.target_arch }}
+          cache-to: type=gha,mode=max,scope=api-${{ inputs.target_arch }}
+
+      - name: Construir imagen Docker Web (linux/${{ inputs.target_arch }})
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ env.staging_src }}/gestion-operativa-web
+          file: ${{ env.deploy_src }}/Dockerfile.web
+          platforms: linux/${{ inputs.target_arch }}
+          load: true
+          build-args: |
+            NEXT_PUBLIC_API_URL=/api/v1
+          tags: losandes/gestion-operativa-web:${{ env.ref_sanitizada }}
+          cache-from: type=gha,scope=web-${{ inputs.target_arch }}
+          cache-to: type=gha,mode=max,scope=web-${{ inputs.target_arch }}
+
+      - name: Escanear vulnerabilidades en imagen API (Trivy JSON + tabla)
+        uses: aquasecurity/trivy-action@0.36.0
+        with:
+          scan-type: 'image'
+          image-ref: 'losandes/gestion-operativa-api:${{ env.ref_sanitizada }}'
+          severity: 'CRITICAL,HIGH'
+          format: 'json'
+          output: '${{ env.reports_dir }}/trivy-api-${{ inputs.target_arch }}.json'
+          exit-code: '0'
+
+      - name: Escanear vulnerabilidades en imagen Web (Trivy JSON + tabla)
+        uses: aquasecurity/trivy-action@0.36.0
+        with:
+          scan-type: 'image'
+          image-ref: 'losandes/gestion-operativa-web:${{ env.ref_sanitizada }}'
+          severity: 'CRITICAL,HIGH'
+          format: 'json'
+          output: '${{ env.reports_dir }}/trivy-web-${{ inputs.target_arch }}.json'
+          exit-code: '0'
+
+      - name: Generar SBOM SPDX para imagen API
+        uses: anchore/sbom-action@v0.24.4
+        with:
+          image: 'losandes/gestion-operativa-api:${{ env.ref_sanitizada }}'
+          format: 'spdx-json'
+          output-file: '${{ env.reports_dir }}/sbom-api-${{ inputs.target_arch }}.spdx.json'
+
+      - name: Generar SBOM SPDX para imagen Web
+        uses: anchore/sbom-action@v0.24.4
+        with:
+          image: 'losandes/gestion-operativa-web:${{ env.ref_sanitizada }}'
+          format: 'spdx-json'
+          output-file: '${{ env.reports_dir }}/sbom-web-${{ inputs.target_arch }}.spdx.json'
+
+      - name: Ensamblar paquete offline reproducible (tar.gz + SHA256SUMS + manifest.json)
+        env:
+          INPUT_GIT_REF: ${{ inputs.git_ref }}
+          INPUT_TARGET_ARCH: ${{ inputs.target_arch }}
+        run: |
+          set -Eeuo pipefail
+
+          PKG_ROOT="${RUNNER_TEMP}/pkg-build"
+          PKG_DIR="${PKG_ROOT}/${package_name}"
+          rm -rf "${PKG_ROOT}"
+          mkdir -p \
+            "${PKG_DIR}/images" \
+            "${PKG_DIR}/configuracion/nginx/snippets" \
+            "${PKG_DIR}/configuracion/systemd" \
+            "${PKG_DIR}/migraciones/base-datos/migraciones" \
+            "${PKG_DIR}/migraciones/propuestas_migracion" \
+            "${PKG_DIR}/scripts"
+
+          # Compose y plantilla de entorno
+          cp "${deploy_src}/compose.production.yml" "${PKG_DIR}/compose.production.yml"
+          cp "${deploy_src}/.env.example" "${PKG_DIR}/.env.example"
+
+          # Nginx y systemd
+          cp "${deploy_src}/nginx/losandes.conf" "${PKG_DIR}/configuracion/nginx/losandes.conf"
+          cp "${deploy_src}/nginx/snippets/seguridad-losandes.conf" "${PKG_DIR}/configuracion/nginx/snippets/seguridad-losandes.conf"
+          cp "${deploy_src}/systemd/losandes-stack.service" "${PKG_DIR}/configuracion/systemd/"
+          cp "${deploy_src}/systemd/losandes-backup.service" "${PKG_DIR}/configuracion/systemd/"
+          cp "${deploy_src}/systemd/losandes-backup.timer" "${PKG_DIR}/configuracion/systemd/"
+
+          # Migraciones y utilidades oficiales de BD
+          BD_SRC="${staging_src}/Base_Datos_Gestion_Operativa_v06"
+          cp "${BD_SRC}/base-datos/migraciones/"*.sql "${PKG_DIR}/migraciones/base-datos/migraciones/"
+          cp "${BD_SRC}/manifiesto.json" "${PKG_DIR}/migraciones/"
+          cp "${BD_SRC}/configurar-conexiones.sql" "${PKG_DIR}/migraciones/"
+          cp "${BD_SRC}/aplicar-migraciones.py" "${PKG_DIR}/migraciones/"
+          cp "${BD_SRC}/inicializar-administrador.py" "${PKG_DIR}/migraciones/"
+          cp "${BD_SRC}/requisitos-administracion.txt" "${PKG_DIR}/migraciones/"
+          if [[ -d "${BD_SRC}/propuestas_migracion" ]]; then
+            cp "${BD_SRC}/propuestas_migracion/"*.sql "${PKG_DIR}/migraciones/propuestas_migracion/"
+          fi
+
+          # Scripts Linux operativos
+          for sh in instalar.sh verificar.sh respaldo.sh restaurar.sh actualizar.sh; do
+            cp "${deploy_src}/scripts/${sh}" "${PKG_DIR}/scripts/${sh}"
+            chmod 0750 "${PKG_DIR}/scripts/${sh}"
+          done
+
+          # Exportar imágenes comprimidas
+          API_IMG="losandes/gestion-operativa-api:${ref_sanitizada}"
+          WEB_IMG="losandes/gestion-operativa-web:${ref_sanitizada}"
+          API_TAR_GZ="gestion-operativa-api-${ref_sanitizada}-linux-${INPUT_TARGET_ARCH}.tar.gz"
+          WEB_TAR_GZ="gestion-operativa-web-${ref_sanitizada}-linux-${INPUT_TARGET_ARCH}.tar.gz"
+
+          docker save "${API_IMG}" | gzip -9 > "${PKG_DIR}/images/${API_TAR_GZ}"
+          docker save "${WEB_IMG}" | gzip -9 > "${PKG_DIR}/images/${WEB_TAR_GZ}"
+
+          # Generar manifest.json
+          python3 -c '
+          import json, sys, datetime
+          manifest = {
+            "project": "LOSANDES_CONSOLIDADO",
+            "git_ref": sys.argv[1],
+            "image_tag": sys.argv[2],
+            "commit_sha": sys.argv[3],
+            "target_arch": sys.argv[4],
+            "next_public_api_url": "/api/v1",
+            "skip_docker_build": False,
+            "built_at_utc": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "built_by": "github-actions",
+            "images": [
+              {"name": sys.argv[5], "file": f"images/{sys.argv[6]}"},
+              {"name": sys.argv[7], "file": f"images/{sys.argv[8]}"}
+            ]
+          }
+          with open(sys.argv[9], "w", encoding="utf-8") as f:
+            json.dump(manifest, f, indent=2)
+            f.write("\n")
+          ' "${INPUT_GIT_REF}" "${ref_sanitizada}" "${commit_sha}" "${INPUT_TARGET_ARCH}" \
+            "${API_IMG}" "${API_TAR_GZ}" "${WEB_IMG}" "${WEB_TAR_GZ}" "${PKG_DIR}/manifest.json"
+
+          # Generar SHA256SUMS interno
+          (
+            cd "${PKG_DIR}"
+            find . -type f ! -name 'SHA256SUMS' | sed 's|^\./||' | LC_ALL=C sort | xargs sha256sum > SHA256SUMS
+            sha256sum -c SHA256SUMS >/dev/null
+          )
+
+          # Crear paquete final + SHA256 + copias planas para artefacto
+          TAR_FINAL="${output_dir}/${package_name}.tar.gz"
+          tar -czf "${TAR_FINAL}" -C "${PKG_ROOT}" "${package_name}"
+          (
+            cd "${output_dir}"
+            sha256sum "${package_name}.tar.gz" > "${package_name}.tar.gz.sha256"
+            sha256sum -c "${package_name}.tar.gz.sha256"
+          )
+          cp "${PKG_DIR}/SHA256SUMS" "${output_dir}/SHA256SUMS"
+          cp "${PKG_DIR}/manifest.json" "${output_dir}/manifest.json"
+
+          # Resumen de seguridad en GitHub Step Summary
+          python3 -c '
+          import json, glob, os
+          summary = ["### Resumen de Empaquetado y Seguridad\n"]
+          for path in sorted(glob.glob(os.environ["reports_dir"] + "/trivy-*.json")):
+              data = json.load(open(path, "r", encoding="utf-8"))
+              counts = {"CRITICAL": 0, "HIGH": 0}
+              for res in data.get("Results") or []:
+                  for v in res.get("Vulnerabilities") or []:
+                      sev = v.get("Severity", "")
+                      if sev in counts:
+                          counts[sev] += 1
+              crit = counts["CRITICAL"]
+              high = counts["HIGH"]
+              summary.append(f"- `{os.path.basename(path)}`: CRITICAL={crit}, HIGH={high}")
+          open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8").write("\n".join(summary) + "\n")
+          '
+
+      - name: Subir artefacto de paquete de producción
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.package_name }}
+          path: |
+            ${{ env.output_dir }}/${{ env.package_name }}.tar.gz
+            ${{ env.output_dir }}/${{ env.package_name }}.tar.gz.sha256
+            ${{ env.output_dir }}/SHA256SUMS
+            ${{ env.output_dir }}/manifest.json
+          retention-days: ${{ inputs.retention_days }}
+          if-no-files-found: error
+
+      - name: Subir reportes de seguridad Trivy y SBOM SPDX
+        uses: actions/upload-artifact@v4
+        with:
+          name: security-sbom-${{ env.package_name }}
+          path: ${{ env.reports_dir }}/
+          retention-days: ${{ inputs.retention_days }}
+          if-no-files-found: error
