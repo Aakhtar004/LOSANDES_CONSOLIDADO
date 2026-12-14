@@ -1,30 +1,31 @@
 ﻿<#
 .SYNOPSIS
-    Empaqueta de forma reproducible el despliegue de producción Linux de Los Andes de América.
+    Empaqueta de forma reproducible el paquete fuente de despliegue para VPS Linux (Alternativa B).
 .DESCRIPTION
-    Extrae el código versionado limpio mediante `git archive` (excluyendo .git, secretos,
-    archivos .env, respaldos y evidencias), compila imágenes Docker para linux/amd64 o
-    linux/arm64, exporta imágenes comprimidas .tar.gz, incluye Compose, Nginx, systemd,
-    migraciones y scripts operativos, y genera el paquete final tar.gz + archivo .sha256.
+    Extrae mediante `git archive` únicamente los artefactos necesarios para compilar y operar
+    en el VPS (gestion-operativa-api, gestion-operativa-web, deploy/, migraciones/, Nginx,
+    systemd y scripts operativos normalizados a LF), excluyendo .git, secretos, archivos .env,
+    respaldos, datos de pruebas y evidencias. Genera SHA256SUMS interno, paquete .tar.gz y .sha256.
+    Opcionalmente permite exportar imágenes compiladas con -IncluirImagenesDocker.
 .PARAMETER GitRef
     Tag, rama o SHA de commit a empaquetar (por defecto: canvas-v11-hal078.2).
-.PARAMETER TargetArch
-    Arquitectura Linux objetivo: amd64 o arm64 (por defecto: amd64).
 .PARAMETER OutputDir
     Directorio de salida para el paquete generado (por defecto: .\build-deploy).
+.PARAMETER IncluirImagenesDocker
+    Switch opcional para compilar y exportar imágenes Docker .tar.gz en el paquete.
+.PARAMETER TargetArch
+    Arquitectura objetivo cuando se usa -IncluirImagenesDocker: amd64 o arm64 (por defecto: amd64).
 .PARAMETER NextPublicApiUrl
-    Valor de compilación NEXT_PUBLIC_API_URL para Next.js (por defecto: /api/v1).
-.PARAMETER SkipDockerBuild
-    Omite la compilación/exportación de imágenes Docker (útil para validar estructura).
+    Valor de compilación NEXT_PUBLIC_API_URL si se usa -IncluirImagenesDocker (por defecto: /api/v1).
 #>
 [CmdletBinding()]
 param(
     [string]$GitRef = 'canvas-v11-hal078.2',
+    [string]$OutputDir = '.\build-deploy',
+    [switch]$IncluirImagenesDocker,
     [ValidateSet('amd64', 'arm64')]
     [string]$TargetArch = 'amd64',
-    [string]$OutputDir = '.\build-deploy',
-    [string]$NextPublicApiUrl = '/api/v1',
-    [switch]$SkipDockerBuild
+    [string]$NextPublicApiUrl = '/api/v1'
 )
 
 Set-StrictMode -Version Latest
@@ -83,6 +84,29 @@ function Comprimir-ArchivoGzip {
     }
 }
 
+function Copiar-CarpetaNormalizandoLf {
+    param(
+        [string]$Origen,
+        [string]$Destino,
+        [string[]]$ExcluirNombres = @('node_modules', 'dist', '.next', '.git', 'coverage', 'out')
+    )
+    New-Item -ItemType Directory -Force -Path $Destino | Out-Null
+    $extsTexto = @('.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.json', '.css', '.scss', '.html', '.sql', '.sh', '.py', '.yml', '.yaml', '.md', '.txt')
+    foreach ($item in Get-ChildItem -Path $Origen -Force) {
+        if ($ExcluirNombres -contains $item.Name) { continue }
+        if ($item.Name -like '.env*') { continue }
+        $dstPath = Join-Path $Destino $item.Name
+        if ($item.PSIsContainer) {
+            Copiar-CarpetaNormalizandoLf -Origen $item.FullName -Destino $dstPath -ExcluirNombres $ExcluirNombres
+        } else {
+            Copy-Item -Path $item.FullName -Destination $dstPath -Force
+            if ($extsTexto -contains $item.Extension.ToLowerInvariant()) {
+                Convertir-ArchivoALf $dstPath
+            }
+        }
+    }
+}
+
 function Verificar-Comando {
     param([string]$Nombre)
     if (-not (Get-Command $Nombre -ErrorAction SilentlyContinue)) {
@@ -101,10 +125,9 @@ function Invocar-Externo {
     }
 }
 
-# Verificar prerrequisitos básicos
 Verificar-Comando 'git'
 Verificar-Comando 'tar'
-if (-not $SkipDockerBuild) {
+if ($IncluirImagenesDocker) {
     Verificar-Comando 'docker'
 }
 
@@ -120,8 +143,12 @@ if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($commitSha)) {
 }
 $commitSha = $commitSha.Trim()
 
-$refSanitizada = $GitRef -replace '[^A-Za-z0-9._-]', '-'
-$nombrePaquete = "losandes-$refSanitizada-linux-$TargetArch"
+$refSanitizada = ($GitRef -replace '[^A-Za-z0-9._-]', '-').Trim('-')
+if ($IncluirImagenesDocker) {
+    $nombrePaquete = "losandes-$refSanitizada-linux-$TargetArch"
+} else {
+    $nombrePaquete = "losandes-$refSanitizada-source"
+}
 
 if (-not [System.IO.Path]::IsPathRooted($OutputDir)) {
     $OutputDir = Join-Path (Get-Location).Path $OutputDir
@@ -150,18 +177,18 @@ try {
         throw "La referencia '$GitRef' no contiene la estructura completa (gestion-operativa-api, gestion-operativa-web, Base_Datos_Gestion_Operativa_v06)."
     }
 
-    # Usar deploy/ de la referencia si existe; si es un tag histórico previo, usar deploy/ actual
+    # Usar deploy/ de la referencia si incluye Alternativa B; si no, tomar deploy/ de la rama actual
     $deployInRef = Join-Path $stagingSource 'deploy'
     $deployLocal = Join-Path $repoRoot 'deploy'
-    if (Test-Path (Join-Path $deployInRef 'Dockerfile.api')) {
+    if ((Test-Path (Join-Path $deployInRef 'Dockerfile.api')) -and ((Get-Content (Join-Path $deployInRef 'compose.production.yml') -Raw) -match 'build:')) {
         $deploySource = $deployInRef
-        Escribir-Info "Usando archivos de despliegue versionados dentro de '$GitRef'."
+        Escribir-Info "Usando artefactos de despliegue versionados dentro de '$GitRef'."
     } else {
         $deploySource = $deployLocal
-        Escribir-Aviso "La referencia '$GitRef' es previa a deploy/. Se usará deploy/ de la rama actual sobre el código fuente de '$GitRef'."
+        Escribir-Aviso "La referencia '$GitRef' es previa a Alternativa B; usando deploy/ actual sobre el código fuente de '$GitRef'."
     }
 
-    $dirImages      = Join-Path $pkgDir 'images'
+    $dirDeployDock  = Join-Path $pkgDir 'deploy'
     $dirNginx       = Join-Path $pkgDir 'configuracion\nginx\snippets'
     $dirSystemd     = Join-Path $pkgDir 'configuracion\systemd'
     $dirMigraciones = Join-Path $pkgDir 'migraciones'
@@ -170,15 +197,26 @@ try {
     $dirScripts     = Join-Path $pkgDir 'scripts'
 
     New-Item -ItemType Directory -Force -Path `
-        $dirImages, $dirNginx, $dirSystemd, $dirMigSql, $dirMigProp, $dirScripts | Out-Null
+        $dirDeployDock, $dirNginx, $dirSystemd, $dirMigSql, $dirMigProp, $dirScripts | Out-Null
 
-    # Compose y plantilla .env.example (normalizados a LF sin BOM)
+    # Compose, .env.example y Dockerfiles (LF sin BOM)
     Copy-Item (Join-Path $deploySource 'compose.production.yml') (Join-Path $pkgDir 'compose.production.yml')
     Copy-Item (Join-Path $deploySource '.env.example') (Join-Path $pkgDir '.env.example')
     Convertir-ArchivoALf (Join-Path $pkgDir 'compose.production.yml')
     Convertir-ArchivoALf (Join-Path $pkgDir '.env.example')
 
-    # Configuración Nginx y systemd (normalizados a LF sin BOM)
+    foreach ($df in @('Dockerfile.api', 'Dockerfile.api.dockerignore', 'Dockerfile.web', 'Dockerfile.web.dockerignore')) {
+        $dstDf = Join-Path $dirDeployDock $df
+        Copy-Item (Join-Path $deploySource $df) $dstDf
+        Convertir-ArchivoALf $dstDf
+    }
+
+    # Código fuente limpio para compilación Docker en el propio VPS (Alternativa B)
+    Escribir-Info "Copiando código fuente limpio de gestion-operativa-api y gestion-operativa-web..."
+    Copiar-CarpetaNormalizandoLf -Origen $apiSource -Destino (Join-Path $pkgDir 'gestion-operativa-api')
+    Copiar-CarpetaNormalizandoLf -Origen $webSource -Destino (Join-Path $pkgDir 'gestion-operativa-web')
+
+    # Configuración Nginx y systemd (LF sin BOM)
     Copy-Item (Join-Path $deploySource 'nginx\losandes.conf') (Join-Path $pkgDir 'configuracion\nginx\losandes.conf')
     Copy-Item (Join-Path $deploySource 'nginx\snippets\seguridad-losandes.conf') (Join-Path $dirNginx 'seguridad-losandes.conf')
     Convertir-ArchivoALf (Join-Path $pkgDir 'configuracion\nginx\losandes.conf')
@@ -190,7 +228,7 @@ try {
         Convertir-ArchivoALf $dstUnit
     }
 
-    # Migraciones y herramientas oficiales de Base_Datos_Gestion_Operativa_v06 (sin alterar bytes SQL/SHA-256)
+    # Migraciones y utilidades oficiales de Base_Datos_Gestion_Operativa_v06 (sin datos/ ni secretos/)
     Copy-Item (Join-Path $bdSource 'base-datos\migraciones\*.sql') $dirMigSql
     foreach ($archivoBd in @('manifiesto.json', 'configurar-conexiones.sql', 'aplicar-migraciones.py', 'inicializar-administrador.py', 'requisitos-administracion.txt')) {
         Copy-Item (Join-Path $bdSource $archivoBd) (Join-Path $dirMigraciones $archivoBd)
@@ -206,73 +244,27 @@ try {
         Convertir-ArchivoALf $dstSh
     }
 
-    # Compilación y exportación de imágenes Docker Linux
+    # Imágenes Docker opcionales (solo si se solicita explícitamente -IncluirImagenesDocker)
     $imagenesManifest = @()
-    if ($SkipDockerBuild) {
-        Escribir-Aviso "Se omitió la compilación y exportación de imágenes Docker por -SkipDockerBuild."
-    } else {
+    if ($IncluirImagenesDocker) {
+        $dirImages = Join-Path $pkgDir 'images'
+        New-Item -ItemType Directory -Force -Path $dirImages | Out-Null
+
         $imagenApi = "losandes/gestion-operativa-api:$refSanitizada"
         $imagenWeb = "losandes/gestion-operativa-web:$refSanitizada"
         $tarGzApiName = "gestion-operativa-api-$refSanitizada-linux-$TargetArch.tar.gz"
         $tarGzWebName = "gestion-operativa-web-$refSanitizada-linux-$TargetArch.tar.gz"
 
-        $usaBuildx = $false
-        & docker buildx version *> $null
-        if ($LASTEXITCODE -eq 0) {
-            $usaBuildx = $true
-        }
-
-        Escribir-Info "Compilando imagen Docker API ($imagenApi) para linux/$TargetArch..."
-        if ($usaBuildx) {
-            Invocar-Externo 'docker' @(
-                'buildx', 'build',
-                '--platform', "linux/$TargetArch",
-                '-f', (Join-Path $deploySource 'Dockerfile.api'),
-                '-t', $imagenApi,
-                '--load',
-                $apiSource
-            )
-        } else {
-            Invocar-Externo 'docker' @(
-                'build',
-                '--platform', "linux/$TargetArch",
-                '-f', (Join-Path $deploySource 'Dockerfile.api'),
-                '-t', $imagenApi,
-                $apiSource
-            )
-        }
-
-        Escribir-Info "Compilando imagen Docker Web ($imagenWeb) para linux/$TargetArch (NEXT_PUBLIC_API_URL=$NextPublicApiUrl)..."
-        if ($usaBuildx) {
-            Invocar-Externo 'docker' @(
-                'buildx', 'build',
-                '--platform', "linux/$TargetArch",
-                '-f', (Join-Path $deploySource 'Dockerfile.web'),
-                '--build-arg', "NEXT_PUBLIC_API_URL=$NextPublicApiUrl",
-                '-t', $imagenWeb,
-                '--load',
-                $webSource
-            )
-        } else {
-            Invocar-Externo 'docker' @(
-                'build',
-                '--platform', "linux/$TargetArch",
-                '-f', (Join-Path $deploySource 'Dockerfile.web'),
-                '--build-arg', "NEXT_PUBLIC_API_URL=$NextPublicApiUrl",
-                '-t', $imagenWeb,
-                $webSource
-            )
-        }
+        Escribir-Info "Compilando imágenes opcionales ($TargetArch)..."
+        Invocar-Externo 'docker' @('buildx', 'build', '--platform', "linux/$TargetArch", '-f', (Join-Path $deploySource 'Dockerfile.api'), '-t', $imagenApi, '--load', $apiSource)
+        Invocar-Externo 'docker' @('buildx', 'build', '--platform', "linux/$TargetArch", '-f', (Join-Path $deploySource 'Dockerfile.web'), '--build-arg', "NEXT_PUBLIC_API_URL=$NextPublicApiUrl", '-t', $imagenWeb, '--load', $webSource)
 
         $tmpTarApi = Join-Path $stagingRoot 'api-image.tar'
         $tmpTarWeb = Join-Path $stagingRoot 'web-image.tar'
-
-        Escribir-Info "Exportando y comprimiendo imagen API hacia images/$tarGzApiName..."
         Invocar-Externo 'docker' @('save', '-o', $tmpTarApi, $imagenApi)
         Comprimir-ArchivoGzip -OrigenTar $tmpTarApi -DestinoTarGz (Join-Path $dirImages $tarGzApiName)
         Remove-Item -Force $tmpTarApi
 
-        Escribir-Info "Exportando y comprimiendo imagen Web hacia images/$tarGzWebName..."
         Invocar-Externo 'docker' @('save', '-o', $tmpTarWeb, $imagenWeb)
         Comprimir-ArchivoGzip -OrigenTar $tmpTarWeb -DestinoTarGz (Join-Path $dirImages $tarGzWebName)
         Remove-Item -Force $tmpTarWeb
@@ -283,15 +275,15 @@ try {
         )
     }
 
-    # Generar manifest.json
     $manifestObj = [ordered]@{
         project             = 'LOSANDES_CONSOLIDADO'
+        build_mode          = if ($IncluirImagenesDocker) { 'precompiled-bundle' } else { 'vps-source-build' }
+        source_included     = $true
         git_ref             = $GitRef
         image_tag           = $refSanitizada
         commit_sha          = $commitSha
-        target_arch         = $TargetArch
+        target_arch         = if ($IncluirImagenesDocker) { $TargetArch } else { 'any' }
         next_public_api_url = $NextPublicApiUrl
-        skip_docker_build   = [bool]$SkipDockerBuild
         built_at_utc        = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
         built_by            = 'empaquetar.ps1'
         images              = $imagenesManifest
@@ -299,7 +291,6 @@ try {
     $manifestJson = ($manifestObj | ConvertTo-Json -Depth 5) + "`n"
     Escribir-TextoSinBomLf -Ruta (Join-Path $pkgDir 'manifest.json') -Contenido $manifestJson
 
-    # Generar SHA256SUMS con rutas POSIX relativas para verificación directa con `sha256sum -c` en Linux
     Escribir-Info "Generando SHA256SUMS interno del paquete..."
     $archivosParaHash = Get-ChildItem -Path $pkgDir -Recurse -File |
         Where-Object { $_.Name -ne 'SHA256SUMS' } |
@@ -314,7 +305,6 @@ try {
     $contenidoSha = ($lineasHash -join "`n") + "`n"
     Escribir-TextoSinBomLf -Ruta (Join-Path $pkgDir 'SHA256SUMS') -Contenido $contenidoSha
 
-    # Empaquetar tar.gz final y generar archivo .sha256 externo
     $archivoFinalNombre = "$nombrePaquete.tar.gz"
     $archivoFinalRuta = Join-Path $OutputDir $archivoFinalNombre
     $archivoFinalShaRuta = "$archivoFinalRuta.sha256"
@@ -328,9 +318,9 @@ try {
     $hashFinal = (Get-FileHash -Path $archivoFinalRuta -Algorithm SHA256).Hash.ToLowerInvariant()
     Escribir-TextoSinBomLf -Ruta $archivoFinalShaRuta -Contenido "$hashFinal  $archivoFinalNombre`n"
 
-    Escribir-Info "Empaquetado finalizado correctamente:"
-    Escribir-Info "  Paquete: $archivoFinalRuta"
-    Escribir-Info "  SHA-256: $archivoFinalShaRuta"
+    Escribir-Info "Empaquetado Alternativa B finalizado correctamente:"
+    Escribir-Info "  Paquete fuente: $archivoFinalRuta"
+    Escribir-Info "  SHA-256:        $archivoFinalShaRuta"
 } finally {
     if (Test-Path $stagingRoot) {
         Remove-Item -Recurse -Force $stagingRoot -ErrorAction SilentlyContinue

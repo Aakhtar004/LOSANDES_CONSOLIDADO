@@ -2,7 +2,7 @@
 
 **Proyecto:** Sistema de Gestión Operativa — Los Andes de América (`LOSANDES_CONSOLIDADO`)  
 **Versión de referencia:** Tag `canvas-v11-hal078.2` (commit `6dfe823`)  
-**Propósito:** Proveer una guía operativa práctica para el mantenimiento preventivo del VPS, el diagnóstico cotidiano con comandos reales y la resolución paso a paso de `21` incidencias reales específicas de esta arquitectura.
+**Propósito:** Proveer una guía operativa práctica para el mantenimiento preventivo del VPS, el diagnóstico cotidiano con comandos reales y la resolución paso a paso de `22` incidencias reales específicas de esta arquitectura.
 
 ---
 
@@ -117,7 +117,7 @@ SELECT estado, COUNT(*) FROM operacion.eventos_pendientes_notificacion GROUP BY 
 
 ---
 
-## 4. Matriz Detallada de 21 Incidencias Reales del Proyecto
+## 4. Matriz Detallada de 22 Incidencias Reales del Proyecto
 
 ### INC-01 — Nginx devuelve `502 Bad Gateway` en `/` o `/api/v1/`
 - **Síntoma:** El navegador recibe `502 Bad Gateway` desde Nginx.
@@ -296,3 +296,22 @@ SELECT estado, COUNT(*) FROM operacion.eventos_pendientes_notificacion GROUP BY 
 - **Diagnóstico:** Calcular `sha256sum Base_Datos_Gestion_Operativa_v06/base-datos/migraciones/20261109020000_15_documentos_salida_y_estados_logisticos.sql` y consultar `pg_roles` / `pg_policies`.
 - **Solución:** **En Escenario B (recomendado: `pg_restore` de `gestion_operativa`)** exportar roles globales (`pg_dumpall --roles-only`) y restaurar el respaldo completo (que ya contiene `01`–`15`, permisos y políticas RLS) sin reejecutar `aplicar-migraciones.py`. **En Escenario A (BD nueva)** aplicar Etapa `01` (`--hasta 1`), crear roles (`configurar-conexiones.sql`), habilitar herencia PG 17 (`ALTER ROLE ... INHERIT` + `GRANT ... WITH INHERIT TRUE`), aplicar `02`–`14` (`--hasta 14`), verificar huella `e79de57e...` y aplicar Etapa `15` vía `psql` en transacción única, y conceder `SELECT` + políticas RLS de lectura para `ejecucion_autenticacion` sobre `membresias`, `roles`, `roles_membresias`, `permisos_roles` y `operacion.organizaciones` (sin modificar `manifiesto.json`).
 - **Prevención:** Utilizar respaldo verificado de `gestion_operativa` + `pg_dumpall --roles-only` (Escenario B) para el despliegue inicial de producción.
+
+### INC-22 — Error OOM (`Killed` / `JavaScript heap out of memory`) o saturación de caché BuildKit durante `docker compose build` en el VPS
+- **Síntoma:** Al ejecutar `instalar.sh` o `actualizar.sh` (Alternativa B), la compilación de `gestion-operativa-web` (`next build`) o `gestion-operativa-api` se aborta repentinamente con `Killed`, `exit code 137` o `FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory`, o `df -h` muestra consumo creciente en `/var/lib/docker`.
+- **Causa raíz:** VPS con `<= 4 GB` de RAM sin archivo Swap de respaldo suficiente (`>= 4 GB`), tope `SGO_BUILD_MAX_OLD_SPACE_MB` superior a la memoria física disponible o ejecución simultánea de `docker compose build` paralelo sobre `api` y `web`, más acumulación histórica de capas intermedias en Docker BuildKit.
+- **Diagnóstico:**
+  ```bash
+  free -h
+  sudo dmesg -T | grep -i -E 'oom|killed process' | tail -n 15
+  sudo docker system df
+  ```
+- **Solución:**
+  1. Verificar o habilitar Swap de `4 GB` (`/swapfile`, `chmod 600`) según Fase E.
+  2. Reducir temporalmente `SGO_BUILD_MAX_OLD_SPACE_MB=1536` en `/etc/losandes/production.env`.
+  3. Compilar estrictamente de forma secuencial (`instalar.sh` y `actualizar.sh` ya ejecutan `build api` y luego `build web` con `DOCKER_BUILDKIT=1`).
+  4. Limpiar **exclusivamente** caché huérfana de BuildKit manteniendo intactos volúmenes y BD:
+     ```bash
+     sudo docker builder prune -f --keep-storage=2GB
+     ```
+- **Prevención:** Exigir `CHK-010` (Swap `>= 4 GB` verificada) antes de desplegar y conservar la limpieza segura de BuildKit integrada al final de `actualizar.sh`.

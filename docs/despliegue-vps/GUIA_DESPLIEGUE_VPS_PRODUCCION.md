@@ -7,11 +7,11 @@
 | **Sistema** | Sistema de Gestión Operativa — **Los Andes de América** |
 | **Código de Repositorio** | `LOSANDES_CONSOLIDADO` (`https://github.com/Aakhtar004/LOSANDES_CONSOLIDADO`) |
 | **Documento** | Guía Maestra Autosuficiente de Empaquetado, Despliegue, Hardening y Operación en VPS Linux |
-| **Identificador de Trazabilidad** | `HAL-082` |
+| **Identificador de Trazabilidad** | `HAL-083` *(sobre línea base `HAL-082`)* |
 | **Rama de Documentación e Infraestructura** | `feature/despliegue-vps-empaquetado-seguridad-hal082` |
 | **Versión Estable de Aplicación Base** | Tag anotado `canvas-v11-hal078.2` (commit `6dfe8232b55e7fc39a5dd6225abea50442f9099b`) |
-| **Plataforma Objetivo de Producción** | VPS Linux `x86_64` (`amd64`) — Debian 12 (*Bookworm*) o Ubuntu 24.04 LTS (*Noble*) |
-| **Fecha de Vigencia** | `2026-12-02` |
+| **Plataforma Objetivo de Producción** | VPS Linux `x86_64` (`amd64`) o `arm64` — Debian 12 (*Bookworm*) o Ubuntu 24.04 LTS (*Noble*) — Compilación directa en VPS (`Alternativa B`) |
+| **Fecha de Vigencia** | `2026-12-14` |
 | **Clasificación Operativa** | Documento Técnico Oficial de Ingeniería e Infraestructura (Sin secretos embebidos) |
 
 > [!IMPORTANT]
@@ -29,7 +29,7 @@
 | **Módulos Funcionales Cubiertos** | `M00` Finanzas, `M01` Gastos, `M02` Asistencia, `M03` Inventario/Depósito CAD V11 (`MotorCapasV11`), `M04` Acceso, `M05` Expedientes SUNAT (control interno), `M06` Archivo Documental (sin KPIs) + `VisorPdfModal` + Extractor PDF, `M07` Clave SOL y `M08` Simplificadas (pantallas informativas), Centro Multi-IA (`AES-256-GCM`) y Asistente Logístico (solo lectura) |
 | **Rama Activa de Trabajo** | `feature/despliegue-vps-empaquetado-seguridad-hal082` |
 | **Tag Estable de Código Fuente Empaquetado** | `canvas-v11-hal078.2` (`6dfe8232b55e7fc39a5dd6225abea50442f9099b`) |
-| **Identificador de Trazabilidad** | `HAL-082` |
+| **Identificador de Trazabilidad** | `HAL-083` *(continuidad `HAL-082`)* |
 | **Documentos Modulares Complementarios** | [ARQUITECTURA_PRODUCCION.md](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/despliegue-vps/ARQUITECTURA_PRODUCCION.md), [CHECKLIST_PRE_DESPLIEGUE.md](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/despliegue-vps/CHECKLIST_PRE_DESPLIEGUE.md), [SEGURIDAD_Y_HARDENING.md](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/despliegue-vps/SEGURIDAD_Y_HARDENING.md), [GUIA_RESPALDO_RESTAURACION.md](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/despliegue-vps/GUIA_RESPALDO_RESTAURACION.md), [GUIA_ACTUALIZACION_VERSIONES.md](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/despliegue-vps/GUIA_ACTUALIZACION_VERSIONES.md), [DIAGNOSTICO_INCIDENCIAS.md](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/despliegue-vps/DIAGNOSTICO_INCIDENCIAS.md) |
 
 ---
@@ -38,7 +38,8 @@
 
 | Versión | Fecha | Identificador | Autoría / Rol | Resumen de Cambios |
 |---|---|---|---|---|
-| `1.0.0` | `2026-12-02` | `HAL-082` | Ingeniería de Infraestructura y DevSecOps (`LOSANDES_CONSOLIDADO`) | Emisión inicial de la guía integral de despliegue en VPS Linux: empaquetado local Windows y GitHub Actions, hardening SO/SSH/Fail2ban/UFW/`DOCKER-USER`, PostgreSQL 17 (Escenarios A/B y Migración 18 opcional), Nginx + Certbot HTTP-01 en 2 pasos, verificación, respaldo 3-2-1, actualización/rollback, incidencias (`INC-01`–`INC-21`), matriz `P01`–`P24` y anexos completos verificados. |
+| `1.0.0` | `2026-12-02` | `HAL-082` | Ingeniería de Infraestructura y DevSecOps (`LOSANDES_CONSOLIDADO`) | Emisión inicial de la guía integral de despliegue en VPS Linux bajo `Alternativa C` (paquete offline precompilado): empaquetado local Windows y GitHub Actions, hardening SO/SSH/Fail2ban/UFW/`DOCKER-USER`, PostgreSQL 17 (Escenarios A/B y Migración 18 opcional), Nginx + Certbot HTTP-01 en 2 pasos, verificación, respaldo 3-2-1, actualización/rollback, incidencias (`INC-01`–`INC-21`), matriz `P01`–`P24` y anexos completos verificados. |
+| `2.0.0` | `2026-12-14` | `HAL-083` | Ingeniería de Infraestructura y DevSecOps (`LOSANDES_CONSOLIDADO`) | Migración arquitectónica completa a **Alternativa B (`Docker Compose` compilando secuencialmente en el propio VPS)**: bloques `build:` con `SGO_SRC_ROOT` y `SGO_BUILD_MAX_OLD_SPACE_MB=2048` en `compose.production.yml` y `Dockerfile.{api,web}`; provisión directa `--git-repo`/`--ref` vía `git archive` (`/opt/losandes/repo`) o paquete fuente ligero `-source.tar.gz` (`0.65 MB`); actualización de `empaquetar.ps1`, `instalar.sh`, `actualizar.sh` y workflow CI/CD; Swap `4 GB`; incidencia `INC-22` y anexos `A`/`B`/`I`/`J` actualizados. |
 
 ---
 
@@ -56,12 +57,12 @@
 - [10. Requisitos Previos (Windows, GitHub, No-IP y VPS)](#10-requisitos-previos-windows-github-no-ip-y-vps)
 - [11. Procedimientos Numerados Cronológicos (Fases B a T)](#11-procedimientos-numerados-cronológicos-fases-b-a-t)
   - [Fase B — Inspección Inicial del VPS e Interfaz WAN Real](#fase-b--inspección-inicial-del-vps-e-interfaz-wan-real)
-  - [Fase C — Empaquetado Local Reproducible desde Windows (`empaquetar.ps1`)](#fase-c--empaquetado-local-reproducible-desde-windows-empaquetarps1)
-  - [Fase D — Empaquetado Automatizado en GitHub Actions (`build-production-package.yml`, 11 Pasos)](#fase-d--empaquetado-automatizado-en-github-actions-build-production-packageyml-11-pasos)
+  - [Fase C — Empaquetado Fuente Opcional desde Windows (`empaquetar.ps1`)](#fase-c--empaquetado-fuente-opcional-desde-windows-empaquetarps1)
+  - [Fase D — Validación y Empaquetado Fuente en GitHub Actions (`build-production-package.yml`, 10 Pasos)](#fase-d--validación-y-empaquetado-fuente-en-github-actions-build-production-packageyml-10-pasos)
   - [Fase E — Hardening del Sistema Operativo, Usuarios, SSH, Fail2ban, UFW y `DOCKER-USER`](#fase-e--hardening-del-sistema-operativo-usuarios-ssh-fail2ban-ufw-y-docker-user)
   - [Fase F — Estructura Oficial de Directorios (`/opt/losandes`, `/etc/losandes`, `/var/backups/losandes`)](#fase-f--estructura-oficial-de-directorios-optlosandes-etclosandes-varbackupslosandes)
   - [Fase G — Instalación de Docker Engine, Compose v2, Nginx, Certbot y Utilidades](#fase-g--instalación-de-docker-engine-compose-v2-nginx-certbot-y-utilidades)
-  - [Fase H — Transferencia Segura al VPS (`WinSCP` y `scp`), Validación `SHA-256` e `instalar.sh`](#fase-h--transferencia-segura-al-vps-winscp-y-scp-validación-sha-256-e-instalarsh)
+  - [Fase H — Provisionamiento Limpio de Código, Transferencia Opcional y Compilación en VPS (`instalar.sh`)](#fase-h--provisionamiento-limpio-de-código-transferencia-opcional-y-compilación-en-vps-instalarsh)
   - [Fase I — Base de Datos PostgreSQL 17 (Escenario B en 16 Pasos, Escenario A, Migración 18 y Documentos)](#fase-i--base-de-datos-postgresql-17-escenario-b-en-16-pasos-escenario-a-migración-18-y-documentos)
   - [Fase J — Configuración de `/etc/losandes/production.env` y Secretos `/etc/losandes/secrets/*`](#fase-j--configuración-de-etclosandesproductionenv-y-secretos-etclosandessecrets)
   - [Fase K — Configuración DNS con No-IP (o Dominio Propio) y Consideraciones ACME](#fase-k--configuración-dns-con-no-ip-o-dominio-propio-y-consideraciones-acme)
@@ -96,11 +97,11 @@ Esta guía explica cada paso desde cero, suponiendo que el lector puede estar ad
 Establecer un procedimiento técnico determinístico, seguro, auditable y repetible para empaquetar, transferir, desplegar, asegurar, respaldar y actualizar **LOSANDES_CONSOLIDADO** (`canvas-v11-hal078.2`) sobre un VPS Linux (`Debian 12` o `Ubuntu 24.04 LTS`), garantizando la integridad de la base de datos empresarial `gestion_operativa` y de los documentos privados existentes.
 
 ### 6.2 Objetivos Específicos
-1. **Separar la construcción del entorno productivo:** Generar paquetes offline verificables con suma `SHA-256` desde Windows o GitHub Actions, evitando compiladores y código fuente en el VPS.
+1. **Compilar imágenes Linux directamente en el VPS con aislamiento de fuente limpio (Alternativa B):** Desplegar mediante `git archive` desde `/opt/losandes/repo` (o desde un paquete fuente verificado `-source.tar.gz` sin `node_modules` ni binarios pesados generado por `empaquetar.ps1` o GitHub Actions), ejecutando `docker compose build` de manera secuencial (`api` y luego `web`) con tope de heap `NODE_MAX_OLD_SPACE_SIZE=2048` y respaldo de `4 GB` Swap.
 2. **Garantizar coherencia de compilación y tiempo de ejecución Linux:** Asegurar `NEXT_PUBLIC_API_URL=/api/v1` en tiempo de compilación Next.js, entorno `/opt/pyvenv` (`pymupdf` + `pypdf`) para `sgoapi` (`uid=10001`), arranque directo con `/usr/bin/tini` sin `kill-port`, y lectura segura de `/run/secrets/llave_maestra_ia`.
 3. **Endurecer el servidor y sus fronteras de red:** Implementar llaves SSH `Ed25519`, `Fail2ban`, `UFW` y la cadena `DOCKER-USER` para impedir exposición accidental de los puertos internos `3000`, `4000`, `5432` y `5433`.
 4. **Trasladar o inicializar PostgreSQL 17 sin pérdida de integridad:** Documentar paso a paso tanto el traslado recomendado de la base empresarial existente (`Escenario B`) como la inicialización desde cero (`Escenario A`, incluyendo el orden real de `configurar-conexiones.sql`, herencia PG 17 y la verificación de huella `SHA-256` de la Etapa `15` según `INC-21`).
-5. **Estandarizar la operación continua:** Proveer verificaciones post-despliegue, respaldos 3-2-1 automatizados con ensayo de restauración, respuesta ante `21` incidencias reales y protocolo de actualización con rollback controlado.
+5. **Estandarizar la operación continua:** Proveer verificaciones post-despliegue, respaldos 3-2-1 automatizados con ensayo de restauración, respuesta ante `22` incidencias reales y protocolo de actualización con rollback controlado.
 
 ---
 
@@ -136,22 +137,22 @@ Para decidir cómo desplegar `LOSANDES_CONSOLIDADO` en el VPS, se evaluaron cuat
 | Alternativa | Descripción | Ventajas Principales | Desventajas / Riesgos en Producción | Veredicto |
 |---|---|---|---|---|
 | **Alternativa A — Nativa con `systemd` sin contenedores** | Instalar PostgreSQL 17, Node.js 22, Python 3, `pymupdf` y Nginx directamente en el SO del VPS y ejecutar API/Web con `systemd`. | Sin capa Docker; acceso directo a procesos del host. | Alto acoplamiento al SO anfitrión; riesgo de rotura de módulos nativos (`argon2`, `pymupdf`) al actualizar paquetes APT; aislamiento débil de capacidades (`cap_drop`, red privada BD); rollbacks lentos. | **Descartada** |
-| **Alternativa B — Docker Compose compilando en el propio VPS** | Clonar el repositorio Git en el VPS y ejecutar `docker compose build` en el servidor productivo. | Entorno contenedorizado reproducible. | `next build` y la compilación de `argon2`/dependencias nativas provocan picos altos de RAM/CPU capaces de disparar el *OOM Killer* en un VPS de `4 GB`, afectando a PostgreSQL y usuarios activos; exige guardar código fuente y toolchains en producción. | **Descartada** |
-| **Alternativa C — Precompilado fuera del VPS + Docker Compose + Nginx/Certbot en Host** | Compilar y empaquetar las imágenes Linux (`amd64`/`arm64`) en PC Windows (`empaquetar.ps1`) o GitHub Actions (`build-production-package.yml`), transferir un `.tar.gz` firmado con `SHA-256`, ejecutar contenedores ligeros en Docker Compose (`systemd`) y mantener Nginx, Certbot y UFW en el host. | **Cero carga de compilación en el VPS**; aislamiento estricto (`red_interna_bd`, `cap_drop: ALL`, `uid=10001/10002`, puertos en `127.0.0.1`); Nginx/Certbot en host estables para Let's Encrypt; rollbacks en segundos vía symlink `/opt/losandes/current`. | Requiere construir el paquete fuera del VPS antes de transferir. | **ELEGIDA (Oficial)** |
+| **Alternativa B — Docker Compose compilando en el propio VPS** | Provisionar código limpio en `/opt/losandes/releases/<version>` (vía `git archive` desde `/opt/losandes/repo` o paquete `-source.tar.gz` sin `node_modules`) y ejecutar `DOCKER_BUILDKIT=1 docker compose build` secuencialmente (`api` -> `web`) dentro del VPS detrás de Nginx/Certbot en host. | **Cero dependencia de Docker Desktop en Windows**; actualizaciones rápidas en un solo comando (`actualizar.sh --ref <tag>`); paquetes ligeros (`~0.65 MB`); aislamiento idéntico en tiempo de ejecución (`red_interna_bd`, `cap_drop: ALL`, `uid=10001/10002`, loopback `127.0.0.1`); caché de capas BuildKit nativa en Linux (`amd64`/`arm64`). | Exige `>= 4 GB` RAM + `>= 4 GB` Swap (o `8 GB` RAM) y compilación secuencial con `NODE_MAX_OLD_SPACE_SIZE=2048` para evitar picos OOM en `next build` (`INC-22`), además de limpieza periódica `docker builder prune`. | **ELEGIDA (Oficial `HAL-083`)** |
+| **Alternativa C — Precompilado fuera del VPS + Docker Compose + Nginx/Certbot en Host** | Compilar y empaquetar las imágenes Linux (`amd64`/`arm64`) en PC Windows (`empaquetar.ps1 -IncluirImagenesDocker`) o un host externo, transferir archivos pesados (`.tar.gz` > `250 MB`) y ejecutar `docker load`. | Cero carga de CPU/RAM de compilación dentro del VPS. | Mayor tiempo de transferencia SFTP de imágenes pesadas; dependencia de Docker Desktop / emulación QEMU en Windows para arquitectura Linux destino. | **Respaldo Opcional (`-IncluirImagenesDocker`)** |
 | **Alternativa D — Stack 100 % en Contenedores (incluyendo Nginx/Certbot) o Kubernetes/PaaS** | Contenedorizar también Nginx/Certbot o introducir un orquestador complejo (`k3s`/Kubernetes) o PaaS gestionado externo. | Infraestructura declarativa homogénea si se opera un clúster multi-nodo. | Complejidad innecesaria para un solo VPS operativo; mayor sobrecarga de RAM (control plane Kubernetes); gestión de sockets Certbot/ACME y logs host más engorrosa sin aportar beneficios reales frente a `compose.production.yml` + Nginx nativo; mayor costo mensual en PaaS para volúmenes persistentes privados y PostgreSQL 17 con extensiones `btree_gist`/`intarray`. | **Descartada** |
 
 > [!NOTE]
-> Además de elegir la **Alternativa C**, el archivo [next.config.mjs](file:///d:/PY_LOSANDES_CONSOLIDADO/gestion-operativa-web/next.config.mjs) de `canvas-v11-hal078.2` **no** tiene activado `output: 'standalone'`. Para preservar intacto el tag certificado sin modificar código fuente ni requerir recertificación Playwright, `deploy/Dockerfile.web` utiliza una **imagen Node 22 limpia multietapa** (solo `prod-deps` + `.next` compilado con `NEXT_PUBLIC_API_URL=/api/v1`, sin `devDependencies` ni `kill-port`), arrancando mediante `/usr/bin/tini` y `node node_modules/next/dist/bin/next start -p 3000 -H 0.0.0.0`.
+> Además de elegir la **Alternativa B**, el archivo [next.config.mjs](file:///d:/PY_LOSANDES_CONSOLIDADO/gestion-operativa-web/next.config.mjs) de `canvas-v11-hal078.2` **no** tiene activado `output: 'standalone'`. Para preservar intacto el tag certificado sin modificar código fuente ni requerir recertificación Playwright, `deploy/Dockerfile.web` utiliza una **imagen Node 22 limpia multietapa** compilada directamente en el VPS (`prod-deps` + `.next` con `NEXT_PUBLIC_API_URL=/api/v1` y `NODE_MAX_OLD_SPACE_SIZE=2048`, sin `devDependencies` ni `kill-port`), arrancando mediante `/usr/bin/tini` y `node node_modules/next/dist/bin/next start -p 3000 -H 0.0.0.0`.
 
-### 8.2 Diagrama de Arquitectura Completa (Build, Transferencia y Producción)
+### 8.2 Diagrama de Arquitectura Completa (Fuente Limpio, Build en VPS y Producción)
 
 ```mermaid
 flowchart TB
-    subgraph DEV["Entorno de Construccion y Empaquetado (Fuera del VPS)"]
-        PC["PC Windows\n(deploy/scripts/empaquetar.ps1)"]
+    subgraph DEV["Origen Verificado del Código y Empaquetado Fuente Opcional"]
+        PC["PC Windows\n(Git + WinSCP / scp +\nOpcional empaquetar.ps1 -source)"]
         GH["GitHub\n(LOSANDES_CONSOLIDADO\nTag canvas-v11-hal078.2)"]
-        GHA["GitHub Actions\n(build-production-package.yml\nTrivy + SBOM + Docker Buildx)"]
-        PKG["Paquete Offline .tar.gz\n(Imagenes + Compose + Scripts + SHA-256)"]
+        GHA["GitHub Actions\n(build-production-package.yml\ntsc + build + Trivy + SBOM -> -source.tar.gz)"]
+        PKG["Código Fuente Limpio\n(git archive o -source.tar.gz ~0.65 MB\nsin .git, sin .env, sin secretos)"]
     end
 
     subgraph EXT["Internet y Servicios Externos"]
@@ -161,7 +162,8 @@ flowchart TB
         IA["Proveedores IA Externos\n(HTTPS Saliente Anti-SSRF)"]
     end
 
-    subgraph VPS["VPS Linux Produccion (Debian 12 / Ubuntu 24.04 + UFW + DOCKER-USER)"]
+    subgraph VPS["VPS Linux Produccion (Debian 12 / Ubuntu 24.04 + UFW + DOCKER-USER + Swap >= 4 GB)"]
+        REPO["/opt/losandes/repo + releases/\ninstalar.sh / actualizar.sh\nDocker BuildKit Secuencial (api -> web)"]
         SYS["systemd Host\n(losandes-stack.service,\nlosandes-backup.timer)"]
         NGX["Nginx + Certbot (Host)\n0.0.0.0:80 -> 301 HTTPS :443\nCabeceras OWASP + 55m"]
 
@@ -184,9 +186,11 @@ flowchart TB
 
     PC -->|"git push tag"| GH
     GH -->|"workflow_dispatch"| GHA
-    GHA -->|"Genera artefacto"| PKG
-    PC -->|"Empaquetado local"| PKG
-    PKG -->|"WinSCP / scp"| VPS
+    GH -->|"git fetch / archive (--ref)"| PKG
+    GHA -->|"Artefacto -source.tar.gz"| PKG
+    PC -->|"Opcional -source.tar.gz (WinSCP/scp)"| PKG
+    PKG -->|"instalar.sh / actualizar.sh"| REPO
+    REPO -->|"Construye imagenes locales y rota current"| NET_APP
 
     USR <-->|"Consulta DNS"| NOIP
     USR <-->|"HTTPS :443"| NGX
@@ -284,7 +288,8 @@ Las siguientes pruebas **no han sido ejecutadas todavía** porque dependen del s
 | Ruta en el VPS | Propietario y Permisos | Propósito Exacto |
 |---|---|---|
 | `/opt/losandes` | `root:root` (`0755`) | Raíz de la aplicación y despliegues versionados |
-| `/opt/losandes/releases/<version>` | `root:root` (`0755`) | Directorio inmutable de cada versión desempaquetada (`compose.production.yml`, `manifest.json`, `SHA256SUMS`, `migraciones/`, `configuracion/`, `scripts/`) |
+| `/opt/losandes/repo` | `root:root` (`0750`) | Clon Git limpio del repositorio empleado por `instalar.sh` / `actualizar.sh` para exportar releases vía `git archive --ref` |
+| `/opt/losandes/releases/<version>` | `root:root` (`0755`) | Directorio inmutable de cada release compilado en el VPS (`compose.production.yml`, `deploy/Dockerfile.*`, `gestion-operativa-api/`, `gestion-operativa-web/`, `manifest.json`, `SHA256SUMS`, `migraciones/`, `configuracion/`, `scripts/`) |
 | `/opt/losandes/current` | Enlace simbólico | Apunta al release activo en `/opt/losandes/releases/<version>` |
 | `/opt/losandes/shared/postgresql` | `0700` cuando vacío; propiedad del UID interno de `postgres:17-bookworm` | Persistencia del clúster PostgreSQL 17 (`gestion_operativa`) |
 | `/opt/losandes/shared/documentos` | `10001:10001` (`0750` dirs, `0640` archivos) | Raíz de almacenamiento privado montada en `/var/lib/losandes/archivos` dentro de `api` (`7` subcarpetas: `archivo-documental`, `borradores-pdf`, `documentos-deposito`, `comprobantes-financieros`, `evidencias-asistencia`, `evidencias-acceso`, `documentos-aduaneros`) |
@@ -320,7 +325,7 @@ Antes de iniciar la **Fase B**, confirme los requisitos siguientes (marcados tam
 ### 10.1 En el Equipo Windows del Responsable
 - Windows 10/11 actualizado con **PowerShell 5.1 o PowerShell 7+**.
 - **Git for Windows** instalado y repositorio clonado en `d:\PY_LOSANDES_CONSOLIDADO` con acceso al tag anotado `canvas-v11-hal078.2`.
-- **Docker Desktop** con backend **WSL 2** activo y soporte de `docker buildx` (solo si se elige empaquetado local en **Fase C**; opcional si se empaqueta por **GitHub Actions** en **Fase D**).
+- *(No requerido para Alternativa B estándar)* **Docker Desktop**: en **Alternativa B** la compilación ocurre directamente en el VPS Linux; solo necesitará Docker Desktop en Windows si elige explícitamente el modo legado opcional `-IncluirImagenesDocker` de `empaquetar.ps1`.
 - Cliente SSH/SFTP instalado: **OpenSSH Client** integrado en Windows (`ssh`, `ssh-keygen`, `scp`) y **WinSCP** (modo gráfico SFTP recomendado para principiantes).
 - Base de datos origen `gestion_operativa` accesible localmente en `127.0.0.1:5433` (si se realiza el **Escenario B**) y carpeta local de documentos privados + `Base_Datos_Gestion_Operativa_v06/secretos/llave-maestra-ia.txt`.
 
@@ -335,8 +340,8 @@ Antes de iniciar la **Fase B**, confirme los requisitos siguientes (marcados tam
 ### 10.4 En el Proveedor del VPS Linux
 - **Sistema Operativo:** **Debian 12 (*Bookworm*)** o **Ubuntu 24.04 LTS (*Noble*)**, arquitectura `x86_64` (`amd64`).
 - **Hardware mínimo / recomendado:**
-  - *Perfil mínimo operativo:* `2 vCPU`, `4 GB` RAM (+ `2 GB` Swap), `40 GB` SSD/NVMe.
-  - *Perfil recomendado producción:* `4 vCPU`, `8 GB` RAM (+ `2 GB` Swap), `80–100 GB` NVMe.
+  - *Perfil mínimo operativo (compilación secuencial `BuildKit`):* `2 vCPU`, `4 GB` RAM + **`4 GB` Swap obligatorios**, `40 GB` SSD/NVMe.
+  - *Perfil recomendado producción:* `4 vCPU`, `8 GB` RAM (+ `4 GB` Swap), `80–100 GB` NVMe.
 - **Red:** `1` IPv4 pública directa (sin CGNAT), puertos entrantes abiertos en el panel de firewall externo del proveedor (si existe firewall cloud adicional al del SO) únicamente para `22/tcp`, `80/tcp` y `443/tcp`.
 - **Consola de Rescate:** Acceso comprobado al panel web del proveedor VPS con **Consola VNC / Serial de emergencia** y **2FA activado** en la cuenta del proveedor.
 
@@ -404,117 +409,110 @@ echo "Arquitectura: $(uname -m) | Interfaz WAN: $(ip route show default | awk '/
 
 ---
 
-### Fase C — Empaquetado Local Reproducible desde Windows (`empaquetar.ps1`)
+### Fase C — Empaquetado Fuente Opcional desde Windows (`empaquetar.ps1`)
 
 > [!TIP]
-> El empaquetado puede realizarse mediante **Fase C (PC Windows local)** o mediante **Fase D (GitHub Actions en la nube)**. Si ya ejecutará el empaquetado desde GitHub Actions, puede leer la Fase C como respaldo alternativo offline y pasar a la Fase D; de lo contrario, ejecute la Fase C ahora.
+> Bajo la **Alternativa B**, la vía principal y más rápida en el VPS es clonar/actualizar directamente desde GitHub (`instalar.sh --git-repo ... --ref <tag>`, descrita en **Fase H**). Ejecute esta **Fase C** únicamente si prefiere preparar desde Windows un paquete fuente ligero (`~0.65 MB`, sin `.git` ni secretos) o si desea validación previa en **GitHub Actions (Fase D)**. No requiere Docker Desktop instalado en Windows.
 
-#### Procedimiento C.1 — Construcción del Paquete Offline `losandes-canvas-v11-hal078.2-linux-amd64.tar.gz` desde Windows
+#### Procedimiento C.1 — Construcción del Paquete Fuente `losandes-canvas-v11-hal078.2-source.tar.gz` desde Windows
 
-**Objetivo:** Generar desde el repositorio local en Windows un paquete inmutable `.tar.gz` para Linux (`amd64` o `arm64`) que contenga las imágenes Docker precompiladas de `api` y `web`, `compose.production.yml`, `.env.example`, plantillas Nginx y `systemd`, migraciones de BD, scripts Bash normalizados a `LF` sin BOM y sumas `SHA-256`.
+**Objetivo:** Generar desde el repositorio local en Windows un paquete fuente limpio `.tar.gz` (`~0.65 MB`, arquitectura independiente) que contenga el código fuente limpio de `gestion-operativa-api` y `gestion-operativa-web`, `deploy/Dockerfile.{api,web}`, `compose.production.yml`, `.env.example`, plantillas Nginx y `systemd`, migraciones de BD, scripts Bash normalizados a `LF` sin BOM y sumas `SHA-256`, listo para compilarse directamente en el VPS.
 
-**Dónde ejecutar:** En el **equipo PC Windows** (`d:\PY_LOSANDES_CONSOLIDADO`) con Docker Desktop en ejecución (WSL 2).
+**Dónde ejecutar:** En el **equipo PC Windows** (`d:\PY_LOSANDES_CONSOLIDADO`).
 
 **Requisitos previos:**
-- `Docker Desktop` iniciado y respondiendo a `docker info`.
-- `git` y `tar` disponibles en PowerShell.
-- Tag estable `canvas-v11-hal078.2` presente localmente (`git tag -l canvas-v11-hal078.2`).
-- Conexión a Internet en Windows para descargar capas base `node:22-bookworm-slim`, paquetes `apt`, `pnpm@9.15.9` y ruedas `pymupdf`/`pypdf` durante el build Docker.
+- `git` y `tar` disponibles en PowerShell (no requiere Docker Desktop).
+- Tag estable `canvas-v11-hal078.2` o rama objetivo disponible localmente (`git tag -l canvas-v11-hal078.2`).
 
 **Procedimiento:**
-1. Abra una ventana de **PowerShell** en `d:\PY_LOSANDES_CONSOLIDADO` y verifique que el tag apunta al commit esperado:
+1. Abra una ventana de **PowerShell** en `d:\PY_LOSANDES_CONSOLIDADO` y verifique que la referencia apunta al commit esperado:
    ```powershell
    Set-Location d:\PY_LOSANDES_CONSOLIDADO
    git rev-parse --verify "canvas-v11-hal078.2^{commit}"
-   docker buildx version
    ```
-2. Ejecute el script oficial [deploy/scripts/empaquetar.ps1](file:///d:/PY_LOSANDES_CONSOLIDADO/deploy/scripts/empaquetar.ps1) especificando la arquitectura detectada en la Fase B (`amd64` si `uname -m` fue `x86_64`, o `arm64` si fue `aarch64`):
+2. Ejecute el script oficial [deploy/scripts/empaquetar.ps1](file:///d:/PY_LOSANDES_CONSOLIDADO/deploy/scripts/empaquetar.ps1) para generar el paquete fuente limpio de Alternativa B:
    ```powershell
    .\deploy\scripts\empaquetar.ps1 `
      -GitRef "canvas-v11-hal078.2" `
-     -TargetArch "amd64" `
-     -OutputDir ".\build-deploy" `
-     -NextPublicApiUrl "/api/v1"
+     -OutputDir ".\build-deploy"
    ```
-   *(Nota de verificación estructural rápida: si desea probar únicamente la estructura del paquete sin compilar Docker, existe el switch `-SkipDockerBuild`, pero para un despliegue real en VPS debe omitirlo para que se compilen y exporten `images/*.tar.gz`).*
-3. Verifique que la imagen Web compilada no contiene referencias residuales a `127.0.0.1:4000` (`CHK-003`) y que la imagen API ejecuta Python con `pymupdf` y `pypdf` bajo `uid=10001` (`CHK-006`):
+   *(Modo legado opcional: si en algún escenario excepcional sin conectividad en el VPS necesitara precompilar imágenes Docker desde Windows, añada `-IncluirImagenesDocker -TargetArch "amd64" -NextPublicApiUrl "/api/v1"` con Docker Desktop en ejecución).*
+3. Inspeccione el manifiesto y verifique que `build_mode` corresponde a `"vps-source-build"` y que no existen archivos `.env` ni secretos dentro del tarball:
    ```powershell
-   docker run --rm --entrypoint sh losandes/gestion-operativa-web:canvas-v11-hal078.2 -c "grep -rn '127.0.0.1:4000' /app/.next/static || echo 'OK_SIN_127_0_0_1_4000'"
-   docker run --rm --entrypoint sh losandes/gestion-operativa-api:canvas-v11-hal078.2 -c "id && python -c 'import pymupdf, pypdf; print(\"PYMUPDF_OK\")'"
+   tar -tzf .\build-deploy\losandes-canvas-v11-hal078.2-source.tar.gz | Select-String -Pattern '\.env$|secretos/|llave-maestra'
+   tar -xOf .\build-deploy\losandes-canvas-v11-hal078.2-source.tar.gz losandes-canvas-v11-hal078.2-source/manifest.json
    ```
 
-**Explicación:** `empaquetar.ps1` extrae código limpio con `git archive` (excluyendo `.git`, `.env`, `secretos/`, `backups/` y archivos sin confirmar), compila `Dockerfile.api` y `Dockerfile.web` con `--platform linux/amd64`, incrusta `NEXT_PUBLIC_API_URL=/api/v1` durante `next build`, convierte archivos Linux (`.sh`, `.yml`, `.conf`, `.service`, `.timer`) a `LF` sin BOM preservando intactos los bytes de los `.sql` de migración para no alterar sus huellas `SHA-256`, y genera `manifest.json`, `SHA256SUMS` y el `.tar.gz.sha256` externo.
+**Explicación:** `empaquetar.ps1` extrae código limpio con `git archive` (excluyendo `.git`, `.env`, `secretos/`, `datos/`, `backups/`, `node_modules/`, `.next/`, `dist/`), incluye `deploy/Dockerfile.{api,web}` y `.dockerignore`, normaliza archivos Linux (`.sh`, `.yml`, `.conf`, `.service`, `.timer`, `Dockerfile*`) a `LF` sin BOM preservando intactos los bytes de los `.sql` de migración para no alterar sus huellas `SHA-256`, y genera `manifest.json` (`build_mode: "vps-source-build"`, `target_arch: "any"`), `SHA256SUMS` y el `.tar.gz.sha256` externo.
 
-**Resultado esperado:** En `d:\PY_LOSANDES_CONSOLIDADO\build-deploy\` aparecen dos archivos:
-- `losandes-canvas-v11-hal078.2-linux-amd64.tar.gz`
-- `losandes-canvas-v11-hal078.2-linux-amd64.tar.gz.sha256`
+**Resultado esperado:** En `d:\PY_LOSANDES_CONSOLIDADO\build-deploy\` aparecen dos archivos ligeros (`~0.65 MB`):
+- `losandes-canvas-v11-hal078.2-source.tar.gz`
+- `losandes-canvas-v11-hal078.2-source.tar.gz.sha256`
 
 **Comprobación:**
 ```powershell
 Get-ChildItem .\build-deploy
-Get-Content .\build-deploy\losandes-canvas-v11-hal078.2-linux-amd64.tar.gz.sha256
+Get-Content .\build-deploy\losandes-canvas-v11-hal078.2-source.tar.gz.sha256
 ```
 
 **Si falla:**
-- *Error de Docker daemon o `buildx`:* Inicie Docker Desktop, habilite WSL 2 y verifique `docker info`.
 - *Error en `git archive` por referencia inexistente:* Ejecute `git fetch --tags` o verifique con `git tag -l`.
-- *Aparece `127.0.0.1:4000` en `.next/static`:* Confirme que no omitió `-NextPublicApiUrl "/api/v1"` ni modificó `deploy/Dockerfile.web`.
+- *El comando `Select-String` encuentra algún `.env` o secreto:* Detenga el despliegue inmediatamente y verifique `.gitignore` antes de transferir.
 
-**Criterio para continuar:** Paquete `.tar.gz` y `.tar.gz.sha256` generados sin errores, `OK_SIN_127_0_0_1_4000` y `PYMUPDF_OK` confirmados.
+**Criterio para continuar:** Decisión definida entre provisión directa desde GitHub en el VPS (`instalar.sh --git-repo --ref`, Fase H Opción 1) o paquete `losandes-<ref>-source.tar.gz` y `.sha256` listos (Fase C o Fase D).
 
 ---
 
-### Fase D — Empaquetado Automatizado en GitHub Actions (`build-production-package.yml`, 11 Pasos)
+### Fase D — Validación y Empaquetado Fuente en GitHub Actions (`build-production-package.yml`, 10 Pasos)
 
-#### Procedimiento D.1 — Generación y Descarga del Paquete Verificado desde GitHub Actions
+#### Procedimiento D.1 — Validación Automática y Descarga del Paquete Fuente desde GitHub Actions
 
-**Objetivo:** Construir de forma desatendida y auditable el paquete offline de producción mediante [.github/workflows/build-production-package.yml](file:///d:/PY_LOSANDES_CONSOLIDADO/.github/workflows/build-production-package.yml) en un runner limpio `ubuntu-24.04`, ejecutando escaneos de secretos, análisis de vulnerabilidades de imágenes y generación de inventario SBOM SPDX.
+**Objetivo:** Verificar automáticamente la compilación TypeScript/Next.js/NestJS, la sintaxis Bash y Docker Compose, el escaneo de secretos, las vulnerabilidades de dependencias y el inventario SBOM SPDX en un runner limpio `ubuntu-24.04` mediante [.github/workflows/build-production-package.yml](file:///d:/PY_LOSANDES_CONSOLIDADO/.github/workflows/build-production-package.yml), publicando un artefacto fuente listo para compilar en el VPS (`losandes-<ref>-source.tar.gz`).
 
-**Dónde ejecutar:** Interfaz web de **GitHub** (`https://github.com/Aakhtar004/LOSANDES_CONSOLIDADO/actions`) y verificación local en **PC Windows** tras descargar el artefacto.
+**Dónde ejecutar:** Interfaz web de **GitHub** (`https://github.com/Aakhtar004/LOSANDES_CONSOLIDADO/actions`) y verificación opcional en **PC Windows** tras descargar el artefacto.
 
 **Requisitos previos:**
-- El workflow `.github/workflows/build-production-package.yml` debe estar confirmado y publicado en la rama por defecto o rama seleccionada en GitHub.
-- El tag o referencia objetivo (por defecto `canvas-v11-hal078.2`) debe existir en el repositorio remoto en GitHub (`git push origin canvas-v11-hal078.2`).
-- Permisos de escritura/ejecución de Actions sobre el repositorio.
+- El workflow `.github/workflows/build-production-package.yml` debe estar confirmado y publicado en la rama seleccionada en GitHub.
+- El tag o referencia objetivo (por defecto `canvas-v11-hal078.2`) debe existir en el repositorio remoto en GitHub.
+- Permisos de ejecución de Actions sobre el repositorio.
 
 **Controles de seguridad integrados en el workflow:**
 - Principio de mínimo privilegio en token: `permissions: contents: read`.
-- Extracción limpia mediante `git archive` (sin incluir `.git` ni archivos no versionados).
-- Escaneo obligatorio de secretos en el código productivo y scripts (`aquasecurity/trivy-action@0.36.0`, `scanners: 'secret'`, `severity: 'CRITICAL,HIGH,MEDIUM'`, `exit-code: '1'`, que aborta la compilación si detecta un secreto expuesto).
-- Escaneo de vulnerabilidades en imágenes Docker (`trivy-action@0.36.0` en formato JSON `CRITICAL,HIGH`) y publicación del conteo en `GITHUB_STEP_SUMMARY`.
-- Generación de SBOM en formato `spdx-json` mediante `anchore/sbom-action@0.24.4` para ambas imágenes.
+- Extracción limpia mediante `git archive` (sin incluir `.git`, `Base_Datos_Gestion_Operativa_v06/datos/` ni `secretos/`).
+- Validación previa obligatoria de los `5` scripts `.sh` (`bash -n`) y de `deploy/compose.production.yml` (`docker compose config -q`).
+- Escaneo obligatorio de secretos en el código productivo y scripts (`aquasecurity/trivy-action@0.36.0`, `scanners: 'secret'`, `severity: 'CRITICAL,HIGH,MEDIUM'`, `exit-code: '1'`, que aborta la ejecución si detecta un secreto expuesto).
+- Escaneo de vulnerabilidades en dependencias (`trivy-action@0.36.0`, `scanners: 'vuln'`, `CRITICAL,HIGH`, `trivy-fs-deps.json`) y generación de SBOM SPDX (`anchore/sbom-action@v0.24.4`, `sbom-source.spdx.json`).
 
-**Procedimiento (Los 11 Pasos Exactos):**
-1. **Paso 1 — Verificación de referencia en GitHub y disparo manual (`workflow_dispatch`):** Ingrese a `https://github.com/Aakhtar004/LOSANDES_CONSOLIDADO`, abra la pestaña **Actions**, seleccione el workflow **Build Production Package (VPS Offline Bundle)**, pulse **Run workflow**, confirme `git_ref` (`canvas-v11-hal078.2`), `target_arch` (`amd64` o `arm64`) y `retention_days` (`14`, válido entre `1` y `90`).
-2. **Paso 2 — Checkout completo del historial (`actions/checkout@v4`):** El runner `ubuntu-24.04` descarga el historial completo (`fetch-depth: 0`) para poder resolver cualquier tag, rama o SHA exacto.
-3. **Paso 3 — Validación de entradas y extracción limpia (`git archive`):** El paso `preparar` valida la arquitectura (`amd64|arm64`), el rango `1..90` de retención, resuelve `COMMIT_SHA`, extrae el código fuente limpio en `${RUNNER_TEMP}/staging-src` con `git archive` y copia las carpetas productivas (`gestion-operativa-api`, `gestion-operativa-web`, `Base_Datos_Gestion_Operativa_v06` y `deploy`) en `${RUNNER_TEMP}/scan-prod`.
+**Procedimiento (Los 10 Pasos Exactos):**
+1. **Paso 1 — Disparo manual (`workflow_dispatch`):** Ingrese a `https://github.com/Aakhtar004/LOSANDES_CONSOLIDADO`, abra la pestaña **Actions**, seleccione el workflow **Build Production Source Package (VPS Build — Alternativa B)**, pulse **Run workflow**, confirme `git_ref` (`canvas-v11-hal078.2`) y `retention_days` (`14`, válido entre `1` y `90`).
+2. **Paso 2 — Checkout completo del historial (`actions/checkout@v4`):** El runner `ubuntu-24.04` descarga el historial completo (`fetch-depth: 0`) para resolver cualquier tag, rama o SHA exacto.
+3. **Paso 3 — Validación de entradas, lint de scripts/Compose y extracción limpia (`git archive`):** El paso `preparar` valida `1..90` de retención, resuelve `COMMIT_SHA`, extrae código limpio con `git archive`, verifica `bash -n` sobre los `5` `.sh` y `docker compose -f compose.production.yml --env-file .env.example config -q`, y prepara `${RUNNER_TEMP}/scan-prod` excluyendo `datos/` y `secretos/`.
 4. **Paso 4 — Configuración de `pnpm 9.15.9` y `Node.js 22`:** El pipeline instala `pnpm@9.15.9` (`pnpm/action-setup@v4`) y `Node.js 22` (`actions/setup-node@v4`).
-5. **Paso 5 — Verificación TypeScript y compilación de API (`gestion-operativa-api`):** Ejecuta `pnpm install --frozen-lockfile --ignore-workspace`, `./node_modules/.bin/tsc --noEmit` y `npm run build`, limpiando después `node_modules` y `dist` del directorio temporal antes de pasar a Docker.
-6. **Paso 6 — Verificación TypeScript y compilación de Web (`gestion-operativa-web`):** Con `NEXT_PUBLIC_API_URL=/api/v1` y `NEXT_TELEMETRY_DISABLED=1`, ejecuta `pnpm install --frozen-lockfile --ignore-workspace`, `./node_modules/.bin/tsc --noEmit` y `npm run build`, limpiando después `node_modules` y `.next`.
+5. **Paso 5 — Verificación TypeScript y compilación de API (`gestion-operativa-api`):** Ejecuta `pnpm install --frozen-lockfile --ignore-workspace`, `./node_modules/.bin/tsc --noEmit` y `pnpm run build`, limpiando después `node_modules` y `dist` temporales.
+6. **Paso 6 — Verificación TypeScript y compilación de Web (`gestion-operativa-web`):** Con `NEXT_PUBLIC_API_URL=/api/v1` y `NEXT_TELEMETRY_DISABLED=1`, ejecuta `pnpm install --frozen-lockfile --ignore-workspace`, `./node_modules/.bin/tsc --noEmit` y `pnpm run build`, limpiando después `node_modules` y `.next` temporales.
 7. **Paso 7 — Escaneo obligatorio de secretos (`Trivy secret scan`):** `aquasecurity/trivy-action@0.36.0` analiza `${{ env.scan_dir }}`; si encuentra cualquier secreto `MEDIUM`, `HIGH` o `CRITICAL`, aborta el workflow con `exit-code: '1'`.
-8. **Paso 8 — Construcción multi-arquitectura Docker (`QEMU` + `Buildx`):** Configura `docker/setup-qemu-action@v3` y `docker/setup-buildx-action@v3`, y compila `losandes/gestion-operativa-api:<ref>` y `losandes/gestion-operativa-web:<ref>` (con `build-args: NEXT_PUBLIC_API_URL=/api/v1`) usando caché GitHub Actions (`type=gha`).
-9. **Paso 9 — Análisis de vulnerabilidades y SBOM SPDX:** Ejecuta `trivy-action@0.36.0` (`scan-type: 'image'`, `CRITICAL,HIGH`, JSON) y `anchore/sbom-action@v0.24.4` (`spdx-json`) sobre las imágenes `api` y `web`, escribiendo el resumen `CRITICAL` / `HIGH` en el **Step Summary** de la ejecución.
-10. **Paso 10 — Ensamblado del paquete offline y sumas `SHA-256`:** Exporta `docker save ... | gzip -9` para ambas imágenes en `images/`, copia `compose.production.yml`, `.env.example`, Nginx, `systemd`, migraciones y scripts (`chmod 0750`), genera `manifest.json` (`built_by: "github-actions"`), calcula `SHA256SUMS` interno (y lo autoverifica con `sha256sum -c SHA256SUMS`), crea `losandes-<ref>-linux-<arch>.tar.gz` y firma `losandes-<ref>-linux-<arch>.tar.gz.sha256`.
-11. **Paso 11 — Subida de artefactos y descarga por el operador:** `actions/upload-artifact@v4` publica dos artefactos: `losandes-<ref>-linux-<arch>` (`.tar.gz`, `.tar.gz.sha256`, `SHA256SUMS`, `manifest.json`) y `security-sbom-losandes-<ref>-linux-<arch>`. Desde la pantalla del workflow completado en verde, descargue el ZIP del artefacto en Windows (por ejemplo hacia `d:\PY_LOSANDES_CONSOLIDADO\build-deploy\`) y extráigalo para obtener el `.tar.gz` y su `.sha256`.
+8. **Paso 8 — Análisis de vulnerabilidades en dependencias y SBOM SPDX:** Ejecuta `trivy-action@0.36.0` (`scan-type: 'fs'`, `scanners: 'vuln'`, `CRITICAL,HIGH`, JSON) y `anchore/sbom-action@v0.24.4` (`spdx-json`) sobre el árbol fuente productivo.
+9. **Paso 9 — Ensamblado del paquete fuente y sumas `SHA-256`:** Copia `compose.production.yml`, `.env.example`, `deploy/Dockerfile.{api,web}` y `.dockerignore`, código limpio de `gestion-operativa-api` y `gestion-operativa-web` (eliminando cualquier `.env*`), Nginx, `systemd`, migraciones y scripts (`chmod 0750`), genera `manifest.json` (`build_mode: "vps-source-build"`, `target_arch: "any"`), calcula `SHA256SUMS` interno (autoverificado con `sha256sum -c SHA256SUMS`), crea `losandes-<ref>-source.tar.gz` y firma `losandes-<ref>-source.tar.gz.sha256`.
+10. **Paso 10 — Subida de artefactos y descarga opcional:** `actions/upload-artifact@v4` publica dos artefactos: `losandes-<ref>-source` (`.tar.gz`, `.tar.gz.sha256`, `SHA256SUMS`, `manifest.json`) y `security-sbom-losandes-<ref>-source`. Si elige desplegar vía paquete, descargue el ZIP del artefacto en Windows hacia `d:\PY_LOSANDES_CONSOLIDADO\build-deploy\` y extráigalo.
 
-**Explicación:** Ejecutar el empaquetado en GitHub Actions garantiza compilación hermética en Linux real sin depender del entorno local Windows, aporta trazabilidad criptográfica de origen, escanea secretos automáticamente y genera un SBOM SPDX listo para auditorías de cumplimiento.
+**Explicación:** Bajo Alternativa B, GitHub Actions actúa como puerta de calidad y auditoría de seguridad previa antes de compilar en el VPS: verifica que la versión compila limpio en Linux real sin secretos expuestos y genera un artefacto fuente firmado que el servidor remoto compilará nativamente para su arquitectura (`amd64` o `arm64`).
 
-**Resultado esperado:** Ejecución del workflow en estado **Success** (verde), Step Summary mostrando el conteo de vulnerabilidades Trivy para `api` y `web`, y dos artefactos descargables.
+**Resultado esperado:** Ejecución del workflow en estado **Success** (verde), Step Summary sin alertas de secretos y artefactos descargables (`~0.65 MB`).
 
-**Comprobación:** En PowerShell dentro de Windows, tras descomprimir el artefacto descargado en `.\build-deploy`:
+**Comprobación:** Si descargó el artefacto en Windows dentro de `.\build-deploy`:
 ```powershell
-$pkg = ".\build-deploy\losandes-canvas-v11-hal078.2-linux-amd64.tar.gz"
+$pkg = ".\build-deploy\losandes-canvas-v11-hal078.2-source.tar.gz"
 $esperado = (Get-Content "$pkg.sha256").Split(' ', [System.StringSplitOptions]::RemoveEmptyEntries)[0].ToLowerInvariant()
 $real = (Get-FileHash -Path $pkg -Algorithm SHA256).Hash.ToLowerInvariant()
 if ($esperado -eq $real) { "SHA-256 VERIFICADO: $real" } else { throw "MISMATCH SHA-256" }
 ```
 
 **Si falla:**
-- *Fallo en Paso 3 (`La referencia Git no existe`):* Confirme que el tag/rama existe en GitHub remoto (`git push origin canvas-v11-hal078.2`).
+- *Fallo en Paso 3 (`La referencia Git no existe` o fallo de `bash -n`/`compose config`):* Confirme que el tag/rama existe en GitHub remoto y que no se introdujeron bytes `CRLF` o errores sintácticos en `deploy/`.
 - *Fallo en Paso 7 (Trivy detecta secreto):* Inspeccione el log del paso *Escanear secretos*; retire el secreto falso/real del código antes de reempaquetar.
 - *Fallo en Pasos 5 o 6 (`tsc`/`build`):* Corrija la compilación en rama `fix/*` y vuelva a etiquetar antes de publicar.
 
-**Criterio para continuar:** Archivo `losandes-<ref>-linux-<arch>.tar.gz` y su `.sha256` verificados con suma `SHA-256` coincidente en Windows (sea vía Fase C o Fase D).
+**Criterio para continuar:** Workflow aprobado en verde y referencia Git confirmada (o paquete `losandes-<ref>-source.tar.gz` + `.sha256` verificado en Windows).
 
 ---
 
@@ -540,10 +538,10 @@ if ($esperado -eq $real) { "SHA-256 VERIFICADO: $real" } else { throw "MISMATCH 
    timedatectl set-ntp true
    timedatectl status
    ```
-3. *(Recomendado si la RAM física del VPS es de `4 GB`)* Cree un archivo Swap de `2 GB` para absorber picos de `Argon2id` o `pymupdf` sin disparar el *OOM Killer*:
+3. *(Obligatorio si la RAM física del VPS es de `4 GB`, recomendado en general para Alternativa B)* Cree un archivo Swap de `4 GB` para absorber picos de compilación `docker compose build` (`next build` / `nest build`), `Argon2id` o `pymupdf` sin disparar el *OOM Killer*:
    ```bash
    if ! swapon --show | grep -q '/swapfile'; then
-     fallocate -l 2G /swapfile
+     fallocate -l 4G /swapfile
      chmod 0600 /swapfile
      mkswap /swapfile
      swapon /swapfile
@@ -620,7 +618,7 @@ free -h
 ```
 
 **Si falla:**
-- Si `fallocate` falla por sistema de archivos (ej. XFS antiguo), use `dd if=/dev/zero of=/swapfile bs=1M count=2048 status=progress`.
+- Si `fallocate` falla por sistema de archivos (ej. XFS antiguo), use `dd if=/dev/zero of=/swapfile bs=1M count=4096 status=progress`.
 - Si `chrony` o `systemd-timesyncd` compiten, habilite únicamente `systemd-timesyncd` o `chrony` (`systemctl enable --now chrony`).
 
 **Criterio para continuar:** Reloj en `America/Lima` sincronizado, `unattended-upgrades` activo y `net.ipv4.ip_forward = 1` aplicado.
@@ -850,6 +848,7 @@ sudo iptables -L DOCKER-USER -n -v
 1. Cree los directorios oficiales respetando la separación entre código (`/opt/losandes`), configuración/secretos (`/etc/losandes`) y copias (`/var/backups/losandes`):
    ```bash
    sudo mkdir -p \
+     /opt/losandes/repo \
      /opt/losandes/releases \
      /opt/losandes/shared/postgresql \
      /opt/losandes/shared/documentos/archivo-documental \
@@ -870,9 +869,9 @@ sudo iptables -L DOCKER-USER -n -v
    ```
 2. Aplique propietarios y permisos estrictos exactos (alineados con `deploy/scripts/instalar.sh` y el usuario no-root `sgoapi` `uid=10001`/`gid=10001` del contenedor `api`):
    ```bash
-   sudo chown root:root /opt/losandes /opt/losandes/releases /opt/losandes/shared /opt/losandes/shared/logs /opt/losandes/scripts /opt/losandes/configuracion
+   sudo chown root:root /opt/losandes /opt/losandes/repo /opt/losandes/releases /opt/losandes/shared /opt/losandes/shared/logs /opt/losandes/scripts /opt/losandes/configuracion
    sudo chmod 0755 /opt/losandes /opt/losandes/releases /opt/losandes/shared /opt/losandes/scripts /opt/losandes/configuracion
-   sudo chmod 0750 /opt/losandes/shared/logs
+   sudo chmod 0750 /opt/losandes/repo /opt/losandes/shared/logs
 
    sudo chown -R 10001:10001 /opt/losandes/shared/documentos
    sudo chmod 0750 /opt/losandes/shared/documentos /opt/losandes/shared/documentos/*
@@ -917,7 +916,7 @@ sudo bash -c 'ls -ldn /opt/losandes /opt/losandes/shared/documentos /opt/losande
    ```bash
    sudo apt-get remove -y docker.io docker-doc docker-compose docker-compose-v2 podman-docker containerd runc 2>/dev/null || true
    sudo apt-get update
-   sudo apt-get install -y ca-certificates curl gnupg lsb-release jq tar gzip openssl python3
+   sudo apt-get install -y ca-certificates curl gnupg lsb-release jq tar gzip openssl python3 git
    ```
 2. Agregue la clave GPG y el repositorio oficial de Docker detectando automáticamente si el SO es `debian` o `ubuntu`:
    ```bash
@@ -949,6 +948,7 @@ sudo bash -c 'ls -ldn /opt/losandes /opt/losandes/shared/documentos /opt/losande
    sudo systemctl enable --now nginx
    sudo docker --version
    sudo docker compose version
+   git --version
    nginx -v
    certbot --version
    ```
@@ -977,76 +977,93 @@ sudo iptables -L DOCKER-USER -n -v | grep -E 'DROP|RETURN'
 
 ---
 
-### Fase H — Transferencia Segura al VPS (`WinSCP` y `scp`), Validación `SHA-256` e `instalar.sh`
+### Fase H — Provisionamiento Limpio de Código, Transferencia Opcional y Compilación en VPS (`instalar.sh`)
 
-#### Procedimiento H.1 — Transferencia del Paquete Offline e Instalación Inicial sin Arranque (`--no-levantar`)
+#### Procedimiento H.1 — Instalación y Compilación Secuencial en VPS sin Arranque (`--no-levantar`)
 
-**Objetivo:** Subir de forma íntegra y cifrada el paquete `.tar.gz` y su suma `.sha256` desde Windows al VPS, validar su integridad criptográfica en el servidor, cargar las imágenes Docker precompiladas, instalar la estructura de release `/opt/losandes/current` y registrar las unidades `systemd` sin levantar todavía los contenedores antes de configurar la base de datos y secretos.
+**Objetivo:** Provisionar de forma limpia el código fuente y las plantillas en `/opt/losandes/releases/<version>` (directamente desde GitHub con `--git-repo --ref` o mediante el paquete `losandes-...-source.tar.gz` transferido por WinSCP/`scp`), compilar secuencialmente las imágenes Docker `api` y `web` dentro del propio VPS mediante Docker BuildKit, enlazar `/opt/losandes/current` y registrar las unidades `systemd` sin levantar todavía los contenedores antes de configurar PostgreSQL y secretos.
 
-**Dónde ejecutar:** **Paso 1** en PC Windows (WinSCP gráfico o PowerShell `scp`); **Pasos 2 a 4** en el **VPS Linux remoto**.
+**Dónde ejecutar:** **Paso 1** (elige Opción A directa en el **VPS Linux remoto**, o Opción B desde **PC Windows** vía WinSCP/`scp`); **Pasos 2 a 4** en el **VPS Linux remoto**.
 
-**Requisitos previos:** Fases C o D (paquete generado), E.2 (acceso SSH `opsadmin` con llave `Ed25519`) y G (Docker instalado).
+**Requisitos previos:** Fases E (`Swap >= 4 GB`, SSH `opsadmin`), F (carpetas), G (`Docker`, `Compose v2`, `Buildx`, `git`), y opcionalmente Fases C o D si se usa `--paquete`.
 
 **Procedimiento:**
-1. **Transferencia desde Windows (elija Opción 1 gráfica o Opción 2 por terminal):**
-   - **Opción 1 — WinSCP gráfico (recomendada para primer despliegue):**
-     1. Abra **WinSCP**, cree un *Nuevo Sitio* con protocolo **`SFTP`**, servidor `<IP_PUBLICA_VPS>`, puerto `22`, usuario `opsadmin` (deje vacía la contraseña).
-     2. Pulse **Avanzado → SSH → Autenticación**, seleccione su llave privada (WinSCP convertirá automáticamente `id_ed25519_losandes` a formato `.ppk` si es necesario, o seleccione el `.ppk` generado) y guarde el sitio.
-     3. Conéctese, verifique la huella digital (*fingerprint*) del servidor en la primera conexión y navegue en el panel izquierdo hacia `d:\PY_LOSANDES_CONSOLIDADO\build-deploy\` y en el panel derecho hacia `/home/opsadmin/`.
-     4. Arrastre ambos archivos al servidor:
-        - `losandes-canvas-v11-hal078.2-linux-amd64.tar.gz`
-        - `losandes-canvas-v11-hal078.2-linux-amd64.tar.gz.sha256`
-   - **Opción 2 — PowerShell `scp` (alternativa por línea de comandos):**
-     ```powershell
-     scp -i "$env:USERPROFILE\.ssh\id_ed25519_losandes" `
-       "d:\PY_LOSANDES_CONSOLIDADO\build-deploy\losandes-canvas-v11-hal078.2-linux-amd64.tar.gz" `
-       "d:\PY_LOSANDES_CONSOLIDADO\build-deploy\losandes-canvas-v11-hal078.2-linux-amd64.tar.gz.sha256" `
-       "opsadmin@${env:IP_VPS}:/home/opsadmin/"
+1. **Provisionamiento de origen (elija Opción A recomendada o Opción B por paquete):**
+   - **Opción A — Directo desde GitHub en el VPS (Recomendada para Alternativa B, sin transferir paquetes):**
+     Si aún no existen los scripts en `/opt/losandes/scripts/`, descargue temporalmente solo el bootstrap del tag estable en `/tmp/sgo-bootstrap-repo` e invoque `instalar.sh --git-repo ... --ref ...` (luego el script mantiene el repositorio limpio en `/opt/losandes/repo` y extrae con `git archive`):
+     ```bash
+     rm -rf /tmp/sgo-bootstrap-repo
+     git clone --depth 1 --branch canvas-v11-hal078.2 \
+       https://github.com/Aakhtar004/LOSANDES_CONSOLIDADO.git /tmp/sgo-bootstrap-repo
+
+     sudo /tmp/sgo-bootstrap-repo/deploy/scripts/instalar.sh \
+       --git-repo https://github.com/Aakhtar004/LOSANDES_CONSOLIDADO.git \
+       --ref canvas-v11-hal078.2 \
+       --no-levantar \
+       --instalar-systemd
+
+     rm -rf /tmp/sgo-bootstrap-repo
      ```
-     *(Defina antes `$env:IP_VPS = "<IP_PUBLICA_VPS>"` o escriba la IP directamente).*
-2. **En el VPS:** Verifique la integridad `SHA-256` del paquete transferido antes de extraer nada:
-   ```bash
-   cd /home/opsadmin
-   sha256sum -c losandes-canvas-v11-hal078.2-linux-amd64.tar.gz.sha256
-   ```
-3. Extraiga únicamente el script `instalar.sh` o extraiga a un directorio temporal seguro para invocar `instalar.sh` con `--paquete` (note que `instalar.sh` vuelve a comprobar `.sha256` y `SHA256SUMS` interno, carga imágenes `.tar.gz`, crea `/opt/losandes/releases/canvas-v11-hal078.2`, actualiza `/opt/losandes/current` y copia las unidades `systemd`):
-   ```bash
-   mkdir -p /tmp/sgo-bootstrap
-   tar -xzf /home/opsadmin/losandes-canvas-v11-hal078.2-linux-amd64.tar.gz \
-     -C /tmp/sgo-bootstrap --strip-components=2 \
-     losandes-canvas-v11-hal078.2-linux-amd64/scripts/instalar.sh
-   chmod 0750 /tmp/sgo-bootstrap/instalar.sh
+     *(Nota: si despliega una rama de trabajo temporal que aún no está fusionada en el tag, ajuste `--branch` y `--ref` al nombre exacto de esa rama).*
+   - **Opción B — Transferencia desde Windows de `losandes-canvas-v11-hal078.2-source.tar.gz` (`WinSCP` o `scp`):**
+     1. Con **WinSCP** (protocolo `SFTP`, puerto `22`, usuario `opsadmin`, llave `Ed25519` verificando la huella en el primer acceso) o con **PowerShell `scp`**, transfiera ambos archivos desde `d:\PY_LOSANDES_CONSOLIDADO\build-deploy\` hacia `/home/opsadmin/`:
+        ```powershell
+        scp -i "$env:USERPROFILE\.ssh\id_ed25519_losandes" `
+          "d:\PY_LOSANDES_CONSOLIDADO\build-deploy\losandes-canvas-v11-hal078.2-source.tar.gz" `
+          "d:\PY_LOSANDES_CONSOLIDADO\build-deploy\losandes-canvas-v11-hal078.2-source.tar.gz.sha256" `
+          "opsadmin@${env:IP_VPS}:/home/opsadmin/"
+        ```
+        *(Defina antes `$env:IP_VPS = "<IP_PUBLICA_VPS>"` o escriba la IP directamente).*
+     2. **En el VPS:** Verifique la suma `SHA-256`, extraiga temporalmente `scripts/instalar.sh` y ejecútelo con `--paquete`:
+        ```bash
+        cd /home/opsadmin
+        sha256sum -c losandes-canvas-v11-hal078.2-source.tar.gz.sha256
 
-   sudo /tmp/sgo-bootstrap/instalar.sh \
-     --paquete /home/opsadmin/losandes-canvas-v11-hal078.2-linux-amd64.tar.gz \
-     --no-levantar \
-     --instalar-systemd
+        mkdir -p /tmp/sgo-bootstrap
+        tar -xzf /home/opsadmin/losandes-canvas-v11-hal078.2-source.tar.gz \
+          -C /tmp/sgo-bootstrap --strip-components=2 \
+          losandes-canvas-v11-hal078.2-source/scripts/instalar.sh
+        chmod 0750 /tmp/sgo-bootstrap/instalar.sh
 
-   rm -rf /tmp/sgo-bootstrap
-   ```
-4. Verifique que las imágenes Docker se cargaron y que `/opt/losandes/current` y `/etc/systemd/system/losandes-*` están en su lugar:
+        sudo /tmp/sgo-bootstrap/instalar.sh \
+          --paquete /home/opsadmin/losandes-canvas-v11-hal078.2-source.tar.gz \
+          --no-levantar \
+          --instalar-systemd
+
+        rm -rf /tmp/sgo-bootstrap
+        ```
+2. Verifique en el VPS que `instalar.sh` copió los scripts y compiló exitosamente ambas imágenes locales `api` y `web` (el build tarda típicamente entre `2` y `6` minutos la primera vez al construir `/opt/pyvenv` y `.next`):
    ```bash
    sudo docker images | grep losandes
+   readlink -f /opt/losandes/current
    ls -la /opt/losandes/current
    ls -la /opt/losandes/scripts
    ls -la /etc/systemd/system/losandes-*
    ```
+3. *(Comprobación crítica de calidad de compilación — `CHK-003` y `CHK-006`):* Confirme sobre las imágenes recién compiladas en el VPS que `web` no contiene fugas `127.0.0.1:4000` y que `api` corre como `uid=10001` con `pymupdf`/`pypdf`:
+   ```bash
+   sudo docker run --rm --entrypoint sh losandes/gestion-operativa-web:canvas-v11-hal078.2 \
+     -c "grep -rn '127.0.0.1:4000' /app/.next/static || echo 'OK_SIN_127_0_0_1_4000'"
+   sudo docker run --rm --entrypoint sh losandes/gestion-operativa-api:canvas-v11-hal078.2 \
+     -c "id && python -c 'import pymupdf, pypdf; print(\"PYMUPDF_OK\")'"
+   ```
 
-**Explicación:** Ejecutar `instalar.sh` con `--no-levantar --instalar-systemd` prepara por completo los binarios, plantillas, scripts y unidades `systemd`, cargando las imágenes Docker desde los `.tar.gz` internos mediante `gzip -dc | docker load`, pero detiene el arranque de contenedores hasta completar la provisión de PostgreSQL 17 (Fase I) y los secretos reales en `/etc/losandes` (Fase J). Así se evita que `base-datos` se inicialice con un secreto incompleto o que `api` intente arrancar contra una base vacía.
+**Explicación:** `instalar.sh` verifica que `RAM + Swap >= 3.5 GB`, extrae un árbol limpio sin `.git` ni secretos hacia `/opt/losandes/releases/<version>/` (conservando `SGO_SRC_ROOT=.` y `deploy/Dockerfile.*`), valida `compose.production.yml` y **compila secuencialmente** `DOCKER_BUILDKIT=1 docker compose build api` seguido de `web` (evitando dos `next/nest build` paralelos y limitando el heap Node a `SGO_BUILD_MAX_OLD_SPACE_SIZE=2048`). Al usar `--no-levantar --instalar-systemd`, detiene el arranque de contenedores hasta completar PostgreSQL 17 (Fase I) y los secretos reales en `/etc/losandes` (Fase J).
 
-**Resultado esperado:** `sha256sum -c` devuelve `: OK`; `instalar.sh` finaliza con `Instalación finalizada correctamente (release: canvas-v11-hal078.2).`; `docker images` lista `losandes/gestion-operativa-api` y `losandes/gestion-operativa-web` con tag `canvas-v11-hal078.2`.
+**Resultado esperado:** `instalar.sh` finaliza con `Instalación finalizada correctamente (release: canvas-v11-hal078.2).`; `docker images` lista `losandes/gestion-operativa-api` y `losandes/gestion-operativa-web` compiladas nativamente para la arquitectura del VPS; `OK_SIN_127_0_0_1_4000` y `PYMUPDF_OK` confirmados.
 
 **Comprobación:**
 ```bash
 readlink -f /opt/losandes/current
-sudo docker image inspect losandes/gestion-operativa-api:canvas-v11-hal078.2 losandes/gestion-operativa-web:canvas-v11-hal078.2 >/dev/null && echo "IMAGENES_CARGADAS_OK"
+sudo docker image inspect losandes/gestion-operativa-api:canvas-v11-hal078.2 losandes/gestion-operativa-web:canvas-v11-hal078.2 >/dev/null && echo "IMAGENES_COMPILADAS_OK"
 ```
 
 **Si falla:**
-- *`sha256sum -c` falla (`FAILED`):* La transferencia se truncó o corrompió. Vuelva a transferir el archivo y repita la suma.
-- *Error de arquitectura incompatible en `instalar.sh`:* Compiló para `arm64` en un VPS `amd64` (o viceversa). Reempaquete con `-TargetArch` coincidente con `uname -m`.
+- *Fallo por falta de memoria (`exit code 137` / OOM) en `docker compose build`:* Confirme que Swap de `4 GB` está activo (`free -h`, `swapon --show`) y reduzca temporalmente `SGO_BUILD_MAX_OLD_SPACE_MB=1536` en `/etc/losandes/production.env` (`INC-22`).
+- *`sha256sum -c` falla en Opción B (`FAILED`):* La transferencia se truncó; vuelva a copiar el `.tar.gz` y repita la verificación.
+- *Aparece `127.0.0.1:4000` en `.next/static`:* Confirme que `NEXT_PUBLIC_API_URL=/api/v1` no fue sobrescrito antes del build.
 
-**Criterio para continuar:** Release `canvas-v11-hal078.2` enlazado en `/opt/losandes/current`, imágenes Docker cargadas y unidades `losandes-*.service` / `.timer` copiadas en `/etc/systemd/system/`.
+**Criterio para continuar:** Release `canvas-v11-hal078.2` enlazado en `/opt/losandes/current`, ambas imágenes Docker compiladas nativamente en el VPS (`OK_SIN_127_0_0_1_4000`, `PYMUPDF_OK`) y unidades `losandes-*.service` / `.timer` instaladas en `/etc/systemd/system/`.
 
 ---
 
@@ -1684,6 +1701,12 @@ sudo wc -c /etc/losandes/secrets/llave-maestra-ia.txt
 
      # --- Etiqueta de imágenes Docker desplegadas ---
      SGO_IMAGE_TAG=canvas-v11-hal078.2
+
+     # --- Compilación en el propio VPS (Alternativa B) ---
+     # En /opt/losandes/current usar SGO_SRC_ROOT=. ; desde clon Git local (deploy/) usar ..
+     SGO_SRC_ROOT=.
+     SGO_BUILD_MAX_OLD_SPACE_MB=2048
+     SGO_GIT_REPO=https://github.com/Aakhtar004/LOSANDES_CONSOLIDADO.git
      ```
    - **Marcadores a reemplazar obligatoriamente:**
      - `<REEMPLAZAR_DOMINIO_REAL>`: Dominio o subdominio HTTPS exacto sin barra final (ejemplo: `losandes-operaciones.ddns.net` o `erp.losandesdeamerica.com`).
@@ -1729,6 +1752,9 @@ sudo wc -c /etc/losandes/secrets/llave-maestra-ia.txt
 | `SGO_PERMITIR_SIMULADOR_IA` | `false` | Debe permanecer en `false` en producción para no simular respuestas IA ficticias. |
 | `NEXT_PUBLIC_API_URL` | `/api/v1` | Referencia documental del argumento usado en compilación Docker de `web`. |
 | `SGO_IMAGE_TAG` | `canvas-v11-hal078.2` | Etiqueta de las imágenes `losandes/gestion-operativa-api` y `-web` desplegadas (`actualizar.sh` la actualiza automáticamente). |
+| `SGO_SRC_ROOT` | `.` | Ruta base del código fuente para `docker compose build`. En `/opt/losandes/current` debe permanecer en `.`; en clon local dentro de `deploy/` vale `..`. |
+| `SGO_BUILD_MAX_OLD_SPACE_MB` | `2048` | Tope `NODE_OPTIONS=--max-old-space-size` inyectado únicamente durante la fase `builder` para compilar `api`/`web` sin agotar RAM (`INC-22`). |
+| `SGO_GIT_REPO` | `https://github.com/Aakhtar004/LOSANDES_CONSOLIDADO.git` | URL del repositorio Git consultada por `actualizar.sh --ref` / `instalar.sh --git-repo`. |
 | `SGO_COMPOSE_PROJECT`, `SGO_PORT_API`, `SGO_PORT_WEB`, `SGO_ENV_FILE`, `SGO_DATA_PG_DIR`, `SGO_DATA_DOCS_DIR`, `SGO_SECRET_DB_FILE`, `SGO_SECRET_IA_FILE` | *(comentadas por defecto)* | Variables parametrizables de `compose.production.yml` usadas en laboratorio aislado (`sgo-vps-lab`) o personalización de rutas. **Nota importante verificada en laboratorio:** Docker Compose resuelve rutas relativas en `env_file:` respecto a la carpeta donde está `compose.production.yml` (`deploy/`), razón por la cual en laboratorio se usa `SGO_ENV_FILE=.env.example` mientras en producción se usa la ruta absoluta `/etc/losandes/production.env`. |
 
 **Explicación:** Separar `/etc/losandes/production.env` (`0600`) de `/opt/losandes/current` garantiza que las credenciales reales jamás residan dentro de carpetas de código ni en repositorios Git, y sobrevivan intactas a cualquier actualización o rollback de versión.
@@ -2304,29 +2330,38 @@ sudo /opt/losandes/scripts/verificar.sh --url "https://<REEMPLAZAR_DOMINIO_REAL>
 
 **Procedimiento (Los 14 Pasos Exactos):**
 1. **Paso 1 (Git) — Etiquetar la versión aprobada en `main`:** Cree un tag anotado inmutable sobre `main` (ejemplo `v1.1.0-prod`) y súbalo a GitHub (`git tag -a v1.1.0-prod -m "..." && git push origin v1.1.0-prod`).
-2. **Paso 2 (Windows o GitHub Actions) — Construir el nuevo paquete `.tar.gz` + `.sha256`:** Ejecute `.github/workflows/build-production-package.yml` con el nuevo `git_ref` (Fase D) o `.\deploy\scripts\empaquetar.ps1 -GitRef "v1.1.0-prod"` (Fase C).
-3. **Paso 3 (Windows -> VPS) — Transferir el nuevo paquete y su `.sha256`:** Envíe ambos archivos a `/home/opsadmin/` mediante WinSCP o `scp`.
-4. **Paso 4 (VPS) — Verificar integridad `SHA-256` antes de descomprimir o ejecutar nada:**
-   ```bash
-   cd /home/opsadmin
-   sha256sum -c losandes-v1.1.0-prod-linux-amd64.tar.gz.sha256
+2. **Paso 2 (Opcional — GitHub Actions o Windows) — Validar compilación previa o generar `-source.tar.gz`:** Si desplegará directamente vía Git en el VPS (`actualizar.sh --ref v1.1.0-prod`), basta ejecutar `.github/workflows/build-production-package.yml` como puerta de validación (`tsc`, `build`, `Trivy`, `SBOM`). Si su VPS no tiene acceso directo a GitHub, descargue el artefacto `losandes-v1.1.0-prod-source.tar.gz` o genérelo con `.\deploy\scripts\empaquetar.ps1 -GitRef "v1.1.0-prod"`.
+3. **Paso 3 (Solo si usa paquete fuente) — Transferir a `/home/opsadmin/` y verificar `SHA-256`:** Si optó por paquete `.tar.gz`, súbalo vía WinSCP o `scp` al VPS:
+   ```powershell
+   scp -i "$env:USERPROFILE\.ssh\id_ed25519_losandes" `
+     "d:\PY_LOSANDES_CONSOLIDADO\build-deploy\losandes-v1.1.0-prod-source.tar.gz" `
+     "d:\PY_LOSANDES_CONSOLIDADO\build-deploy\losandes-v1.1.0-prod-source.tar.gz.sha256" `
+     "opsadmin@${env:IP_VPS}:/home/opsadmin/"
    ```
-5. **Paso 5 (VPS) — Revisar si el nuevo release incluye cambios DDL aprobados:** Inspeccione las migraciones incluidas en el paquete sin alterar todavía producción:
+4. **Paso 4 (VPS) — Verificar referencia Git o integridad `SHA-256`:**
    ```bash
-   tar -tzf losandes-v1.1.0-prod-linux-amd64.tar.gz | grep 'migraciones/'
+   # Opción A (Git directo en /opt/losandes/repo):
+   sudo git -C /opt/losandes/repo fetch --tags origin && sudo git -C /opt/losandes/repo rev-parse --verify "v1.1.0-prod^{commit}"
+   # Opción B (Paquete fuente):
+   # cd /home/opsadmin && sha256sum -c losandes-v1.1.0-prod-source.tar.gz.sha256
+   ```
+5. **Paso 5 (VPS) — Revisar si el nuevo release incluye cambios DDL aprobados:** Inspeccione las migraciones incluidas en la nueva versión sin alterar todavía producción:
+   ```bash
+   sudo git -C /opt/losandes/repo diff --name-status canvas-v11-hal078.2..v1.1.0-prod -- Base_Datos_Gestion_Operativa_v06/
    ```
    *(Recuerde: `propuestas_migracion/16` y `17` **no** se ejecutan; la Migración 18 solo se ejecuta con autorización expresa).*
-6. **Paso 6 (VPS) — Confirmar espacio libre suficiente en disco (`df -h`):** Asegure espacio libre para el nuevo release, las nuevas imágenes Docker y el respaldo previo (`>= 5 GB` libres recomendados).
+6. **Paso 6 (VPS) — Confirmar espacio libre en disco (`>= 8 GB` recomendados para BuildKit) y memoria/Swap (`free -h`, `swapon --show`):** Asegure espacio libre para el nuevo release, capas BuildKit y respaldo previo.
 7. **Paso 7 (VPS) — Ejecutar respaldo preventivo manual adicional o confiar en el respaldo automático de `actualizar.sh`:** Puede validar con `sudo /opt/losandes/scripts/respaldo.sh --destino /var/backups/losandes --prefijo pre-update-manual` (o dejar que `actualizar.sh` ejecute `--prefijo pre-update` automáticamente).
 8. **Paso 8 (VPS — Solo si hay migración DDL autorizada) — Detener `api`, aplicar SQL con `lock_timeout = '10s'` y verificar:** Si la nueva versión **no** tiene cambios de esquema BD, pase directo al Paso 9. Si tiene DDL autorizado:
    - Detenga solo `api`: `sudo SGO_ENV_FILE=/etc/losandes/production.env docker compose --project-directory /opt/losandes/current --env-file /etc/losandes/production.env -f /opt/losandes/current/compose.production.yml stop api`
    - Aplique el script SQL verificado en transacción con `ON_ERROR_STOP=1` y `lock_timeout='10s'` y ejecute las consultas SQL de verificación post-DDL.
-9. **Paso 9 (VPS) — Ejecutar la actualización controlada con `actualizar.sh`:**
+9. **Paso 9 (VPS) — Ejecutar la actualización controlada con `actualizar.sh` (compila antes de rotar `current`):**
    ```bash
-   sudo /opt/losandes/scripts/actualizar.sh \
-     --paquete /home/opsadmin/losandes-v1.1.0-prod-linux-amd64.tar.gz
+   sudo /opt/losandes/scripts/actualizar.sh --ref v1.1.0-prod
+   # Si usa paquete fuente:
+   # sudo /opt/losandes/scripts/actualizar.sh --paquete /home/opsadmin/losandes-v1.1.0-prod-source.tar.gz
    ```
-   *(Internamente valida `.sha256` y `SHA256SUMS`, ejecuta `respaldo.sh`, carga nuevas imágenes Docker, crea `/opt/losandes/releases/<nueva_version>`, actualiza `SGO_IMAGE_TAG` en `/etc/losandes/production.env`, rota `/opt/losandes/current`, recrea contenedores sin `down -v` y corre `verificar.sh`).*
+   *(Internamente ejecuta `respaldo.sh --prefijo pre-update`, extrae el nuevo código limpio en `/opt/losandes/releases/<nueva_version>`, compila secuencialmente `api` -> `web` **antes** de desconectar la versión anterior, rota `/opt/losandes/current`, actualiza `SGO_IMAGE_TAG` en `/etc/losandes/production.env`, recrea contenedores sin `down -v`, corre `verificar.sh` y poda caché excedente BuildKit manteniendo `2 GB`).*
 10. **Paso 10 (VPS) — Validar externamente vía HTTPS con `verificar.sh --url`:**
     ```bash
     sudo /opt/losandes/scripts/verificar.sh --url "https://<REEMPLAZAR_DOMINIO_REAL>"
@@ -2337,12 +2372,13 @@ sudo /opt/losandes/scripts/verificar.sh --url "https://<REEMPLAZAR_DOMINIO_REAL>
     ```
 12. **Paso 12 (Windows — Navegador) — Ejecutar pruebas de humo funcionales:** Login administrador, M03 (`#v4MapCanvas`), M06 (`0` KPIs, `VisorPdfModal` y descarga sin `127.0.0.1:4000`) y Centro Multi-IA (confirmando descifrado intacto de credenciales).
 13. **Paso 13 (VPS) — Conservar al menos `2` o `3` releases anteriores en `/opt/losandes/releases/`:** No borre de inmediato el release previo para mantener disponible `--rollback` instantáneo.
-14. **Paso 14 (VPS) — Limpiar únicamente imágenes Docker huérfanas (`dangling`) si hace falta espacio (JAMÁS volúmenes):**
+14. **Paso 14 (VPS) — Limpiar únicamente imágenes huérfanas y caché BuildKit excedente si hace falta espacio (JAMÁS volúmenes):**
     ```bash
     sudo docker image prune -f
+    sudo docker builder prune -f --keep-storage=2GB
     ```
 
-**Explicación:** `actualizar.sh` encapsula el despliegue continuo sin tiempo de inactividad prolongado ni pérdida de estado: valida la integridad criptográfica antes de tocar el servidor, toma un respaldo preventivo automático, conserva intactos `/etc/losandes` y `/opt/losandes/shared/*`, rota el enlace simbólico `/opt/losandes/current` y deja los releases anteriores listos en `/opt/losandes/releases/` para reversión rápida.
+**Explicación:** `actualizar.sh` minimiza la ventana de interrupción bajo Alternativa B: ejecuta `respaldo.sh` primero, compila secuencialmente las nuevas imágenes mientras la versión vigente sigue atendiendo tráfico (requiriendo Swap >= `4 GB`), y solo cambia `/opt/losandes/current` y los contenedores cuando el build concluyó con éxito.
 
 **Resultado esperado:** `actualizar.sh` finaliza con `Actualización a '<nueva_version>' completada y verificada con éxito.`, `SGO_IMAGE_TAG` actualizado en `/etc/losandes/production.env`, `verificar.sh --url` con `0` fallos y todas las pruebas de humo aprobadas.
 
@@ -2353,7 +2389,7 @@ sudo grep '^SGO_IMAGE_TAG=' /etc/losandes/production.env
 sudo /opt/losandes/scripts/verificar.sh --url "https://<REEMPLAZAR_DOMINIO_REAL>"
 ```
 
-**Si falla:** Si `verificar.sh` falla o los contenedores entran en error y **no** se aplicaron migraciones DDL incompatibles, ejecute inmediatamente `sudo /opt/losandes/scripts/actualizar.sh --rollback <version_anterior>` (ver Procedimiento T.2). Si hubo DDL incompatible o Migración 18, aplique el protocolo de rollback de BD correspondiente.
+**Si falla:** Si la compilación falla **antes** de rotar `/opt/losandes/current`, el servicio activo nunca llegó a detenerse. Si `verificar.sh` falla tras rotar o los contenedores entran en error y **no** se aplicaron migraciones DDL incompatibles, ejecute inmediatamente `sudo /opt/losandes/scripts/actualizar.sh --rollback <version_anterior>` (ver Procedimiento T.2). Si hubo DDL incompatible o Migración 18, aplique el protocolo de rollback de BD correspondiente.
 
 **Criterio para continuar:** Release nuevo verificado en `/opt/losandes/current`, `0` errores en logs de `api`/`web` y `2`–`3` releases previos conservados para contingencia.
 
@@ -2367,13 +2403,13 @@ sudo /opt/losandes/scripts/verificar.sh --url "https://<REEMPLAZAR_DOMINIO_REAL>
 
 **Procedimiento:**
 1. **Caso 1 — Rollback de Aplicación (Sin cambios DDL incompatibles en BD):**
-   Ejecute el soporte nativo de `actualizar.sh` indicando el nombre exacto de la release previa (ej. `canvas-v11-hal078.2`):
+   Ejecute el soporte nativo de `actualizar.sh` indicando el nombre exacto de la release previa (ej. `canvas-v11-hal078.2`; añada `--recompilar` solo si las imágenes previas fueron eliminadas por un `docker image prune`):
    ```bash
    ls -1 /opt/losandes/releases
    sudo /opt/losandes/scripts/actualizar.sh --rollback canvas-v11-hal078.2
    sudo /opt/losandes/scripts/verificar.sh --url "https://<REEMPLAZAR_DOMINIO_REAL>"
    ```
-   *(El script reapunta `/opt/losandes/current`, restaura `scripts/`, actualiza `SGO_IMAGE_TAG` en `/etc/losandes/production.env`, recrea los contenedores con `up -d --remove-orphans` sin tocar datos ni secretos y ejecuta `verificar.sh`).*
+   *(El script reapunta `/opt/losandes/current`, restaura `scripts/`, actualiza `SGO_IMAGE_TAG` en `/etc/losandes/production.env`, recompila desde ese release únicamente si falta la imagen o se pasó `--recompilar`, recrea los contenedores con `up -d --remove-orphans` sin tocar datos ni secretos y ejecuta `verificar.sh`).*
 2. **Caso 2 — Rollback de Base de Datos (Migración 18 y Salvaguarda `ROLLBACK_BLOQUEADO_DATOS_10CM`):**
    - **Subcaso 2A (Pre-datos `10 cm` — cero asignaciones registradas con `resolucion_cm = 10` ni `mascara_subceldas <> 33554431`):** Detenga `api`, verifique `SHA-256` = `fa4eded2fd351d39978e96f847350af129428acceaf0892ee5bb62b14a638767` en `20261127_18_microceldas_10cm_persistencia_hal078.rollback.sql`, ejecútelo con `psql -X -v ON_ERROR_STOP=1` y luego ejecute `--rollback` de aplicación si aplica.
    - **Subcaso 2B (Post-datos `10 cm` — ya existen asignaciones de `10 × 10 cm` o celdas compartidas):** El script de reversión abortará intencionalmente lanzando **`ROLLBACK_BLOQUEADO_DATOS_10CM`** (`HAL-078.1 AUD-04`) para impedir inflación falsa (`0,01` -> `0,25 m²`). **NO fuerce `DROP COLUMN` manualmente**. Detenga `api`, evalúe *Fix-Forward* (`hotfix/*`) o extraiga un dump forense de la ventana y restaure el respaldo pre-migración mediante `restaurar.sh --modo definitivo --confirmar-reemplazo-total`.
@@ -2425,12 +2461,11 @@ sudo /opt/losandes/scripts/restaurar.sh --modo ensayo --manifiesto "${MANIFIESTO
 
 ### 12.2 Diferenciación Transparente: Validado en Laboratorio Local vs. Pendiente en VPS Remoto
 
-| Ámbito de Validación | Estado Real al `2026-12-02` | Evidencia Verificada Observada |
+| Ámbito de Validación | Estado Real (`2026-12-02` / `2026-12-14`) | Evidencia Verificada Observada |
 |---|---|---|
-| **Formato LF y ausencia de BOM en 17 archivos Linux** (`deploy/` y `.github/workflows/`) | **Validado localmente** | `0` bytes `CRLF` y `0` BOM comprobados; `bash -n` devolvió `Exit 0` en los `5` scripts `.sh`. |
-| **Sintaxis Docker Compose** (`deploy/compose.production.yml` + `deploy/.env.example`) | **Validado localmente** | `docker compose -f deploy/compose.production.yml --env-file deploy/.env.example config -q` (`SGO_ENV_FILE=.env.example`) -> `Exit 0`. |
-| **Compilación multi-etapa Docker Linux (`api` y `web`)** | **Validado localmente** | Imágenes `losandes/gestion-operativa-api:canvas-v11-hal078.2` y `losandes/gestion-operativa-web:canvas-v11-hal078.2` (`NEXT_PUBLIC_API_URL=/api/v1`) construidas con éxito en `linux/amd64`. |
-| **Arranque e integración en laboratorio `sgo-vps-lab`** | **Validado localmente** | `base-datos`, `api` y `web` `healthy`; `estado-inicial` (`200`), `iniciar-sesion` (`200`, `Set-Cookie: HttpOnly; Secure; SameSite=Lax`, CORS = `WEB_ORIGEN`), `sesion` (`200`), `almacenes` (`200`), `asistente-logistico/estado` (`200`, `deterministico_local`), `0` errores `ProcesadorOutboxService`, Web `200` en `/iniciar-sesion` y `/inventario-deposito`, `0` ocurrencias `127.0.0.1:4000` en `/app/.next/static`, `uid=10001(sgoapi)` con `pymupdf 2.2` + `pypdf 7.2.0`, lectura `/run/secrets/llave_maestra_ia` y escritura en `/var/lib/losandes/archivos/borradores-pdf`. |
+| **Formato LF y ausencia de BOM en archivos Linux** (`deploy/` y `.github/workflows/`) | **Validado localmente (`2026-12-14`)** | `0` bytes `CRLF` y `0` BOM comprobados tras refactor Alternativa B; `bash -n` devolvió `Exit 0` en los `5` scripts `.sh`. |
+| **Empaquetado fuente `empaquetar.ps1` y AST workflow CI/CD** | **Validado localmente (`2026-12-14`)** | `empaquetar.ps1` sobre `canvas-v11-hal078.2` generó `losandes-canvas-v11-hal078.2-source.tar.gz` (`0.65 MB`, `SHA-256 = be2e7983...`); `PS1_PARSE_ERRORS=0`, PyYAML `compose.production.yml` y workflow `OK`, Python `ast.parse` workflow `2/2` OK. |
+| **Sintaxis Docker Compose previa (`HAL-082`) e integración `sgo-vps-lab`** | **Validado localmente (`2026-12-02`)** | `base-datos`, `api` y `web` `healthy`; `estado-inicial` (`200`), `iniciar-sesion` (`200`, `Set-Cookie: HttpOnly; Secure; SameSite=Lax`, CORS = `WEB_ORIGEN`), `sesion` (`200`), `almacenes` (`200`), `asistente-logistico/estado` (`200`, `deterministico_local`), `0` errores `ProcesadorOutboxService`, Web `200` en `/iniciar-sesion` y `/inventario-deposito`, `0` ocurrencias `127.0.0.1:4000` en `/app/.next/static`, `uid=10001(sgoapi)` con `pymupdf 2.2` + `pypdf 7.2.0`, lectura `/run/secrets/llave_maestra_ia` y escritura en `/var/lib/losandes/archivos/borradores-pdf`. *Nota: bloques `build:` de Alternativa B pendientes de prueba de compilación en vivo en el VPS (Docker Desktop local apagado).* |
 | **Sintaxis Nginx (`losandes.conf` + `seguridad-losandes.conf`)** | **Validado localmente** | `nginx -t` sobre `nginx:stable-bookworm` (`nginx/1.28.0`) -> `syntax is ok` / `test is successful` (`listen 443 ssl http2;` limpio en `1.22`/`1.24`, solo warning informativo en `1.25.1+`). |
 | **Inicialización de BD (`INC-21`, Escenario A y Escenario B)** | **Validado localmente** | Comprobado orden `01` -> `configurar-conexiones.sql` -> `02`–`14` -> Etapa `15` (`e79de57e...`) + `INHERIT` PG 17 + políticas `auth_*`, y traslado completo `gestion_operativa` (`198 MB`, `211,250,813` B SQL restaurado en `13.28 s`). |
 | **Hardening real en VPS remoto (`opsadmin`, `sshd`, `Fail2ban`, `UFW`, `DOCKER-USER`)** | **Pendiente en VPS remoto** | Requiere ejecución del responsable sobre su servidor real (Fases B y E). |
@@ -2462,7 +2497,7 @@ sudo /opt/losandes/scripts/restaurar.sh --modo ensayo --manifiesto "${MANIFIESTO
 
 ## 14. Diagnóstico de Incidencias (Fase U)
 
-La siguiente tabla resume las **`21` incidencias reales** documentadas para la arquitectura de `LOSANDES_CONSOLIDADO`. Para procedimientos completos de diagnóstico y comandos extendidos, consulte [DIAGNOSTICO_INCIDENCIAS.md](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/despliegue-vps/DIAGNOSTICO_INCIDENCIAS.md).
+La siguiente tabla resume las **`22` incidencias reales** documentadas para la arquitectura de `LOSANDES_CONSOLIDADO`. Para procedimientos completos de diagnóstico y comandos extendidos, consulte [DIAGNOSTICO_INCIDENCIAS.md](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/despliegue-vps/DIAGNOSTICO_INCIDENCIAS.md).
 
 | ID | Síntoma Observable | Causa Raíz Exacta | Solución Operativa Inmediata |
 |---|---|---|---|
@@ -2487,6 +2522,7 @@ La siguiente tabla resume las **`21` incidencias reales** documentadas para la a
 | `INC-19` | Administrador bloqueado por Fail2ban o error en `sshd_config`/`ufw` | Error de sintaxis o múltiples reintentos que dispararon baneo en `[sshd]` | Ingresar por consola serial/VNC del proveedor VPS, revisar `ufw`/`sshd -t` o ejecutar `fail2ban-client set sshd unbanip <IP>`. |
 | `INC-20` | Notificaciones acumuladas sin procesar en Outbox | `api` detenida o evento corrupto bloqueando `ProcesadorOutboxService` | Levantar `api` e inspeccionar `operacion.eventos_pendientes_notificacion WHERE estado <> 'procesado'`. |
 | `INC-21` | Fallos al inicializar BD nueva desde cero (**Escenario A**) | Huella Etapa `15` (`e79de57e...` vs `7d8b3633...` en `manifiesto.json` por `HAL-062`), orden de `configurar-conexiones.sql` antes de `10`/`14`, `NOINHERIT` en PG 17 y falta políticas `auth_*` | Usar **Escenario B** (`pg_dump -Fc` + `pg_dumpall --roles-only`); si se usa **Escenario A**, aplicar orden exacto de Procedimiento I.3 (`01` -> roles+`INHERIT` -> `02`–`14` -> Etapa `15` vía `psql` -> políticas `auth_*`). |
+| `INC-22` | Compilación en VPS falla por OOM (`exit code 137`) o disco lleno por caché BuildKit (**Alternativa B**) | Swap menor a `4 GB`, compilación simultánea de `api` + `web` o acumulación de capas antiguas en BuildKit | Verificar `4 GB` Swap activo (`swapon --show`), compilar secuencialmente (`instalar.sh`/`actualizar.sh`), bajar `SGO_BUILD_MAX_OLD_SPACE_MB=1536` temporalmente y ejecutar `docker builder prune -f --keep-storage=2GB`. |
 
 ---
 
@@ -2519,7 +2555,7 @@ La tabla siguiente consolida las `20` pruebas de aceptación de [CHECKLIST_PRE_D
 | `P21` | Coincidencia exacta CORS (`WEB_ORIGEN`) en `POST iniciar-sesion` y `GET /api/v1/almacenes` | Cabecera `Access-Control-Allow-Origin` coincide exactamente con `WEB_ORIGEN`, `GET /almacenes` `200` | `Validado en laboratorio Linux local (sgo-vps-lab)` *(Pendiente origen real en VPS)* |
 | `P22` | Permisos de escritura en las `7` subcarpetas de almacenamiento privado | `api` (`uid=10001`) escribe y lee en `/var/lib/losandes/archivos/borradores-pdf` y las otras `6` | `Validado en laboratorio Linux local (sgo-vps-lab)` *(Pendiente en VPS)* |
 | `P23` | Renovación TLS automatizada (`certbot renew --dry-run` y `certbot.timer`) | Simulación exitosa y timer activo en `systemd` | `Pendiente en VPS remoto` |
-| `P24` | Empaquetado limpio `bash -n`, ausencia de `CRLF`/BOM y `compose config -q` | `Exit 0` en los `5` scripts `.sh`, `0` CRLF/BOM en `17` archivos y `compose config -q` `Exit 0` | `Validado en laboratorio Linux local` |
+| `P24` | Empaquetado fuente `0.65 MB`, `bash -n`, AST workflow/PS1, ausencia de `CRLF`/BOM y sintaxis `compose` | `Exit 0` en los `5` scripts `.sh`, `0` CRLF/BOM en archivos Linux, YAML/AST `OK` y paquete `be2e7983...` verificados | `Validado localmente (2026-12-14)` *(Build secuencial real en VPS remoto pendiente)* |
 
 ---
 
@@ -2538,6 +2574,7 @@ El paso a operación empresarial productiva en el VPS **solo puede aprobarse (`G
 |---|---|
 | **Fecha y Hora de Cierre (`America/Lima`)** | `____ / ____ / 202_ — __:__` |
 | **Tag y Commit Desplegado** | `canvas-v11-hal078.2` (`6dfe8232b55e7fc39a5dd6225abea50442f9099b`) |
+| **Modo de Construcción Aplicado** | `[ ] Alternativa B (Compilación secuencial en VPS: --git-repo / -source)` |
 | **Escenario de BD Aplicado** | `[ ] Escenario B (gestion_operativa migrada)  /  [ ] Escenario A (BD nueva)` |
 | **Estado de Migración 18 (`10 × 10 cm`)** | `[ ] No aplicada (01–15)  /  [ ] Aplicada con autorización expresa` |
 | **Resultado `verificar.sh --url` y `nmap` externo** | `Aprobadas: ___ / Fallidas: 0  |  nmap solo 22/80/443: [ ] Sí` |
@@ -2556,7 +2593,7 @@ El paso a operación empresarial productiva en el VPS **solo puede aprobarse (`G
 - [SEGURIDAD_Y_HARDENING.md](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/despliegue-vps/SEGURIDAD_Y_HARDENING.md) — Hardening OS, SSH, Fail2ban, UFW/`DOCKER-USER`, auditoría OWASP y VPN.
 - [GUIA_RESPALDO_RESTAURACION.md](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/despliegue-vps/GUIA_RESPALDO_RESTAURACION.md) — Estrategia 3-2-1, RPO/RTO, rotación de llave IA y ensayos de restauración.
 - [GUIA_ACTUALIZACION_VERSIONES.md](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/despliegue-vps/GUIA_ACTUALIZACION_VERSIONES.md) — Ciclo Git, actualizaciones y rollback de aplicación vs BD.
-- [DIAGNOSTICO_INCIDENCIAS.md](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/despliegue-vps/DIAGNOSTICO_INCIDENCIAS.md) — Mantenimiento preventivo y guía detallada de las `21` incidencias.
+- [DIAGNOSTICO_INCIDENCIAS.md](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/despliegue-vps/DIAGNOSTICO_INCIDENCIAS.md) — Mantenimiento preventivo y guía detallada de las `22` incidencias.
 - [PROCEDIMIENTO_DESPLIEGUE_MIGRACION_18.md](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/hal078/hal078-2/PROCEDIMIENTO_DESPLIEGUE_MIGRACION_18.md) — Protocolo específico de Migración 18 (`10 × 10 cm`).
 
 ### 17.2 Las 18 Fuentes de Documentación Oficial Verificadas (Consultadas `2026-12-02`)
@@ -2642,6 +2679,11 @@ services:
 
   api:
     image: losandes/gestion-operativa-api:${SGO_IMAGE_TAG:-canvas-v11-hal078.2}
+    build:
+      context: ${SGO_SRC_ROOT:-..}/gestion-operativa-api
+      dockerfile: ../deploy/Dockerfile.api
+      args:
+        NODE_MAX_OLD_SPACE_SIZE: ${SGO_BUILD_MAX_OLD_SPACE_MB:-2048}
     restart: unless-stopped
     init: true
     security_opt:
@@ -2695,6 +2737,12 @@ services:
 
   web:
     image: losandes/gestion-operativa-web:${SGO_IMAGE_TAG:-canvas-v11-hal078.2}
+    build:
+      context: ${SGO_SRC_ROOT:-..}/gestion-operativa-web
+      dockerfile: ../deploy/Dockerfile.web
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-/api/v1}
+        NODE_MAX_OLD_SPACE_SIZE: ${SGO_BUILD_MAX_OLD_SPACE_MB:-2048}
     restart: unless-stopped
     init: true
     security_opt:
@@ -2802,6 +2850,12 @@ NEXT_PUBLIC_API_URL=/api/v1
 
 # --- Etiqueta de imágenes Docker desplegadas ---
 SGO_IMAGE_TAG=canvas-v11-hal078.2
+
+# --- Compilación en el propio VPS (Alternativa B) ---
+# En /opt/losandes/current usar SGO_SRC_ROOT=. ; desde clon Git local (deploy/) usar ..
+SGO_SRC_ROOT=.
+SGO_BUILD_MAX_OLD_SPACE_MB=2048
+SGO_GIT_REPO=https://github.com/Aakhtar004/LOSANDES_CONSOLIDADO.git
 
 # --- Parametrización opcional de Compose / Laboratorio Aislado ---
 # Descomentar y ajustar únicamente si se requiere personalizar puertos o rutas
@@ -3135,24 +3189,16 @@ COMMIT
 ### Anexo I — Workflow `.github/workflows/build-production-package.yml`
 
 ```yaml
-name: Build Production Package (VPS Offline Bundle)
+name: Build Production Source Package (VPS Build — Alternativa B)
 
 on:
   workflow_dispatch:
     inputs:
       git_ref:
-        description: 'Tag, rama o commit SHA a empaquetar'
+        description: 'Tag, rama o commit SHA a validar y empaquetar para compilar en el VPS'
         required: true
         default: 'canvas-v11-hal078.2'
         type: string
-      target_arch:
-        description: 'Arquitectura Linux objetivo'
-        required: true
-        default: 'amd64'
-        type: choice
-        options:
-          - amd64
-          - arm64
       retention_days:
         description: 'Días de retención del artefacto en GitHub Actions (1 a 90)'
         required: true
@@ -3163,8 +3209,8 @@ permissions:
   contents: read
 
 jobs:
-  build-and-package:
-    name: Empaquetar Release Linux (${{ inputs.target_arch }})
+  verify-and-package:
+    name: Verificar Compilación, Seguridad y Empaquetar Fuente (${{ inputs.git_ref }})
     runs-on: ubuntu-24.04
 
     steps:
@@ -3177,15 +3223,9 @@ jobs:
         id: preparar
         env:
           INPUT_GIT_REF: ${{ inputs.git_ref }}
-          INPUT_TARGET_ARCH: ${{ inputs.target_arch }}
           INPUT_RETENTION_DAYS: ${{ inputs.retention_days }}
         run: |
           set -Eeuo pipefail
-
-          if [[ ! "${INPUT_TARGET_ARCH}" =~ ^(amd64|arm64)$ ]]; then
-            echo "Arquitectura inválida: ${INPUT_TARGET_ARCH}" >&2
-            exit 1
-          fi
 
           if [[ ! "${INPUT_RETENTION_DAYS}" =~ ^[0-9]+$ ]] || [[ "${INPUT_RETENTION_DAYS}" -lt 1 || "${INPUT_RETENTION_DAYS}" -gt 90 ]]; then
             echo "retention_days debe ser un entero entre 1 y 90." >&2
@@ -3197,7 +3237,7 @@ jobs:
             exit 1
           fi
 
-          REF_SANITIZADA="$(printf '%s' "${INPUT_GIT_REF}" | tr -c 'A-Za-z0-9._-' '-' | sed 's/-*$//')"
+          REF_SANITIZADA="$(printf '%s' "${INPUT_GIT_REF}" | tr -c 'A-Za-z0-9._-' '-' | sed 's/^-*//;s/-*$//')"
           STAGING_SRC="${RUNNER_TEMP}/staging-src"
           SCAN_DIR="${RUNNER_TEMP}/scan-prod"
           REPORTS_DIR="${RUNNER_TEMP}/security-reports"
@@ -3213,18 +3253,25 @@ jobs:
             exit 1
           fi
 
-          # Si la referencia histórica aún no incluía deploy/, tomar deploy/ del workspace actual
-          if [[ -f "${STAGING_SRC}/deploy/Dockerfile.api" ]]; then
+          # Si la referencia histórica es previa a Alternativa B, tomar deploy/ actualizado del workspace
+          if [[ -f "${STAGING_SRC}/deploy/Dockerfile.api" ]] && grep -q 'build:' "${STAGING_SRC}/deploy/compose.production.yml" 2>/dev/null; then
             DEPLOY_SRC="${STAGING_SRC}/deploy"
           else
             DEPLOY_SRC="${GITHUB_WORKSPACE}/deploy"
           fi
 
-          # Preparar vista exacta del código productivo a escanear (excluyendo fixtures Playwright de tests)
+          # Validar sintaxis bash de todos los scripts Linux y YAML de Docker Compose
+          for sh in "${DEPLOY_SRC}/scripts/"*.sh; do
+            bash -n "${sh}"
+          done
+          SGO_ENV_FILE=".env.example" docker compose -f "${DEPLOY_SRC}/compose.production.yml" --env-file "${DEPLOY_SRC}/.env.example" config -q
+
+          # Vista exacta de código productivo a escanear (sin datos/ ni secretos/)
           cp -a "${STAGING_SRC}/gestion-operativa-api" "${SCAN_DIR}/gestion-operativa-api"
           cp -a "${STAGING_SRC}/gestion-operativa-web" "${SCAN_DIR}/gestion-operativa-web"
           cp -a "${STAGING_SRC}/Base_Datos_Gestion_Operativa_v06" "${SCAN_DIR}/Base_Datos_Gestion_Operativa_v06"
           cp -a "${DEPLOY_SRC}" "${SCAN_DIR}/deploy"
+          rm -rf "${SCAN_DIR}/Base_Datos_Gestion_Operativa_v06/datos" "${SCAN_DIR}/Base_Datos_Gestion_Operativa_v06/secretos"
 
           {
             echo "commit_sha=${COMMIT_SHA}"
@@ -3234,7 +3281,7 @@ jobs:
             echo "scan_dir=${SCAN_DIR}"
             echo "reports_dir=${REPORTS_DIR}"
             echo "output_dir=${OUTPUT_DIR}"
-            echo "package_name=losandes-${REF_SANITIZADA}-linux-${INPUT_TARGET_ARCH}"
+            echo "package_name=losandes-${REF_SANITIZADA}-source"
           } >> "${GITHUB_ENV}"
 
       - name: Configurar pnpm 9.15.9
@@ -3253,7 +3300,7 @@ jobs:
           cd "${staging_src}/gestion-operativa-api"
           pnpm install --frozen-lockfile --ignore-workspace
           ./node_modules/.bin/tsc --noEmit
-          npm run build
+          pnpm run build
           rm -rf node_modules dist
 
       - name: Verificar TypeScript y compilación Web (gestion-operativa-web)
@@ -3265,7 +3312,7 @@ jobs:
           cd "${staging_src}/gestion-operativa-web"
           pnpm install --frozen-lockfile --ignore-workspace
           ./node_modules/.bin/tsc --noEmit
-          npm run build
+          pnpm run build
           rm -rf node_modules .next
 
       - name: Escanear secretos en código fuente y scripts de despliegue (Trivy)
@@ -3277,74 +3324,27 @@ jobs:
           severity: 'CRITICAL,HIGH,MEDIUM'
           exit-code: '1'
 
-      - name: Configurar QEMU para compilación multi-arquitectura
-        uses: docker/setup-qemu-action@v3
-
-      - name: Configurar Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-      - name: Construir imagen Docker API (linux/${{ inputs.target_arch }})
-        uses: docker/build-push-action@v6
-        with:
-          context: ${{ env.staging_src }}/gestion-operativa-api
-          file: ${{ env.deploy_src }}/Dockerfile.api
-          platforms: linux/${{ inputs.target_arch }}
-          load: true
-          tags: losandes/gestion-operativa-api:${{ env.ref_sanitizada }}
-          cache-from: type=gha,scope=api-${{ inputs.target_arch }}
-          cache-to: type=gha,mode=max,scope=api-${{ inputs.target_arch }}
-
-      - name: Construir imagen Docker Web (linux/${{ inputs.target_arch }})
-        uses: docker/build-push-action@v6
-        with:
-          context: ${{ env.staging_src }}/gestion-operativa-web
-          file: ${{ env.deploy_src }}/Dockerfile.web
-          platforms: linux/${{ inputs.target_arch }}
-          load: true
-          build-args: |
-            NEXT_PUBLIC_API_URL=/api/v1
-          tags: losandes/gestion-operativa-web:${{ env.ref_sanitizada }}
-          cache-from: type=gha,scope=web-${{ inputs.target_arch }}
-          cache-to: type=gha,mode=max,scope=web-${{ inputs.target_arch }}
-
-      - name: Escanear vulnerabilidades en imagen API (Trivy JSON + tabla)
+      - name: Escanear vulnerabilidades en dependencias fuente (Trivy JSON)
         uses: aquasecurity/trivy-action@0.36.0
         with:
-          scan-type: 'image'
-          image-ref: 'losandes/gestion-operativa-api:${{ env.ref_sanitizada }}'
+          scan-type: 'fs'
+          scan-ref: '${{ env.scan_dir }}'
+          scanners: 'vuln'
           severity: 'CRITICAL,HIGH'
           format: 'json'
-          output: '${{ env.reports_dir }}/trivy-api-${{ inputs.target_arch }}.json'
+          output: '${{ env.reports_dir }}/trivy-fs-deps.json'
           exit-code: '0'
 
-      - name: Escanear vulnerabilidades en imagen Web (Trivy JSON + tabla)
-        uses: aquasecurity/trivy-action@0.36.0
-        with:
-          scan-type: 'image'
-          image-ref: 'losandes/gestion-operativa-web:${{ env.ref_sanitizada }}'
-          severity: 'CRITICAL,HIGH'
-          format: 'json'
-          output: '${{ env.reports_dir }}/trivy-web-${{ inputs.target_arch }}.json'
-          exit-code: '0'
-
-      - name: Generar SBOM SPDX para imagen API
+      - name: Generar SBOM SPDX del código fuente productivo
         uses: anchore/sbom-action@v0.24.4
         with:
-          image: 'losandes/gestion-operativa-api:${{ env.ref_sanitizada }}'
+          path: '${{ env.scan_dir }}'
           format: 'spdx-json'
-          output-file: '${{ env.reports_dir }}/sbom-api-${{ inputs.target_arch }}.spdx.json'
+          output-file: '${{ env.reports_dir }}/sbom-source.spdx.json'
 
-      - name: Generar SBOM SPDX para imagen Web
-        uses: anchore/sbom-action@v0.24.4
-        with:
-          image: 'losandes/gestion-operativa-web:${{ env.ref_sanitizada }}'
-          format: 'spdx-json'
-          output-file: '${{ env.reports_dir }}/sbom-web-${{ inputs.target_arch }}.spdx.json'
-
-      - name: Ensamblar paquete offline reproducible (tar.gz + SHA256SUMS + manifest.json)
+      - name: Ensamblar paquete fuente reproducible Alternativa B (tar.gz + SHA256SUMS + manifest.json)
         env:
           INPUT_GIT_REF: ${{ inputs.git_ref }}
-          INPUT_TARGET_ARCH: ${{ inputs.target_arch }}
         run: |
           set -Eeuo pipefail
 
@@ -3352,16 +3352,25 @@ jobs:
           PKG_DIR="${PKG_ROOT}/${package_name}"
           rm -rf "${PKG_ROOT}"
           mkdir -p \
-            "${PKG_DIR}/images" \
+            "${PKG_DIR}/deploy" \
             "${PKG_DIR}/configuracion/nginx/snippets" \
             "${PKG_DIR}/configuracion/systemd" \
             "${PKG_DIR}/migraciones/base-datos/migraciones" \
             "${PKG_DIR}/migraciones/propuestas_migracion" \
             "${PKG_DIR}/scripts"
 
-          # Compose y plantilla de entorno
+          # Compose, plantilla de entorno y Dockerfiles para compilación en VPS
           cp "${deploy_src}/compose.production.yml" "${PKG_DIR}/compose.production.yml"
           cp "${deploy_src}/.env.example" "${PKG_DIR}/.env.example"
+          for df in Dockerfile.api Dockerfile.api.dockerignore Dockerfile.web Dockerfile.web.dockerignore; do
+            cp "${deploy_src}/${df}" "${PKG_DIR}/deploy/${df}"
+          done
+
+          # Código fuente limpio de API y Web (sin .env ni artefactos temporales)
+          cp -a "${staging_src}/gestion-operativa-api" "${PKG_DIR}/gestion-operativa-api"
+          cp -a "${staging_src}/gestion-operativa-web" "${PKG_DIR}/gestion-operativa-web"
+          find "${PKG_DIR}/gestion-operativa-api" "${PKG_DIR}/gestion-operativa-web" \
+            -maxdepth 2 -name '.env*' -delete
 
           # Nginx y systemd
           cp "${deploy_src}/nginx/losandes.conf" "${PKG_DIR}/configuracion/nginx/losandes.conf"
@@ -3388,38 +3397,26 @@ jobs:
             chmod 0750 "${PKG_DIR}/scripts/${sh}"
           done
 
-          # Exportar imágenes comprimidas
-          API_IMG="losandes/gestion-operativa-api:${ref_sanitizada}"
-          WEB_IMG="losandes/gestion-operativa-web:${ref_sanitizada}"
-          API_TAR_GZ="gestion-operativa-api-${ref_sanitizada}-linux-${INPUT_TARGET_ARCH}.tar.gz"
-          WEB_TAR_GZ="gestion-operativa-web-${ref_sanitizada}-linux-${INPUT_TARGET_ARCH}.tar.gz"
-
-          docker save "${API_IMG}" | gzip -9 > "${PKG_DIR}/images/${API_TAR_GZ}"
-          docker save "${WEB_IMG}" | gzip -9 > "${PKG_DIR}/images/${WEB_TAR_GZ}"
-
           # Generar manifest.json
           python3 -c '
           import json, sys, datetime
           manifest = {
             "project": "LOSANDES_CONSOLIDADO",
+            "build_mode": "vps-source-build",
+            "source_included": True,
             "git_ref": sys.argv[1],
             "image_tag": sys.argv[2],
             "commit_sha": sys.argv[3],
-            "target_arch": sys.argv[4],
+            "target_arch": "any",
             "next_public_api_url": "/api/v1",
-            "skip_docker_build": False,
             "built_at_utc": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "built_by": "github-actions",
-            "images": [
-              {"name": sys.argv[5], "file": f"images/{sys.argv[6]}"},
-              {"name": sys.argv[7], "file": f"images/{sys.argv[8]}"}
-            ]
+            "images": []
           }
-          with open(sys.argv[9], "w", encoding="utf-8") as f:
+          with open(sys.argv[4], "w", encoding="utf-8") as f:
             json.dump(manifest, f, indent=2)
             f.write("\n")
-          ' "${INPUT_GIT_REF}" "${ref_sanitizada}" "${commit_sha}" "${INPUT_TARGET_ARCH}" \
-            "${API_IMG}" "${API_TAR_GZ}" "${WEB_IMG}" "${WEB_TAR_GZ}" "${PKG_DIR}/manifest.json"
+          ' "${INPUT_GIT_REF}" "${ref_sanitizada}" "${commit_sha}" "${PKG_DIR}/manifest.json"
 
           # Generar SHA256SUMS interno
           (
@@ -3428,7 +3425,7 @@ jobs:
             sha256sum -c SHA256SUMS >/dev/null
           )
 
-          # Crear paquete final + SHA256 + copias planas para artefacto
+          # Crear paquete fuente final + .sha256
           TAR_FINAL="${output_dir}/${package_name}.tar.gz"
           tar -czf "${TAR_FINAL}" -C "${PKG_ROOT}" "${package_name}"
           (
@@ -3442,7 +3439,7 @@ jobs:
           # Resumen de seguridad en GitHub Step Summary
           python3 -c '
           import json, glob, os
-          summary = ["### Resumen de Empaquetado y Seguridad\n"]
+          summary = ["### Resumen de Empaquetado Fuente (Alternativa B) y Seguridad\n"]
           for path in sorted(glob.glob(os.environ["reports_dir"] + "/trivy-*.json")):
               data = json.load(open(path, "r", encoding="utf-8"))
               counts = {"CRITICAL": 0, "HIGH": 0}
@@ -3457,7 +3454,7 @@ jobs:
           open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8").write("\n".join(summary) + "\n")
           '
 
-      - name: Subir artefacto de paquete de producción
+      - name: Subir artefacto de paquete fuente verificado
         uses: actions/upload-artifact@v4
         with:
           name: ${{ env.package_name }}
@@ -3482,11 +3479,11 @@ jobs:
 
 | Artefacto | Ruta en Repositorio | Ruta Operativa en VPS | Uso Rápido / Banderas Exactas |
 |---|---|---|---|
-| **Empaquetador Windows** | [deploy/scripts/empaquetar.ps1](file:///d:/PY_LOSANDES_CONSOLIDADO/deploy/scripts/empaquetar.ps1) | *(Solo PC Windows)* | `.\deploy\scripts\empaquetar.ps1 -GitRef 'canvas-v11-hal078.2' -TargetArch 'amd64' -OutputDir '.\build-deploy' -NextPublicApiUrl '/api/v1'` (soporta `-SkipDockerBuild`) |
-| **Instalador VPS** | [deploy/scripts/instalar.sh](file:///d:/PY_LOSANDES_CONSOLIDADO/deploy/scripts/instalar.sh) | `/opt/losandes/scripts/instalar.sh` | `sudo ./instalar.sh --paquete <tar.gz> [--origen <dir>] [--version <tag>] [--no-levantar] [--sobrescribir-env] [--instalar-systemd]` |
+| **Empaquetador Windows** | [deploy/scripts/empaquetar.ps1](file:///d:/PY_LOSANDES_CONSOLIDADO/deploy/scripts/empaquetar.ps1) | *(Solo PC Windows)* | `.\deploy\scripts\empaquetar.ps1 -GitRef 'canvas-v11-hal078.2' -OutputDir '.\build-deploy'` (genera `-source.tar.gz`; soporta opcionalmente `-IncluirImagenesDocker -TargetArch 'amd64' -NextPublicApiUrl '/api/v1'`) |
+| **Instalador VPS** | [deploy/scripts/instalar.sh](file:///d:/PY_LOSANDES_CONSOLIDADO/deploy/scripts/instalar.sh) | `/opt/losandes/scripts/instalar.sh` | `sudo ./instalar.sh --git-repo <url> --ref <tag\|rama\|sha> \| --paquete <source.tar.gz> \| --origen <dir> [--version <tag>] [--sin-compilar] [--no-levantar] [--sobrescribir-env] [--instalar-systemd]` |
 | **Verificador Integral** | [deploy/scripts/verificar.sh](file:///d:/PY_LOSANDES_CONSOLIDADO/deploy/scripts/verificar.sh) | `/opt/losandes/scripts/verificar.sh` | `sudo ./verificar.sh [--compose-file <ruta>] [--env-file <ruta>] [--url <https://...>] [--timeout <seg>]` |
 | **Respaldo BD + Docs** | [deploy/scripts/respaldo.sh](file:///d:/PY_LOSANDES_CONSOLIDADO/deploy/scripts/respaldo.sh) | `/opt/losandes/scripts/respaldo.sh` | `sudo ./respaldo.sh [--destino /var/backups/losandes] [--retencion-dias 14] [--gpg-recipient <id> \| --gpg-passphrase-file <ruta>] [--sin-documentos] [--prefijo <texto>]` |
 | **Restauración y Ensayo** | [deploy/scripts/restaurar.sh](file:///d:/PY_LOSANDES_CONSOLIDADO/deploy/scripts/restaurar.sh) | `/opt/losandes/scripts/restaurar.sh` | Ensayo: `sudo ./restaurar.sh --modo ensayo --manifiesto <json> [--bd-ensayo <nombre>] [--conservar-ensayo]`<br>Producción: `sudo ./restaurar.sh --modo definitivo --confirmar-reemplazo-total --manifiesto <json>` |
-| **Actualización y Rollback** | [deploy/scripts/actualizar.sh](file:///d:/PY_LOSANDES_CONSOLIDADO/deploy/scripts/actualizar.sh) | `/opt/losandes/scripts/actualizar.sh` | Actualizar: `sudo ./actualizar.sh --paquete <tar.gz> [--sha256-file <ruta>] [--omitir-respaldo] [--confirmar]`<br>Rollback: `sudo ./actualizar.sh --rollback <version> [--confirmar]` |
-| **Dockerfile API** | [deploy/Dockerfile.api](file:///d:/PY_LOSANDES_CONSOLIDADO/deploy/Dockerfile.api) | *(Solo fase de build)* | Imagen multi-stage `node:22-bookworm-slim` + `pnpm@9.15.9` + `/opt/pyvenv` (`pymupdf`, `pypdf`) + `uid=10001(sgoapi)` + `/usr/bin/tini` (`Dockerfile.api.dockerignore`) |
-| **Dockerfile Web** | [deploy/Dockerfile.web](file:///d:/PY_LOSANDES_CONSOLIDADO/deploy/Dockerfile.web) | *(Solo fase de build)* | Imagen multi-stage `node:22-bookworm-slim` + `pnpm@9.15.9` + `ARG NEXT_PUBLIC_API_URL=/api/v1` + `uid=10002(sgoweb)` + `/usr/bin/tini` (`Dockerfile.web.dockerignore`) |
+| **Actualización y Rollback** | [deploy/scripts/actualizar.sh](file:///d:/PY_LOSANDES_CONSOLIDADO/deploy/scripts/actualizar.sh) | `/opt/losandes/scripts/actualizar.sh` | Actualizar: `sudo ./actualizar.sh --ref <tag\|rama\|sha> [--git-repo <url>] \| --paquete <source.tar.gz> [--sha256-file <ruta>] [--omitir-respaldo] [--confirmar]`<br>Rollback: `sudo ./actualizar.sh --rollback <version> [--recompilar] [--confirmar]` |
+| **Dockerfile API** | [deploy/Dockerfile.api](file:///d:/PY_LOSANDES_CONSOLIDADO/deploy/Dockerfile.api) | `/opt/losandes/current/deploy/Dockerfile.api` *(Build VPS)* | Imagen multi-stage `node:22-bookworm-slim` + `pnpm@9.15.9` + `ARG NODE_MAX_OLD_SPACE_SIZE=2048` + `/opt/pyvenv` (`pymupdf`, `pypdf`) + `uid=10001(sgoapi)` + `/usr/bin/tini` (`Dockerfile.api.dockerignore`) |
+| **Dockerfile Web** | [deploy/Dockerfile.web](file:///d:/PY_LOSANDES_CONSOLIDADO/deploy/Dockerfile.web) | `/opt/losandes/current/deploy/Dockerfile.web` *(Build VPS)* | Imagen multi-stage `node:22-bookworm-slim` + `pnpm@9.15.9` + `ARG NEXT_PUBLIC_API_URL=/api/v1` + `ARG NODE_MAX_OLD_SPACE_SIZE=2048` + `uid=10002(sgoweb)` + `/usr/bin/tini` (`Dockerfile.web.dockerignore`) |

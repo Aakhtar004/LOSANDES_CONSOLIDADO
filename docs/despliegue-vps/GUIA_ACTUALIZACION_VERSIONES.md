@@ -12,25 +12,24 @@ Conforme a `AGENTS.md` (Sección 3), todas las evoluciones posteriores a `canvas
 
 1. **`feature/*` o `fix/*` → `develop`:** Desarrollo y pruebas completas con Playwright en base local (`*_pruebas`) y clones efímeros descartables.
 2. **`develop` → `main` (o `hotfix/*` → `main`):** Integración aprobada únicamente tras compilación limpia (`nest build` y `next build`) y cero regresiones en Canvas V11 / M03–M06.
-3. **Creación de Tag Anotado (ej. `v1.1.0-prod`):** Marca inmutable sobre `main` que dispara el empaquetado de producción.
-4. **Construcción del paquete `.tar.gz` fuera del VPS:**
-   - **Opción automatizada:** Workflow de GitHub Actions `.github/workflows/build-production-package.yml`.
-   - **Opción local controlada (Windows):** Script `deploy/scripts/empaquetar.ps1` compilando Web con `NEXT_PUBLIC_API_URL=/api/v1` y API en modo producción `linux/amd64`.
-5. **Transferencia segura al VPS:** Envío del `.tar.gz` y su archivo `.sha256` vía **SFTP / SCP** al servidor Linux.
+3. **Creación de Tag Anotado (ej. `v1.1.0-prod`):** Marca inmutable sobre `main` lista para compilar en el VPS.
+4. **Origen limpio para el VPS (Alternativa B — Compilación en el VPS):**
+   - **Vía directa recomendada:** `sudo /opt/losandes/scripts/actualizar.sh --ref <nuevo_tag>` (extrae árbol limpio mediante `git archive` en `/opt/losandes/repo` sin llevar `.git` al release).
+   - **Vía paquete fuente offline:** Workflow de GitHub Actions `.github/workflows/build-production-package.yml` o `deploy/scripts/empaquetar.ps1` generando `losandes-<tag>-source.tar.gz` + `.sha256` transferido vía **SFTP / SCP** (`actualizar.sh --paquete ...`).
 
 ```mermaid
 flowchart LR
     DEV["Ramas feature / fix\n-> develop"] -->|"Pruebas Playwright\n+ Build OK"| MAIN["Rama main +\nTag Anotado"]
-    MAIN -->|"GitHub Actions o\nempaquetar.ps1"| PKG["Paquete .tar.gz\n+ SHA-256"]
-    PKG -->|"SFTP / SCP"| VPS_PRE["VPS: Verificar SHA-256\n+ respaldo.sh"]
-    VPS_PRE -->|"Revisar SQL"| MIG{"Hay DDL o\nMigracion 18?"}
-    MIG -->|"No"| ACT["actualizar.sh\n(Rota /opt/losandes/current)"]
+    MAIN -->|"git archive (--ref) o\nPaquete -source.tar.gz"| VPS_PRE["VPS: Verificar Hash\n+ respaldo.sh"]
+    VPS_PRE -->|"BuildBuildKit secuencial"| BLD["VPS: build api -> web\n(antes de rotar current)"]
+    BLD -->|"Revisar SQL"| MIG{"Hay DDL o\nMigracion 18?"}
+    MIG -->|"No"| ACT["Rota current + up -d\n+ builder prune 2GB"]
     MIG -->|"Si (con autorizacion)"| DDL["Aplicar DDL con\nlock_timeout=10s"]
     DDL --> ACT
     ACT --> VER["verificar.sh + Smoke Test"]
     VER -->|"OK"| DONE["Produccion Actualizada"]
     VER -->|"Fallo"| RB{"Hubo DDL / Datos\n10 cm nuevos?"}
-    RB -->|"No"| RB_APP["Rollback App:\nReapuntar current"]
+    RB -->|"No"| RB_APP["Rollback App:\n--rollback version previa"]
     RB -->|"Si"| RB_BD["Protocolo Rollback BD\n(Pre vs Post-10cm)"]
 ```
 
@@ -40,10 +39,10 @@ flowchart LR
 
 ### 2.1 Respaldo Obligatorio Antes de Cualquier Cambio
 
-Antes de tocar archivos o contenedores en producción, ejecutar en el VPS:
+Antes de tocar archivos o contenedores en producción, si transfiere paquete fuente manual compruebe su suma, y en todos los casos ejecute respaldo preventivo (automático dentro de `actualizar.sh` salvo `--omitir-respaldo`):
 
 ```bash
-sha256sum -c /tmp/<paquete_nuevo>.tar.gz.sha256
+sha256sum -c /tmp/<paquete_source>.tar.gz.sha256   # Solo si usa paquete manual
 sudo /opt/losandes/scripts/respaldo.sh
 ```
 
@@ -72,26 +71,31 @@ El script `deploy/scripts/actualizar.sh` implementa la rotación limpia de versi
 
 ### 3.1 Qué Cambia vs. Qué Permanece Intacto
 
-| Ruta / Elemento en el VPS | Qué Ocurre Durante `actualizar.sh` | Garantía de Preservación |
+| Ruta / Elemento en el VPS | Qué Ocurre Durante `actualizar.sh` (Alternativa B) | Garantía de Preservación |
 |---|---|---|
-| `/opt/losandes/releases/<nueva_version>/` | **Se crea** descomprimiendo el nuevo `.tar.gz` y cargando las nuevas imágenes Docker de `web` y `api` | La versión anterior permanece intacta en `/opt/losandes/releases/<version_previa>/` |
-| `/opt/losandes/current` | **Rota atómicamente** (symlink actualizado hacia la nueva release) | Permite regresar a la release previa en segundos |
-| `/etc/losandes/production.env` y `/etc/losandes/secrets/*` | **Intactos** (fuera de `/opt/losandes/releases`) | No se sobrescriben claves de BD, `WEB_ORIGEN` ni `llave-maestra-ia.txt` |
+| `/opt/losandes/repo/` *(si se usa `--ref`)* | Actualiza el espejo Git (`git fetch --tags`) y exporta un árbol limpio con `git archive` (sin `.git`) | Nunca expone `.git` ni secretos dentro de `current` |
+| `/opt/losandes/releases/<nueva_version>/` | Crea el release limpio (`api`, `web`, `deploy/Dockerfile.*`, `compose`, `scripts`, `migraciones`) y **compila secuencialmente `api` → `web` antes de rotar `current`** | La versión anterior sigue sirviendo sin caída durante la compilación y sus imágenes etiquetadas quedan en caché local |
+| `/opt/losandes/current` | **Rota atómicamente** (symlink actualizado hacia la nueva release ya compilada) | Permite regresar a la release previa en segundos vía `--rollback` |
+| `/etc/losandes/production.env` y `/etc/losandes/secrets/*` | Solo actualiza `SGO_IMAGE_TAG` y asegura `SGO_SRC_ROOT=.` (fuera de `/opt/losandes/releases`) | No se sobrescriben claves de BD, `WEB_ORIGEN` ni `llave-maestra-ia.txt` |
 | `/opt/losandes/shared/postgresql/` | **Intacto** (volumen persistente del host) | Los datos de PostgreSQL y credenciales IA en BD nunca se tocan al recrear contenedores |
 | `/opt/losandes/shared/documentos/` | **Intacto** (`7` subcarpetas de documentos PDF/evidencias) | Conserva los archivos físicos y sus vínculos con `versiones_documentos` |
-| Contenedor `base-datos` | Permanece intacto (o se reinicia solo si cambia su definición explícitamente) | Cero ejecuciones de `down -v` |
+| Contenedor `base-datos` | Permanece intacto (o se reinicia solo si cambia su definición explícitamente) | Cero ejecuciones de `down -v`; al cerrar ejecuta `docker builder prune -f --keep-storage=2GB` sin tocar volúmenes |
 
 ### 3.2 Secuencia de Ejecución Recomendada
 
 1. **Si hay nuevas migraciones aprobadas:**
-   - Detener temporalmente el tráfico de escritura de la API (`docker compose ... stop api`).
+   - Detener temporalmente el tráfico de escritura de la API (`sudo SGO_ENV_FILE=/etc/losandes/production.env docker compose --project-directory /opt/losandes/current --env-file /etc/losandes/production.env -f /opt/losandes/current/compose.production.yml stop api`).
    - Aplicar el script SQL aprobado dentro de transacción con `ON_ERROR_STOP=1` y `lock_timeout=10s`.
    - Ejecutar las consultas SQL de verificación post-DDL.
-2. **Ejecutar la actualización de artefactos y contenedores:**
+2. **Ejecutar la actualización y compilación secuencial en el VPS (`Alternativa B`):**
    ```bash
-   sudo /opt/losandes/scripts/actualizar.sh --paquete /tmp/<paquete_nuevo>.tar.gz
+   # Opción 1 (directa desde tag GitHub / repositorio en /opt/losandes/repo):
+   sudo /opt/losandes/scripts/actualizar.sh --ref <nuevo_tag>
+
+   # Opción 2 (desde paquete fuente offline transferido por SCP/WinSCP):
+   sudo /opt/losandes/scripts/actualizar.sh --paquete /tmp/<paquete_source>.tar.gz
    ```
-   *(El script ejecuta respaldo preventivo automático antes de actualizar salvo que se indique explícitamente `--omitir-respaldo`).*
+   *(El script ejecuta respaldo preventivo automático antes de compilar salvo que se indique explícitamente `--omitir-respaldo`).*
 3. **Verificar salud y pruebas de humo:**
    ```bash
    sudo /opt/losandes/scripts/verificar.sh --url https://<dominio>
@@ -126,7 +130,7 @@ Los pasos internos que ejecuta este flujo (y que también pueden verificarse man
    ```bash
    sudo ln -sfn /opt/losandes/releases/<version_anterior> /opt/losandes/current
    ```
-3. **Recargar las imágenes Docker del release anterior (si fueron reemplazadas) y levantar `web` y `api`:**
+3. **Reapuntar `/opt/losandes/current` al release anterior verificado, actualizar `production.env` y levantar `web` y `api` (si las imágenes locales fueron purgadas, `actualizar.sh --rollback <version> --recompilar` las reconstruye automáticamente desde `/opt/losandes/releases/<version>`):**
    ```bash
    sudo SGO_ENV_FILE=/etc/losandes/production.env docker compose --project-directory /opt/losandes/current \
      -f /opt/losandes/current/compose.production.yml \

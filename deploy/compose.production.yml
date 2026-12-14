@@ -49,6 +49,11 @@ services:
 
   api:
     image: losandes/gestion-operativa-api:${SGO_IMAGE_TAG:-canvas-v11-hal078.2}
+    build:
+      context: ${SGO_SRC_ROOT:-..}/gestion-operativa-api
+      dockerfile: ../deploy/Dockerfile.api
+      args:
+        NODE_MAX_OLD_SPACE_SIZE: ${SGO_BUILD_MAX_OLD_SPACE_MB:-2048}
     restart: unless-stopped
     init: true
     security_opt:
@@ -102,6 +107,12 @@ services:
 
   web:
     image: losandes/gestion-operativa-web:${SGO_IMAGE_TAG:-canvas-v11-hal078.2}
+    build:
+      context: ${SGO_SRC_ROOT:-..}/gestion-operativa-web
+      dockerfile: ../deploy/Dockerfile.web
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-/api/v1}
+        NODE_MAX_OLD_SPACE_SIZE: ${SGO_BUILD_MAX_OLD_SPACE_MB:-2048}
     restart: unless-stopped
     init: true
     security_opt:

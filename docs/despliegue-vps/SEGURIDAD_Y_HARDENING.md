@@ -155,6 +155,7 @@ En la definición de producción (`deploy/compose.production.yml`), cada servici
 - **`no-new-privileges:true`** en `security_opt` de los tres servicios (`base-datos`, `api`, `web`) para impedir escalada de privilegios mediante binarios `setuid`.
 - **`cap_drop: ["ALL"]`** en los contenedores de aplicación `api` y `web` para retirar todas las capacidades del kernel Linux (`base-datos` conserva las requeridas internamente por `postgres:17-bookworm` para su inicialización sobre el volumen de datos).
 - **Usuarios no-root dedicados y `tini`:** `api` corre bajo `sgoapi` (`uid=10001`), `web` bajo `sgoweb` (`uid=10002`), ambos con `/usr/bin/tini` (`init: true`) para recolección limpia de procesos hijos (`pymupdf`).
+- **Higiene de código fuente y caché BuildKit (Alternativa B):** Los releases bajo `/opt/losandes/releases/` se exportan exclusivamente con `git archive` (o paquete fuente verificado), garantizando `0` carpetas `.git`, `0` archivos `.env*` locales y permisos `root:root` antes de compilar. La depuración de caché usa únicamente `docker builder prune -f --keep-storage=2GB`, nunca `--volumes`.
 - **Límites de recursos y rotación de logs Docker:** `base-datos` (`1.5` CPU / `1536m`, `shm_size: 256mb`), `api` (`1.5` CPU / `1024m`), `web` (`1.0` CPU / `768m`), y driver `json-file` (`max-size: "20m"`, `max-file: "5"`) para contener picos de `argon2id`/`pymupdf` y evitar saturación de disco por bitácoras.
 
 > [!CAUTION]

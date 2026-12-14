@@ -29,7 +29,9 @@ RUN pnpm install --prod --frozen-lockfile
 FROM base AS builder
 
 ARG NEXT_PUBLIC_API_URL=/api/v1
+ARG NODE_MAX_OLD_SPACE_SIZE=2048
 ENV NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL} \
+    NODE_OPTIONS="--max-old-space-size=${NODE_MAX_OLD_SPACE_SIZE}" \
     NEXT_TELEMETRY_DISABLED=1
 
 COPY package.json pnpm-lock.yaml ./

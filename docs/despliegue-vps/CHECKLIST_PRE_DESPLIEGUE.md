@@ -18,10 +18,10 @@
 | `CHK-002` | Confirmar integridad de `pnpm-lock.yaml` (`lockfileVersion: '9.0'`) en API y Web | DevSecOps | Instalación reproducible con `pnpm@9.15.9 --frozen-lockfile` sin advertencias de deriva | `Pendiente` |
 | `CHK-003` | Confirmar compilación Web con variable obligatoria `NEXT_PUBLIC_API_URL=/api/v1` | DevSecOps | El bundle compilado en `.next` no contiene referencias a `http://127.0.0.1:4000/api/v1` en las vistas de cliente (`archivo-documental`, `visor-pdf-modal`) | `Pendiente` |
 | `CHK-004` | Confirmar compilación limpia de `gestion-operativa-api` (`nest build`) y `gestion-operativa-web` (`next build`) | DevSecOps | `Exit 0` en ambas compilaciones (`21/21` rutas Web, `dist/main.js` generado) | `Pendiente` |
-| `CHK-005` | Ejecutar empaquetado de producción mediante `.github/workflows/build-production-package.yml` o `deploy/scripts/empaquetar.ps1` | DevSecOps | Paquete `.tar.gz` generado para arquitectura `linux/amd64` junto con su suma `SHA-256` | `Pendiente` |
-| `CHK-006` | Verificar presencia de entorno Python `/opt/pyvenv` con `pymupdf` y `pypdf` en la imagen API | DevSecOps | Ejecución de prueba `python -c "import pymupdf as fitz, pypdf"` exitosa como usuario `sgoapi` (`uid=10001`) | `Pendiente` |
-| `CHK-007` | Verificar arranque directo de contenedores sin `prestart: kill-port` | DevSecOps | Contenedor API (`sgoapi`, `uid=10001`) inicia con `tini` -> `node dist/main.js` y Web (`sgoweb`, `uid=10002`) con `tini` -> `node node_modules/next/dist/bin/next start -p 3000 -H 0.0.0.0` | `Pendiente` |
-| `CHK-008` | Transferir el paquete `.tar.gz` y su archivo `.sha256` al VPS vía SFTP/SCP y validar huella | SysAdmin | `sha256sum -c` devuelve `OK` dentro del VPS | `Pendiente` |
+| `CHK-005` | Validar/empaquetar paquete fuente limpio (**Alternativa B**) vía `.github/workflows/build-production-package.yml`, `deploy/scripts/empaquetar.ps1` o acceso Git directo al tag en el VPS | DevSecOps | Paquete `losandes-<ref>-source.tar.gz` + `.sha256` (sin `.git` ni secretos) listo, o tag verificado en GitHub | `Pendiente` |
+| `CHK-006` | Verificar presencia de entorno Python `/opt/pyvenv` con `pymupdf` y `pypdf` en la imagen API compilada en VPS | DevSecOps | Ejecución de prueba `python -c "import pymupdf as fitz, pypdf"` exitosa como usuario `sgoapi` (`uid=10001`) | `Pendiente` |
+| `CHK-007` | Verificar arranque directo de contenedores compilados sin `prestart: kill-port` | DevSecOps | Contenedor API (`sgoapi`, `uid=10001`) inicia con `tini` -> `node dist/main.js` y Web (`sgoweb`, `uid=10002`) con `tini` -> `node node_modules/next/dist/bin/next start -p 3000 -H 0.0.0.0` | `Pendiente` |
+| `CHK-008` | Transferir paquete fuente `.tar.gz` + `.sha256` al VPS (o clonar `--git-repo` con `git archive`) y compilar secuencialmente `api` → `web` | SysAdmin | `sha256sum -c` en `OK`; `instalar.sh` compila sin errores OOM ni archivos `.env`/`.git` en `/opt/losandes/current` | `Pendiente` |
 
 ---
 
@@ -30,7 +30,7 @@
 | ID | Verificación Obligatoria | Responsable | Criterio de Éxito Verificable | Estado |
 |---|---|---|---|---|
 | `CHK-009` | Confirmar sistema operativo soportado (`Debian 12` o `Ubuntu 24.04 LTS`, `x86_64`) | SysAdmin | `cat /etc/os-release` y `uname -m` validados | `Pendiente` |
-| `CHK-010` | Validar recursos de hardware (vCPU, RAM, Swap si RAM <= 4 GB, espacio libre en disco) | SysAdmin | `lscpu`, `free -h`, `df -h` cumplen mínimo operacional (`>= 4 GB RAM`, `>= 40 GB` disco libre) | `Pendiente` |
+| `CHK-010` | Validar recursos de hardware (vCPU, RAM, **Swap `>= 4 GB` obligatoria en VPS de `4 GB RAM` para compilar Next.js/API** y disco libre) | SysAdmin | `lscpu`, `free -h`, `df -h` cumplen mínimo operacional (`>= 4 GB RAM + >= 4 GB Swap`, `>= 50 GB` disco libre) | `Pendiente` |
 | `CHK-011` | Configurar zona horaria `America/Lima` y sincronización horaria NTP | SysAdmin | `timedatectl` muestra `Time zone: America/Lima` y `System clock synchronized: yes` | `Pendiente` |
 | `CHK-012` | Verificar instalación de Docker Engine y Docker Compose v2 | SysAdmin | `docker --version` y `docker compose version` responden sin errores | `Pendiente` |
 | `CHK-013` | Verificar instalación de Nginx, Certbot (`python3-certbot-nginx`), UFW y Fail2ban | SysAdmin | Binarios disponibles y servicios listos para configuración | `Pendiente` |
@@ -76,7 +76,7 @@
 
 | ID | Verificación Obligatoria | Responsable | Criterio de Éxito Verificable | Estado |
 |---|---|---|---|---|
-| `CHK-035` | Crear `/etc/losandes/production.env` desde `deploy/.env.example` con `NODE_ENV=production`, `PUERTO_API=4000`, `SGO_PERMITIR_SIMULADOR_IA=false` y `SGO_IMAGE_TAG=canvas-v11-hal078.2` | DevSecOps | Permisos estrictos (`root:root`, `chmod 0600`, sin lectura para grupo ni `others`) | `Pendiente` |
+| `CHK-035` | Crear `/etc/losandes/production.env` desde `deploy/.env.example` con `NODE_ENV=production`, `PUERTO_API=4000`, `SGO_PERMITIR_SIMULADOR_IA=false`, `SGO_SRC_ROOT=.`, `SGO_BUILD_MAX_OLD_SPACE_MB=2048` y `SGO_IMAGE_TAG=canvas-v11-hal078.2` | DevSecOps | Permisos estrictos (`root:root`, `chmod 0600`, sin lectura para grupo ni `others`) | `Pendiente` |
 | `CHK-036` | Configurar `WEB_ORIGEN=https://<dominio_real>` exactamente coincidente con la URL del navegador | DevSecOps | Sin barra final extra ni `http://localhost:3000` residual | `Pendiente` |
 | `CHK-037` | Configurar variables de BD (`BD_HOST=base-datos`, `BD_PUERTO=5432`, `BD_NOMBRE=gestion_operativa`, `BD_USUARIO_AUTH`, `BD_CONTRASENA_AUTH`, `BD_USUARIO_OPERATIVO`, `BD_CONTRASENA_OPERATIVO`) | DevSecOps | Conexión exitosa de ambos pools en logs de arranque de `api` sin usar claves por defecto | `Pendiente` |
 | `CHK-038` | Configurar `RUTA_ALMACENAMIENTO_LOCAL=/var/lib/losandes/archivos` apuntando al volumen montado desde `/opt/losandes/shared/documentos` | DevSecOps | API (`uid=10001`) escribe y lee en las `7` subcarpetas persistentes del host | `Pendiente` |

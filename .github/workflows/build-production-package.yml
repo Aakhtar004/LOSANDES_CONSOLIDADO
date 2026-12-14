@@ -1,21 +1,13 @@
-name: Build Production Package (VPS Offline Bundle)
+name: Build Production Source Package (VPS Build — Alternativa B)
 
 on:
   workflow_dispatch:
     inputs:
       git_ref:
-        description: 'Tag, rama o commit SHA a empaquetar'
+        description: 'Tag, rama o commit SHA a validar y empaquetar para compilar en el VPS'
         required: true
         default: 'canvas-v11-hal078.2'
         type: string
-      target_arch:
-        description: 'Arquitectura Linux objetivo'
-        required: true
-        default: 'amd64'
-        type: choice
-        options:
-          - amd64
-          - arm64
       retention_days:
         description: 'Días de retención del artefacto en GitHub Actions (1 a 90)'
         required: true
@@ -26,8 +18,8 @@ permissions:
   contents: read
 
 jobs:
-  build-and-package:
-    name: Empaquetar Release Linux (${{ inputs.target_arch }})
+  verify-and-package:
+    name: Verificar Compilación, Seguridad y Empaquetar Fuente (${{ inputs.git_ref }})
     runs-on: ubuntu-24.04
 
     steps:
@@ -40,15 +32,9 @@ jobs:
         id: preparar
         env:
           INPUT_GIT_REF: ${{ inputs.git_ref }}
-          INPUT_TARGET_ARCH: ${{ inputs.target_arch }}
           INPUT_RETENTION_DAYS: ${{ inputs.retention_days }}
         run: |
           set -Eeuo pipefail
-
-          if [[ ! "${INPUT_TARGET_ARCH}" =~ ^(amd64|arm64)$ ]]; then
-            echo "Arquitectura inválida: ${INPUT_TARGET_ARCH}" >&2
-            exit 1
-          fi
 
           if [[ ! "${INPUT_RETENTION_DAYS}" =~ ^[0-9]+$ ]] || [[ "${INPUT_RETENTION_DAYS}" -lt 1 || "${INPUT_RETENTION_DAYS}" -gt 90 ]]; then
             echo "retention_days debe ser un entero entre 1 y 90." >&2
@@ -60,7 +46,7 @@ jobs:
             exit 1
           fi
 
-          REF_SANITIZADA="$(printf '%s' "${INPUT_GIT_REF}" | tr -c 'A-Za-z0-9._-' '-' | sed 's/-*$//')"
+          REF_SANITIZADA="$(printf '%s' "${INPUT_GIT_REF}" | tr -c 'A-Za-z0-9._-' '-' | sed 's/^-*//;s/-*$//')"
           STAGING_SRC="${RUNNER_TEMP}/staging-src"
           SCAN_DIR="${RUNNER_TEMP}/scan-prod"
           REPORTS_DIR="${RUNNER_TEMP}/security-reports"
@@ -76,18 +62,25 @@ jobs:
             exit 1
           fi
 
-          # Si la referencia histórica aún no incluía deploy/, tomar deploy/ del workspace actual
-          if [[ -f "${STAGING_SRC}/deploy/Dockerfile.api" ]]; then
+          # Si la referencia histórica es previa a Alternativa B, tomar deploy/ actualizado del workspace
+          if [[ -f "${STAGING_SRC}/deploy/Dockerfile.api" ]] && grep -q 'build:' "${STAGING_SRC}/deploy/compose.production.yml" 2>/dev/null; then
             DEPLOY_SRC="${STAGING_SRC}/deploy"
           else
             DEPLOY_SRC="${GITHUB_WORKSPACE}/deploy"
           fi
 
-          # Preparar vista exacta del código productivo a escanear (excluyendo fixtures Playwright de tests)
+          # Validar sintaxis bash de todos los scripts Linux y YAML de Docker Compose
+          for sh in "${DEPLOY_SRC}/scripts/"*.sh; do
+            bash -n "${sh}"
+          done
+          SGO_ENV_FILE=".env.example" docker compose -f "${DEPLOY_SRC}/compose.production.yml" --env-file "${DEPLOY_SRC}/.env.example" config -q
+
+          # Vista exacta de código productivo a escanear (sin datos/ ni secretos/)
           cp -a "${STAGING_SRC}/gestion-operativa-api" "${SCAN_DIR}/gestion-operativa-api"
           cp -a "${STAGING_SRC}/gestion-operativa-web" "${SCAN_DIR}/gestion-operativa-web"
           cp -a "${STAGING_SRC}/Base_Datos_Gestion_Operativa_v06" "${SCAN_DIR}/Base_Datos_Gestion_Operativa_v06"
           cp -a "${DEPLOY_SRC}" "${SCAN_DIR}/deploy"
+          rm -rf "${SCAN_DIR}/Base_Datos_Gestion_Operativa_v06/datos" "${SCAN_DIR}/Base_Datos_Gestion_Operativa_v06/secretos"
 
           {
             echo "commit_sha=${COMMIT_SHA}"
@@ -97,7 +90,7 @@ jobs:
             echo "scan_dir=${SCAN_DIR}"
             echo "reports_dir=${REPORTS_DIR}"
             echo "output_dir=${OUTPUT_DIR}"
-            echo "package_name=losandes-${REF_SANITIZADA}-linux-${INPUT_TARGET_ARCH}"
+            echo "package_name=losandes-${REF_SANITIZADA}-source"
           } >> "${GITHUB_ENV}"
 
       - name: Configurar pnpm 9.15.9
@@ -116,7 +109,7 @@ jobs:
           cd "${staging_src}/gestion-operativa-api"
           pnpm install --frozen-lockfile --ignore-workspace
           ./node_modules/.bin/tsc --noEmit
-          npm run build
+          pnpm run build
           rm -rf node_modules dist
 
       - name: Verificar TypeScript y compilación Web (gestion-operativa-web)
@@ -128,7 +121,7 @@ jobs:
           cd "${staging_src}/gestion-operativa-web"
           pnpm install --frozen-lockfile --ignore-workspace
           ./node_modules/.bin/tsc --noEmit
-          npm run build
+          pnpm run build
           rm -rf node_modules .next
 
       - name: Escanear secretos en código fuente y scripts de despliegue (Trivy)
@@ -140,74 +133,27 @@ jobs:
           severity: 'CRITICAL,HIGH,MEDIUM'
           exit-code: '1'
 
-      - name: Configurar QEMU para compilación multi-arquitectura
-        uses: docker/setup-qemu-action@v3
-
-      - name: Configurar Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-      - name: Construir imagen Docker API (linux/${{ inputs.target_arch }})
-        uses: docker/build-push-action@v6
-        with:
-          context: ${{ env.staging_src }}/gestion-operativa-api
-          file: ${{ env.deploy_src }}/Dockerfile.api
-          platforms: linux/${{ inputs.target_arch }}
-          load: true
-          tags: losandes/gestion-operativa-api:${{ env.ref_sanitizada }}
-          cache-from: type=gha,scope=api-${{ inputs.target_arch }}
-          cache-to: type=gha,mode=max,scope=api-${{ inputs.target_arch }}
-
-      - name: Construir imagen Docker Web (linux/${{ inputs.target_arch }})
-        uses: docker/build-push-action@v6
-        with:
-          context: ${{ env.staging_src }}/gestion-operativa-web
-          file: ${{ env.deploy_src }}/Dockerfile.web
-          platforms: linux/${{ inputs.target_arch }}
-          load: true
-          build-args: |
-            NEXT_PUBLIC_API_URL=/api/v1
-          tags: losandes/gestion-operativa-web:${{ env.ref_sanitizada }}
-          cache-from: type=gha,scope=web-${{ inputs.target_arch }}
-          cache-to: type=gha,mode=max,scope=web-${{ inputs.target_arch }}
-
-      - name: Escanear vulnerabilidades en imagen API (Trivy JSON + tabla)
+      - name: Escanear vulnerabilidades en dependencias fuente (Trivy JSON)
         uses: aquasecurity/trivy-action@0.36.0
         with:
-          scan-type: 'image'
-          image-ref: 'losandes/gestion-operativa-api:${{ env.ref_sanitizada }}'
+          scan-type: 'fs'
+          scan-ref: '${{ env.scan_dir }}'
+          scanners: 'vuln'
           severity: 'CRITICAL,HIGH'
           format: 'json'
-          output: '${{ env.reports_dir }}/trivy-api-${{ inputs.target_arch }}.json'
+          output: '${{ env.reports_dir }}/trivy-fs-deps.json'
           exit-code: '0'
 
-      - name: Escanear vulnerabilidades en imagen Web (Trivy JSON + tabla)
-        uses: aquasecurity/trivy-action@0.36.0
-        with:
-          scan-type: 'image'
-          image-ref: 'losandes/gestion-operativa-web:${{ env.ref_sanitizada }}'
-          severity: 'CRITICAL,HIGH'
-          format: 'json'
-          output: '${{ env.reports_dir }}/trivy-web-${{ inputs.target_arch }}.json'
-          exit-code: '0'
-
-      - name: Generar SBOM SPDX para imagen API
+      - name: Generar SBOM SPDX del código fuente productivo
         uses: anchore/sbom-action@v0.24.4
         with:
-          image: 'losandes/gestion-operativa-api:${{ env.ref_sanitizada }}'
+          path: '${{ env.scan_dir }}'
           format: 'spdx-json'
-          output-file: '${{ env.reports_dir }}/sbom-api-${{ inputs.target_arch }}.spdx.json'
+          output-file: '${{ env.reports_dir }}/sbom-source.spdx.json'
 
-      - name: Generar SBOM SPDX para imagen Web
-        uses: anchore/sbom-action@v0.24.4
-        with:
-          image: 'losandes/gestion-operativa-web:${{ env.ref_sanitizada }}'
-          format: 'spdx-json'
-          output-file: '${{ env.reports_dir }}/sbom-web-${{ inputs.target_arch }}.spdx.json'
-
-      - name: Ensamblar paquete offline reproducible (tar.gz + SHA256SUMS + manifest.json)
+      - name: Ensamblar paquete fuente reproducible Alternativa B (tar.gz + SHA256SUMS + manifest.json)
         env:
           INPUT_GIT_REF: ${{ inputs.git_ref }}
-          INPUT_TARGET_ARCH: ${{ inputs.target_arch }}
         run: |
           set -Eeuo pipefail
 
@@ -215,16 +161,25 @@ jobs:
           PKG_DIR="${PKG_ROOT}/${package_name}"
           rm -rf "${PKG_ROOT}"
           mkdir -p \
-            "${PKG_DIR}/images" \
+            "${PKG_DIR}/deploy" \
             "${PKG_DIR}/configuracion/nginx/snippets" \
             "${PKG_DIR}/configuracion/systemd" \
             "${PKG_DIR}/migraciones/base-datos/migraciones" \
             "${PKG_DIR}/migraciones/propuestas_migracion" \
             "${PKG_DIR}/scripts"
 
-          # Compose y plantilla de entorno
+          # Compose, plantilla de entorno y Dockerfiles para compilación en VPS
           cp "${deploy_src}/compose.production.yml" "${PKG_DIR}/compose.production.yml"
           cp "${deploy_src}/.env.example" "${PKG_DIR}/.env.example"
+          for df in Dockerfile.api Dockerfile.api.dockerignore Dockerfile.web Dockerfile.web.dockerignore; do
+            cp "${deploy_src}/${df}" "${PKG_DIR}/deploy/${df}"
+          done
+
+          # Código fuente limpio de API y Web (sin .env ni artefactos temporales)
+          cp -a "${staging_src}/gestion-operativa-api" "${PKG_DIR}/gestion-operativa-api"
+          cp -a "${staging_src}/gestion-operativa-web" "${PKG_DIR}/gestion-operativa-web"
+          find "${PKG_DIR}/gestion-operativa-api" "${PKG_DIR}/gestion-operativa-web" \
+            -maxdepth 2 -name '.env*' -delete
 
           # Nginx y systemd
           cp "${deploy_src}/nginx/losandes.conf" "${PKG_DIR}/configuracion/nginx/losandes.conf"
@@ -251,38 +206,26 @@ jobs:
             chmod 0750 "${PKG_DIR}/scripts/${sh}"
           done
 
-          # Exportar imágenes comprimidas
-          API_IMG="losandes/gestion-operativa-api:${ref_sanitizada}"
-          WEB_IMG="losandes/gestion-operativa-web:${ref_sanitizada}"
-          API_TAR_GZ="gestion-operativa-api-${ref_sanitizada}-linux-${INPUT_TARGET_ARCH}.tar.gz"
-          WEB_TAR_GZ="gestion-operativa-web-${ref_sanitizada}-linux-${INPUT_TARGET_ARCH}.tar.gz"
-
-          docker save "${API_IMG}" | gzip -9 > "${PKG_DIR}/images/${API_TAR_GZ}"
-          docker save "${WEB_IMG}" | gzip -9 > "${PKG_DIR}/images/${WEB_TAR_GZ}"
-
           # Generar manifest.json
           python3 -c '
           import json, sys, datetime
           manifest = {
             "project": "LOSANDES_CONSOLIDADO",
+            "build_mode": "vps-source-build",
+            "source_included": True,
             "git_ref": sys.argv[1],
             "image_tag": sys.argv[2],
             "commit_sha": sys.argv[3],
-            "target_arch": sys.argv[4],
+            "target_arch": "any",
             "next_public_api_url": "/api/v1",
-            "skip_docker_build": False,
             "built_at_utc": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "built_by": "github-actions",
-            "images": [
-              {"name": sys.argv[5], "file": f"images/{sys.argv[6]}"},
-              {"name": sys.argv[7], "file": f"images/{sys.argv[8]}"}
-            ]
+            "images": []
           }
-          with open(sys.argv[9], "w", encoding="utf-8") as f:
+          with open(sys.argv[4], "w", encoding="utf-8") as f:
             json.dump(manifest, f, indent=2)
             f.write("\n")
-          ' "${INPUT_GIT_REF}" "${ref_sanitizada}" "${commit_sha}" "${INPUT_TARGET_ARCH}" \
-            "${API_IMG}" "${API_TAR_GZ}" "${WEB_IMG}" "${WEB_TAR_GZ}" "${PKG_DIR}/manifest.json"
+          ' "${INPUT_GIT_REF}" "${ref_sanitizada}" "${commit_sha}" "${PKG_DIR}/manifest.json"
 
           # Generar SHA256SUMS interno
           (
@@ -291,7 +234,7 @@ jobs:
             sha256sum -c SHA256SUMS >/dev/null
           )
 
-          # Crear paquete final + SHA256 + copias planas para artefacto
+          # Crear paquete fuente final + .sha256
           TAR_FINAL="${output_dir}/${package_name}.tar.gz"
           tar -czf "${TAR_FINAL}" -C "${PKG_ROOT}" "${package_name}"
           (
@@ -305,7 +248,7 @@ jobs:
           # Resumen de seguridad en GitHub Step Summary
           python3 -c '
           import json, glob, os
-          summary = ["### Resumen de Empaquetado y Seguridad\n"]
+          summary = ["### Resumen de Empaquetado Fuente (Alternativa B) y Seguridad\n"]
           for path in sorted(glob.glob(os.environ["reports_dir"] + "/trivy-*.json")):
               data = json.load(open(path, "r", encoding="utf-8"))
               counts = {"CRITICAL": 0, "HIGH": 0}
@@ -320,7 +263,7 @@ jobs:
           open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8").write("\n".join(summary) + "\n")
           '
 
-      - name: Subir artefacto de paquete de producción
+      - name: Subir artefacto de paquete fuente verificado
         uses: actions/upload-artifact@v4
         with:
           name: ${{ env.package_name }}

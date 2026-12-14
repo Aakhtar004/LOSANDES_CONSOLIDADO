@@ -58,31 +58,34 @@ Consiste en instalar PostgreSQL 17, Node.js 22, Python 3, `pymupdf` y Nginx dire
 - **Ventajas:** Menor sobrecarga de virtualización de red; acceso directo a los binarios del host.
 - **Desventajas:** Alto acoplamiento al sistema operativo del VPS; una actualización del SO puede romper librerías nativas de `argon2`, `pymupdf` o la versión de Node/PostgreSQL; complejidad para aislar capacidades del kernel (`cap_drop`, `no-new-privileges`) o ejecutar rollbacks limpios entre versiones; riesgo de colisión de `PATH` o puertos si se añaden otros servicios al servidor.
 
-### Alternativa B — Contenedores Docker Compose Compilando en el Propio VPS
-Consiste en clonar el código fuente en el VPS y ejecutar `docker compose build` en el servidor productivo para generar las imágenes de Next.js, NestJS y Python.
-
-- **Ventajas:** Aislamiento mediante contenedores y reproducibilidad del entorno de ejecución.
-- **Desventajas:** `next build` y la compilación de módulos nativos (`argon2`, ruedas Python de `pymupdf` si faltan binarios) generan picos elevados de CPU y memoria RAM que pueden provocar bloqueos o disparos del *OOM Killer* en un VPS de 4 GB mientras PostgreSQL y Nginx atienden tráfico real; obliga a mantener código fuente completo, caché de `pnpm` y toolchains de compilación en el servidor de producción.
-
-### Alternativa C (Elegida) — Contenedores Precompilados (Windows / GitHub Actions) + Docker Compose + Nginx/Certbot en Host
-Consiste en construir y empaquetar los artefactos Linux (`amd64`) fuera del VPS —de forma automatizada en **GitHub Actions** (`.github/workflows/build-production-package.yml`) o de forma controlada desde el equipo **PC Windows** (`deploy/scripts/empaquetar.ps1`)—, transferir un paquete versionado `.tar.gz` por **SFTP/SCP** al VPS, ejecutar la pila aislada con **Docker Compose** (controlada por `systemd`) y mantener **Nginx + Certbot + UFW** directamente en el sistema operativo anfitrión.
+### Alternativa B (Elegida) — Contenedores Docker Compose Compilando en el Propio VPS + Nginx/Certbot en Host
+Consiste en desplegar el código fuente versionado limpio mediante `git archive` (vía `--git-repo --ref` desde GitHub o paquete fuente ligero `losandes-<ref>-source.tar.gz` sin `.git` ni secretos) y compilar secuencialmente las imágenes de NestJS (`api`) y Next.js 15 (`web`) directamente en el propio VPS con `DOCKER_BUILDKIT=1 docker compose build`, manteniendo **Nginx + Certbot + UFW + `systemd`** en el sistema operativo anfitrión.
 
 - **Ventajas:**
-  1. **Cero carga de compilación en producción:** El VPS solo descomprime imágenes/artefactos ya verificados y arranca contenedores ligeros.
-  2. **Separación estricta de responsabilidades:** Nginx en el host gestiona certificados TLS de Let's Encrypt, cabeceras de seguridad, compresión y limitación de tamaño (`55m`), mientras Docker ejecuta los procesos de aplicación aislados y la base de datos queda confinada a una red interna sin puertos expuestos.
-  3. **Actualizaciones y rollbacks predecibles:** El esquema de directorios `/opt/losandes/releases/` y el enlace simbólico `/opt/losandes/current` permiten cambiar de versión sin alterar `/etc/losandes` ni `/opt/losandes/shared/documentos`.
-  4. **Portabilidad y repetibilidad:** Si se migra de proveedor VPS, basta replicar `/etc/losandes`, `/opt/losandes/shared` y el paquete `.tar.gz`.
+  1. **Cero transferencia de blobs pesados (`~10–15 MB` fuente vs `> 600 MB` de tarballs de imágenes):** Simplifica la descarga/subida por SFTP o la actualización directa desde GitHub tags (`actualizar.sh --ref <tag>`).
+  2. **Arquitectura nativa garantizada:** Docker compila automáticamente las dependencias nativas (`argon2`, ruedas Python de `pymupdf` y Next.js SWC) sobre la CPU real del VPS (`amd64` o `arm64`) sin emulación QEMU.
+  3. **Aislamiento idéntico en ejecución:** Las imágenes resultantes operan con `uid=10001`/`10002`, `cap_drop: ALL`, `red_interna_bd` (`internal: true`) y `127.0.0.1:3000/4000`, con symlink `/opt/losandes/current` para rollbacks locales inmediatos usando las imágenes ya etiquetadas.
+- **Riesgos y Mitigación Obligatoria Implementada:**
+  - *Pico de RAM/OOM durante `next build` en VPS de 4 GB:* Mitigado exigiendo **`4 GB` de Swap**, compilación estrictamente secuencial (`build api` y luego `build web` en `instalar.sh`/`actualizar.sh`), tope parametrizable `SGO_BUILD_MAX_OLD_SPACE_MB` (`NODE_OPTIONS=--max-old-space-size=2048` solo en la etapa `builder`) y compilando la nueva release **antes** de rotar `/opt/losandes/current`.
+  - *Crecimiento de caché BuildKit e higiene de fuentes:* Mitigado exportando código limpio sin `.git` ni `.env` mediante `git archive` y ejecutando `docker builder prune -f --keep-storage=2GB` al cerrar cada actualización (nunca `--volumes` ni `down -v`).
+
+### Alternativa C — Contenedores Precompilados Transferidos por Tarballs (Windows / GitHub Actions)
+Consiste en compilar y exportar archivos `.tar.gz` de imágenes Docker completas (`~600+ MB`) fuera del VPS para luego importarlas con `docker load`.
+
+- **Ventajas:** Cero uso de CPU/RAM de compilación en el VPS.
+- **Desventajas:** Paquetes muy pesados para conexiones SFTP lentas; dependencia de Docker Desktop en Windows o emulación QEMU en CI para `arm64`; flujo más lento para parches ágiles cuando el responsable administra el código vía Git.
 
 ### Matriz Comparativa de Decisión
 
-| Criterio Técnico | Alternativa A (Nativa `systemd`) | Alternativa B (Docker Build en VPS) | Alternativa C (Precompilado + Docker + Nginx Host) |
+| Criterio Técnico | Alternativa A (Nativa `systemd`) | Alternativa B (Docker Compose Build en VPS + Nginx Host) | Alternativa C (Tarballs Precompilados Externos) |
 |---|---|---|---|
-| **Consumo de RAM durante actualización** | Alto (si compila en host) | Muy alto (riesgo OOM en VPS 4 GB) | **Bajo** (solo carga de imagen y arranque) |
-| **Aislamiento de procesos y PostgreSQL** | Bajo (depende de permisos UNIX) | Alto | **Muy alto** (`red_interna_bd`, `cap_drop`, `uid=10001`) |
-| **Velocidad de rollback de aplicación** | Lenta / manual | Media (requiere recompilar) | **Rápida** (reapuntar `current` + `up -d`) |
-| **Riesgo de deriva entre entornos (*drift*)** | Alto (dependiente del SO VPS) | Medio | **Mínimo** (lockfile + imagen fija `postgres:17-bookworm`) |
-| **Complejidad de mantenimiento TLS/Nginx** | Baja | Alta (Nginx contenedorizado dificulta Certbot host) | **Óptima** (Nginx + Certbot nativos en host, estables) |
-| **Veredicto** | Descartada | Descartada | **Seleccionada para Producción** |
+| **Consumo de RAM durante actualización** | Alto (si compila en host) | Medio/Alto controlado (**Swap 4 GB + build secuencial `api`→`web` + `NODE_MAX_OLD_SPACE_SIZE`**) | Bajo en VPS (requiere Docker Desktop/CI previo) |
+| **Peso de transferencia al VPS** | Bajo | **Mínimo (`~10–15 MB` fuente o `git fetch`)** | Alto (`> 600 MB` imágenes `.tar.gz`) |
+| **Aislamiento de procesos y PostgreSQL** | Bajo (depende de permisos UNIX) | **Muy alto (`red_interna_bd`, `cap_drop`, `uid=10001`)** | Muy alto |
+| **Velocidad de rollback de aplicación** | Lenta / manual | **Rápida (`--rollback` usa imagen local ya etiquetada)** | Rápida |
+| **Riesgo de deriva entre entornos (*drift*)** | Alto (dependiente del SO VPS) | **Mínimo (Dockerfiles multietapa + `--frozen-lockfile`)** | Mínimo |
+| **Complejidad de mantenimiento TLS/Nginx** | Baja | **Óptima** (Nginx + Certbot nativos en host, estables) | Óptima |
+| **Veredicto** | Descartada | **Seleccionada para Producción (`HAL-083`)** | Opcional de contingencia (`-IncluirImagenesDocker`) |
 
 ---
 
@@ -128,10 +131,10 @@ El siguiente diagrama ilustra el flujo integral desde el desarrollo y empaquetad
 ```mermaid
 flowchart TB
     subgraph DEV["Entorno de Construccion y Origen"]
-        PC["PC Windows\n(deploy/scripts/empaquetar.ps1)"]
+        PC["PC Windows\n(deploy/scripts/empaquetar.ps1\n-> fuente limpio 0.65 MB)"]
         GH["GitHub\n(LOSANDES_CONSOLIDADO\nTag canvas-v11-hal078.2)"]
-        GHA["GitHub Actions\n(.github/workflows/build-production-package.yml)"]
-        PKG["Paquete Inmutable .tar.gz\n(Imagenes + Compose + Scripts + SHA-256)"]
+        GHA["GitHub Actions\n(.github/workflows/build-production-package.yml\nValida build + Trivy + fuente tar.gz)"]
+        PKG["Codigo Fuente Limpio\n(git archive --ref o\nlosandes-tag-source.tar.gz)"]
     end
 
     subgraph EXT["Servicios Externos e Internet"]
@@ -143,6 +146,7 @@ flowchart TB
 
     subgraph VPS["Servidor VPS Linux (Debian 12 / Ubuntu 24.04 + UFW + DOCKER-USER)"]
         SYS["Systemd\n(losandes-stack.service,\nlosandes-backup.timer)"]
+        BLD["Build Secuencial en VPS\n(DOCKER_BUILDKIT=1 compose build\napi -> web, Swap >= 4 GB)"]
         NGX["Nginx + Certbot (Host)\n0.0.0.0:80 -> 443 HTTPS\nSeguridad + client_max_body_size 55m"]
 
         subgraph NET_APP["Red Docker App (Loopback Host)"]
@@ -164,9 +168,11 @@ flowchart TB
 
     PC -->|"git push tag"| GH
     GH -->|"Dispara workflow"| GHA
-    GHA -->|"Genera"| PKG
-    PC -->|"Alternativa build local"| PKG
-    PKG -->|"Transferencia SFTP/SCP"| VPS
+    GHA -->|"Genera paquete fuente"| PKG
+    PC -->|"Alternativa fuente local"| PKG
+    GH -->|"--git-repo --ref\n(git fetch + archive)"| BLD
+    PKG -->|"Transferencia SCP/SFTP"| BLD
+    BLD -->|"Etiqueta imagenes locales"| NET_APP
 
     USR <-->|"Consulta DNS"| NOIP
     USR <-->|"HTTPS :443"| NGX
@@ -191,18 +197,19 @@ flowchart TB
 
 ### 5.1 Jerarquía de Directorios Estándar
 
-Toda la operación en el servidor Linux sigue una separación estricta entre **código ejecutable versionado** (`/opt/losandes`), **configuración y secretos** (`/etc/losandes`) y **copias de seguridad** (`/var/backups/losandes`):
+Toda la operación en el servidor Linux sigue una separación estricta entre **releases compilables versionados sin `.git`** (`/opt/losandes`), **configuración y secretos** (`/etc/losandes`) y **copias de seguridad** (`/var/backups/losandes`):
 
 ```text
 /opt/losandes/
-├── releases/                  # Versiones desempaquetadas por tag/timestamp
+├── repo/                      # Espejo Git opcional (--git-repo/--ref) para extraer tags con git archive
+├── releases/<version>/        # Releases limpios (compose.production.yml, deploy/Dockerfile.*, api, web, scripts, migraciones)
 ├── current -> releases/...    # Enlace simbólico a la versión activa en ejecución
 ├── shared/
 │   ├── postgresql/            # Datos persistentes del motor PostgreSQL 17
 │   ├── documentos/            # Almacenamiento privado (7 subcarpetas de archivos)
 │   └── logs/                  # Registros operativos del stack y scripts
 ├── scripts/                   # Copias operativas de instalar.sh, verificar.sh, respaldo.sh, restaurar.sh, actualizar.sh
-└── configuracion/             # Plantillas compose / artefactos auxiliares del despliegue
+└── configuracion/             # Plantillas Nginx y unidades systemd del despliegue
 
 /etc/losandes/
 ├── production.env             # Variables de entorno productivas (BD_*, WEB_ORIGEN, PUERTO_API, etc.)
@@ -261,8 +268,8 @@ Para evitar sobredimensionar o quedarse corto en memoria RAM, la siguiente tabla
 | Recurso | Perfil Mínimo Operativo (Estimación VPS) | Perfil Recomendado Producción (Estimación VPS) | Justificación Técnica y Reserva |
 |---|---|---|---|
 | **vCPU** | `2 vCPU` (`x86_64` / `amd64`) | `4 vCPU` (`x86_64` / `amd64`) | Absorbe logins `Argon2id` (`t=3`) simultáneos, parseo `pymupdf` y consultas GiST sin bloquear el event loop de Node ni Nginx. (`deploy/compose.production.yml` asigna topes por defecto `1.5` vCPU a `base-datos`, `1.5` vCPU a `api` y `1.0` vCPU a `web`). |
-| **Memoria RAM** | `4 GB` (+ `2 GB` Swap de seguridad) | `8 GB` (+ `2 GB` Swap de seguridad) | Topes por defecto en `deploy/compose.production.yml`: `base-datos` `1536m` (`shm_size: 256mb`), `api` `1024m` (con picos `pymupdf`/`argon2id`), `web` `768m` (`~3.3 GB` máx. contenedores) + Nginx/SO/Docker. Si se activa ClamAV (`clamd`), sumar ~`1.2 GB` adicionales. |
-| **Disco SSD / NVMe** | `40 GB` NVMe/SSD | `80–100 GB` NVMe | Base inicial `~260 MB` (BD `198 MB` + PDFs `59.37 MB`) + imágenes Docker (`~1.5–2 GB`) + `3` releases en `/opt/losandes/releases` + crecimiento anual estimado de PDFs (`25 MB` máx./doc) + retención local de respaldos en `/var/backups/losandes`. |
+| **Memoria RAM y Swap** | `4 GB` RAM **+ `4 GB` Swap obligatoria** | `8 GB` RAM + `4 GB` Swap de seguridad | Topes de ejecución en `compose.production.yml`: `base-datos` `1536m`, `api` `1024m`, `web` `768m` (`~3.3 GB`). Bajo **Alternativa B**, la compilación secuencial `build api` → `build web` (`SGO_BUILD_MAX_OLD_SPACE_MB=2048`, reducible a `1536`) requiere `>= 4 GB` de Swap en servidores de `4 GB` RAM para prevenir `OOM` (`INC-22`). |
+| **Disco SSD / NVMe** | `50 GB` NVMe/SSD | `80–120 GB` NVMe | Base inicial `~260 MB` + imágenes Docker + caché BuildKit (`~3–6 GB`, acotada con `docker builder prune --keep-storage=2GB`) + `3` releases fuente en `/opt/losandes/releases` + PDFs y respaldos en `/var/backups/losandes`. |
 | **Sistema Operativo** | Debian 12 (*Bookworm*) o Ubuntu 24.04 LTS (*Noble*) | Debian 12 o Ubuntu 24.04 LTS | Kernel moderno compatible con `cgroup v2`, Docker Engine oficial y soporte LTS de seguridad extendido. |
 | **Red y Ancho de Banda** | `100 Mbps` simétricos, `1` IPv4 pública | `200–1000 Mbps`, IPv4 fija o DDNS No-IP estable | Transferencia fría inicial de Next.js medida en `482.5 KB` (`30.7 KB` tibia); el ancho de banda real se consume principalmente al descargar/subir PDFs de hasta `25 MB`. |
 

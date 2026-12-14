@@ -19,6 +19,9 @@ WORKDIR /app
 # ------------------------------------------------------------------------------
 FROM base AS builder
 
+ARG NODE_MAX_OLD_SPACE_SIZE=2048
+ENV NODE_OPTIONS="--max-old-space-size=${NODE_MAX_OLD_SPACE_SIZE}"
+
 RUN apt-get update && apt-get install -y --no-install-recommends \
       python3 \
       make \
