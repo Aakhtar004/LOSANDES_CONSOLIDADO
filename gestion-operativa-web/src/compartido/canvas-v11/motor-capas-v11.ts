@@ -42,6 +42,9 @@ export interface GrupoM03Render {
   name: string;
   type: string;
   cells: number[];
+  subceldasPorCelda?: Record<string, number>;
+  xInicioM?: number;
+  yInicioM?: number;
   anchoGeometricoM?: number;
   largoGeometricoM?: number;
 }
@@ -298,6 +301,8 @@ export class MotorCapasV11 {
       h1 = fnv1aStr(h1, g.id);
       h1 = fnv1aStr(h1, g.type);
       h1 = fnv1aStep(h1, g.cells.length);
+      h1 = fnv1aStep(h1, Math.round((g.xInicioM || 0) * 100));
+      h1 = fnv1aStep(h1, Math.round((g.yInicioM || 0) * 100));
       h1 = fnv1aStep(h1, Math.round((g.anchoGeometricoM || 0) * 100));
       h1 = fnv1aStep(h1, Math.round((g.largoGeometricoM || 0) * 100));
       const cells = g.cells;
@@ -305,6 +310,17 @@ export class MotorCapasV11 {
         const v = cells[ci];
         h1 = fnv1aStep(h1, v);
         h2 = (h2 ^ Math.imul(v + 1, 2654435761)) >>> 0;
+      }
+      if (g.subceldasPorCelda) {
+        const subKeys = Object.keys(g.subceldasPorCelda).sort();
+        h1 = fnv1aStep(h1, subKeys.length);
+        for (let si = 0; si < subKeys.length; si++) {
+          const sk = subKeys[si];
+          const sm = g.subceldasPorCelda[sk] | 0;
+          h1 = fnv1aStr(h1, sk);
+          h1 = fnv1aStep(h1, sm);
+          h2 = (h2 ^ Math.imul(sm + 17, 1597334677)) >>> 0;
+        }
       }
     }
     const sig = `${grupos.length}:${h1.toString(36)}_${h2.toString(36)}`;
@@ -553,6 +569,27 @@ export class MotorCapasV11 {
     calls++;
 
     const celdasParciales: number[] = [];
+    // HAL-085: pre-mapear zonas con máscara submétrica 10×10 cm por cuadrante macro
+    const zonasSubceldasOp = new Map<number, Array<{ mask: number; fill: string }>>();
+    for (const zone of p.gruposNivelActual) {
+      if (!zone.subceldasPorCelda) continue;
+      const fillZ = palette[zone.type]?.light || '#edf1f8';
+      for (const k of Object.keys(zone.subceldasPorCelda)) {
+        const ci = Number(k);
+        const r = Math.floor(ci / cols);
+        const c = ci % cols;
+        if (c < hc0 || c > hc1 || r < hr0 || r > hr1) continue;
+        const m = Number(zone.subceldasPorCelda[k]) & MASCARA_COMPLETA_25;
+        if (m === 0 || m === MASCARA_COMPLETA_25) continue;
+        let arr = zonasSubceldasOp.get(ci);
+        if (!arr) {
+          arr = [];
+          zonasSubceldasOp.set(ci, arr);
+        }
+        arr.push({ mask: m, fill: fillZ });
+      }
+    }
+
     for (let r = hr0; r <= hr1; r++) {
       const rowOffset = r * cols;
       let currentFill: string | null = null;
@@ -572,9 +609,10 @@ export class MotorCapasV11 {
         const g = p.mapeoGruposPorCelda[idx];
         const mask = p.mapaMascaraOcupacionNivel.get(idx) || 0;
         const permitido = p.celdasPermitidasNivel[idx] === 1;
+        const tieneSubZonas = zonasSubceldasOp.has(idx);
         let fill: string | null = null;
 
-        if (!permitido) {
+        if (!permitido && !tieneSubZonas) {
           fill = 'rgba(255, 255, 255, 0.08)';
         } else if ((mask & MASCARA_COMPLETA_25) === MASCARA_COMPLETA_25) {
           fill = '#efb151';
@@ -582,7 +620,7 @@ export class MotorCapasV11 {
           if (mask > 0) {
             celdasParciales.push(idx);
           }
-          if (g) {
+          if (!tieneSubZonas && g) {
             fill = palette[g.type]?.light || '#edf1f8';
           }
         }
@@ -604,6 +642,39 @@ export class MotorCapasV11 {
       }
       if (this.enableBatching) {
         flushRun();
+      }
+    }
+
+    // HAL-085: Pintar subceldas 10×10 cm de zonas CAD parciales en cuadrantes compartidos (antes de ocupación ámbar)
+    if (zonasSubceldasOp.size > 0) {
+      const microPx = size / 5;
+      for (const [ci, entries] of zonasSubceldasOp.entries()) {
+        const r = Math.floor(ci / cols);
+        const c = ci % cols;
+        const bx = c * size;
+        const by = r * size;
+        for (const ent of entries) {
+          bctx.fillStyle = ent.fill;
+          for (let sr = 0; sr < 5; sr++) {
+            let run = 0;
+            let scStart = -1;
+            for (let sc = 0; sc < 5; sc++) {
+              const on = (ent.mask & (1 << (sr * 5 + sc))) !== 0;
+              if (on) {
+                if (run === 0) scStart = sc;
+                run++;
+              } else if (run > 0) {
+                bctx.fillRect(bx + scStart * microPx, by + sr * microPx, run * microPx, microPx);
+                calls++;
+                run = 0;
+              }
+            }
+            if (run > 0) {
+              bctx.fillRect(bx + scStart * microPx, by + sr * microPx, run * microPx, microPx);
+              calls++;
+            }
+          }
+        }
       }
     }
 
@@ -756,10 +827,14 @@ export class MotorCapasV11 {
       bctx.lineWidth = 1.4;
       bctx.setLineDash([4, 3]);
       bctx.strokeRect(
-        lim.minc * size + inset,
-        lim.minr * size + inset,
-        Math.max(1, (lim.maxc - lim.minc + 1) * size - inset * 2),
-        Math.max(1, (lim.maxr - lim.minr + 1) * size - inset * 2),
+        zone.xInicioM !== undefined ? zone.xInicioM * (size * 2) + inset : lim.minc * size + inset,
+        zone.yInicioM !== undefined ? zone.yInicioM * (size * 2) + inset : lim.minr * size + inset,
+        zone.xInicioM !== undefined
+          ? Math.max(1, zone.anchoGeometricoM * (size * 2) - inset * 2)
+          : Math.max(1, (lim.maxc - lim.minc + 1) * size - inset * 2),
+        zone.yInicioM !== undefined
+          ? Math.max(1, zone.largoGeometricoM * (size * 2) - inset * 2)
+          : Math.max(1, (lim.maxr - lim.minr + 1) * size - inset * 2),
       );
       bctx.restore();
       calls++;
@@ -1384,6 +1459,27 @@ export class MotorCapasV11 {
     bctx.fillRect(oxPx, oyPx, regW, regH);
     calls++;
 
+    // HAL-085: pre-mapear zonas con máscara submétrica 10×10 cm en Diseñador CAD
+    const zonasSubceldasCad = new Map<number, Array<{ mask: number; fill: string }>>();
+    for (const gz of p.gruposNivelActual) {
+      if (p.capasOcultas.has(gz.id) || !gz.subceldasPorCelda) continue;
+      const fillZ = palette[gz.type]?.light || '#eaf0fa';
+      for (const k of Object.keys(gz.subceldasPorCelda)) {
+        const ci = Number(k);
+        const r = Math.floor(ci / cols);
+        const c = ci % cols;
+        if (c < hc0 || c > hc1 || r < hr0 || r > hr1) continue;
+        const m = Number(gz.subceldasPorCelda[k]) & MASCARA_COMPLETA_25;
+        if (m === 0 || m === MASCARA_COMPLETA_25) continue;
+        let arr = zonasSubceldasCad.get(ci);
+        if (!arr) {
+          arr = [];
+          zonasSubceldasCad.set(ci, arr);
+        }
+        arr.push({ mask: m, fill: fillZ });
+      }
+    }
+
     for (let r = hr0; r <= hr1; r++) {
       const rowOffset = r * cols;
       let currentFill: string | null = null;
@@ -1403,11 +1499,12 @@ export class MotorCapasV11 {
         const g = p.mapeoGruposPorCelda[idx];
         const hide = g && p.capasOcultas.has(g.id);
         const permitido = p.celdasPermitidasNivel[idx] === 1;
+        const tieneSubZonas = zonasSubceldasCad.has(idx);
         let fill: string | null = null;
 
-        if (!permitido) {
+        if (!permitido && !tieneSubZonas) {
           fill = 'rgba(245,248,255,.08)';
-        } else if (g && !hide) {
+        } else if (!tieneSubZonas && g && !hide) {
           fill = palette[g.type]?.light || '#eaf0fa';
         }
 
@@ -1428,6 +1525,38 @@ export class MotorCapasV11 {
       }
       if (this.enableBatching) {
         flushRun();
+      }
+    }
+
+    if (zonasSubceldasCad.size > 0) {
+      const microPx = sz / 5;
+      for (const [ci, entries] of zonasSubceldasCad.entries()) {
+        const r = Math.floor(ci / cols);
+        const c = ci % cols;
+        const bx = c * sz;
+        const by = r * sz;
+        for (const ent of entries) {
+          bctx.fillStyle = ent.fill;
+          for (let sr = 0; sr < 5; sr++) {
+            let run = 0;
+            let scStart = -1;
+            for (let sc = 0; sc < 5; sc++) {
+              const on = (ent.mask & (1 << (sr * 5 + sc))) !== 0;
+              if (on) {
+                if (run === 0) scStart = sc;
+                run++;
+              } else if (run > 0) {
+                bctx.fillRect(bx + scStart * microPx, by + sr * microPx, run * microPx, microPx);
+                calls++;
+                run = 0;
+              }
+            }
+            if (run > 0) {
+              bctx.fillRect(bx + scStart * microPx, by + sr * microPx, run * microPx, microPx);
+              calls++;
+            }
+          }
+        }
       }
     }
 
@@ -1489,10 +1618,14 @@ export class MotorCapasV11 {
       bctx.lineWidth = 1.5;
       bctx.setLineDash([5, 3]);
       bctx.strokeRect(
-        lim.minc * sz + inset,
-        lim.minr * sz + inset,
-        Math.max(1, (lim.maxc - lim.minc + 1) * sz - inset * 2),
-        Math.max(1, (lim.maxr - lim.minr + 1) * sz - inset * 2),
+        g.xInicioM !== undefined ? g.xInicioM * (sz * 2) + inset : lim.minc * sz + inset,
+        g.yInicioM !== undefined ? g.yInicioM * (sz * 2) + inset : lim.minr * sz + inset,
+        g.xInicioM !== undefined
+          ? Math.max(1, g.anchoGeometricoM * (sz * 2) - inset * 2)
+          : Math.max(1, (lim.maxc - lim.minc + 1) * sz - inset * 2),
+        g.yInicioM !== undefined
+          ? Math.max(1, g.largoGeometricoM * (sz * 2) - inset * 2)
+          : Math.max(1, (lim.maxr - lim.minr + 1) * sz - inset * 2),
       );
       bctx.restore();
       calls++;

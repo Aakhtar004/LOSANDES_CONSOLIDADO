@@ -4,8 +4,30 @@ import React, { useEffect, useLayoutEffect, useState, useMemo, useCallback, Susp
 import { createPortal } from 'react-dom';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { ClienteApi } from '@/compartido/cliente-api';
+import { useAutenticacion } from '@/proveedores/proveedor-autenticacion';
 import { InsigniaEstadoOperacion, EstadoOperacion } from '@/compartido/componentes/insignia-estado';
 import { VisorPdfModal, ArchivoPdfInfo } from '@/compartido/componentes/visor-pdf-modal';
+import { ModalGestionarAlmacenes } from './modal-gestionar-almacenes';
+import { ModalEditarIngresoM03 } from './modal-editar-ingreso-m03';
+import {
+  Punto2DM03,
+  ParametrosFormaM03,
+  MASCARA_25,
+  cols50DeAncho,
+  rows50DeLargo,
+  cols10FisicasDeAncho,
+  rows10FisicasDeLargo,
+  areaPoligonoShoelace,
+  perimetroPoligono,
+  validarPoligonoSimpleFE,
+  construirPoligonoFormaFE,
+  aplicarRetiroPoligonoFE,
+  calcularMascarasPerimetro50FE,
+  obtenerMascaraGrupoEnCelda50,
+  encontrarGrupoParaMicroceldaFE,
+  construirGrupoDesdeRectangulo10cm,
+  redondear,
+} from './geometria-m03-10cm';
 import {
   Loader2,
   MapPin,
@@ -15,6 +37,7 @@ import {
   Move,
   History,
   FileText,
+  Pencil,
   X,
   CheckCircle2,
   AlertTriangle,
@@ -75,7 +98,11 @@ export interface AlmacenV05 {
   shapeLabel: string;
   vertices: VerticeM[];
   floors: PisoV05[];
-  direccion?: string;
+  direccion?: string | null;
+  alturaMetros?: number;
+  cantidadPisos?: number;
+  estaActivo?: boolean;
+  parametrosForma?: ParametrosFormaM03;
   initial?: boolean;
 }
 
@@ -84,6 +111,7 @@ export interface GrupoCadV05 {
   name: string;
   type: TipoFuncionCelda;
   cells: number[]; // Índices lineales: r * COLS + c
+  subceldasPorCelda?: Record<string, number>;
   notes?: string;
   xInicioM?: number;
   yInicioM?: number;
@@ -107,6 +135,10 @@ export interface IngresoDepositoV05 {
   nivelEdificioId?: string; // UUID de nivel_edificio
   almacenId?: string; // UUID del almacén
   zoneId?: string; // ID de zona de estiba
+  zonaNombre?: string | null;
+  observacionesGenerales?: string | null;
+  expedienteAdjuntoId?: string | null;
+  expedienteAdjuntoNombre?: string | null;
   cells: number[]; // Índices de cuadrantes activos
   cuadrantesDetalle?: {
     fila: number;
@@ -249,54 +281,19 @@ const CODES_FORMA: Record<FormaAlmacen, string> = {
 
 const geo = {
   polygon(w: AlmacenV05, level: string = '1'): [number, number][] {
-    const W = w.width,
-      H = w.length;
-    let p: [number, number][] = [];
-    if (w.shape === 'forma_l') {
-      p = [
-        [0, 0],
-        [0.6 * W, 0],
-        [0.6 * W, 0.43 * H],
-        [W, 0.43 * H],
-        [W, H],
-        [0, H],
-      ];
-    } else if (w.shape === 'forma_t') {
-      p = [
-        [0, 0],
-        [W, 0],
-        [W, 0.43 * H],
-        [0.78 * W, 0.43 * H],
-        [0.78 * W, H],
-        [0.22 * W, H],
-        [0.22 * W, 0.43 * H],
-        [0, 0.43 * H],
-      ];
-    } else if (w.shape === 'trapecio') {
-      p = [
-        [0, 0],
-        [W, 0],
-        [0.87 * W, H],
-        [0.13 * W, H],
-      ];
-    } else if (w.shape === 'poligono_libre') {
-      p = (w.vertices || []).map((v) => [v.x, v.y]);
-    } else {
-      p = [
-        [0, 0],
-        [W, 0],
-        [W, H],
-        [0, H],
-      ];
+    const f = (w.floors || []).find(
+      (fl) => String(fl.id) === String(level) || String(fl.pisoNumero) === String(level),
+    );
+    if (Array.isArray(f?.poligono) && f!.poligono!.length >= 3) {
+      return f!.poligono!.map((v) => [Number(v.x), Number(v.y)]);
     }
-    const f = (w.floors || []).find((fl) => String(fl.id) === String(level) || String(fl.pisoNumero) === String(level));
+    const basePts =
+      Array.isArray(w.vertices) && w.vertices.length >= 3
+        ? w.vertices.map((v) => ({ x: Number(v.x), y: Number(v.y) }))
+        : construirPoligonoFormaFE(w.shape, w.width, w.length, w.vertices, w.parametrosForma);
     const inset = Number(f?.inset || 0);
-    if (inset > 0 && W > 2 * inset && H > 2 * inset) {
-      const sx = (W - 2 * inset) / W;
-      const sy = (H - 2 * inset) / H;
-      p = p.map(([x, y]) => [W / 2 + (x - W / 2) * sx, H / 2 + (y - H / 2) * sy]);
-    }
-    return p;
+    const finalPts = inset > 0 ? aplicarRetiroPoligonoFE(basePts, inset) : basePts;
+    return finalPts.map((v) => [v.x, v.y]);
   },
 
   contains(x: number, y: number, w: AlmacenV05, level: string = '1'): boolean {
@@ -325,15 +322,38 @@ const geo = {
 
   cellAllowed(i: number, w: AlmacenV05, level: string = '1', cols?: number): boolean {
     if (!w || i < 0) return false;
-    const cCount = cols || Math.round(w.width / METERS);
+    const cCount = cols || cols50DeAncho(w.width);
     const c = i % cCount,
       r = Math.floor(i / cCount);
-    return [
-      [0.003, 0.003],
-      [0.497, 0.003],
-      [0.497, 0.497],
-      [0.003, 0.497],
-    ].every(([dx, dy]) => this.contains(c * METERS + dx, r * METERS + dy, w, level));
+    // Una celda macro (50×50 cm) está permitida si al menos contiene una microcelda física de 10×10 cm válida
+    const polyPts = this.polygon(w, level).map(([x, y]) => ({ x, y }));
+    const cols10F = cols10FisicasDeAncho(w.width);
+    const rows10F = rows10FisicasDeLargo(w.length);
+    for (let sr = 0; sr < 5; sr++) {
+      const r10 = r * 5 + sr;
+      if (r10 >= rows10F) continue;
+      for (let sc = 0; sc < 5; sc++) {
+        const c10 = c * 5 + sc;
+        if (c10 >= cols10F) continue;
+        const x0 = c10 * 0.1 + 1e-6;
+        const y0 = r10 * 0.1 + 1e-6;
+        const x1 = (c10 + 1) * 0.1 - 1e-6;
+        const y1 = (r10 + 1) * 0.1 - 1e-6;
+        const xm = c10 * 0.1 + 0.05;
+        const ym = r10 * 0.1 + 0.05;
+        if (
+          this.contains(x0, y0, w, level) &&
+          this.contains(x1, y0, w, level) &&
+          this.contains(x1, y1, w, level) &&
+          this.contains(x0, y1, w, level) &&
+          this.contains(xm, ym, w, level)
+        ) {
+          return true;
+        }
+      }
+    }
+    void polyPts;
+    return false;
   },
 
   calcularMascaraCeldasPermitidas(
@@ -341,69 +361,25 @@ const geo = {
     level: string,
     cols: number,
     total: number,
-  ): { mask: Uint8Array; count: number } {
+  ): { mask: Uint8Array; count: number; mascaraPerimetro50: Int32Array } {
     const mask = new Uint8Array(total);
-    if (!w || total <= 0 || cols <= 0) return { mask, count: 0 };
-
-    const floorObj = (w.floors || []).find(
-      (fl) => String(fl.id) === String(level) || String(fl.pisoNumero) === String(level),
-    );
-    const inset = Number(floorObj?.inset || 0);
-    const shape = w.shape || 'rectangular';
-    if (
-      shape !== 'forma_l' &&
-      shape !== 'forma_t' &&
-      shape !== 'trapecio' &&
-      shape !== 'poligono_libre' &&
-      inset <= 0 &&
-      total <= Math.round(w.width / METERS) * Math.round(w.length / METERS)
-    ) {
-      mask.fill(1);
-      return { mask, count: total };
+    if (!w || total <= 0 || cols <= 0) {
+      return { mask, count: 0, mascaraPerimetro50: new Int32Array(0) };
     }
-
-    const poly = this.polygon(w, level);
-    if (poly.length < 3) return { mask, count: 0 };
-
-    const pointInPoly = (x: number, y: number): boolean => {
-      let inside = false;
-      for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-        const a = poly[i],
-          b = poly[j];
-        const cross = (x - a[0]) * (b[1] - a[1]) - (y - a[1]) * (b[0] - a[0]);
-        if (
-          Math.abs(cross) < 1e-7 &&
-          x >= Math.min(a[0], b[0]) - 1e-7 &&
-          x <= Math.max(a[0], b[0]) + 1e-7 &&
-          y >= Math.min(a[1], b[1]) - 1e-7 &&
-          y <= Math.max(a[1], b[1]) + 1e-7
-        ) {
-          return true;
-        }
-        if (a[1] > y !== b[1] > y && x < ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1]) + a[0]) {
-          inside = !inside;
-        }
-      }
-      return inside;
-    };
-
+    const polyPts: Punto2DM03[] = this.polygon(w, level).map(([x, y]) => ({ x, y }));
+    if (polyPts.length < 3) {
+      return { mask, count: 0, mascaraPerimetro50: new Int32Array(total) };
+    }
+    const mascaraPerimetro50 = calcularMascarasPerimetro50FE(w.width, w.length, polyPts);
     let count = 0;
-    for (let idx = 0; idx < total; idx++) {
-      const c = idx % cols;
-      const r = Math.floor(idx / cols);
-      const cx = c * METERS;
-      const cy = r * METERS;
-      if (
-        pointInPoly(cx + 0.003, cy + 0.003) &&
-        pointInPoly(cx + 0.497, cy + 0.003) &&
-        pointInPoly(cx + 0.497, cy + 0.497) &&
-        pointInPoly(cx + 0.003, cy + 0.497)
-      ) {
+    const len = Math.min(total, mascaraPerimetro50.length);
+    for (let idx = 0; idx < len; idx++) {
+      if (mascaraPerimetro50[idx] > 0) {
         mask[idx] = 1;
         count++;
       }
     }
-    return { mask, count };
+    return { mask, count, mascaraPerimetro50 };
   },
 
   path(
@@ -542,7 +518,7 @@ function normalizarGruposPorPisoCanonico(
     const candidatos = [...(cargados[numKey] || []), ...(cargados[uuidKey] || [])];
     const idsVistos = new Set<string>();
     const nombresVistos = new Set<string>();
-    const celdasReclamadas = new Set<number>();
+    const mascarasReclamadas = new Map<number, number>();
     const lista: GrupoCadV05[] = [];
     for (const g of candidatos) {
       const nombreNorm = String(g.name || '').trim().toLowerCase();
@@ -552,13 +528,41 @@ function normalizarGruposPorPisoCanonico(
       }
       idsVistos.add(String(g.id));
       if (nombreNorm) nombresVistos.add(nombreNorm);
-      const celdasLibres = g.cells.filter((c) => !celdasReclamadas.has(c));
+      const celdasLibres: number[] = [];
+      const subceldasAjustadas: Record<string, number> = {};
+      let huboRecorte = false;
+      for (const c of g.cells || []) {
+        const maskPropia = obtenerMascaraGrupoEnCelda50(g, c);
+        if (maskPropia <= 0) {
+          huboRecorte = true;
+          continue;
+        }
+        const maskUsada = mascarasReclamadas.get(c) || 0;
+        const maskLibre = (maskPropia & ~maskUsada) & MASCARA_25;
+        if (maskLibre === 0) {
+          huboRecorte = true;
+          continue;
+        }
+        if (maskLibre !== maskPropia) huboRecorte = true;
+        celdasLibres.push(c);
+        mascarasReclamadas.set(c, (maskUsada | maskLibre) & MASCARA_25);
+        if (maskLibre !== MASCARA_25) {
+          subceldasAjustadas[String(c)] = maskLibre;
+        }
+      }
       if (celdasLibres.length === 0) {
-        descartados.push(`${g.name} (${g.id}) sin celdas propias`);
+        descartados.push(`${g.name} (${g.id}) sin microceldas propias`);
         continue;
       }
-      celdasLibres.forEach((c) => celdasReclamadas.add(c));
-      lista.push(celdasLibres.length === g.cells.length ? g : { ...g, cells: celdasLibres });
+      if (!huboRecorte) {
+        lista.push(g);
+      } else {
+        lista.push({
+          ...g,
+          cells: celdasLibres,
+          subceldasPorCelda: Object.keys(subceldasAjustadas).length > 0 ? subceldasAjustadas : undefined,
+        });
+      }
     }
     resultado[uuidKey] = lista;
     resultado[numKey] = lista;
@@ -913,10 +917,32 @@ function formatArea(n: number): string {
 function ContenidoInventarioDeposito() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { usuario } = useAutenticacion();
+
+  const puedeConfigurarM03 = useMemo(() => {
+    if (!usuario) return false;
+    const roles = (usuario.roles || []).map((r) => String(r).toLowerCase());
+    if (roles.some((r) => r.includes('administrador') || r.includes('administracion'))) return true;
+    return (usuario.permisos || []).some(
+      (p) =>
+        (p.modulo === 'transversal' && p.accion === 'configurar') ||
+        (p.modulo === 'M03' && p.accion === 'configurar'),
+    );
+  }, [usuario]);
+
+  const puedeEscribirM03 = useMemo(() => {
+    if (puedeConfigurarM03) return true;
+    if (!usuario) return false;
+    return (usuario.permisos || []).some(
+      (p) => p.modulo === 'M03' && ['crear', 'editar', 'registrar', 'gestionar'].includes(p.accion),
+    );
+  }, [usuario, puedeConfigurarM03]);
 
   // 1. Estados Principales de Navegación (3 pestañas estrictas)
   const [tabActiva, setTabActiva] = useState<'visualizacion' | 'ingresos' | 'cad'>('visualizacion');
   const [cargando, setCargando] = useState(true);
+  const [modalGestionarAlmacenesAbierto, setModalGestionarAlmacenesAbierto] = useState(false);
+  const [ingresoEditandoModal, setIngresoEditandoModal] = useState<IngresoDepositoV05 | null>(null);
 
   // 2. Multi-Almacén y Pisos (Selector Global)
   const [almacenes, setAlmacenes] = useState<AlmacenV05[]>([]);
@@ -941,6 +967,9 @@ function ContenidoInventarioDeposito() {
     '2': [],
   });
   const [celdasSeleccionadasCad, setCeldasSeleccionadasCad] = useState<Set<number>>(new Set());
+  const [subceldasSeleccionadasCad, setSubceldasSeleccionadasCad] = useState<Map<number, number>>(new Map());
+  const [resolucionCadCm, setResolucionCadCm] = useState<10 | 50>(10);
+  const [modoEdicionGeometriaCad, setModoEdicionGeometriaCad] = useState<'agregar' | 'retirar'>('agregar');
   const [grupoActivoId, setGrupoActivoId] = useState<string | null>(null);
   const [grupoEditandoGeometriaId, setGrupoEditandoGeometriaId] = useState<string | null>(null);
   const [capasOcultas, setCapasOcultas] = useState<Set<string>>(new Set());
@@ -975,6 +1004,23 @@ function ContenidoInventarioDeposito() {
   } | null>(null);
   const arrastreRectOpRef = useRef<{ filaInicio: number; colInicio: number } | null>(null);
   const [tamanoBloque10cm, setTamanoBloque10cm] = useState<TamanoBloque10cm>(TAMANOS_MARCADO_10CM[0]);
+  const [accionTrazoMicro10, setAccionTrazoMicro10] = useState<'auto' | 'agregar' | 'desmarcar'>('auto');
+  const [submodoMicro10, setSubmodoMicro10] = useState<'pincel' | 'rect'>('pincel');
+  const [rectMicro10Op, setRectMicro10Op] = useState<{
+    col10Ini: number;
+    row10Ini: number;
+    col10Fin: number;
+    row10Fin: number;
+  } | null>(null);
+  const arrastreMicro10Ref = useRef<{
+    pointerId: number;
+    accion: 'agregar' | 'desmarcar';
+    ultimaCol10: number;
+    ultimaRow10: number;
+    huboConflicto: boolean;
+    ultimoMensajeConflicto: string | null;
+  } | null>(null);
+  const arrastreRectMicro10Ref = useRef<{ col10Ini: number; row10Ini: number } | null>(null);
   const [selecciones10Tick, setSelecciones10Tick] = useState<number>(0);
   const [conflictoBloque10Msg, setConflictoBloque10Msg] = useState<string | null>(null);
   const marcador10Ref = useRef<MarcadorSubmetrico10cm>(new MarcadorSubmetrico10cm());
@@ -1006,14 +1052,16 @@ function ContenidoInventarioDeposito() {
     colInicio: number;
     filaFin: number;
     colFin: number;
+    es10cm?: boolean;
   } | null>(null);
   const [medicionCad, setMedicionCad] = useState<{
     filaInicio: number;
     colInicio: number;
     filaFin: number;
     colFin: number;
+    es10cm?: boolean;
   } | null>(null);
-  const arrastreMedicionOpRef = useRef<{ filaInicio: number; colInicio: number } | null>(null);
+  const arrastreMedicionOpRef = useRef<{ filaInicio: number; colInicio: number; es10cm?: boolean } | null>(null);
 
   // Diagnóstico Motor Único Canvas CAD V11 (HUD oculto por defecto; telemetría real sin valores falsos)
   const [panelDiagnosticoVisible, setPanelDiagnosticoVisible] = useState<boolean>(false);
@@ -1104,6 +1152,9 @@ function ContenidoInventarioDeposito() {
   // 5. Estado de Consulta (Pestaña 2 - Trazabilidad e Ingresos)
   const [ingresos, setIngresos] = useState<IngresoDepositoV05[]>([]);
   const [busquedaTabla, setBusquedaTabla] = useState('');
+  const [filtroEstadoTabla, setFiltroEstadoTabla] = useState<'todos' | 'activos' | 'despachados'>('todos');
+  const [filtroPisoTabla, setFiltroPisoTabla] = useState<string>('todos');
+  const [filtroZonaTabla, setFiltroZonaTabla] = useState<string>('todos');
 
   // 6. Expedientes Documentales M06
   const [expedientesM06, setExpedientesM06] = useState<ExpedienteReferencia[]>([]);
@@ -1117,22 +1168,34 @@ function ContenidoInventarioDeposito() {
   // Modal Almacén
   const [modalAlmacenAbierto, setModalAlmacenAbierto] = useState(false);
   const [modoEdicionAlmacen, setModoEdicionAlmacen] = useState(false);
+  const [almacenEditandoId, setAlmacenEditandoId] = useState<string | null>(null);
   const [almNombre, setAlmNombre] = useState('');
   const [almCodigo, setAlmCodigo] = useState('');
+  const [almDireccion, setAlmDireccion] = useState('');
   const [almForma, setAlmForma] = useState<FormaAlmacen>('rectangular');
-  const [almAncho, setAlmAncho] = useState<number>(20);
-  const [almLargo, setAlmLargo] = useState<number>(13);
-  const [almPisos, setAlmPisos] = useState<number>(1);
+  const [almAnchoStr, setAlmAnchoStr] = useState<string>('20');
+  const [almLargoStr, setAlmLargoStr] = useState<string>('13');
+  const [almAlturaStr, setAlmAlturaStr] = useState<string>('6');
+  const [almPisosStr, setAlmPisosStr] = useState<string>('1');
+  const [almBrazoAnchoStr, setAlmBrazoAnchoStr] = useState<string>('');
+  const [almBrazoLargoStr, setAlmBrazoLargoStr] = useState<string>('');
+  const [almCabezaLargoStr, setAlmCabezaLargoStr] = useState<string>('');
+  const [almTroncoAnchoStr, setAlmTroncoAnchoStr] = useState<string>('');
+  const [almBaseInfStr, setAlmBaseInfStr] = useState<string>('');
   const [almVerticesRaw, setAlmVerticesRaw] = useState('');
   const [almErrorValidacion, setAlmErrorValidacion] = useState<string | null>(null);
+  const [guardandoAlmacen, setGuardandoAlmacen] = useState(false);
+  const guardandoAlmacenRef = useRef(false);
 
   // Modal Piso
   const [modalPisoAbierto, setModalPisoAbierto] = useState(false);
   const [modoEdicionPiso, setModoEdicionPiso] = useState(false);
   const [pisoNombre, setPisoNombre] = useState('');
-  const [pisoInset, setPisoInset] = useState<number>(0);
-  const [pisoAltura, setPisoAltura] = useState<number>(3);
+  const [pisoInsetStr, setPisoInsetStr] = useState<string>('0');
+  const [pisoAlturaStr, setPisoAlturaStr] = useState<string>('3');
   const [pisoError, setPisoError] = useState<string | null>(null);
+  const [guardandoPiso, setGuardandoPiso] = useState(false);
+  const guardandoPisoRef = useRef(false);
 
   // Modal Grupo CAD
   const [modalGrupoAbierto, setModalGrupoAbierto] = useState(false);
@@ -1144,8 +1207,16 @@ function ContenidoInventarioDeposito() {
   const [grupoFilaFin, setGrupoFilaFin] = useState<string>('1');
   const [grupoColInicio, setGrupoColInicio] = useState<string>('1');
   const [grupoColFin, setGrupoColFin] = useState<string>('1');
+  const [grupoXInicioGeom, setGrupoXInicioGeom] = useState<string>('0');
+  const [grupoYInicioGeom, setGrupoYInicioGeom] = useState<string>('0');
   const [grupoAnchoGeom, setGrupoAnchoGeom] = useState<string>('');
   const [grupoLargoGeom, setGrupoLargoGeom] = useState<string>('');
+  const guardandoGrupoRef = useRef(false);
+  const guardandoIngresoRef = useRef(false);
+  const guardandoSalidaRef = useRef(false);
+  const guardandoTrasladoRef = useRef(false);
+  const idempotenciaSalidaRef = useRef<string>(generarUuidV4());
+  const idempotenciaTrasladoRef = useRef<string>(generarUuidV4());
 
   // Modales Contextuales (P0-03 Salida y P0-04 Traslado)
   const [modalSalidaAbierto, setModalSalidaAbierto] = useState(false);
@@ -1196,8 +1267,13 @@ function ContenidoInventarioDeposito() {
     mode: 'rect' | 'brush' | 'pan' | 'measure';
     start: number | null;
     end: number | null;
+    start10?: { col10: number; row10: number } | null;
+    end10?: { col10: number; row10: number } | null;
+    prev10?: { col10: number; row10: number } | null;
     preview: Set<number>;
+    previewSub: Map<number, number>;
     base: Set<number>;
+    baseSub: Map<number, number>;
     startX: number;
     startY: number;
     scrollLeft: number;
@@ -1233,11 +1309,13 @@ function ContenidoInventarioDeposito() {
   // ============================================================================
 
   const almacenActivo = useMemo(() => {
-    return almacenes.find((w) => w.id === almacenActivoId) || almacenes[0] || null;
+    if (!almacenes.length) return null;
+    if (!almacenActivoId) return null;
+    return almacenes.find((w) => w.id === almacenActivoId) || null;
   }, [almacenes, almacenActivoId]);
 
-  const COLS = useMemo(() => (almacenActivo ? Math.round(almacenActivo.width / METERS) : 40), [almacenActivo]);
-  const ROWS = useMemo(() => (almacenActivo ? Math.round(almacenActivo.length / METERS) : 26), [almacenActivo]);
+  const COLS = useMemo(() => (almacenActivo ? cols50DeAncho(almacenActivo.width) : 40), [almacenActivo]);
+  const ROWS = useMemo(() => (almacenActivo ? rows50DeLargo(almacenActivo.length) : 26), [almacenActivo]);
   const TOTAL = COLS * ROWS;
 
   const CELDA_BASE_OP = 23;
@@ -1482,10 +1560,26 @@ function ContenidoInventarioDeposito() {
     return map;
   }, [gruposNivelActual, TOTAL]);
 
-  const { celdasPermitidasNivel, totalCeldasValidas } = useMemo(() => {
+  const { celdasPermitidasNivel, totalCeldasValidas, mascaraPerimetro50Nivel } = useMemo(() => {
     const res = geo.calcularMascaraCeldasPermitidas(almacenActivo, nivelActivo, COLS, TOTAL);
-    return { celdasPermitidasNivel: res.mask, totalCeldasValidas: res.count };
+    return {
+      celdasPermitidasNivel: res.mask,
+      totalCeldasValidas: res.count,
+      mascaraPerimetro50Nivel: res.mascaraPerimetro50,
+    };
   }, [almacenActivo, nivelActivo, COLS, TOTAL]);
+
+  const resolverGrupoMicroceldaActual = useCallback(
+    (idx50: number, subIdx: number): GrupoCadV05 | null => {
+      return encontrarGrupoParaMicroceldaFE(
+        gruposNivelActual,
+        idx50,
+        subIdx,
+        mascaraPerimetro50Nivel,
+      );
+    },
+    [gruposNivelActual, mascaraPerimetro50Nivel],
+  );
 
   const limitesPorGrupo = useMemo(() => {
     const map = new Map<string, { minr: number; maxr: number; minc: number; maxc: number }>();
@@ -1759,6 +1853,7 @@ function ContenidoInventarioDeposito() {
         inset: Number(p.retiroMetros ?? p.retiro_m ?? 0),
         height: Number(p.alturaMetros ?? p.altura_m ?? (idx * 3)),
         codigo: p.codigo,
+        poligono: Array.isArray(p.poligono) ? p.poligono : null,
       };
     });
   }, []);
@@ -1878,6 +1973,27 @@ function ContenidoInventarioDeposito() {
     setAlmacenActivoId(nuevoId);
     almacenActivoIdRef.current = nuevoId;
     cerrarEnfoqueGps(limpiarParams);
+    setModoSalidaLienzoPrincipal(false);
+    setModalSalidaAbierto(false);
+    setIngresoParaSalida(null);
+    setCeldasSeleccionadasSalida([]);
+    setSubceldasSalidaMaskPorCoord({});
+    setModoReubicacion(false);
+    setIngresoParaTraslado(null);
+    setMedicionOp(null);
+    setMedicionCad(null);
+    setCeldasSeleccionadasOp(new Set());
+    setCeldasSeleccionadasCad(new Set());
+    setSubceldasSeleccionadasCad(new Map());
+    setGrupoActivoId(null);
+    setGrupoEditandoGeometriaId(null);
+    setZonaSeleccionadaId(null);
+    setRectMicro10Op(null);
+    arrastreMicro10Ref.current = null;
+    arrastreRectMicro10Ref.current = null;
+    preview10Ref.current = null;
+    setConflictoBloque10Msg(null);
+    ultimoConflicto10MsgRef.current = null;
 
     if (typeof window !== 'undefined') {
       try {
@@ -1926,7 +2042,10 @@ function ContenidoInventarioDeposito() {
                 inset: 0,
                 height: i * 3,
               })),
-          direccion: r.direccion,
+          direccion: r.direccion ?? null,
+          alturaMetros: r.alturaMetros !== undefined ? Number(r.alturaMetros) : undefined,
+          cantidadPisos: r.cantidadPisos !== undefined ? Number(r.cantidadPisos) : undefined,
+          estaActivo: r.estaActivo !== undefined ? Boolean(r.estaActivo) : true,
           initial: false,
         }));
         setAlmacenes(formateados);
@@ -2022,12 +2141,12 @@ function ContenidoInventarioDeposito() {
         // 2. Ingresos de mercancía reales
         if (Array.isArray(ingRes)) {
           const targetAlm = almacenesRef.current.find((a) => a.id === almId) || almacenes.find((a) => a.id === almId);
-          let colsParaAlm = targetAlm ? Math.round(targetAlm.width / METERS) : 0;
+          let colsParaAlm = targetAlm ? cols50DeAncho(targetAlm.width) : 0;
           if (!colsParaAlm) {
             try {
               const almRes = await ClienteApi.get<any>(`/almacenes/${almId}`);
               if (almRes && (almRes.anchoMetros || almRes.ancho_metros)) {
-                colsParaAlm = Math.round(Number(almRes.anchoMetros || almRes.ancho_metros) / METERS);
+                colsParaAlm = cols50DeAncho(Number(almRes.anchoMetros || almRes.ancho_metros));
               }
             } catch { }
           }
@@ -2081,6 +2200,11 @@ function ContenidoInventarioDeposito() {
               pisoNumero: numPiso,
               nivelEdificioId: r.nivelEdificioId ? String(r.nivelEdificioId) : undefined,
               almacenId: almId,
+              zoneId: r.zonaId || r.zoneId || undefined,
+              zonaNombre: r.zonaNombre || null,
+              observacionesGenerales: r.observacionesGenerales || null,
+              expedienteAdjuntoId: r.expedienteAdjuntoId || null,
+              expedienteAdjuntoNombre: r.expedienteAdjuntoNombre || null,
               cells: cellIndices,
               cuadrantesDetalle: rawCuadrantesActivos,
               cuadrantesHistoricos: rawCuadrantesHistoricos,
@@ -2218,8 +2342,8 @@ function ContenidoInventarioDeposito() {
       const bloq = g.type === 'bloqueada' || (g.type as string) === 'bloqueo' ? g.cells.length : 0;
       const esEstiba = g.type === 'estiba';
       const disp = esEstiba ? Math.max(0, g.cells.length - ocupCuadrantes - bloq) : 0;
-      const microTot = g.cells.length * 25;
-      const microBloq = bloq * 25;
+      const microTot = g.cells.reduce((acc, ci) => acc + contarBits25(obtenerMascaraGrupoEnCelda50(g, ci)), 0);
+      const microBloq = g.type === 'bloqueada' || (g.type as string) === 'bloqueo' ? microTot : 0;
       const microDisp = esEstiba ? Math.max(0, microTot - microOcup - microBloq) : 0;
       const anchoGeom =
         typeof g.anchoGeometricoM === 'number' && g.anchoGeometricoM > 0
@@ -2236,8 +2360,8 @@ function ContenidoInventarioDeposito() {
       const supGeom =
         typeof g.superficieGeometricaM2 === 'number' && g.superficieGeometricaM2 > 0
           ? g.superficieGeometricaM2
-          : Number((anchoGeom * largoGeom).toFixed(3));
-      const supOp = Number((g.cells.length * 0.25).toFixed(2));
+          : Number((microTot * 0.01).toFixed(2));
+      const supOp = Number((microTot * 0.01).toFixed(2));
       return {
         id: g.id,
         nombre: g.name,
@@ -2273,7 +2397,7 @@ function ContenidoInventarioDeposito() {
     const ocupCeldas = zonasLocales.filter((z) => z.habilitadaParaEstiba).reduce((a, z) => a + z.cuadrantesOcupados, 0);
     const bloqCeldas = zonasLocales.reduce((a, z) => a + z.cuadrantesBloqueados, 0);
     const dispCeldas = Math.max(0, habCeldas - ocupCeldas);
-    const microHab = habCeldas * 25;
+    const microHab = zonasLocales.filter((z) => z.habilitadaParaEstiba).reduce((a, z) => a + z.microceldasTotales, 0);
     const microOcup = zonasLocales.filter((z) => z.habilitadaParaEstiba).reduce((a, z) => a + z.microceldasOcupadas, 0);
     const microDisp = Math.max(0, microHab - microOcup);
 
@@ -3112,13 +3236,23 @@ function ContenidoInventarioDeposito() {
       const targetTag = (e.target as HTMLElement)?.tagName?.toLowerCase();
       if (targetTag === 'input' || targetTag === 'textarea' || targetTag === 'select') return;
 
-      if (e.code === 'Escape' && tabActiva === 'visualizacion' && modoHerramientaOp === 'micro10') {
-        marcador10Ref.current.limpiarPiso(clavePisoMarcado10);
-        preview10Ref.current = null;
-        ultimoConflicto10MsgRef.current = null;
-        setConflictoBloque10Msg(null);
-        setSelecciones10Tick((t) => t + 1);
-        setPistaOp('Selección submétrica 10 cm del piso actual limpiada.');
+      if (e.code === 'Escape' && tabActiva === 'visualizacion') {
+        if (medicionOp) {
+          setMedicionOp(null);
+          arrastreMedicionOpRef.current = null;
+          setPistaOp('Medición limpiada.');
+        }
+        if (modoHerramientaOp === 'micro10' || arrastreMicro10Ref.current || arrastreRectMicro10Ref.current) {
+          arrastreMicro10Ref.current = null;
+          arrastreRectMicro10Ref.current = null;
+          setRectMicro10Op(null);
+          marcador10Ref.current.limpiarPiso(clavePisoMarcado10);
+          preview10Ref.current = null;
+          ultimoConflicto10MsgRef.current = null;
+          setConflictoBloque10Msg(null);
+          setSelecciones10Tick((t) => t + 1);
+          setPistaOp('Selección submétrica 10 cm del piso actual limpiada.');
+        }
         return;
       }
 
@@ -3364,7 +3498,77 @@ function ContenidoInventarioDeposito() {
           limitesMap: limitesPorGrupo,
         }),
       drawMeasureRect: (mctx) => {
-        if (medicionOp) dibujarRectanguloMedicionCanvas(mctx, medicionOp, size, COLS, ROWS);
+        if (rectMicro10Op) {
+          const minC = Math.min(rectMicro10Op.col10Ini, rectMicro10Op.col10Fin);
+          const maxC = Math.max(rectMicro10Op.col10Ini, rectMicro10Op.col10Fin);
+          const minR = Math.min(rectMicro10Op.row10Ini, rectMicro10Op.row10Fin);
+          const maxR = Math.max(rectMicro10Op.row10Ini, rectMicro10Op.row10Fin);
+          const subSz = size / 5;
+          const x = minC * subSz;
+          const y = minR * subSz;
+          const w = (maxC - minC + 1) * subSz;
+          const h = (maxR - minR + 1) * subSz;
+          mctx.save();
+          mctx.fillStyle = 'rgba(79, 70, 229, 0.24)';
+          mctx.fillRect(x, y, w, h);
+          mctx.strokeStyle = '#4338ca';
+          mctx.lineWidth = 2;
+          mctx.setLineDash([5, 3]);
+          mctx.strokeRect(x, y, Math.max(1, w), Math.max(1, h));
+          const lbl = `${((maxC - minC + 1) * 0.1).toFixed(1)} × ${((maxR - minR + 1) * 0.1).toFixed(1)} m (${(maxC - minC + 1) * (maxR - minR + 1)} micro)`;
+          mctx.font = 'bold 11px system-ui, sans-serif';
+          const tw = mctx.measureText(lbl).width + 10;
+          const ly = Math.max(4, y - 22);
+          mctx.fillStyle = 'rgba(49, 46, 129, 0.92)';
+          mctx.fillRect(x, ly, tw, 18);
+          mctx.fillStyle = '#fff';
+          mctx.textBaseline = 'middle';
+          mctx.fillText(lbl, x + 5, ly + 9);
+          mctx.restore();
+        }
+        if (medicionOp) {
+          const factor = medicionOp.es10cm ? 0.1 : 0.5;
+          const pasoPx = medicionOp.es10cm ? size / 5 : size;
+          const minR = Math.min(medicionOp.filaInicio, medicionOp.filaFin);
+          const maxR = Math.max(medicionOp.filaInicio, medicionOp.filaFin);
+          const minC = Math.min(medicionOp.colInicio, medicionOp.colFin);
+          const maxC = Math.max(medicionOp.colInicio, medicionOp.colFin);
+          const filas = maxR - minR + 1;
+          const columnas = maxC - minC + 1;
+          const x = minC * pasoPx;
+          const y = minR * pasoPx;
+          const w = columnas * pasoPx;
+          const h = filas * pasoPx;
+          const anchoM = columnas * factor;
+          const largoM = filas * factor;
+          const supM2 = anchoM * largoM;
+          const perimM = 2 * (anchoM + largoM);
+          const diagM = Math.hypot(anchoM, largoM);
+          mctx.save();
+          mctx.fillStyle = 'rgba(14, 165, 233, 0.22)';
+          mctx.fillRect(x, y, w, h);
+          mctx.strokeStyle = '#0284c7';
+          mctx.lineWidth = 2.4;
+          mctx.setLineDash([6, 4]);
+          mctx.strokeRect(x + 1, y + 1, Math.max(1, w - 2), Math.max(1, h - 2));
+          mctx.strokeStyle = 'rgba(3, 105, 161, 0.75)';
+          mctx.lineWidth = 1.4;
+          mctx.setLineDash([3, 3]);
+          mctx.beginPath();
+          mctx.moveTo(x, y);
+          mctx.lineTo(x + w, y + h);
+          mctx.stroke();
+          const etiqueta = `${anchoM.toFixed(2)} × ${largoM.toFixed(2)} m · ${supM2.toFixed(2)} m² · Perím. ${perimM.toFixed(2)} m (diag. ${diagM.toFixed(2)} m)`;
+          mctx.font = 'bold 11px system-ui, sans-serif';
+          const tw = mctx.measureText(etiqueta).width + 12;
+          const ly = Math.max(4, y - 24);
+          mctx.fillStyle = 'rgba(12, 74, 110, 0.94)';
+          mctx.fillRect(Math.max(2, x), ly, tw, 19);
+          mctx.fillStyle = '#ffffff';
+          mctx.textBaseline = 'middle';
+          mctx.fillText(etiqueta, Math.max(2, x) + 6, ly + 9.5);
+          mctx.restore();
+        }
       },
       drawOutline: (octx) => geo.outline(octx, almacenActivo, nivelActivo, size),
     });
@@ -3416,6 +3620,7 @@ function ContenidoInventarioDeposito() {
     metricasPisoActivo,
     espacioCandidatoEnfocado,
     medicionOp,
+    rectMicro10Op,
     panelDiagnosticoVisible,
   ]);
   renderLienzoOpRef.current = renderLienzoOperativo;
@@ -3528,6 +3733,8 @@ function ContenidoInventarioDeposito() {
         mapeoGruposPorCelda,
         mapaOcupacionNivel,
         mapaMascaraOcupacionNivel,
+        mascaraPerimetro50: mascaraPerimetro50Nivel,
+        resolverGrupoMicrocelda: resolverGrupoMicroceldaActual,
       });
     },
     [
@@ -3540,6 +3747,8 @@ function ContenidoInventarioDeposito() {
       mapeoGruposPorCelda,
       mapaOcupacionNivel,
       mapaMascaraOcupacionNivel,
+      mascaraPerimetro50Nivel,
+      resolverGrupoMicroceldaActual,
     ],
   );
 
@@ -3670,58 +3879,126 @@ function ContenidoInventarioDeposito() {
       return;
     }
 
-    // Modo Marcado Submétrico 10 cm (1×1 a 5×5) con validación atómica (HAL-077 Fase A2)
-    if (modoHerramientaOp === 'micro10' && modoMapaOp !== 'mediciones' && !modoSalidaLienzoPrincipal) {
-      const validacion = evaluarBloque10cmEnPuntero(canvasMapRef.current, e);
-      preview10Ref.current = validacion;
-      if (validacion) {
-        const res = marcador10Ref.current.aplicarBloqueValidado(clavePisoMarcado10, validacion);
-        if (!res.aplicado) {
-          const msg = validacion.mensajeError || 'Región submétrica rechazada por conflicto.';
-          ultimoConflicto10MsgRef.current = msg;
-          setConflictoBloque10Msg(msg);
-          setPistaOp(msg);
-          showToast(msg, 'error');
-        } else {
-          ultimoConflicto10MsgRef.current = null;
-          setConflictoBloque10Msg(null);
-          setSelecciones10Tick((t) => t + 1);
-          const resumen = marcador10Ref.current.calcularResumenPiso(clavePisoMarcado10);
-          setPistaOp(
-            res.accion === 'agregado'
-              ? `Bloque ${validacion.bloque.tamano.etiqueta} marcado en ${validacion.zonaDetectadaNombre || 'estiba'} · Total Piso: ${resumen.cantidadMicroceldas} microceldas (${resumen.superficieM2.toFixed(2)} m²).`
-              : `Bloque ${validacion.bloque.tamano.etiqueta} deseleccionado · Restan ${resumen.cantidadMicroceldas} microceldas.`,
-          );
-        }
-        renderLienzoOperativo();
+    // Modo Mediciones de solo lectura a precisión 10 cm en Plano & Cuadrantes
+    if (modoMapaOp === 'mediciones') {
+      const metrosMed = obtenerCoordsMetrosDesdePuntero(canvasMapRef.current, e);
+      if (metrosMed && almacenActivo) {
+        const cols10F = cols10FisicasDeAncho(almacenActivo.width);
+        const rows10F = rows10FisicasDeLargo(almacenActivo.length);
+        const c10 = Math.max(0, Math.min(cols10F - 1, Math.floor(metrosMed.xMetros / 0.1 + 1e-9)));
+        const r10 = Math.max(0, Math.min(rows10F - 1, Math.floor(metrosMed.yMetros / 0.1 + 1e-9)));
+        arrastreMedicionOpRef.current = { filaInicio: r10, colInicio: c10, es10cm: true };
+        setMedicionOp({ filaInicio: r10, colInicio: c10, filaFin: r10, colFin: c10, es10cm: true });
+        try {
+          canvasMapRef.current.setPointerCapture(e.pointerId);
+        } catch { }
+        setPistaOp(
+          `Medición 10 cm desde (${(c10 * 0.1).toFixed(1)}, ${(r10 * 0.1).toFixed(1)}) m. Arrastra para medir sin modificar inventario (Esc para limpiar).`,
+        );
+        return;
       }
+    }
+
+    // Modo Marcado Submétrico 10 cm (1×1 a 5×5): pincel continuo o rectángulo 10 cm (HAL-085)
+    if (modoHerramientaOp === 'micro10' && modoMapaOp !== 'mediciones' && !modoSalidaLienzoPrincipal && almacenActivo && motorV11Ref.current) {
+      const metros = obtenerCoordsMetrosDesdePuntero(canvasMapRef.current, e);
+      if (!metros) return;
+      const geo10 = motorV11Ref.current.geometria;
+      const col10 = Math.max(0, Math.min(geo10.cols10Fisicas - 1, Math.floor(metros.xMetros / 0.1 + 1e-9)));
+      const row10 = Math.max(0, Math.min(geo10.rows10Fisicas - 1, Math.floor(metros.yMetros / 0.1 + 1e-9)));
+
+      // Limpiar selección macro 50 cm para evitar estado dual fantasma ([HAL-M03-04])
+      if (celdasSeleccionadasOp.size > 0) {
+        setCeldasSeleccionadasOp(new Set());
+      }
+
+      if (submodoMicro10 === 'rect') {
+        arrastreRectMicro10Ref.current = { col10Ini: col10, row10Ini: row10 };
+        setRectMicro10Op({ col10Ini: col10, row10Ini: row10, col10Fin: col10, row10Fin: row10 });
+        try {
+          canvasMapRef.current.setPointerCapture(e.pointerId);
+        } catch { }
+        setPistaOp(`Rectángulo 10 cm desde (${(col10 * 0.1).toFixed(1)}, ${(row10 * 0.1).toFixed(1)}) m. Arrastra en cualquier dirección.`);
+        return;
+      }
+
+      const bloqueIni = marcador10Ref.current.calcularBloqueEnCelda(geo10, col10, row10, tamanoBloque10cm);
+      const validacion = marcador10Ref.current.validarBloqueAtomico({
+        geometria: geo10,
+        bloque: bloqueIni,
+        pisoId: clavePisoMarcado10,
+        cols50: COLS,
+        celdasPermitidasNivel,
+        mapeoGruposPorCelda,
+        mapaOcupacionNivel,
+        mapaMascaraOcupacionNivel,
+        mascaraPerimetro50: mascaraPerimetro50Nivel,
+        resolverGrupoMicrocelda: resolverGrupoMicroceldaActual,
+      });
+      preview10Ref.current = validacion;
+
+      const actualSel = marcador10Ref.current.obtenerSeleccionPiso(clavePisoMarcado10);
+      const indicesValidos = bloqueIni.indices10.filter((idx) => idx >= 0);
+      const todasYaSel = indicesValidos.length > 0 && indicesValidos.every((idx) => actualSel.has(idx));
+      const accionTrazo: 'agregar' | 'desmarcar' =
+        accionTrazoMicro10 === 'desmarcar'
+          ? 'desmarcar'
+          : accionTrazoMicro10 === 'agregar'
+            ? 'agregar'
+            : todasYaSel
+              ? 'desmarcar'
+              : 'agregar';
+
+      arrastreMicro10Ref.current = {
+        pointerId: e.pointerId,
+        accion: accionTrazo,
+        ultimaCol10: col10,
+        ultimaRow10: row10,
+        huboConflicto: false,
+        ultimoMensajeConflicto: null,
+      };
+      try {
+        canvasMapRef.current.setPointerCapture(e.pointerId);
+      } catch { }
+
+      const res = marcador10Ref.current.aplicarBloqueEnTrazo(
+        clavePisoMarcado10,
+        bloqueIni,
+        validacion,
+        accionTrazo,
+      );
+
+      if (accionTrazo === 'agregar' && res.accion === 'rechazado') {
+        const msg = validacion.mensajeError || 'Región submétrica rechazada por conflicto.';
+        arrastreMicro10Ref.current.huboConflicto = true;
+        arrastreMicro10Ref.current.ultimoMensajeConflicto = msg;
+        ultimoConflicto10MsgRef.current = msg;
+        setConflictoBloque10Msg(msg);
+        setPistaOp(msg);
+      } else {
+        ultimoConflicto10MsgRef.current = null;
+        setConflictoBloque10Msg(null);
+        setSelecciones10Tick((t) => t + 1);
+        const resumen = marcador10Ref.current.calcularResumenPiso(clavePisoMarcado10);
+        setPistaOp(
+          accionTrazo === 'agregar'
+            ? `Marcando ${tamanoBloque10cm.etiqueta} en ${validacion.zonaDetectadaNombre || 'estiba'} · Total: ${resumen.cantidadMicroceldas} micro (${resumen.superficieM2.toFixed(2)} m²).`
+            : `Desmarcando ${tamanoBloque10cm.etiqueta} · Restan ${resumen.cantidadMicroceldas} micro (${resumen.superficieM2.toFixed(2)} m²).`,
+        );
+      }
+      renderLienzoOperativo();
       return;
     }
 
     const id = obtenerIndiceDesdePuntero(canvasMapRef.current, e);
     if (id === null) return;
 
-    // Modo Mediciones de solo lectura en Plano & Cuadrantes (V09)
-    if (modoMapaOp === 'mediciones') {
-      const r = Math.floor(id / COLS);
-      const c = id % COLS;
-      arrastreMedicionOpRef.current = { filaInicio: r, colInicio: c };
-      setMedicionOp({ filaInicio: r, colInicio: c, filaFin: r, colFin: c });
-      try {
-        canvasMapRef.current.setPointerCapture(e.pointerId);
-      } catch { }
-      const zonaUnder = mapeoGruposPorCelda[id];
-      if (zonaUnder) {
-        setZonaCapacidadInspeccionId(zonaUnder.id);
-      }
-      setPistaOp(
-        `Midiendo región desde ${labels(id)} (0,50 × 0,50 m = 0,25 m²). Arrastra para ampliar la cota sin modificar inventario.`,
-      );
-      return;
-    }
-
-    // Modo Salida Interactivo en el Lienzo Principal: alternar liberación de cuadrantes de este lote
+    // Modo Salida Interactivo en el Lienzo Principal: bloquear si el piso activo no coincide con el lote
     if (modoSalidaLienzoPrincipal && ingresoParaSalida) {
+      if (!pisoCoincideConNivelActivo(ingresoParaSalida, nivelActivo, almacenActivo)) {
+        setPistaOp(`Cambia al Piso ${ingresoParaSalida.level} para seleccionar cuadrantes del lote ${ingresoParaSalida.number}.`);
+        return;
+      }
       const r = Math.floor(id / COLS);
       const c = id % COLS;
       const celdasLote = ingresoParaSalida.cuadrantesDetalle || [];
@@ -3741,6 +4018,10 @@ function ContenidoInventarioDeposito() {
 
     // Modo Selección Rectangular 50 cm en Plano & Cuadrantes (#v4ToolRect)
     if (modoHerramientaOp === 'rect' && !modoSalidaLienzoPrincipal) {
+      if (marcador10Ref.current.calcularResumenPiso(clavePisoMarcado10).cantidadMicroceldas > 0) {
+        marcador10Ref.current.limpiarPiso(clavePisoMarcado10);
+        setSelecciones10Tick((t) => t + 1);
+      }
       const r = Math.floor(id / COLS);
       const c = id % COLS;
       arrastreRectOpRef.current = { filaInicio: r, colInicio: c };
@@ -3752,6 +4033,11 @@ function ContenidoInventarioDeposito() {
         `Selección rectangular desde ${labels(id)}. Arrastra para seleccionar múltiples cuadrantes de estiba.`,
       );
       return;
+    }
+
+    if (marcador10Ref.current.calcularResumenPiso(clavePisoMarcado10).cantidadMicroceldas > 0) {
+      marcador10Ref.current.limpiarPiso(clavePisoMarcado10);
+      setSelecciones10Tick((t) => t + 1);
     }
 
     arrastreOpRef.current = true;
@@ -3820,8 +4106,81 @@ function ContenidoInventarioDeposito() {
       return;
     }
 
-    // Previsualización en tiempo real para Marcado 10 cm (1×1..5×5) sin reconstruir cache base
-    if (modoHerramientaOp === 'micro10' && modoMapaOp !== 'mediciones' && !modoSalidaLienzoPrincipal && canvasMapRef.current) {
+    // Arrastre rectangular 10 cm (HAL-085 P19)
+    if (arrastreRectMicro10Ref.current && canvasMapRef.current && almacenActivo && motorV11Ref.current) {
+      const metros = obtenerCoordsMetrosDesdePuntero(canvasMapRef.current, e);
+      if (metros) {
+        const geo10 = motorV11Ref.current.geometria;
+        const c10 = Math.max(0, Math.min(geo10.cols10Fisicas - 1, Math.floor(metros.xMetros / 0.1 + 1e-9)));
+        const r10 = Math.max(0, Math.min(geo10.rows10Fisicas - 1, Math.floor(metros.yMetros / 0.1 + 1e-9)));
+        const ini = arrastreRectMicro10Ref.current;
+        setRectMicro10Op({ col10Ini: ini.col10Ini, row10Ini: ini.row10Ini, col10Fin: c10, row10Fin: r10 });
+      }
+      return;
+    }
+
+    // Marcado y desmarcado continuo 10 cm con interpolación Bresenham (HAL-085 P12-P18)
+    if (modoHerramientaOp === 'micro10' && modoMapaOp !== 'mediciones' && !modoSalidaLienzoPrincipal && canvasMapRef.current && motorV11Ref.current) {
+      const trazo = arrastreMicro10Ref.current;
+      if (trazo) {
+        const metros = obtenerCoordsMetrosDesdePuntero(canvasMapRef.current, e);
+        if (!metros) return;
+        const geo10 = motorV11Ref.current.geometria;
+        const col10 = Math.max(0, Math.min(geo10.cols10Fisicas - 1, Math.floor(metros.xMetros / 0.1 + 1e-9)));
+        const row10 = Math.max(0, Math.min(geo10.rows10Fisicas - 1, Math.floor(metros.yMetros / 0.1 + 1e-9)));
+        const puntos = MarcadorSubmetrico10cm.interpolarTrayectoria10cm(
+          trazo.ultimaCol10,
+          trazo.ultimaRow10,
+          col10,
+          row10,
+        );
+        let huboCambio = false;
+        let ultimaVal: ResultadoValidacionBloque10cm | null = null;
+        for (const pt of puntos) {
+          const blk = marcador10Ref.current.calcularBloqueEnCelda(geo10, pt.col10, pt.row10, tamanoBloque10cm);
+          const val = marcador10Ref.current.validarBloqueAtomico({
+            geometria: geo10,
+            bloque: blk,
+            pisoId: clavePisoMarcado10,
+            cols50: COLS,
+            celdasPermitidasNivel,
+            mapeoGruposPorCelda,
+            mapaOcupacionNivel,
+            mapaMascaraOcupacionNivel,
+            mascaraPerimetro50: mascaraPerimetro50Nivel,
+            resolverGrupoMicrocelda: resolverGrupoMicroceldaActual,
+          });
+          ultimaVal = val;
+          const res = marcador10Ref.current.aplicarBloqueEnTrazo(clavePisoMarcado10, blk, val, trazo.accion);
+          if (res.aplicado) {
+            huboCambio = true;
+          } else if (trazo.accion === 'agregar' && res.accion === 'rechazado') {
+            trazo.huboConflicto = true;
+            trazo.ultimoMensajeConflicto = val.mensajeError || 'Obstáculo o zona inválida omitida durante el arrastre.';
+          }
+        }
+        trazo.ultimaCol10 = col10;
+        trazo.ultimaRow10 = row10;
+        preview10Ref.current = ultimaVal;
+        const msgErr =
+          trazo.accion === 'agregar' && ultimaVal && !ultimaVal.valido
+            ? ultimaVal.mensajeError
+            : null;
+        if (ultimoConflicto10MsgRef.current !== msgErr) {
+          ultimoConflicto10MsgRef.current = msgErr;
+          setConflictoBloque10Msg(msgErr);
+        }
+        if (huboCambio || rafPreview10Ref.current === null) {
+          if (rafPreview10Ref.current === null && typeof window !== 'undefined') {
+            rafPreview10Ref.current = requestAnimationFrame(() => {
+              rafPreview10Ref.current = null;
+              renderLienzoOperativo();
+            });
+          }
+        }
+        return;
+      }
+
       const validacion = evaluarBloque10cmEnPuntero(canvasMapRef.current, e);
       preview10Ref.current = validacion;
       const errMsg = validacion && !validacion.valido ? validacion.mensajeError : null;
@@ -3838,12 +4197,28 @@ function ContenidoInventarioDeposito() {
       return;
     }
 
-    if (modoMapaOp === 'mediciones' && arrastreMedicionOpRef.current && canvasMapRef.current) {
+    if (modoMapaOp === 'mediciones' && arrastreMedicionOpRef.current && canvasMapRef.current && almacenActivo) {
+      const ini = arrastreMedicionOpRef.current;
+      if (ini.es10cm) {
+        const metrosMed = obtenerCoordsMetrosDesdePuntero(canvasMapRef.current, e);
+        if (metrosMed) {
+          const cols10F = cols10FisicasDeAncho(almacenActivo.width);
+          const rows10F = rows10FisicasDeLargo(almacenActivo.length);
+          const c10 = Math.max(0, Math.min(cols10F - 1, Math.floor(metrosMed.xMetros / 0.1 + 1e-9)));
+          const r10 = Math.max(0, Math.min(rows10F - 1, Math.floor(metrosMed.yMetros / 0.1 + 1e-9)));
+          const anchoM = (Math.abs(c10 - ini.colInicio) + 1) * 0.1;
+          const largoM = (Math.abs(r10 - ini.filaInicio) + 1) * 0.1;
+          setMedicionOp({ filaInicio: ini.filaInicio, colInicio: ini.colInicio, filaFin: r10, colFin: c10, es10cm: true });
+          setPistaOp(
+            `Medición 10 cm: (${(Math.min(ini.colInicio, c10) * 0.1).toFixed(1)}, ${(Math.min(ini.filaInicio, r10) * 0.1).toFixed(1)}) → ${anchoM.toFixed(2)} × ${largoM.toFixed(2)} m · Perím. ${(2 * (anchoM + largoM)).toFixed(2)} m · Sup. ${(anchoM * largoM).toFixed(2)} m².`,
+          );
+        }
+        return;
+      }
       const idMed = obtenerIndiceDesdePuntero(canvasMapRef.current, e, true);
       if (idMed !== null) {
         const rf = Math.floor(idMed / COLS);
         const cf = idMed % COLS;
-        const ini = arrastreMedicionOpRef.current;
         const filas = Math.abs(rf - ini.filaInicio) + 1;
         const cols = Math.abs(cf - ini.colInicio) + 1;
         setMedicionOp({ filaInicio: ini.filaInicio, colInicio: ini.colInicio, filaFin: rf, colFin: cf });
@@ -3859,7 +4234,64 @@ function ContenidoInventarioDeposito() {
     marcarCeldaOperativa(id, accionPintadoOpRef.current);
   };
 
-  const manejarPointerUpOp = () => {
+  const manejarPointerUpOp = (e?: React.PointerEvent<HTMLCanvasElement>) => {
+    if (e && canvasMapRef.current) {
+      try {
+        canvasMapRef.current.releasePointerCapture(e.pointerId);
+      } catch { }
+    }
+
+    if (arrastreMicro10Ref.current) {
+      const trazoFin = arrastreMicro10Ref.current;
+      arrastreMicro10Ref.current = null;
+      const resumen = marcador10Ref.current.calcularResumenPiso(clavePisoMarcado10);
+      setSelecciones10Tick((t) => t + 1);
+      if (trazoFin.huboConflicto && trazoFin.ultimoMensajeConflicto) {
+        setPistaOp(
+          `${trazoFin.ultimoMensajeConflicto} Selección válida conservada: ${resumen.cantidadMicroceldas} micro (${resumen.superficieM2.toFixed(2)} m²).`,
+        );
+      } else {
+        setPistaOp(
+          `Trazo ${trazoFin.accion === 'agregar' ? 'completado' : 'de desmarcado completado'} · Total Piso: ${resumen.cantidadMicroceldas} micro (${resumen.superficieM2.toFixed(2)} m²).`,
+        );
+      }
+      renderLienzoOperativo();
+    }
+
+    if (arrastreRectMicro10Ref.current && rectMicro10Op && motorV11Ref.current) {
+      const geo10 = motorV11Ref.current.geometria;
+      const resRect = marcador10Ref.current.aplicarRectangulo10cm({
+        pisoId: clavePisoMarcado10,
+        geometria: geo10,
+        col10A: rectMicro10Op.col10Ini,
+        row10A: rectMicro10Op.row10Ini,
+        col10B: rectMicro10Op.col10Fin,
+        row10B: rectMicro10Op.row10Fin,
+        cols50: COLS,
+        celdasPermitidasNivel,
+        mapeoGruposPorCelda,
+        mapaOcupacionNivel,
+        mapaMascaraOcupacionNivel,
+        mascaraPerimetro50: mascaraPerimetro50Nivel,
+        resolverGrupoMicrocelda: resolverGrupoMicroceldaActual,
+        accion: accionTrazoMicro10 === 'desmarcar' ? 'desmarcar' : 'agregar',
+        mantenerPrevia: true,
+      });
+      setSelecciones10Tick((t) => t + 1);
+      if (resRect.mensajeError) {
+        setConflictoBloque10Msg(resRect.mensajeError);
+        setPistaOp(`${resRect.mensajeError} Total: ${resRect.totalMicroceldas} micro.`);
+      } else {
+        setConflictoBloque10Msg(null);
+        setPistaOp(
+          `Rectángulo 10 cm aplicado · Total: ${resRect.totalMicroceldas} micro (${(resRect.totalMicroceldas * 0.01).toFixed(2)} m²).`,
+        );
+      }
+      arrastreRectMicro10Ref.current = null;
+      setRectMicro10Op(null);
+      renderLienzoOperativo();
+    }
+
     if (arrastreRectOpRef.current && rectSeleccionOp) {
       const rMin = Math.min(rectSeleccionOp.filaInicio, rectSeleccionOp.filaFin);
       const rMax = Math.max(rectSeleccionOp.filaInicio, rectSeleccionOp.filaFin);
@@ -3997,7 +4429,103 @@ function ContenidoInventarioDeposito() {
           limitesMap: limitesPorGrupo,
         }),
       drawMeasureRect: (mctx) => {
-        if (medicionCad) dibujarRectanguloMedicionCanvas(mctx, medicionCad, sz, COLS, ROWS);
+        if (subceldasSeleccionadasCad.size > 0 || (arrastreCadRef.current?.previewSub && arrastreCadRef.current.previewSub.size > 0)) {
+          const mapaSub =
+            arrastreCadRef.current && (arrastreCadRef.current.mode === 'rect' || arrastreCadRef.current.mode === 'brush')
+              ? arrastreCadRef.current.previewSub
+              : subceldasSeleccionadasCad;
+          if (mapaSub.size > 0) {
+            const subSz = sz / 5;
+            let minC10 = Infinity, maxC10 = -Infinity, minR10 = Infinity, maxR10 = -Infinity;
+            let countMicro = 0;
+            mctx.save();
+            mctx.fillStyle = grupoEditandoGeometriaId ? 'rgba(234, 179, 8, 0.34)' : 'rgba(37, 99, 235, 0.34)';
+            mctx.strokeStyle = grupoEditandoGeometriaId ? '#b45309' : '#1d4ed8';
+            mctx.lineWidth = 0.8;
+            for (const [idx50, mask] of mapaSub.entries()) {
+              if (!mask) continue;
+              const r50 = Math.floor(idx50 / COLS);
+              const c50 = idx50 % COLS;
+              for (let sr = 0; sr < 5; sr++) {
+                for (let sc = 0; sc < 5; sc++) {
+                  if ((mask & (1 << (sr * 5 + sc))) === 0) continue;
+                  const c10 = c50 * 5 + sc;
+                  const r10 = r50 * 5 + sr;
+                  if (c10 < minC10) minC10 = c10;
+                  if (c10 > maxC10) maxC10 = c10;
+                  if (r10 < minR10) minR10 = r10;
+                  if (r10 > maxR10) maxR10 = r10;
+                  countMicro++;
+                  if (mask !== MASCARA_25) {
+                    mctx.fillRect(c10 * subSz, r10 * subSz, Math.max(0.7, subSz), Math.max(0.7, subSz));
+                  }
+                }
+              }
+            }
+            if (arrastreCadRef.current && (arrastreCadRef.current.mode === 'rect' || arrastreCadRef.current.mode === 'brush') && countMicro > 0 && isFinite(minC10)) {
+              const bx = minC10 * subSz;
+              const by = minR10 * subSz;
+              const bw = (maxC10 - minC10 + 1) * subSz;
+              const bh = (maxR10 - minR10 + 1) * subSz;
+              mctx.strokeStyle = '#1e3a8a';
+              mctx.lineWidth = 1.8;
+              mctx.setLineDash([4, 3]);
+              mctx.strokeRect(bx, by, Math.max(1, bw), Math.max(1, bh));
+              const lbl = `${((maxC10 - minC10 + 1) * 0.1).toFixed(1)} × ${((maxR10 - minR10 + 1) * 0.1).toFixed(1)} m · ${(countMicro * 0.01).toFixed(2)} m²`;
+              mctx.setLineDash([]);
+              mctx.font = 'bold 11px system-ui, sans-serif';
+              const tw = mctx.measureText(lbl).width + 10;
+              const ly = Math.max(2, by - 22);
+              mctx.fillStyle = 'rgba(30, 58, 138, 0.92)';
+              mctx.fillRect(Math.max(2, bx), ly, tw, 18);
+              mctx.fillStyle = '#ffffff';
+              mctx.textBaseline = 'middle';
+              mctx.fillText(lbl, Math.max(2, bx) + 5, ly + 9);
+            }
+            mctx.restore();
+          }
+        }
+        if (medicionCad) {
+          if (medicionCad.es10cm) {
+            const subSz = sz / 5;
+            const minR = Math.min(medicionCad.filaInicio, medicionCad.filaFin);
+            const maxR = Math.max(medicionCad.filaInicio, medicionCad.filaFin);
+            const minC = Math.min(medicionCad.colInicio, medicionCad.colFin);
+            const maxC = Math.max(medicionCad.colInicio, medicionCad.colFin);
+            const x = minC * subSz;
+            const y = minR * subSz;
+            const w = (maxC - minC + 1) * subSz;
+            const h = (maxR - minR + 1) * subSz;
+            const anchoM = (maxC - minC + 1) * 0.1;
+            const largoM = (maxR - minR + 1) * 0.1;
+            const perimM = 2 * (anchoM + largoM);
+            const supM2 = anchoM * largoM;
+            const diagM = Math.hypot(anchoM, largoM);
+            mctx.save();
+            mctx.fillStyle = 'rgba(14, 165, 233, 0.22)';
+            mctx.fillRect(x, y, w, h);
+            mctx.strokeStyle = '#0284c7';
+            mctx.lineWidth = 2.2;
+            mctx.setLineDash([6, 4]);
+            mctx.strokeRect(x, y, Math.max(1, w), Math.max(1, h));
+            mctx.beginPath();
+            mctx.moveTo(x, y);
+            mctx.lineTo(x + w, y + h);
+            mctx.stroke();
+            const etq = `${anchoM.toFixed(2)} × ${largoM.toFixed(2)} m · ${supM2.toFixed(2)} m² · Perím. ${perimM.toFixed(2)} m (diag. ${diagM.toFixed(2)} m)`;
+            mctx.font = 'bold 11px system-ui, sans-serif';
+            const tw = mctx.measureText(etq).width + 12;
+            const ly = Math.max(4, y - 24);
+            mctx.fillStyle = 'rgba(12, 74, 110, 0.94)';
+            mctx.fillRect(Math.max(2, x), ly, tw, 19);
+            mctx.fillStyle = '#fff';
+            mctx.textBaseline = 'middle';
+            mctx.fillText(etq, Math.max(2, x) + 6, ly + 9.5);
+            mctx.restore();
+          } else {
+            dibujarRectanguloMedicionCanvas(mctx, medicionCad, sz, COLS, ROWS);
+          }
+        }
       },
       drawOutline: (octx) => geo.outline(octx, almacenActivo, nivelActivo, sz),
     });
@@ -4031,6 +4559,8 @@ function ContenidoInventarioDeposito() {
     grupoActivoId,
     capasOcultas,
     celdasSeleccionadasCad,
+    subceldasSeleccionadasCad,
+    grupoEditandoGeometriaId,
     zonaEnfocadaTemporal,
     ghostActivo,
     ghostAlpha,
@@ -4132,13 +4662,21 @@ function ContenidoInventarioDeposito() {
       renderLienzoCad();
     }
 
-    // Detectar botón central o barra espaciadora para forzar paneo fluido (HAL-065)
     const esBotonMedio = e.button === 1;
     const esPanForzado = esBotonMedio || espacioPresionado || modoHerramienta === 'pan';
-
     if (e.button !== 0 && !esBotonMedio) return;
 
     const hit = obtenerIndiceDesdePuntero(canvasFloorRef.current, e);
+    const metrosCad = obtenerCoordsMetrosDesdePuntero(canvasFloorRef.current, e);
+    const cols10F = cols10FisicasDeAncho(almacenActivo.width);
+    const rows10F = rows10FisicasDeLargo(almacenActivo.length);
+    const pt10 = metrosCad
+      ? {
+          col10: Math.max(0, Math.min(cols10F - 1, Math.floor(metrosCad.xMetros / 0.1 + 1e-9))),
+          row10: Math.max(0, Math.min(rows10F - 1, Math.floor(metrosCad.yMetros / 0.1 + 1e-9))),
+        }
+      : null;
+
     if (!esPanForzado && (hit === null || celdasPermitidasNivel[hit] !== 1)) {
       return;
     }
@@ -4146,14 +4684,44 @@ function ContenidoInventarioDeposito() {
     try {
       canvasFloorRef.current.setPointerCapture(e.pointerId);
     } catch { }
-    const base = new Set(e.shiftKey ? celdasSeleccionadasCad : []);
+
+    const editandoZonaId = grupoEditandoGeometriaId;
+    const preservarBase = Boolean(e.shiftKey || editandoZonaId);
+    const base = new Set(preservarBase ? celdasSeleccionadasCad : []);
+    const baseSub = new Map<number, number>(preservarBase ? subceldasSeleccionadasCad : []);
+
+    const microValidaParaCad = (c10: number, r10: number): { ok: boolean; idx50: number; bit: number } => {
+      if (c10 < 0 || c10 >= cols10F || r10 < 0 || r10 >= rows10F) {
+        return { ok: false, idx50: -1, bit: 0 };
+      }
+      const c50 = Math.floor(c10 / 5);
+      const r50 = Math.floor(r10 / 5);
+      const idx50 = r50 * COLS + c50;
+      const subIdx = (r10 % 5) * 5 + (c10 % 5);
+      const bit = 1 << subIdx;
+      const enPerimetro =
+        mascaraPerimetro50Nivel && idx50 < mascaraPerimetro50Nivel.length
+          ? (mascaraPerimetro50Nivel[idx50] & bit) !== 0
+          : celdasPermitidasNivel[idx50] === 1;
+      if (!enPerimetro) return { ok: false, idx50, bit };
+      const propietario = encontrarGrupoParaMicroceldaFE(gruposNivelActual, idx50, subIdx, mascaraPerimetro50Nivel);
+      if (propietario && propietario.id !== editandoZonaId) {
+        return { ok: false, idx50, bit };
+      }
+      return { ok: true, idx50, bit };
+    };
 
     arrastreCadRef.current = {
       mode: esPanForzado ? 'pan' : modoHerramienta,
       start: hit,
       end: hit,
+      start10: pt10,
+      end10: pt10,
+      prev10: pt10,
       preview: new Set(base),
+      previewSub: new Map(baseSub),
       base,
+      baseSub,
       startX: e.clientX,
       startY: e.clientY,
       scrollLeft: scrollViewportRef.current.scrollLeft,
@@ -4164,15 +4732,57 @@ function ContenidoInventarioDeposito() {
 
     if (!esPanForzado && hit !== null) {
       if (modoHerramienta === 'measure') {
-        const r = Math.floor(hit / COLS);
-        const c = hit % COLS;
-        setMedicionCad({ filaInicio: r, colInicio: c, filaFin: r, colFin: c });
+        if (resolucionCadCm === 10 && pt10) {
+          setMedicionCad({
+            filaInicio: pt10.row10,
+            colInicio: pt10.col10,
+            filaFin: pt10.row10,
+            colFin: pt10.col10,
+            es10cm: true,
+          });
+        } else {
+          const r = Math.floor(hit / COLS);
+          const c = hit % COLS;
+          setMedicionCad({ filaInicio: r, colInicio: c, filaFin: r, colFin: c, es10cm: false });
+        }
         renderLienzoCad();
         return;
       }
-      if (grupoActivoId) setGrupoActivoId(null);
-      if (!mapeoGruposPorCelda[hit] && celdasPermitidasNivel[hit] === 1) {
-        arrastreCadRef.current.preview.add(hit);
+
+      if (grupoActivoId && !editandoZonaId) setGrupoActivoId(null);
+
+      if (resolucionCadCm === 10 && pt10) {
+        const chk = microValidaParaCad(pt10.col10, pt10.row10);
+        if (chk.ok) {
+          if (editandoZonaId && modoEdicionGeometriaCad === 'retirar') {
+            const occMask = mapaMascaraOcupacionNivel.get(chk.idx50) || 0;
+            if ((occMask & chk.bit) === 0) {
+              const cur = arrastreCadRef.current.previewSub.get(chk.idx50) || 0;
+              const next = cur & ~chk.bit;
+              if (next > 0) arrastreCadRef.current.previewSub.set(chk.idx50, next);
+              else {
+                arrastreCadRef.current.previewSub.delete(chk.idx50);
+                arrastreCadRef.current.preview.delete(chk.idx50);
+              }
+            }
+          } else {
+            const cur = arrastreCadRef.current.previewSub.get(chk.idx50) || 0;
+            arrastreCadRef.current.previewSub.set(chk.idx50, (cur | chk.bit) & MASCARA_25);
+            arrastreCadRef.current.preview.add(chk.idx50);
+          }
+        }
+      } else if (celdasPermitidasNivel[hit] === 1) {
+        const occMask = mapaMascaraOcupacionNivel.get(hit) || 0;
+        const prop = mapeoGruposPorCelda[hit];
+        if (editandoZonaId && modoEdicionGeometriaCad === 'retirar') {
+          if (occMask === 0) {
+            arrastreCadRef.current.preview.delete(hit);
+            arrastreCadRef.current.previewSub.delete(hit);
+          }
+        } else if (!prop || prop.id === editandoZonaId) {
+          arrastreCadRef.current.preview.add(hit);
+          arrastreCadRef.current.previewSub.set(hit, mascaraPerimetro50Nivel[hit] || MASCARA_25);
+        }
       }
       renderLienzoCad();
     }
@@ -4183,22 +4793,38 @@ function ContenidoInventarioDeposito() {
     const d = arrastreCadRef.current;
     const isDraggingRect = d?.mode === 'rect' || d?.mode === 'measure';
     const hit = obtenerIndiceDesdePuntero(canvasFloorRef.current, e, isDraggingRect);
+    const metrosCad = obtenerCoordsMetrosDesdePuntero(canvasFloorRef.current, e);
+    const cols10F = cols10FisicasDeAncho(almacenActivo.width);
+    const rows10F = rows10FisicasDeLargo(almacenActivo.length);
+    const pt10 = metrosCad
+      ? {
+          col10: Math.max(0, Math.min(cols10F - 1, Math.floor(metrosCad.xMetros / 0.1 + 1e-9))),
+          row10: Math.max(0, Math.min(rows10F - 1, Math.floor(metrosCad.yMetros / 0.1 + 1e-9))),
+        }
+      : null;
 
     if (hit !== null) {
       const modoTxt =
         espacioPresionado || modoHerramienta === 'pan'
           ? 'Mano (Desplazar)'
           : modoHerramienta === 'measure'
-            ? 'Medir distancia y área'
+            ? `Medir (${resolucionCadCm} cm)`
             : modoHerramienta === 'rect'
-              ? 'Rectángulo'
-              : 'Pincel';
-      const coordKey = `${hit}:${modoTxt}`;
+              ? `Rectángulo (${resolucionCadCm} cm)`
+              : `Pincel (${resolucionCadCm} cm)`;
+      const coordKey =
+        resolucionCadCm === 10 && pt10 ? `10:${pt10.row10}:${pt10.col10}:${modoTxt}` : `${hit}:${modoTxt}`;
       if (ultimaCeldaHoverCadRef.current !== coordKey) {
         ultimaCeldaHoverCadRef.current = coordKey;
-        const r = Math.floor(hit / COLS);
-        const c = hit % COLS;
-        setEtiquetaCoordenada(`Fila ${r + 1} · Columna ${c + 1} · ${modoTxt}`);
+        if (resolucionCadCm === 10 && pt10) {
+          setEtiquetaCoordenada(
+            `X: ${(pt10.col10 * 0.1).toFixed(1)} m · Y: ${(pt10.row10 * 0.1).toFixed(1)} m · ${modoTxt}`,
+          );
+        } else {
+          const r = Math.floor(hit / COLS);
+          const c = hit % COLS;
+          setEtiquetaCoordenada(`Fila ${r + 1} · Columna ${c + 1} · ${modoTxt}`);
+        }
       }
     }
 
@@ -4214,28 +4840,162 @@ function ContenidoInventarioDeposito() {
       return;
     }
 
-    if (hit === null || hit === d.end) return;
-    d.end = hit;
+    const editandoZonaId = grupoEditandoGeometriaId;
+    const retirar = Boolean(editandoZonaId && modoEdicionGeometriaCad === 'retirar');
 
-    if (d.mode === 'measure' && d.start !== null) {
-      const r0 = Math.floor(d.start / COLS);
-      const c0 = d.start % COLS;
-      const r1 = Math.floor(hit / COLS);
-      const c1 = hit % COLS;
-      setMedicionCad({ filaInicio: r0, colInicio: c0, filaFin: r1, colFin: c1 });
-      const filas = Math.abs(r1 - r0) + 1;
-      const cols = Math.abs(c1 - c0) + 1;
-      setEtiquetaCoordenada(
-        `Medición CAD: ${(cols * 0.5).toFixed(2)} × ${(filas * 0.5).toFixed(2)} m · Perímetro ${(2 * (cols * 0.5 + filas * 0.5)).toFixed(2)} m · Sup. ${(filas * cols * 0.25).toFixed(2)} m²`,
-      );
-      renderLienzoCad();
+    if (d.mode === 'measure') {
+      if (resolucionCadCm === 10 && d.start10 && pt10) {
+        if (d.end10 && d.end10.col10 === pt10.col10 && d.end10.row10 === pt10.row10) return;
+        d.end10 = pt10;
+        const anchoM = (Math.abs(pt10.col10 - d.start10.col10) + 1) * 0.1;
+        const largoM = (Math.abs(pt10.row10 - d.start10.row10) + 1) * 0.1;
+        setMedicionCad({
+          filaInicio: d.start10.row10,
+          colInicio: d.start10.col10,
+          filaFin: pt10.row10,
+          colFin: pt10.col10,
+          es10cm: true,
+        });
+        setEtiquetaCoordenada(
+          `Medición CAD 10 cm: (${(Math.min(d.start10.col10, pt10.col10) * 0.1).toFixed(1)}, ${(Math.min(d.start10.row10, pt10.row10) * 0.1).toFixed(1)}) → ${anchoM.toFixed(2)} × ${largoM.toFixed(2)} m · Perím. ${(2 * (anchoM + largoM)).toFixed(2)} m · Sup. ${(anchoM * largoM).toFixed(2)} m²`,
+        );
+        renderLienzoCad();
+        return;
+      }
+      if (hit !== null && hit !== d.end && d.start !== null) {
+        d.end = hit;
+        const r0 = Math.floor(d.start / COLS);
+        const c0 = d.start % COLS;
+        const r1 = Math.floor(hit / COLS);
+        const c1 = hit % COLS;
+        setMedicionCad({ filaInicio: r0, colInicio: c0, filaFin: r1, colFin: c1, es10cm: false });
+        const filas = Math.abs(r1 - r0) + 1;
+        const cols = Math.abs(c1 - c0) + 1;
+        setEtiquetaCoordenada(
+          `Medición CAD: ${(cols * 0.5).toFixed(2)} × ${(filas * 0.5).toFixed(2)} m · Perímetro ${(2 * (cols * 0.5 + filas * 0.5)).toFixed(2)} m · Sup. ${(filas * cols * 0.25).toFixed(2)} m²`,
+        );
+        renderLienzoCad();
+      }
       return;
     }
 
+    if (resolucionCadCm === 10 && pt10) {
+      const aplicarMicroEnMap = (c10: number, r10: number, destSub: Map<number, number>, destCells: Set<number>) => {
+        if (c10 < 0 || c10 >= cols10F || r10 < 0 || r10 >= rows10F) return;
+        const idx50 = Math.floor(r10 / 5) * COLS + Math.floor(c10 / 5);
+        const subIdx = (r10 % 5) * 5 + (c10 % 5);
+        const bit = 1 << subIdx;
+        if (retirar) {
+          const occMask = mapaMascaraOcupacionNivel.get(idx50) || 0;
+          if ((occMask & bit) !== 0) return;
+          const cur = destSub.get(idx50) || 0;
+          const next = cur & ~bit;
+          if (next > 0) destSub.set(idx50, next);
+          else {
+            destSub.delete(idx50);
+            destCells.delete(idx50);
+          }
+          return;
+        }
+        const enPerim =
+          mascaraPerimetro50Nivel && idx50 < mascaraPerimetro50Nivel.length
+            ? (mascaraPerimetro50Nivel[idx50] & bit) !== 0
+            : celdasPermitidasNivel[idx50] === 1;
+        if (!enPerim) return;
+        const prop = encontrarGrupoParaMicroceldaFE(gruposNivelActual, idx50, subIdx, mascaraPerimetro50Nivel);
+        if (prop && prop.id !== editandoZonaId) return;
+        const cur = destSub.get(idx50) || 0;
+        destSub.set(idx50, (cur | bit) & MASCARA_25);
+        destCells.add(idx50);
+      };
+
+      if (d.mode === 'rect' && d.start10) {
+        if (d.end10 && d.end10.col10 === pt10.col10 && d.end10.row10 === pt10.row10) return;
+        d.end10 = pt10;
+        const nextSub = new Map(d.baseSub);
+        const nextCells = new Set(d.base);
+        const minC = Math.min(d.start10.col10, pt10.col10);
+        const maxC = Math.max(d.start10.col10, pt10.col10);
+        const minR = Math.min(d.start10.row10, pt10.row10);
+        const maxR = Math.max(d.start10.row10, pt10.row10);
+        for (let r = minR; r <= maxR; r++) {
+          for (let c = minC; c <= maxC; c++) {
+            aplicarMicroEnMap(c, r, nextSub, nextCells);
+          }
+        }
+        d.previewSub = nextSub;
+        d.preview = nextCells;
+        renderLienzoCad();
+        return;
+      }
+
+      if (d.mode === 'brush' && d.prev10) {
+        if (d.prev10.col10 === pt10.col10 && d.prev10.row10 === pt10.row10) return;
+        const pts = MarcadorSubmetrico10cm.interpolarTrayectoria10cm(
+          d.prev10.col10,
+          d.prev10.row10,
+          pt10.col10,
+          pt10.row10,
+        );
+        for (const p of pts) {
+          aplicarMicroEnMap(p.col10, p.row10, d.previewSub, d.preview);
+        }
+        d.prev10 = pt10;
+        d.end10 = pt10;
+        renderLienzoCad();
+        return;
+      }
+    }
+
+    if (hit === null || hit === d.end) return;
+    d.end = hit;
+
     if (d.mode === 'rect' && d.start !== null) {
-      d.preview = agregarAPreview(inRect(d.start, hit), d.base);
+      if (retirar) {
+        const next = new Set(d.base);
+        const nextSub = new Map(d.baseSub);
+        for (const ci of inRect(d.start, hit)) {
+          if ((mapaMascaraOcupacionNivel.get(ci) || 0) === 0) {
+            next.delete(ci);
+            nextSub.delete(ci);
+          }
+        }
+        d.preview = next;
+        d.previewSub = nextSub;
+      } else {
+        const next = new Set(d.base);
+        const nextSub = new Map(d.baseSub);
+        for (const ci of inRect(d.start, hit)) {
+          const prop = mapeoGruposPorCelda[ci];
+          if ((!prop || prop.id === editandoZonaId) && celdasPermitidasNivel[ci] === 1) {
+            next.add(ci);
+            nextSub.set(ci, mascaraPerimetro50Nivel[ci] || MASCARA_25);
+          }
+        }
+        d.preview = next;
+        d.previewSub = nextSub;
+      }
     } else if (d.mode === 'brush' && d.prevHit !== null) {
-      d.preview = trazarLineaPincel(d.prevHit, hit, d.preview);
+      if (retirar) {
+        const r0 = Math.floor(d.prevHit / COLS), c0 = d.prevHit % COLS;
+        const r1 = Math.floor(hit / COLS), c1 = hit % COLS;
+        const steps = Math.max(Math.abs(r1 - r0), Math.abs(c1 - c0));
+        for (let k = 0; k <= steps; k++) {
+          const r = Math.round(r0 + ((r1 - r0) * k) / Math.max(1, steps));
+          const c = Math.round(c0 + ((c1 - c0) * k) / Math.max(1, steps));
+          const ci = r * COLS + c;
+          if ((mapaMascaraOcupacionNivel.get(ci) || 0) === 0) {
+            d.preview.delete(ci);
+            d.previewSub.delete(ci);
+          }
+        }
+      } else {
+        const nuevo = trazarLineaPincel(d.prevHit, hit, d.preview);
+        d.preview = nuevo;
+        for (const ci of nuevo) {
+          if (!d.previewSub.has(ci)) d.previewSub.set(ci, mascaraPerimetro50Nivel[ci] || MASCARA_25);
+        }
+      }
       d.prevHit = hit;
     }
     renderLienzoCad();
@@ -4244,7 +5004,11 @@ function ContenidoInventarioDeposito() {
   const manejarPointerUpCad = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const d = arrastreCadRef.current;
     if (!d || !canvasFloorRef.current || !almacenActivo) return;
+    try {
+      canvasFloorRef.current.releasePointerCapture(e.pointerId);
+    } catch { }
     const hit = obtenerIndiceDesdePuntero(canvasFloorRef.current, e, d.mode === 'rect' || d.mode === 'measure');
+    const metrosCad = obtenerCoordsMetrosDesdePuntero(canvasFloorRef.current, e);
     arrastreCadRef.current = null;
 
     if (d.mode === 'pan' || d.mode === 'measure') {
@@ -4252,20 +5016,30 @@ function ContenidoInventarioDeposito() {
       return;
     }
 
-    // Clic sobre zona existente (sin arrastre)
-    if (!d.moved && hit !== null && celdasPermitidasNivel[hit] === 1 && mapeoGruposPorCelda[hit]) {
-      const g = mapeoGruposPorCelda[hit];
-      if (capasOcultas.has(g.id)) {
-        showToast('La capa está oculta. Activa su visibilidad para seleccionarla.');
+    if (!grupoEditandoGeometriaId && !d.moved && hit !== null && celdasPermitidasNivel[hit] === 1) {
+      let g: GrupoCadV05 | null = null;
+      if (metrosCad) {
+        const c10 = Math.floor(metrosCad.xMetros / 0.1 + 1e-9);
+        const r10 = Math.floor(metrosCad.yMetros / 0.1 + 1e-9);
+        const subIdx = (r10 % 5) * 5 + (c10 % 5);
+        g = encontrarGrupoParaMicroceldaFE(gruposNivelActual, hit, subIdx, mascaraPerimetro50Nivel);
+      }
+      if (!g) g = mapeoGruposPorCelda[hit] || null;
+      if (g) {
+        if (capasOcultas.has(g.id)) {
+          showToast('La capa está oculta. Activa su visibilidad para seleccionarla.');
+          return;
+        }
+        setGrupoActivoId(g.id);
+        setCeldasSeleccionadasCad(new Set());
+        setSubceldasSeleccionadasCad(new Map());
+        renderLienzoCad();
         return;
       }
-      setGrupoActivoId(g.id);
-      setCeldasSeleccionadasCad(new Set());
-      renderLienzoCad();
-      return;
     }
 
     setCeldasSeleccionadasCad(d.preview);
+    setSubceldasSeleccionadasCad(d.previewSub);
     renderLienzoCad();
   };
 
@@ -4375,7 +5149,10 @@ function ContenidoInventarioDeposito() {
 
       if (e.key === 'Escape') {
         setCeldasSeleccionadasCad(new Set());
+        setSubceldasSeleccionadasCad(new Map());
+        setMedicionCad(null);
         setGrupoActivoId(null);
+        setGrupoEditandoGeometriaId(null);
         arrastreCadRef.current = null;
         renderLienzoCad();
       } else if (e.key === 'z' && (e.ctrlKey || e.metaKey) && !e.shiftKey) {
@@ -4406,7 +5183,8 @@ function ContenidoInventarioDeposito() {
 
   // Guardar plano en PostgreSQL
   const guardarPlanoEnApi = async () => {
-    if (!almacenActivoId) return;
+    if (!almacenActivoId || guardandoGrupoRef.current) return;
+    guardandoGrupoRef.current = true;
     setEstadoGuardado('guardando');
     setMensajeErrorGuardado(null);
     try {
@@ -4420,7 +5198,9 @@ function ContenidoInventarioDeposito() {
     } catch (err: any) {
       setEstadoGuardado('error');
       setMensajeErrorGuardado(err.message || 'Error guardando plano en el servidor');
-      showToast('Error al guardar el plano.', 'error');
+      showToast(err.message || 'Error al guardar el plano.', 'error');
+    } finally {
+      guardandoGrupoRef.current = false;
     }
   };
 
@@ -4430,6 +5210,7 @@ function ContenidoInventarioDeposito() {
 
   const manejarSubmitIngreso = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (guardandoIngresoRef.current) return;
     if (!almacenActivoId || !almacenActivo) {
       showToast('Selecciona un almacén activo.', 'error');
       return;
@@ -4463,6 +5244,7 @@ function ContenidoInventarioDeposito() {
       return;
     }
 
+    guardandoIngresoRef.current = true;
     setEstadoGuardado('guardando');
     setMensajeErrorGuardado(null);
     setEstadoRegTipo('neutral');
@@ -4594,6 +5376,8 @@ function ContenidoInventarioDeposito() {
       setEstadoRegTipo('error');
       setEstadoRegTexto(`Error al registrar ingreso: ${err.message || 'Fallo transaccional'}`);
       showToast('Error al registrar ingreso.', 'error');
+    } finally {
+      guardandoIngresoRef.current = false;
     }
   };
 
@@ -4656,14 +5440,28 @@ function ContenidoInventarioDeposito() {
     ctx.fillStyle = '#f8fbff';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
+    const almAncho = parseFloat(almAnchoStr);
+    const almLargo = parseFloat(almLargoStr);
     if (!Number.isFinite(almAncho) || !Number.isFinite(almLargo) || almAncho <= 0 || almLargo <= 0) {
       return;
     }
 
     const p = 15;
     const sz = Math.min((canvas.width - 2 * p) / (almAncho / METERS), (canvas.height - 2 * p) / (almLargo / METERS));
-    const cols = Math.round(almAncho / METERS);
-    const rows = Math.round(almLargo / METERS);
+    const paramsForma: ParametrosFormaM03 = {
+      brazoAnchoM: parseFloat(almBrazoAnchoStr) > 0 ? parseFloat(almBrazoAnchoStr) : undefined,
+      brazoLargoM: parseFloat(almBrazoLargoStr) > 0 ? parseFloat(almBrazoLargoStr) : undefined,
+      cabezaLargoM: parseFloat(almCabezaLargoStr) > 0 ? parseFloat(almCabezaLargoStr) : undefined,
+      troncoAnchoM: parseFloat(almTroncoAnchoStr) > 0 ? parseFloat(almTroncoAnchoStr) : undefined,
+      baseInferiorM: parseFloat(almBaseInfStr) > 0 ? parseFloat(almBaseInfStr) : undefined,
+    };
+    const verticesParseados = almVerticesRaw
+      ? almVerticesRaw
+          .split(';')
+          .map((pair) => pair.trim().split(',').map(Number))
+          .filter(([x, y]) => Number.isFinite(x) && Number.isFinite(y))
+          .map(([x, y]) => ({ x, y }))
+      : [];
 
     const wTemp: AlmacenV05 = {
       id: 'preview',
@@ -4673,34 +5471,54 @@ function ContenidoInventarioDeposito() {
       length: almLargo,
       shape: almForma,
       shapeLabel: CODES_FORMA[almForma],
-      vertices: almVerticesRaw
-        ? almVerticesRaw
-          .split(';')
-          .map((pair) => pair.trim().split(',').map(Number))
-          .filter(([x, y]) => Number.isFinite(x) && Number.isFinite(y))
-          .map(([x, y]) => ({ x, y }))
-        : [],
+      vertices: almForma === 'poligono_libre' ? verticesParseados : [],
+      parametrosForma: paramsForma,
       floors: [],
     };
 
-    // Grilla y conteo de celdas
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
-        const ok = geo.contains((c + 0.5) * METERS, (r + 0.5) * METERS, wTemp);
-        const x = p + c * sz;
-        const y = p + r * sz;
-        if (ok) {
-          ctx.fillStyle = '#dbe7ff';
-          ctx.fillRect(x, y, Math.max(0.5, sz - 0.3), Math.max(0.5, sz - 0.3));
-        }
+    const points = geo.polygon(wTemp);
+    if (points.length < 3) return;
+
+    // Relleno exacto del polígono y retícula de referencia de 0.50 m recortada al perímetro real
+    ctx.save();
+    ctx.beginPath();
+    points.forEach(([x, y], i) => {
+      const px = p + (x * sz) / METERS;
+      const py = p + (y * sz) / METERS;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    });
+    ctx.closePath();
+    ctx.fillStyle = '#dbe7ff';
+    ctx.fill();
+    ctx.clip();
+
+    const cols = cols50DeAncho(almAncho);
+    const rows = rows50DeLargo(almLargo);
+    ctx.strokeStyle = 'rgba(37, 99, 235, 0.22)';
+    ctx.lineWidth = 0.7;
+    if (sz >= 3) {
+      for (let c = 0; c <= cols; c++) {
+        const px = p + c * sz;
+        ctx.beginPath();
+        ctx.moveTo(px, p);
+        ctx.lineTo(px, p + (almLargo * sz) / METERS);
+        ctx.stroke();
+      }
+      for (let r = 0; r <= rows; r++) {
+        const py = p + r * sz;
+        ctx.beginPath();
+        ctx.moveTo(p, py);
+        ctx.lineTo(p + (almAncho * sz) / METERS, py);
+        ctx.stroke();
       }
     }
+    ctx.restore();
 
-    // Contorno
+    // Contorno exacto
     ctx.strokeStyle = '#182c48';
-    ctx.lineWidth = 3;
+    ctx.lineWidth = 2.8;
     ctx.lineJoin = 'round';
-    const points = geo.polygon(wTemp);
     ctx.beginPath();
     points.forEach(([x, y], i) => {
       const px = p + (x * sz) / METERS;
@@ -4710,7 +5528,19 @@ function ContenidoInventarioDeposito() {
     });
     ctx.closePath();
     ctx.stroke();
-  }, [almAncho, almLargo, almForma, almVerticesRaw, almCodigo, almNombre]);
+  }, [
+    almAnchoStr,
+    almLargoStr,
+    almForma,
+    almVerticesRaw,
+    almCodigo,
+    almNombre,
+    almBrazoAnchoStr,
+    almBrazoLargoStr,
+    almCabezaLargoStr,
+    almTroncoAnchoStr,
+    almBaseInfStr,
+  ]);
 
   useEffect(() => {
     if (modalAlmacenAbierto) {
@@ -4720,28 +5550,69 @@ function ContenidoInventarioDeposito() {
 
   const abrirModalCrearAlmacen = () => {
     setModoEdicionAlmacen(false);
+    setAlmacenEditandoId(null);
     setAlmNombre('');
-    setAlmCodigo(`ALM-${Math.floor(100 + Math.random() * 900)}`);
+    setAlmCodigo('');
+    setAlmDireccion('');
     setAlmForma('rectangular');
-    setAlmAncho(20);
-    setAlmLargo(13);
-    setAlmPisos(1);
+    setAlmAnchoStr('20');
+    setAlmLargoStr('13');
+    setAlmAlturaStr('6');
+    setAlmPisosStr('1');
+    setAlmBrazoAnchoStr('');
+    setAlmBrazoLargoStr('');
+    setAlmCabezaLargoStr('');
+    setAlmTroncoAnchoStr('');
+    setAlmBaseInfStr('');
     setAlmVerticesRaw('');
     setAlmErrorValidacion(null);
     setModalAlmacenAbierto(true);
   };
 
-  const abrirModalEditarAlmacen = () => {
-    if (!almacenActivo) return;
+  const abrirModalEditarAlmacen = async (almacenIdOverride?: string) => {
+    const idTarget = typeof almacenIdOverride === 'string' ? almacenIdOverride : almacenActivo?.id;
+    if (!idTarget) return;
+    let obj: any = almacenes.find((a) => a.id === idTarget);
+    if (!obj) {
+      try {
+        const det = await ClienteApi.get<any>(`/almacenes/${idTarget}`);
+        obj = {
+          id: det.id,
+          code: det.codigo,
+          name: det.nombre,
+          direccion: det.direccion || '',
+          width: Number(det.anchoMetros),
+          length: Number(det.largoMetros),
+          alturaMetros: Number(det.alturaMetros || 6),
+          shape: det.forma === 'poligono' ? 'poligono_libre' : (det.forma || 'rectangular'),
+          floors: Array.isArray(det.pisos) ? det.pisos : [],
+          cantidadPisos: Number(det.cantidadPisos || det.pisos?.length || 1),
+          vertices: Array.isArray(det.vertices) ? det.vertices : [],
+        };
+      } catch (err: any) {
+        showToast(err?.message || 'No se pudo cargar el almacén.', 'error');
+        return;
+      }
+    }
     setModoEdicionAlmacen(true);
-    setAlmNombre(almacenActivo.name);
-    setAlmCodigo(almacenActivo.code);
-    setAlmForma(almacenActivo.shape);
-    setAlmAncho(almacenActivo.width);
-    setAlmLargo(almacenActivo.length);
-    setAlmPisos(almacenActivo.floors.length || 1);
+    setAlmacenEditandoId(obj.id);
+    setAlmNombre(obj.name || '');
+    setAlmCodigo(obj.code || '');
+    setAlmDireccion(obj.direccion || '');
+    setAlmForma((obj.shape === 'poligono' ? 'poligono_libre' : obj.shape) || 'rectangular');
+    setAlmAnchoStr(String(obj.width));
+    setAlmLargoStr(String(obj.length));
+    setAlmAlturaStr(String(obj.alturaMetros ?? 6));
+    setAlmPisosStr(String(obj.floors?.length || obj.cantidadPisos || 1));
+    setAlmBrazoAnchoStr('');
+    setAlmBrazoLargoStr('');
+    setAlmCabezaLargoStr('');
+    setAlmTroncoAnchoStr('');
+    setAlmBaseInfStr('');
     setAlmVerticesRaw(
-      (almacenActivo.vertices || []).map((v) => `${v.x},${v.y}`).join('; '),
+      Array.isArray(obj.vertices) && obj.vertices.length >= 3
+        ? obj.vertices.map((v: any) => `${v.x},${v.y}`).join('; ')
+        : '',
     );
     setAlmErrorValidacion(null);
     setModalAlmacenAbierto(true);
@@ -4749,52 +5620,161 @@ function ContenidoInventarioDeposito() {
 
   const guardarAlmacen = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (guardandoAlmacenRef.current) return;
     setAlmErrorValidacion(null);
 
     const code = almCodigo.trim().toUpperCase();
     const name = almNombre.trim();
-    if (!code || !name) {
-      const msg = 'Debes ingresar nombre y código del almacén.';
-      setAlmErrorValidacion(msg);
-      showToast(msg, 'error');
-      return;
-    }
-    if (almAncho < 5 || almLargo < 5 || almAncho > 150 || almLargo > 150) {
-      const msg = 'Las dimensiones deben estar entre 5 y 150 metros.';
+    if (!name) {
+      const msg = 'Debes ingresar el nombre del almacén.';
       setAlmErrorValidacion(msg);
       showToast(msg, 'error');
       return;
     }
 
-    try {
-      if (modoEdicionAlmacen && almacenActivo) {
-        await ClienteApi.put(`/almacenes/${almacenActivo.id}`, {
-          nombre: name,
-          forma: almForma,
-          anchoMetros: almAncho,
-          largoMetros: almLargo,
-          cantidadPisos: almPisos,
+    const anchoVal = parseFloat(almAnchoStr);
+    const largoVal = parseFloat(almLargoStr);
+    if (!Number.isFinite(anchoVal) || !Number.isFinite(largoVal) || anchoVal < 1 || largoVal < 1 || anchoVal > 150 || largoVal > 150) {
+      const msg = 'Las dimensiones del almacén deben ser valores numéricos entre 1 y 150 metros (precisión 0,1 m).';
+      setAlmErrorValidacion(msg);
+      showToast(msg, 'error');
+      return;
+    }
+
+    const alturaVal = parseFloat(almAlturaStr);
+    if (!Number.isFinite(alturaVal) || alturaVal < 1.5 || alturaVal > 30) {
+      const msg = 'La altura libre debe estar entre 1,5 y 30 metros.';
+      setAlmErrorValidacion(msg);
+      showToast(msg, 'error');
+      return;
+    }
+
+    const pisosVal = Number(almPisosStr);
+    if (!Number.isInteger(pisosVal) || pisosVal < 1 || pisosVal > 10) {
+      const msg = 'La cantidad de pisos debe ser un número entero entre 1 y 10.';
+      setAlmErrorValidacion(msg);
+      showToast(msg, 'error');
+      return;
+    }
+
+    const parametrosForma: ParametrosFormaM03 = {};
+    if (almForma === 'forma_l') {
+      if (almBrazoAnchoStr.trim()) {
+        const bw = parseFloat(almBrazoAnchoStr);
+        if (!Number.isFinite(bw) || bw <= 0 || bw >= anchoVal) {
+          setAlmErrorValidacion('El ancho del brazo de la L debe ser mayor a 0 y menor al ancho total.');
+          return;
+        }
+        parametrosForma.brazoAnchoM = bw;
+      }
+      if (almBrazoLargoStr.trim()) {
+        const bl = parseFloat(almBrazoLargoStr);
+        if (!Number.isFinite(bl) || bl <= 0 || bl >= largoVal) {
+          setAlmErrorValidacion('El largo del recorte de la L debe ser mayor a 0 y menor al largo total.');
+          return;
+        }
+        parametrosForma.brazoLargoM = bl;
+      }
+    } else if (almForma === 'forma_t') {
+      if (almCabezaLargoStr.trim()) {
+        const hl = parseFloat(almCabezaLargoStr);
+        if (!Number.isFinite(hl) || hl <= 0 || hl >= largoVal) {
+          setAlmErrorValidacion('El largo de la cabeza de la T debe ser mayor a 0 y menor al largo total.');
+          return;
+        }
+        parametrosForma.cabezaLargoM = hl;
+      }
+      if (almTroncoAnchoStr.trim()) {
+        const tw = parseFloat(almTroncoAnchoStr);
+        if (!Number.isFinite(tw) || tw <= 0 || tw >= anchoVal) {
+          setAlmErrorValidacion('El ancho del tronco de la T debe ser mayor a 0 y menor al ancho total.');
+          return;
+        }
+        parametrosForma.troncoAnchoM = tw;
+      }
+    } else if (almForma === 'trapecio') {
+      if (almBaseInfStr.trim()) {
+        const bi = parseFloat(almBaseInfStr);
+        if (!Number.isFinite(bi) || bi <= 0 || bi > anchoVal) {
+          setAlmErrorValidacion('La base inferior del trapecio debe ser mayor a 0 y menor o igual al ancho.');
+          return;
+        }
+        parametrosForma.baseInferiorM = bi;
+      }
+    }
+
+    let verticesPayload: Punto2DM03[] | undefined;
+    if (almForma === 'poligono_libre') {
+      const parsed = almVerticesRaw
+        .split(';')
+        .map((pair) => pair.trim())
+        .filter(Boolean)
+        .map((pair) => {
+          const parts = pair.split(',').map((s) => Number(s.trim()));
+          return { x: parts[0], y: parts[1] };
         });
+      const valPoly = validarPoligonoSimpleFE(parsed, anchoVal, largoVal, 0.1);
+      if (!valPoly.valido) {
+        const msg = valPoly.error || 'Los vértices del perímetro personalizado son inválidos.';
+        setAlmErrorValidacion(msg);
+        showToast(msg, 'error');
+        return;
+      }
+      verticesPayload = valPoly.vertices;
+    } else {
+      verticesPayload = construirPoligonoFormaFE(almForma, anchoVal, largoVal, undefined, parametrosForma);
+    }
+
+    guardandoAlmacenRef.current = true;
+    setGuardandoAlmacen(true);
+    try {
+      const formaApi = almForma === 'poligono_libre' ? 'poligono' : almForma;
+      const bodyBase: any = {
+        nombre: name,
+        direccion: almDireccion.trim() || undefined,
+        forma: formaApi,
+        anchoMetros: anchoVal,
+        largoMetros: largoVal,
+        alturaMetros: alturaVal,
+        cantidadPisos: pisosVal,
+        vertices: verticesPayload,
+        ...(Object.keys(parametrosForma).length > 0 ? { parametrosForma } : {}),
+      };
+      if (modoEdicionAlmacen && (almacenEditandoId || almacenActivo)) {
+        const targetId = almacenEditandoId || almacenActivo!.id;
+        await ClienteApi.put(`/almacenes/${targetId}`, bodyBase);
         showToast('Almacén actualizado exitosamente.', 'success');
         setModalAlmacenAbierto(false);
-        await cargarAlmacenes(almacenActivo.id);
+        await cargarAlmacenes(targetId);
+        if (targetId === almacenActivoIdRef.current) {
+          await cargarDatosAlmacenActivo(targetId);
+          recargarMetricasEspaciales(targetId);
+        }
       } else {
         const res = await ClienteApi.post<any>('/almacenes', {
-          codigo: code,
-          nombre: name,
-          forma: almForma,
-          anchoMetros: almAncho,
-          largoMetros: almLargo,
-          cantidadPisos: almPisos,
+          ...(code ? { codigo: code } : {}),
+          ...bodyBase,
         });
-        showToast('Almacén creado exitosamente.', 'success');
+        showToast(`Almacén ${res.codigo || ''} creado exitosamente.`, 'success');
         setModalAlmacenAbierto(false);
+        ultimoAlmacenAutoFitRef.current = '';
         await cargarAlmacenes(res.id);
+        setNivelActivo(res.pisos?.[0]?.id ? String(res.pisos[0].id) : '1');
+        setCeldasSeleccionadasOp(new Set());
+        setCeldasSeleccionadasCad(new Set());
+        setSubceldasSeleccionadasCad(new Map());
+        setTimeout(() => {
+          calcularAjusteVistaOperativa(true);
+          calcularAjusteVistaCad(true);
+        }, 120);
       }
     } catch (err: any) {
       const msg = err.message || 'Error guardando almacén';
       setAlmErrorValidacion(msg);
       showToast(msg, 'error');
+    } finally {
+      guardandoAlmacenRef.current = false;
+      setGuardandoAlmacen(false);
     }
   };
 
@@ -4802,34 +5782,44 @@ function ContenidoInventarioDeposito() {
   // GESTIÓN DE PISOS (MODAL PISO)
   // ============================================================================
 
+  const pisoActivoObj = useMemo(() => {
+    if (!almacenActivo) return null;
+    return (
+      almacenActivo.floors.find(
+        (f) => String(f.id) === String(nivelActivo) || String(f.pisoNumero) === String(nivelActivo),
+      ) || null
+    );
+  }, [almacenActivo, nivelActivo]);
+
   const abrirModalCrearPiso = () => {
     if (!almacenActivo) return;
     if (almacenActivo.floors.length >= 10) {
       showToast('Máximo 10 pisos permitidos.', 'error');
       return;
     }
+    const maxNum = almacenActivo.floors.reduce((m, f) => Math.max(m, Number(f.pisoNumero || 1)), 0);
     setModoEdicionPiso(false);
-    setPisoNombre(`Piso ${almacenActivo.floors.length + 1}`);
-    setPisoInset(0);
-    setPisoAltura(3);
+    setPisoNombre(`Piso ${maxNum + 1}`);
+    setPisoInsetStr('0');
+    setPisoAlturaStr('3');
     setPisoError(null);
     setModalPisoAbierto(true);
   };
 
   const abrirModalGestionarPiso = () => {
     if (!almacenActivo) return;
-    const p = almacenActivo.floors.find((f) => String(f.id) === String(nivelActivo) || String(f.pisoNumero) === String(nivelActivo));
+    const p = pisoActivoObj;
     setModoEdicionPiso(true);
-    setPisoNombre(p?.name || `Piso ${nivelActivo}`);
-    setPisoInset(p?.inset || 0);
-    setPisoAltura(p?.height || 3);
+    setPisoNombre(p?.name || `Piso ${p?.pisoNumero || 1}`);
+    setPisoInsetStr(String(p?.inset ?? 0));
+    setPisoAlturaStr(String(p?.height ?? 3));
     setPisoError(null);
     setModalPisoAbierto(true);
   };
 
   const guardarPiso = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!almacenActivo) return;
+    if (!almacenActivo || guardandoPisoRef.current) return;
     setPisoError(null);
 
     const name = pisoNombre.trim();
@@ -4839,17 +5829,28 @@ function ContenidoInventarioDeposito() {
       showToast(msg, 'error');
       return;
     }
+    const insetVal = parseFloat(pisoInsetStr);
+    const alturaVal = parseFloat(pisoAlturaStr);
+    if (!Number.isFinite(insetVal) || insetVal < 0 || insetVal > 20) {
+      setPisoError('El retiro perimétrico debe estar entre 0 y 20 metros (paso 0,1 m).');
+      return;
+    }
+    if (!Number.isFinite(alturaVal) || alturaVal < 1.5 || alturaVal > 30) {
+      setPisoError('La altura libre debe estar entre 1,5 y 30 metros (paso 0,1 m).');
+      return;
+    }
 
+    guardandoPisoRef.current = true;
+    setGuardandoPiso(true);
     try {
       if (modoEdicionPiso) {
-        const floorObj = almacenActivo.floors.find(
-          (f) => String(f.id) === String(nivelActivo) || String(f.pisoNumero) === String(nivelActivo),
-        );
+        const floorObj = pisoActivoObj;
         const pisoIdParam = floorObj?.id || nivelActivo;
+        const esPlantaBaja = Number(floorObj?.pisoNumero || 1) === 1;
         await ClienteApi.put(`/almacenes/${almacenActivo.id}/pisos/${pisoIdParam}`, {
           nombre: name,
-          retiroMetros: Number(nivelActivo) === 1 ? 0 : pisoInset,
-          alturaMetros: Number(pisoAltura) || 3,
+          retiroMetros: esPlantaBaja ? 0 : insetVal,
+          alturaMetros: alturaVal,
         });
         showToast('Piso actualizado.', 'success');
       } else {
@@ -4857,21 +5858,56 @@ function ContenidoInventarioDeposito() {
           setPisoError('Máximo 10 pisos permitidos.');
           return;
         }
+        const maxNum = almacenActivo.floors.reduce((m, f) => Math.max(m, Number(f.pisoNumero || 1)), 0);
         const res = await ClienteApi.post<any>(`/almacenes/${almacenActivo.id}/pisos`, {
           nombre: name,
-          pisoNumero: almacenActivo.floors.length + 1,
-          retiroMetros: pisoInset,
-          alturaMetros: Number(pisoAltura) || 3,
+          pisoNumero: maxNum + 1,
+          retiroMetros: insetVal,
+          alturaMetros: alturaVal,
         });
         showToast('Piso creado.', 'success');
-        setNivelActivo(String(res.id || res.pisoNumero || almacenActivo.floors.length + 1));
+        setNivelActivo(String(res.id || res.pisoNumero || maxNum + 1));
       }
       setModalPisoAbierto(false);
       await cargarAlmacenes(almacenActivo.id);
+      await cargarDatosAlmacenActivo(almacenActivo.id);
     } catch (err: any) {
       const msg = err.message || 'Error guardando piso';
       setPisoError(msg);
       showToast(msg, 'error');
+    } finally {
+      guardandoPisoRef.current = false;
+      setGuardandoPiso(false);
+    }
+  };
+
+  const eliminarPisoActivo = async () => {
+    if (!almacenActivo || !pisoActivoObj || guardandoPisoRef.current) return;
+    if (almacenActivo.floors.length <= 1) {
+      setPisoError('No se puede eliminar el último piso válido del almacén.');
+      return;
+    }
+    if (!confirm(`¿Eliminar el piso «${pisoActivoObj.name}» (Piso ${pisoActivoObj.pisoNumero})? Solo se permite si no tiene mercancía activa.`)) {
+      return;
+    }
+    guardandoPisoRef.current = true;
+    setGuardandoPiso(true);
+    setPisoError(null);
+    try {
+      await ClienteApi.delete(`/almacenes/${almacenActivo.id}/pisos/${pisoActivoObj.id}`);
+      const restante = almacenActivo.floors.find((f) => f.id !== pisoActivoObj.id);
+      showToast(`Piso ${pisoActivoObj.pisoNumero} eliminado.`, 'success');
+      setModalPisoAbierto(false);
+      if (restante) setNivelActivo(String(restante.id));
+      await cargarAlmacenes(almacenActivo.id);
+      await cargarDatosAlmacenActivo(almacenActivo.id);
+    } catch (err: any) {
+      const msg = err?.message || 'No se pudo eliminar el piso.';
+      setPisoError(msg);
+      showToast(msg, 'error');
+    } finally {
+      guardandoPisoRef.current = false;
+      setGuardandoPiso(false);
     }
   };
 
@@ -4908,8 +5944,40 @@ function ContenidoInventarioDeposito() {
     setGrupoFilaFin(String(maxR + 1));
     setGrupoColInicio(String(minC + 1));
     setGrupoColFin(String(maxC + 1));
-    setGrupoAnchoGeom(String(Number(((maxC - minC + 1) * METERS).toFixed(2))));
-    setGrupoLargoGeom(String(Number(((maxR - minR + 1) * METERS).toFixed(2))));
+    if (subceldasSeleccionadasCad.size > 0) {
+      let minC10 = Infinity, maxC10 = -Infinity, minR10 = Infinity, maxR10 = -Infinity;
+      for (const [idx50, mask] of subceldasSeleccionadasCad.entries()) {
+        const r50 = Math.floor(idx50 / COLS);
+        const c50 = idx50 % COLS;
+        for (let sr = 0; sr < 5; sr++) {
+          for (let sc = 0; sc < 5; sc++) {
+            if ((mask & (1 << (sr * 5 + sc))) === 0) continue;
+            const c10 = c50 * 5 + sc;
+            const r10 = r50 * 5 + sr;
+            if (c10 < minC10) minC10 = c10;
+            if (c10 > maxC10) maxC10 = c10;
+            if (r10 < minR10) minR10 = r10;
+            if (r10 > maxR10) maxR10 = r10;
+          }
+        }
+      }
+      if (isFinite(minC10)) {
+        setGrupoXInicioGeom(String(redondear(minC10 * 0.1, 2)));
+        setGrupoYInicioGeom(String(redondear(minR10 * 0.1, 2)));
+        setGrupoAnchoGeom(String(redondear((maxC10 - minC10 + 1) * 0.1, 2)));
+        setGrupoLargoGeom(String(redondear((maxR10 - minR10 + 1) * 0.1, 2)));
+      } else {
+        setGrupoXInicioGeom(String(redondear(minC * METERS, 2)));
+        setGrupoYInicioGeom(String(redondear(minR * METERS, 2)));
+        setGrupoAnchoGeom(String(redondear((maxC - minC + 1) * METERS, 2)));
+        setGrupoLargoGeom(String(redondear((maxR - minR + 1) * METERS, 2)));
+      }
+    } else {
+      setGrupoXInicioGeom(String(redondear(minC * METERS, 2)));
+      setGrupoYInicioGeom(String(redondear(minR * METERS, 2)));
+      setGrupoAnchoGeom(String(redondear((maxC - minC + 1) * METERS, 2)));
+      setGrupoLargoGeom(String(redondear((maxR - minR + 1) * METERS, 2)));
+    }
     setModoModalGrupo('create');
     setGrupoNombre(
       (tipoPredeterminado === 'pasillo'
@@ -4925,6 +5993,37 @@ function ContenidoInventarioDeposito() {
     setModalGrupoAbierto(true);
   };
 
+  const aplicarRectanguloMetricoModalCad = useCallback(
+    (xStr: string, yStr: string, wStr: string, lStr: string) => {
+      if (!almacenActivo) return;
+      const x = parseFloat(xStr);
+      const y = parseFloat(yStr);
+      const w = parseFloat(wStr);
+      const l = parseFloat(lStr);
+      if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(w) || !Number.isFinite(l) || w < 0.1 || l < 0.1) {
+        return;
+      }
+      const res = construirGrupoDesdeRectangulo10cm(x, y, w, l, COLS, ROWS, mascaraPerimetro50Nivel);
+      const nextSub = new Map<number, number>();
+      const nextCells = new Set<number>();
+      for (const idx50 of res.cells) {
+        const mask = res.subceldasPorCelda[String(idx50)] ?? MASCARA_25;
+        nextCells.add(idx50);
+        nextSub.set(idx50, mask);
+      }
+      setCeldasSeleccionadasCad(nextCells);
+      setSubceldasSeleccionadasCad(nextSub);
+      if (res.cells.length > 0) {
+        const coords = res.cells.map((ci) => [Math.floor(ci / COLS), ci % COLS]);
+        setGrupoFilaInicio(String(Math.min(...coords.map((a) => a[0])) + 1));
+        setGrupoFilaFin(String(Math.max(...coords.map((a) => a[0])) + 1));
+        setGrupoColInicio(String(Math.min(...coords.map((a) => a[1])) + 1));
+        setGrupoColFin(String(Math.max(...coords.map((a) => a[1])) + 1));
+      }
+    },
+    [almacenActivo, COLS, ROWS, mascaraPerimetro50Nivel],
+  );
+
   const aplicarRangoCuadrantesModalCad = useCallback(
     (fIniStr: string, fFinStr: string, cIniStr: string, cFinStr: string, actualizarDimsGeom: boolean = true) => {
       if (!almacenActivo) return;
@@ -4937,6 +6036,7 @@ function ContenidoInventarioDeposito() {
       const minC = Math.min(c0, c1);
       const maxC = Math.max(c0, c1);
       const nuevasCeldas = new Set<number>();
+      const nuevasSub = new Map<number, number>();
       for (let r = minR; r <= maxR; r++) {
         for (let c = minC; c <= maxC; c++) {
           const idx = r * COLS + c;
@@ -4944,69 +6044,23 @@ function ContenidoInventarioDeposito() {
           const libreOPertenece = !propietario || (modoModalGrupo === 'edit' && propietario.id === grupoActivoId);
           if (libreOPertenece && celdasPermitidasNivel[idx] === 1) {
             nuevasCeldas.add(idx);
+            nuevasSub.set(idx, mascaraPerimetro50Nivel[idx] || MASCARA_25);
           }
         }
       }
       if (nuevasCeldas.size > 0) {
         setCeldasSeleccionadasCad(nuevasCeldas);
+        setSubceldasSeleccionadasCad(nuevasSub);
         if (actualizarDimsGeom) {
-          setGrupoAnchoGeom(String(Number(((maxC - minC + 1) * METERS).toFixed(2))));
-          setGrupoLargoGeom(String(Number(((maxR - minR + 1) * METERS).toFixed(2))));
+          setGrupoXInicioGeom(String(redondear(minC * METERS, 2)));
+          setGrupoYInicioGeom(String(redondear(minR * METERS, 2)));
+          setGrupoAnchoGeom(String(redondear((maxC - minC + 1) * METERS, 2)));
+          setGrupoLargoGeom(String(redondear((maxR - minR + 1) * METERS, 2)));
         }
       }
     },
-    [almacenActivo, ROWS, COLS, celdasPermitidasNivel, mapeoGruposPorCelda, modoModalGrupo, grupoActivoId],
+    [almacenActivo, ROWS, COLS, celdasPermitidasNivel, mascaraPerimetro50Nivel, mapeoGruposPorCelda, modoModalGrupo, grupoActivoId],
   );
-
-  if (typeof window !== 'undefined') {
-    const parseCells = (cells: any[]): number[] => {
-      const cols = Math.max(1, Math.round((almacenActivo?.width || 20) / 0.5));
-      return cells.map((c) => {
-        if (typeof c === 'number') return c;
-        if (typeof c === 'object' && c !== null && typeof c.fila === 'number' && typeof c.columna === 'number') {
-          return c.fila * cols + c.columna;
-        }
-        return 0;
-      });
-    };
-
-    (window as any).__m03 = {
-      seleccionarCeldasCad: (cells: any[]) => {
-        const norm = parseCells(cells);
-        setCeldasSeleccionadasCad(new Set(norm));
-        setGrupoActivoId(null);
-        renderLienzoCad();
-      },
-      seleccionarCeldasOp: (cells: any[]) => {
-        const norm = parseCells(cells);
-        const s = new Set(norm);
-        setCeldasSeleccionadasOp(s);
-        for (const cell of norm) {
-          const area = mapeoGruposPorCelda[cell];
-          if (area && area.type === 'estiba') {
-            setZonaSeleccionadaId(area.id);
-            break;
-          }
-        }
-        renderLienzoOperativo();
-      },
-      abrirModalCrearGrupoCad: () => {
-        abrirModalCrearGrupoCad();
-      },
-      getCeldasCad: () => Array.from(celdasSeleccionadasCad),
-      getCeldasOp: () => Array.from(celdasSeleccionadasOp),
-      enfocarZona: (id: string, opts?: any) => enfocarZona(id, opts),
-      enfocarZonaOp: (id: string, opts?: any) => enfocarZonaOperativa(id, opts),
-      getZoomCad: () => zoomCad,
-      getZoomOp: () => zoomOp,
-      getModoEnfoque: () => modoEnfoqueCad,
-      getModoEnfoqueOp: () => modoEnfoqueOp,
-      getPanelesColapsados: () => ({ izq: panelIzquierdoColapsado, der: panelDerechoColapsado }),
-      getPanelRegistroColapsado: () => panelRegistroOpColapsado,
-      getGruposCad: () => gruposNivelActual,
-      getGruposOp: () => gruposNivelActual,
-    };
-  }
 
   const abrirModalEditarGrupoCad = () => {
     const g = gruposNivelActual.find((x) => x.id === grupoActivoId);
@@ -5020,6 +6074,8 @@ function ContenidoInventarioDeposito() {
     setGrupoFilaFin(String(maxR + 1));
     setGrupoColInicio(String(minC + 1));
     setGrupoColFin(String(maxC + 1));
+    setGrupoXInicioGeom(String(g.xInicioM ?? redondear(minC * METERS, 2)));
+    setGrupoYInicioGeom(String(g.yInicioM ?? redondear(minR * METERS, 2)));
     setGrupoAnchoGeom(
       g.anchoGeometricoM !== undefined
         ? String(g.anchoGeometricoM)
@@ -5030,6 +6086,10 @@ function ContenidoInventarioDeposito() {
         ? String(g.largoGeometricoM)
         : String(Number(((maxR - minR + 1) * METERS).toFixed(2))),
     );
+    const subMap = new Map<number, number>();
+    for (const c of g.cells) subMap.set(c, obtenerMascaraGrupoEnCelda50(g, c));
+    setSubceldasSeleccionadasCad(subMap);
+    setCeldasSeleccionadasCad(new Set(g.cells));
     setModoModalGrupo('edit');
     setGrupoNombre(g.name);
     setGrupoTipo(g.type);
@@ -5039,45 +6099,88 @@ function ContenidoInventarioDeposito() {
 
   const guardarGrupoCad = (e: React.FormEvent) => {
     e.preventDefault();
+    if (guardandoGrupoRef.current) return;
     const name = grupoNombre.trim();
     if (!name) {
       showToast('Indica un nombre válido.', 'error');
       return;
     }
 
-    guardarHistorialCad();
+    const estadoPrevio = gruposPorPiso;
+    const grupoPrevio = modoModalGrupo === 'edit' ? gruposNivelActual.find((x) => x.id === grupoActivoId) : undefined;
 
-    let nuevosGrupos: Record<string, GrupoCadV05[]> = { ...gruposPorPiso };
-    let celdasBase =
-      modoModalGrupo === 'create'
-        ? [...celdasSeleccionadasCad].sort((a, b) => a - b)
-        : celdasSeleccionadasCad.size > 0
-          ? [...celdasSeleccionadasCad].sort((a, b) => a - b)
-          : (gruposNivelActual.find((x) => x.id === grupoActivoId)?.cells || []);
+    // Construir mapa final de celdas + subceldas a precisión 10 cm
+    const subFinal: Record<string, number> = {};
+    let celdasBase: number[] = [];
 
-    if (celdasBase.length === 0 && grupoFilaInicio && grupoFilaFin && grupoColInicio && grupoColFin) {
-      const r0 = Math.max(0, Math.min(ROWS - 1, (parseInt(grupoFilaInicio, 10) || 1) - 1));
-      const r1 = Math.max(0, Math.min(ROWS - 1, (parseInt(grupoFilaFin, 10) || 1) - 1));
-      const c0 = Math.max(0, Math.min(COLS - 1, (parseInt(grupoColInicio, 10) || 1) - 1));
-      const c1 = Math.max(0, Math.min(COLS - 1, (parseInt(grupoColFin, 10) || 1) - 1));
-      const minR = Math.min(r0, r1);
-      const maxR = Math.max(r0, r1);
-      const minC = Math.min(c0, c1);
-      const maxC = Math.max(c0, c1);
-      const celdasRango: number[] = [];
-      for (let r = minR; r <= maxR; r++) {
-        for (let c = minC; c <= maxC; c++) {
-          const idx = r * COLS + c;
-          const propietario = mapeoGruposPorCelda[idx];
-          const libreOPertenece = !propietario || (modoModalGrupo === 'edit' && propietario.id === grupoActivoId);
-          if (libreOPertenece && celdasPermitidasNivel[idx] === 1) {
-            celdasRango.push(idx);
-          }
+    if (subceldasSeleccionadasCad.size > 0) {
+      for (const [idx50, mask] of Array.from(subceldasSeleccionadasCad.entries()).sort((a, b) => a[0] - b[0])) {
+        const m = mask & MASCARA_25;
+        if (m <= 0) continue;
+        celdasBase.push(idx50);
+        if (m !== MASCARA_25) subFinal[String(idx50)] = m;
+      }
+    } else if (celdasSeleccionadasCad.size > 0) {
+      celdasBase = [...celdasSeleccionadasCad].sort((a, b) => a - b);
+    } else if (grupoPrevio) {
+      celdasBase = [...grupoPrevio.cells].sort((a, b) => a - b);
+      if (grupoPrevio.subceldasPorCelda) {
+        Object.assign(subFinal, grupoPrevio.subceldasPorCelda);
+      }
+    }
+
+    if (celdasBase.length === 0) {
+      const x = parseFloat(grupoXInicioGeom) || 0;
+      const y = parseFloat(grupoYInicioGeom) || 0;
+      const w = parseFloat(grupoAnchoGeom) || 0;
+      const l = parseFloat(grupoLargoGeom) || 0;
+      if (w >= 0.1 && l >= 0.1) {
+        const built = construirGrupoDesdeRectangulo10cm(x, y, w, l, COLS, ROWS, mascaraPerimetro50Nivel);
+        celdasBase = built.cells;
+        Object.assign(subFinal, built.subceldasPorCelda);
+      }
+    }
+
+    if (celdasBase.length === 0) {
+      showToast('Selecciona al menos una microcelda válida dentro del perímetro.', 'error');
+      return;
+    }
+
+    // Validación RN-08 bitwise al editar (evitar cambiar de 'estiba' o recortar microceldas ocupadas)
+    if (grupoPrevio) {
+      const nuevoTipoNoEstiba = grupoPrevio.type === 'estiba' && grupoTipo !== 'estiba';
+      for (const c of grupoPrevio.cells) {
+        const occMask = mapaMascaraOcupacionNivel.get(c) || 0;
+        if (occMask === 0) continue;
+        if (nuevoTipoNoEstiba) {
+          showToast('No puedes cambiar el tipo de una zona de estiba con mercancía activa (RN-08).', 'error');
+          return;
+        }
+        const maskPrev = obtenerMascaraGrupoEnCelda50(grupoPrevio, c);
+        const maskNueva = celdasBase.includes(c) ? (subFinal[String(c)] ?? MASCARA_25) : 0;
+        if ((occMask & maskPrev & ~maskNueva) !== 0) {
+          showToast('No puedes retirar microceldas con mercancía activa registrada (RN-08).', 'error');
+          return;
         }
       }
-      if (celdasRango.length > 0) {
-        celdasBase = celdasRango.sort((a, b) => a - b);
+    }
+
+    // Validar no solapamiento a nivel de 25 bits con otras zonas del piso
+    for (const c of celdasBase) {
+      const maskPropia = subFinal[String(c)] ?? MASCARA_25;
+      for (const otra of gruposNivelActual) {
+        if (grupoPrevio && otra.id === grupoPrevio.id) continue;
+        const maskOtra = obtenerMascaraGrupoEnCelda50(otra, c);
+        if ((maskPropia & maskOtra) !== 0) {
+          showToast(`Las microceldas seleccionadas se superponen con «${otra.name}».`, 'error');
+          return;
+        }
       }
+    }
+
+    let microTotal = 0;
+    for (const c of celdasBase) {
+      microTotal += contarBits25(subFinal[String(c)] ?? MASCARA_25);
     }
 
     const coords = celdasBase.map((ci) => [Math.floor(ci / COLS), ci % COLS]);
@@ -5086,16 +6189,14 @@ function ContenidoInventarioDeposito() {
     const minC = coords.length ? Math.min(...coords.map((x) => x[1])) : 0;
     const maxC = coords.length ? Math.max(...coords.map((x) => x[1])) : 0;
 
-    const anchoCeldasM = Number(((maxC - minC + 1) * METERS).toFixed(2));
-    const largoCeldasM = Number(((maxR - minR + 1) * METERS).toFixed(2));
-    const anchoG = parseFloat(grupoAnchoGeom) > 0 ? parseFloat(grupoAnchoGeom) : anchoCeldasM;
-    const largoG = parseFloat(grupoLargoGeom) > 0 ? parseFloat(grupoLargoGeom) : largoCeldasM;
-    const supGeom = Number((anchoG * largoG).toFixed(3));
-    const xIniM =
-      almacenActivo && maxC === COLS - 1 && Math.abs(anchoG - anchoCeldasM) > 0.01
-        ? Number(Math.max(0, almacenActivo.width - anchoG).toFixed(2))
-        : Number((minC * METERS).toFixed(2));
-    const yIniM = Number((minR * METERS).toFixed(2));
+    const anchoG = parseFloat(grupoAnchoGeom) >= 0.1 ? redondear(parseFloat(grupoAnchoGeom), 2) : redondear((maxC - minC + 1) * METERS, 2);
+    const largoG = parseFloat(grupoLargoGeom) >= 0.1 ? redondear(parseFloat(grupoLargoGeom), 2) : redondear((maxR - minR + 1) * METERS, 2);
+    const supGeom = redondear(microTotal * 0.01, 2);
+    const xIniM = parseFloat(grupoXInicioGeom) >= 0 ? redondear(parseFloat(grupoXInicioGeom), 2) : redondear(minC * METERS, 2);
+    const yIniM = parseFloat(grupoYInicioGeom) >= 0 ? redondear(parseFloat(grupoYInicioGeom), 2) : redondear(minR * METERS, 2);
+
+    guardarHistorialCad();
+    let nuevosGrupos: Record<string, GrupoCadV05[]> = { ...gruposPorPiso };
 
     if (modoModalGrupo === 'create') {
       const nuevo: GrupoCadV05 = {
@@ -5103,6 +6204,7 @@ function ContenidoInventarioDeposito() {
         name,
         type: grupoTipo,
         cells: celdasBase,
+        subceldasPorCelda: Object.keys(subFinal).length > 0 ? subFinal : undefined,
         notes: grupoNotas.trim() || undefined,
         xInicioM: xIniM,
         yInicioM: yIniM,
@@ -5110,29 +6212,23 @@ function ContenidoInventarioDeposito() {
         largoGeometricoM: largoG,
         superficieGeometricaM2: supGeom,
       };
-
-      const nuevosGruposDelNivel = [...gruposNivelActual, nuevo];
-      nuevosGrupos = sincronizarGruposPorPiso(gruposPorPiso, nivelActivo, nuevosGruposDelNivel);
+      nuevosGrupos = sincronizarGruposPorPiso(gruposPorPiso, nivelActivo, [...gruposNivelActual, nuevo]);
       setGruposPorPiso(nuevosGrupos);
       setGrupoActivoId(nuevo.id);
       setCeldasSeleccionadasCad(new Set());
+      setSubceldasSeleccionadasCad(new Map());
     } else if (modoModalGrupo === 'edit' && grupoActivoId) {
       const nuevosGruposDelNivel = gruposNivelActual.map((g) => {
         if (g.id !== grupoActivoId) return g;
-        const celdasSortedPrev = [...(g.cells || [])].sort((a, b) => a - b);
-        const mismasCeldas =
-          celdasSortedPrev.length === celdasBase.length &&
-          celdasSortedPrev.every((v, i) => v === celdasBase[i]);
         return {
           ...g,
           name,
           type: grupoTipo,
           cells: celdasBase,
+          subceldasPorCelda: Object.keys(subFinal).length > 0 ? subFinal : undefined,
           notes: grupoNotas.trim(),
-          xInicioM:
-            mismasCeldas && typeof g.xInicioM === 'number' ? g.xInicioM : xIniM,
-          yInicioM:
-            mismasCeldas && typeof g.yInicioM === 'number' ? g.yInicioM : yIniM,
+          xInicioM: xIniM,
+          yInicioM: yIniM,
           anchoGeometricoM: anchoG,
           largoGeometricoM: largoG,
           superficieGeometricaM2: supGeom,
@@ -5141,6 +6237,7 @@ function ContenidoInventarioDeposito() {
       nuevosGrupos = sincronizarGruposPorPiso(gruposPorPiso, nivelActivo, nuevosGruposDelNivel);
       setGruposPorPiso(nuevosGrupos);
       setCeldasSeleccionadasCad(new Set());
+      setSubceldasSeleccionadasCad(new Map());
     }
 
     setModalGrupoAbierto(false);
@@ -5149,83 +6246,126 @@ function ContenidoInventarioDeposito() {
       renderLienzoOperativo();
     }, 40);
 
-    // Auto-persistencia transaccional de zonas en base de datos sin toasts optimistas
     if (almacenActivoId) {
+      guardandoGrupoRef.current = true;
       setEstadoGuardado('guardando');
       ClienteApi.put(`/almacenes/${almacenActivoId}/cuadrantes`, {
         datosMalla: { groups: nuevosGrupos },
       })
         .then(() => {
           setEstadoGuardado('guardado');
-          if (modoModalGrupo === 'create') {
-            showToast(`Grupo «${name}» definido y guardado en servidor.`, 'success');
-          } else {
-            showToast(`Propiedades de «${name}» actualizadas exitosamente.`, 'success');
-          }
+          setSnapshotGrupos(JSON.stringify(nuevosGrupos));
+          recargarMetricasEspaciales(almacenActivoId);
+          showToast(
+            modoModalGrupo === 'create'
+              ? `Grupo «${name}» definido (${supGeom.toFixed(2)} m²) y guardado en servidor.`
+              : `Propiedades de «${name}» actualizadas exitosamente.`,
+            'success',
+          );
         })
         .catch((err) => {
-          console.error('Error auto-guardando zonas CAD:', err);
+          // Rollback al estado previo si backend rechaza ([HAL-M03-02])
+          setGruposPorPiso(estadoPrevio);
           setEstadoGuardado('error');
           setMensajeErrorGuardado(err.message || 'Error guardando zonas CAD');
-          showToast(`Error guardando en el servidor: ${err.message || 'Fallo transaccional'}`, 'error');
+          showToast(`Error guardando en el servidor (revertido): ${err.message || 'Fallo transaccional'}`, 'error');
+        })
+        .finally(() => {
+          guardandoGrupoRef.current = false;
         });
     }
   };
 
-  // COR-04: Edición de geometría de zona en CAD
+  // COR-04: Edición de geometría de zona en CAD (10 cm / 50 cm) con inspector persistente ([HAL-M03-01])
   const iniciarEdicionGeometriaGrupoCad = () => {
     const g = gruposNivelActual.find((x) => x.id === grupoActivoId);
     if (!g) return;
     setGrupoEditandoGeometriaId(g.id);
+    setModoEdicionGeometriaCad('agregar');
+    const subMap = new Map<number, number>();
+    for (const c of g.cells) {
+      subMap.set(c, obtenerMascaraGrupoEnCelda50(g, c));
+    }
     setCeldasSeleccionadasCad(new Set(g.cells));
-    showToast(`Modo edición de cuadrantes activo para «${g.name}». Agrega o retira cuadrantes y pulsa «Guardar cuadrantes».`, 'info');
+    setSubceldasSeleccionadasCad(subMap);
+    showToast(`Modo edición activo para «${g.name}». Elige «Agregar» o «Retirar» y pulsa «Guardar».`, 'info');
   };
 
   const guardarGeometriaGrupoCad = () => {
     const g = gruposNivelActual.find((x) => x.id === grupoEditandoGeometriaId);
-    if (!g) return;
+    if (!g || guardandoGrupoRef.current) return;
 
-    if (celdasSeleccionadasCad.size === 0) {
-      showToast('La zona debe contener al menos un cuadrante. Para eliminarla por completo, usa «Liberar cuadrantes».', 'error');
+    const subFinal: Record<string, number> = {};
+    const nuevasCeldas: number[] = [];
+    for (const [idx50, mask] of Array.from(subceldasSeleccionadasCad.entries()).sort((a, b) => a[0] - b[0])) {
+      const m = mask & MASCARA_25;
+      if (m <= 0) continue;
+      nuevasCeldas.push(idx50);
+      if (m !== MASCARA_25) subFinal[String(idx50)] = m;
+    }
+
+    if (nuevasCeldas.length === 0) {
+      showToast('La zona debe contener al menos una microcelda. Para eliminarla usa «Liberar cuadrantes».', 'error');
       return;
     }
 
-    // Verificar si se están retirando celdas que contienen mercancía activa (RN-08)
-    const celdasRetiradas = g.cells.filter((c) => !celdasSeleccionadasCad.has(c));
-    const retiradasConStock = celdasRetiradas.filter((c) => mapaOcupacionNivel.has(c));
-    if (retiradasConStock.length > 0) {
-      showToast(`No se pueden retirar cuadrantes con mercancía activa registrada (RN-08). Celdas bloqueadas: ${retiradasConStock.length}`, 'error');
-      return;
+    // Verificar RN-08 a nivel de bit de 10 cm
+    for (const c of g.cells) {
+      const occMask = mapaMascaraOcupacionNivel.get(c) || 0;
+      if (occMask === 0) continue;
+      const maskPrev = obtenerMascaraGrupoEnCelda50(g, c);
+      const maskNueva = nuevasCeldas.includes(c) ? (subFinal[String(c)] ?? MASCARA_25) : 0;
+      if ((occMask & maskPrev & ~maskNueva) !== 0) {
+        showToast(`No se pueden retirar microceldas con mercancía activa registrada (RN-08).`, 'error');
+        return;
+      }
     }
 
+    let microTotal = 0;
+    for (const c of nuevasCeldas) microTotal += contarBits25(subFinal[String(c)] ?? MASCARA_25);
+
+    const estadoPrevio = gruposPorPiso;
     guardarHistorialCad();
-    const nuevasCeldas = [...celdasSeleccionadasCad].sort((a, b) => a - b);
     const nuevosGruposDelNivel = gruposNivelActual.map((item) =>
-      item.id === g.id ? { ...item, cells: nuevasCeldas } : item,
+      item.id === g.id
+        ? {
+            ...item,
+            cells: nuevasCeldas,
+            subceldasPorCelda: Object.keys(subFinal).length > 0 ? subFinal : undefined,
+            superficieGeometricaM2: redondear(microTotal * 0.01, 2),
+          }
+        : item,
     );
     const nuevosGrupos = sincronizarGruposPorPiso(gruposPorPiso, nivelActivo, nuevosGruposDelNivel);
     setGruposPorPiso(nuevosGrupos);
     setGrupoEditandoGeometriaId(null);
     setCeldasSeleccionadasCad(new Set());
+    setSubceldasSeleccionadasCad(new Map());
     setTimeout(() => {
       renderLienzoCad();
       renderLienzoOperativo();
     }, 40);
 
     if (almacenActivoId) {
+      guardandoGrupoRef.current = true;
       setEstadoGuardado('guardando');
       ClienteApi.put(`/almacenes/${almacenActivoId}/cuadrantes`, {
         datosMalla: { groups: nuevosGrupos },
       })
         .then(() => {
           setEstadoGuardado('guardado');
-          showToast(`Cuadrantes de «${g.name}» actualizados exitosamente (${nuevasCeldas.length} celdas).`, 'success');
+          setSnapshotGrupos(JSON.stringify(nuevosGrupos));
+          recargarMetricasEspaciales(almacenActivoId);
+          showToast(`Geometría de «${g.name}» actualizada (${microTotal} microceldas · ${(microTotal * 0.01).toFixed(2)} m²).`, 'success');
         })
         .catch((err) => {
-          console.error('Error auto-guardando geometría de zona CAD:', err);
+          setGruposPorPiso(estadoPrevio);
           setEstadoGuardado('error');
           setMensajeErrorGuardado(err.message || 'Error guardando');
-          showToast(`Error guardando en el servidor: ${err.message || 'Fallo transaccional'}`, 'error');
+          showToast(`Error guardando (revertido): ${err.message || 'Fallo transaccional'}`, 'error');
+        })
+        .finally(() => {
+          guardandoGrupoRef.current = false;
         });
     }
   };
@@ -5233,20 +6373,24 @@ function ContenidoInventarioDeposito() {
   const cancelarEdicionGeometriaGrupoCad = () => {
     setGrupoEditandoGeometriaId(null);
     setCeldasSeleccionadasCad(new Set());
-    showToast('Edición de cuadrantes cancelada.', 'info');
+    setSubceldasSeleccionadasCad(new Map());
+    showToast('Edición de geometría cancelada.', 'info');
   };
 
-  // COR-01: Liberación selectiva o total de cuadrantes con sincronización estricta de alias y validación RN-08
+  // COR-01: Liberación selectiva o total de cuadrantes con validación RN-08 bitwise y rollback
   const liberarCuadrantesGrupoActivo = () => {
     const g = gruposNivelActual.find((x) => x.id === grupoActivoId);
-    if (!g) return;
+    if (!g || guardandoGrupoRef.current) return;
 
-    // Verificar si el usuario tiene seleccionadas celdas específicas pertenecientes a esta zona
     const celdasSeleccionadasDelGrupo = [...celdasSeleccionadasCad].filter((c) => g.cells.includes(c));
+    const estadoPrevio = gruposPorPiso;
 
     if (celdasSeleccionadasDelGrupo.length > 0 && celdasSeleccionadasDelGrupo.length < g.cells.length) {
-      // Liberación PARCIAL de celdas de la zona
-      const conStock = celdasSeleccionadasDelGrupo.filter((c) => mapaOcupacionNivel.has(c));
+      const conStock = celdasSeleccionadasDelGrupo.filter((c) => {
+        const occ = mapaMascaraOcupacionNivel.get(c) || 0;
+        const mG = obtenerMascaraGrupoEnCelda50(g, c);
+        return (occ & mG) !== 0;
+      });
       if (conStock.length > 0) {
         showToast('Los cuadrantes seleccionados contienen mercancía registrada. No se pueden liberar. (RN-08)', 'error');
         return;
@@ -5262,38 +6406,58 @@ function ContenidoInventarioDeposito() {
 
       guardarHistorialCad();
       const celdasRestantes = g.cells.filter((c) => !celdasSeleccionadasCad.has(c));
+      const subRestantes: Record<string, number> = {};
+      let microRest = 0;
+      for (const c of celdasRestantes) {
+        const m = obtenerMascaraGrupoEnCelda50(g, c);
+        microRest += contarBits25(m);
+        if (m !== MASCARA_25) subRestantes[String(c)] = m;
+      }
       const nuevosGruposDelNivel = gruposNivelActual.map((item) =>
-        item.id === g.id ? { ...item, cells: celdasRestantes } : item,
+        item.id === g.id
+          ? {
+              ...item,
+              cells: celdasRestantes,
+              subceldasPorCelda: Object.keys(subRestantes).length > 0 ? subRestantes : undefined,
+              superficieGeometricaM2: redondear(microRest * 0.01, 2),
+            }
+          : item,
       );
       const nuevosGrupos = sincronizarGruposPorPiso(gruposPorPiso, nivelActivo, nuevosGruposDelNivel);
       setGruposPorPiso(nuevosGrupos);
       setCeldasSeleccionadasCad(new Set());
+      setSubceldasSeleccionadasCad(new Map());
       setTimeout(() => {
         renderLienzoCad();
         renderLienzoOperativo();
       }, 40);
 
       if (almacenActivoId) {
+        guardandoGrupoRef.current = true;
         setEstadoGuardado('guardando');
         ClienteApi.put(`/almacenes/${almacenActivoId}/cuadrantes`, {
           datosMalla: { groups: nuevosGrupos },
         })
           .then(() => {
             setEstadoGuardado('guardado');
+            setSnapshotGrupos(JSON.stringify(nuevosGrupos));
+            recargarMetricasEspaciales(almacenActivoId);
             showToast(`${celdasSeleccionadasDelGrupo.length} cuadrantes liberados exitosamente de «${g.name}».`, 'success');
           })
           .catch((err) => {
-            console.error('Error auto-guardando liberación de cuadrantes:', err);
+            setGruposPorPiso(estadoPrevio);
             setEstadoGuardado('error');
             setMensajeErrorGuardado(err.message || 'Error');
-            showToast(`Error guardando en el servidor: ${err.message || 'Fallo transaccional'}`, 'error');
+            showToast(`Error guardando (revertido): ${err.message || 'Fallo transaccional'}`, 'error');
+          })
+          .finally(() => {
+            guardandoGrupoRef.current = false;
           });
       }
       return;
     }
 
-    // Liberación TOTAL de la zona
-    const tieneStock = g.cells.some((c) => mapaOcupacionNivel.has(c));
+    const tieneStock = g.cells.some((c) => ((mapaMascaraOcupacionNivel.get(c) || 0) & obtenerMascaraGrupoEnCelda50(g, c)) !== 0);
     if (tieneStock) {
       showToast('Esta zona contiene mercancía registrada. No se puede liberar. (RN-08)', 'error');
       return;
@@ -5307,26 +6471,32 @@ function ContenidoInventarioDeposito() {
     setGruposPorPiso(nuevosGrupos);
     setGrupoActivoId(null);
     setCeldasSeleccionadasCad(new Set());
+    setSubceldasSeleccionadasCad(new Map());
     setTimeout(() => {
       renderLienzoCad();
       renderLienzoOperativo();
     }, 40);
 
-    // Auto-persistencia de eliminación de zona en base de datos (confirmación HTTP real)
     if (almacenActivoId) {
+      guardandoGrupoRef.current = true;
       setEstadoGuardado('guardando');
       ClienteApi.put(`/almacenes/${almacenActivoId}/cuadrantes`, {
         datosMalla: { groups: nuevosGrupos },
       })
         .then(() => {
           setEstadoGuardado('guardado');
+          setSnapshotGrupos(JSON.stringify(nuevosGrupos));
+          recargarMetricasEspaciales(almacenActivoId);
           showToast('Zona y cuadrantes liberados exitosamente.', 'success');
         })
         .catch((err) => {
-          console.error('Error auto-guardando eliminación de zona:', err);
+          setGruposPorPiso(estadoPrevio);
           setEstadoGuardado('error');
           setMensajeErrorGuardado(err.message || 'Error guardando eliminación de zona');
-          showToast(`Error guardando eliminación en el servidor: ${err.message || 'Fallo transaccional'}`, 'error');
+          showToast(`Error guardando eliminación (revertido): ${err.message || 'Fallo transaccional'}`, 'error');
+        })
+        .finally(() => {
+          guardandoGrupoRef.current = false;
         });
     }
   };
@@ -5350,12 +6520,14 @@ function ContenidoInventarioDeposito() {
     setArchivoPdfSalida(null);
     setNumeroDocSalida('');
     setObservacionesDocSalida('');
+    idempotenciaSalidaRef.current = generarUuidV4();
     setModalSalidaAbierto(true);
   };
 
   const manejarRegistrarSalida = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!ingresoParaSalida) return;
+    if (!ingresoParaSalida || guardandoSalidaRef.current) return;
+    guardandoSalidaRef.current = true;
     try {
       const saldoMax =
         ingresoParaSalida.saldoDisponible !== undefined
@@ -5420,7 +6592,7 @@ function ContenidoInventarioDeposito() {
         liberarTodo: esSalidaTotal,
         cuadrantesLiberar: cuadrantesPayload.length > 0 ? cuadrantesPayload : undefined,
         motivo: motivoSalida.trim() || undefined,
-        claveIdempotencia: generarUuidV4(),
+        claveIdempotencia: idempotenciaSalidaRef.current,
         nombreArchivoSalida: archivoPdfSalida ? archivoPdfSalida.nombre : undefined,
         archivoBase64Salida: archivoPdfSalida ? archivoPdfSalida.base64 : undefined,
         numeroDocumentoSalida: numeroDocSalida.trim() || undefined,
@@ -5441,9 +6613,12 @@ function ContenidoInventarioDeposito() {
       setCeldasSeleccionadasSalida([]);
       setSubceldasSalidaMaskPorCoord({});
       setEsSalidaTotal(false);
+      idempotenciaSalidaRef.current = generarUuidV4();
       showToast(mensajeSalidaOk, 'success');
     } catch (err: any) {
       showToast(err.message || 'Error registrando salida', 'error');
+    } finally {
+      guardandoSalidaRef.current = false;
     }
   };
 
@@ -5487,6 +6662,7 @@ function ContenidoInventarioDeposito() {
     setConflictoBloque10Msg(null);
     setSelecciones10Tick((t) => t + 1);
     setZonaSeleccionadaId(null);
+    idempotenciaTrasladoRef.current = generarUuidV4();
     setTabActiva('visualizacion');
     setPistaOp(
       `Modo Reubicación activo: Selecciona en el mapa los cuadrantes libres de destino para el Ingreso ${inf.number}.`,
@@ -5503,7 +6679,8 @@ function ContenidoInventarioDeposito() {
 
   const manejarReubicarTraslado = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if (!ingresoParaTraslado) return;
+    if (!ingresoParaTraslado || guardandoTrasladoRef.current) return;
+    guardandoTrasladoRef.current = true;
     try {
       const esUuid = (val: any) =>
         typeof val === 'string' &&
@@ -5568,7 +6745,7 @@ function ContenidoInventarioDeposito() {
         pisoDestinoNumero,
         cuadrantesDestino: cuadrantesDestinoPayload,
         motivo: motivoTraslado.trim() || `Reubicación a piso ${pisoDestinoNumero}`,
-        claveIdempotencia: generarUuidV4(),
+        claveIdempotencia: idempotenciaTrasladoRef.current,
       };
       if (nivelEdificioDestinoId) {
         reubicacionPayload.nivelEdificioDestinoId = nivelEdificioDestinoId;
@@ -5588,8 +6765,11 @@ function ContenidoInventarioDeposito() {
       setNivelActivo(nivelEdificioDestinoId || String(pisoDestinoNumero));
       if (almacenActivoId) await cargarDatosAlmacenActivo(almacenActivoId);
       recargarMetricasEspaciales(almacenActivoId);
+      idempotenciaTrasladoRef.current = generarUuidV4();
     } catch (err: any) {
       showToast(err.message || 'Error en reubicación', 'error');
+    } finally {
+      guardandoTrasladoRef.current = false;
     }
   };
 
@@ -5658,26 +6838,41 @@ function ContenidoInventarioDeposito() {
           </div>
 
           <span className="warehouse-active-pill" id="warehouseStatus">
-            ● Depósito: {almacenActivo?.code} activo
+            {almacenActivo ? `● Depósito: ${almacenActivo.code} activo` : '○ Sin almacén activo'}
           </span>
 
           <button
             type="button"
-            className="btn primary"
-            id="warehouseNew"
-            onClick={abrirModalCrearAlmacen}
+            className="btn"
+            id="btnGestionarAlmacenes"
+            data-testid="btn-gestionar-almacenes"
+            onClick={() => setModalGestionarAlmacenesAbierto(true)}
           >
-            ＋ Nuevo Almacén
+            Gestionar almacenes
           </button>
 
-          <button
-            type="button"
-            className="btn"
-            id="warehouseEdit"
-            onClick={abrirModalEditarAlmacen}
-          >
-            Editar datos
-          </button>
+          {puedeConfigurarM03 && (
+            <>
+              <button
+                type="button"
+                className="btn primary"
+                id="warehouseNew"
+                onClick={abrirModalCrearAlmacen}
+              >
+                ＋ Nuevo Almacén
+              </button>
+
+              <button
+                type="button"
+                className="btn"
+                id="warehouseEdit"
+                disabled={!almacenActivo}
+                onClick={() => abrirModalEditarAlmacen()}
+              >
+                Editar datos
+              </button>
+            </>
+          )}
 
           <span className="v5-floor-tag" id="warehouseFloorsBadge">
             {almacenActivo?.floors.length || 1} piso(s)
@@ -5875,7 +7070,7 @@ function ContenidoInventarioDeposito() {
                 limpiarSeleccionOp(true);
               }}
             >
-              {(almacenActivo?.floors || [{ id: '1', name: 'Planta baja' }]).map((f, idx) => (
+              {(almacenActivo?.floors || []).map((f, idx) => (
                 <option key={`v4-fl-${f.id}-${idx}`} value={f.id}>
                   Piso {f.pisoNumero || idx + 1} · {f.name}
                 </option>
@@ -5909,8 +7104,15 @@ function ContenidoInventarioDeposito() {
                   : 'text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
                   }`}
                 onClick={() => {
-                  if (modoMapaOp === 'mediciones') setModoMapaOp('ocupacion');
-                  setModoHerramientaOp((prev) => (prev === 'rect' ? 'select' : 'rect'));
+                  if (modoMapaOp === 'mediciones') {
+                    setModoMapaOp('ocupacion');
+                    setMedicionOp(null);
+                  }
+                  if (modoHerramientaOp === 'micro10') {
+                    setSubmodoMicro10('rect');
+                  } else {
+                    setModoHerramientaOp((prev) => (prev === 'rect' ? 'select' : 'rect'));
+                  }
                 }}
               >
                 <span>▭</span>
@@ -5967,6 +7169,7 @@ function ContenidoInventarioDeposito() {
                   }`}
                 onClick={() => {
                   setModoMapaOp('ocupacion');
+                  setMedicionOp(null);
                   setPistaOp('Modo Ocupación activo: visualizando mercancías físicas e ingresos.');
                 }}
               >
@@ -5983,6 +7186,7 @@ function ContenidoInventarioDeposito() {
                   }`}
                 onClick={() => {
                   setModoMapaOp('disponibilidad');
+                  setMedicionOp(null);
                   setPistaOp(
                     `Modo Disponibilidad: ${formatArea(metricasPisoActivo.superficieLibreM2)} libres en ${metricasPisoActivo.cuadrantesDisponibles} cuadrantes de estiba.`,
                   );
@@ -6323,8 +7527,11 @@ function ContenidoInventarioDeposito() {
                           type="button"
                           data-testid={`btn-micro10-${tam.id}`}
                           title={`${tam.anchoCm}×${tam.largoCm} cm (${tam.areaM2.toFixed(2)} m²)`}
-                          onClick={() => setTamanoBloque10cm(tam)}
-                          className={`px-2 py-0.5 rounded font-semibold transition-colors border ${activo
+                          onClick={() => {
+                            setTamanoBloque10cm(tam);
+                            setSubmodoMicro10('pincel');
+                          }}
+                          className={`px-2 py-0.5 rounded font-semibold transition-colors border ${activo && submodoMicro10 === 'pincel'
                             ? 'bg-indigo-600 text-white border-indigo-700'
                             : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-600 hover:bg-indigo-50'
                             }`}
@@ -6333,6 +7540,33 @@ function ContenidoInventarioDeposito() {
                         </button>
                       );
                     })}
+                  </div>
+                  <div className="flex items-center gap-1 border-l border-slate-300 pl-2" role="group" aria-label="Acción y herramienta de 10 cm">
+                    <button
+                      type="button"
+                      data-testid="btn-micro10-agregar"
+                      onClick={() => setAccionTrazoMicro10((prev) => (prev === 'agregar' ? 'auto' : 'agregar'))}
+                      className={`px-1.5 py-0.5 rounded text-[11px] font-semibold border ${accionTrazoMicro10 === 'agregar' ? 'bg-emerald-600 text-white border-emerald-700' : 'bg-slate-100 text-slate-700 border-slate-300 hover:bg-emerald-50'}`}
+                    >
+                      Marcar
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="btn-micro10-desmarcar"
+                      onClick={() => setAccionTrazoMicro10((prev) => (prev === 'desmarcar' ? 'auto' : 'desmarcar'))}
+                      className={`px-1.5 py-0.5 rounded text-[11px] font-semibold border ${accionTrazoMicro10 === 'desmarcar' ? 'bg-rose-600 text-white border-rose-700' : 'bg-slate-100 text-slate-700 border-slate-300 hover:bg-rose-50'}`}
+                    >
+                      Desmarcar
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="btn-micro10-rect"
+                      onClick={() => setSubmodoMicro10((prev) => (prev === 'rect' ? 'pincel' : 'rect'))}
+                      className={`px-1.5 py-0.5 rounded text-[11px] font-semibold border ${submodoMicro10 === 'rect' ? 'bg-indigo-600 text-white border-indigo-700' : 'bg-slate-100 text-slate-700 border-slate-300 hover:bg-indigo-50'}`}
+                      title="Arrastrar un rectángulo a precisión 10 cm"
+                    >
+                      ▭ Rectángulo 10 cm
+                    </button>
                   </div>
                   <span
                     data-testid="resumen-marcado-10cm"
@@ -6934,9 +8168,9 @@ function ContenidoInventarioDeposito() {
                       id="inputBuscarAnchoM"
                       data-testid="inputBuscarAnchoM"
                       type="number"
-                      step="0.5"
-                      min="0.5"
-                      placeholder="Ej.: 3"
+                      step="0.1"
+                      min="0.1"
+                      placeholder="Ej.: 1.3"
                       value={busqAnchoM}
                       onChange={(e) => setBusqAnchoM(e.target.value)}
                     />
@@ -6947,9 +8181,9 @@ function ContenidoInventarioDeposito() {
                       id="inputBuscarLargoM"
                       data-testid="inputBuscarLargoM"
                       type="number"
-                      step="0.5"
-                      min="0.5"
-                      placeholder="Ej.: 4"
+                      step="0.1"
+                      min="0.1"
+                      placeholder="Ej.: 2.4"
                       value={busqLargoM}
                       onChange={(e) => setBusqLargoM(e.target.value)}
                     />
@@ -6960,9 +8194,9 @@ function ContenidoInventarioDeposito() {
                       id="inputBuscarSuperficieM2"
                       data-testid="inputBuscarSuperficieM2"
                       type="number"
-                      step="0.25"
-                      min="0.25"
-                      placeholder="Ej.: 12"
+                      step="0.01"
+                      min="0.01"
+                      placeholder="Ej.: 3.12"
                       value={busqSuperficieM2}
                       onChange={(e) => setBusqSuperficieM2(e.target.value)}
                     />
@@ -7112,8 +8346,9 @@ function ContenidoInventarioDeposito() {
                       const nuevoNivel = e.target.value;
                       setNivelDestinoTraslado(nuevoNivel);
                       setNivelActivo(nuevoNivel);
-                      console.log('M03_DEBUG: RESETTING celdasSeleccionadasOp due to almacenActivoId change', almacenActivoId);
                       setCeldasSeleccionadasOp(new Set());
+                      marcador10Ref.current.limpiarPiso(clavePisoMarcado10);
+                      setSelecciones10Tick((t) => t + 1);
                       setZonaSeleccionadaId(null);
                     }}
                   >
@@ -7866,20 +9101,98 @@ function ContenidoInventarioDeposito() {
                 </strong>
               </p>
             </div>
-            <div className="v4-table-tools">
+            <div className="v4-table-tools" style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
               <label htmlFor="v4Search">Buscar</label>
               <input
                 id="v4Search"
-                placeholder="N.º ingreso, cliente, producto…"
+                placeholder="N.º ingreso, cliente, RUC, placa, celda…"
                 type="search"
                 value={busquedaTabla}
                 onChange={(e) => setBusquedaTabla(e.target.value)}
               />
+              <select
+                id="v4FilterEstado"
+                data-testid="v4FilterEstado"
+                aria-label="Filtrar por estado"
+                value={filtroEstadoTabla}
+                onChange={(e) => setFiltroEstadoTabla(e.target.value as any)}
+                style={{ fontSize: '12px', padding: '5px 8px', borderRadius: '6px', border: '1px solid #cbd5e1' }}
+              >
+                <option value="todos">Todos los estados</option>
+                <option value="activos">Con stock activo</option>
+                <option value="despachados">Despachados (saldo 0)</option>
+              </select>
+              <select
+                id="v4FilterPiso"
+                data-testid="v4FilterPiso"
+                aria-label="Filtrar por piso"
+                value={filtroPisoTabla}
+                onChange={(e) => setFiltroPisoTabla(e.target.value)}
+                style={{ fontSize: '12px', padding: '5px 8px', borderRadius: '6px', border: '1px solid #cbd5e1' }}
+              >
+                <option value="todos">Todos los pisos</option>
+                {(almacenActivo?.floors || []).map((fl) => (
+                  <option key={`fp-${fl.id}`} value={String(fl.pisoNumero || 1)}>
+                    Piso {fl.pisoNumero || 1}
+                  </option>
+                ))}
+              </select>
+              <select
+                id="v4FilterZona"
+                data-testid="v4FilterZona"
+                aria-label="Filtrar por zona"
+                value={filtroZonaTabla}
+                onChange={(e) => setFiltroZonaTabla(e.target.value)}
+                style={{ fontSize: '12px', padding: '5px 8px', borderRadius: '6px', border: '1px solid #cbd5e1' }}
+              >
+                <option value="todos">Todas las zonas</option>
+                {Array.from(
+                  new Set(
+                    ingresos
+                      .map((item) => item.zonaNombre || gruposNivelActual.find((g) => g.id === item.zoneId)?.name)
+                      .filter(Boolean) as string[],
+                  ),
+                ).map((zn) => (
+                  <option key={`fz-${zn}`} value={zn}>
+                    {zn}
+                  </option>
+                ))}
+              </select>
             </div>
           </div>
 
           <div className="v4-table-state">
-            <span id="v4TotalRegistros">{ingresos.length} registro(s)</span>
+            <span id="v4TotalRegistros">
+              {(() => {
+                const q = busquedaTabla.trim().toLowerCase();
+                const cnt = ingresos.filter((e) => {
+                  const saldo = e.saldoDisponible !== undefined ? e.saldoDisponible : e.qty;
+                  const sinSaldo = saldo <= 0 || e.estadoLogistico === 'salida_completa';
+                  if (filtroEstadoTabla === 'activos' && sinSaldo) return false;
+                  if (filtroEstadoTabla === 'despachados' && !sinSaldo) return false;
+                  if (filtroPisoTabla !== 'todos' && String(e.pisoNumero || e.level) !== filtroPisoTabla) return false;
+                  const zNom = e.zonaNombre || gruposNivelActual.find((g) => g.id === e.zoneId)?.name || '';
+                  if (filtroZonaTabla !== 'todos' && zNom !== filtroZonaTabla) return false;
+                  if (!q) return true;
+                  const codigos = (e.cuadrantesDetalle || []).map((c: any) => c.codigo || '').join(' ');
+                  return [
+                    e.number,
+                    e.manifest,
+                    e.client,
+                    e.clienteRuc,
+                    e.product,
+                    e.numeroDeclaracion,
+                    e.user,
+                    zNom,
+                    codigos,
+                    (e.placasTransporte || []).join(' '),
+                  ].some((x) => String(x || '').toLowerCase().includes(q));
+                }).length;
+                return cnt === ingresos.length
+                  ? `${ingresos.length} registro(s)`
+                  : `${cnt} de ${ingresos.length} registro(s)`;
+              })()}
+            </span>
             <span id="v4DemoLabel">
               Datos reales persistidos en PostgreSQL con auditoría transaccional
             </span>
@@ -7903,15 +9216,41 @@ function ContenidoInventarioDeposito() {
                 </tr>
               </thead>
               <tbody id="v4Rows">
-                {ingresos
-                  .filter((e) =>
-                    [e.number, e.manifest, e.client, e.product].some((x) =>
-                      String(x || '')
-                        .toLowerCase()
-                        .includes(busquedaTabla.toLowerCase()),
-                    ),
-                  )
-                  .map((e) => (
+                {(() => {
+                  const q = busquedaTabla.trim().toLowerCase();
+                  const filtrados = ingresos.filter((e) => {
+                    const saldo = e.saldoDisponible !== undefined ? e.saldoDisponible : e.qty;
+                    const sinSaldo = saldo <= 0 || e.estadoLogistico === 'salida_completa';
+                    if (filtroEstadoTabla === 'activos' && sinSaldo) return false;
+                    if (filtroEstadoTabla === 'despachados' && !sinSaldo) return false;
+                    if (filtroPisoTabla !== 'todos' && String(e.pisoNumero || e.level) !== filtroPisoTabla) return false;
+                    const zNom = e.zonaNombre || gruposNivelActual.find((g) => g.id === e.zoneId)?.name || '';
+                    if (filtroZonaTabla !== 'todos' && zNom !== filtroZonaTabla) return false;
+                    if (!q) return true;
+                    const codigos = (e.cuadrantesDetalle || []).map((c: any) => c.codigo || '').join(' ');
+                    return [
+                      e.number,
+                      e.manifest,
+                      e.client,
+                      e.clienteRuc,
+                      e.product,
+                      e.numeroDeclaracion,
+                      e.user,
+                      zNom,
+                      codigos,
+                      (e.placasTransporte || []).join(' '),
+                    ].some((x) => String(x || '').toLowerCase().includes(q));
+                  });
+                  if (filtrados.length === 0) {
+                    return (
+                      <tr>
+                        <td colSpan={11} className="v3-empty">
+                          No hay registros que coincidan con los filtros o la búsqueda aplicada.
+                        </td>
+                      </tr>
+                    );
+                  }
+                  return filtrados.map((e) => (
                     <tr key={e.id}>
                       <td>
                         <strong>{almacenActivo?.name}</strong>
@@ -7983,7 +9322,7 @@ function ContenidoInventarioDeposito() {
                                 )}
                               </div>
                               <div className="v4-td-muted">
-                                {gruposNivelActual.find((g) => g.id === e.zoneId)?.name || 'Zona de estiba'}
+                                {e.zonaNombre || gruposNivelActual.find((g) => g.id === e.zoneId)?.name || 'Zona de estiba'}
                               </div>
                             </>
                           );
@@ -8079,6 +9418,20 @@ function ContenidoInventarioDeposito() {
                                 <FileText className="w-4 h-4" aria-hidden="true" />
                                 <span className="sr-only">Ficha M06</span>
                               </button>
+                              {puedeEscribirM03 && (
+                                <button
+                                  id={`btnEditarIngreso-${e.id}`}
+                                  data-testid={`btn-editar-ingreso-${e.id}`}
+                                  type="button"
+                                  onClick={() => setIngresoEditandoModal(e)}
+                                  data-tooltip="Editar datos"
+                                  aria-label="Editar información general del ingreso"
+                                  title="Editar información general del ingreso"
+                                >
+                                  <Pencil className="w-4 h-4" aria-hidden="true" />
+                                  <span className="sr-only">Editar</span>
+                                </button>
+                              )}
                               <button
                                 id={`btnHistorialIngreso-${e.id}`}
                                 type="button"
@@ -8095,15 +9448,8 @@ function ContenidoInventarioDeposito() {
                         })()}
                       </td>
                     </tr>
-                  ))}
-                {ingresos.length === 0 && (
-                  <tr>
-                    <td colSpan={11} className="v3-empty">
-                      No hay registros que coincidan con la búsqueda. Selecciona cuadrantes en la
-                      Pestaña 1 para ingresar mercancía.
-                    </td>
-                  </tr>
-                )}
+                  ));
+                })()}
               </tbody>
             </table>
           </div>
@@ -8176,7 +9522,27 @@ function ContenidoInventarioDeposito() {
               Selecciona los cuadrantes del terreno. Luego define el uso del área seleccionada.
             </p>
 
-            <div className="small-section">Método de selección</div>
+            <div className="small-section">Precisión y método de selección</div>
+            <div style={{ display: 'flex', gap: '4px', marginBottom: '6px' }}>
+              <button
+                type="button"
+                data-testid="cad-res-10cm"
+                className={`tool ${resolucionCadCm === 10 ? 'active' : ''}`}
+                style={{ flex: 1, fontSize: '11px' }}
+                onClick={() => setResolucionCadCm(10)}
+              >
+                ⊞ 10 cm (exacto)
+              </button>
+              <button
+                type="button"
+                data-testid="cad-res-50cm"
+                className={`tool ${resolucionCadCm === 50 ? 'active' : ''}`}
+                style={{ flex: 1, fontSize: '11px' }}
+                onClick={() => setResolucionCadCm(50)}
+              >
+                ▦ 50 cm (macro)
+              </button>
+            </div>
             <div className="tool-row">
               <button
                 className={`tool ${modoHerramienta === 'rect' ? 'active' : ''}`}
@@ -8228,11 +9594,25 @@ function ContenidoInventarioDeposito() {
                 title="Descartar selección actual"
                 onClick={() => {
                   setCeldasSeleccionadasCad(new Set());
+                  setSubceldasSeleccionadasCad(new Map());
+                  setMedicionCad(null);
                   setGrupoActivoId(null);
+                  setGrupoEditandoGeometriaId(null);
                 }}
               >
                 ✕ Limpiar
               </button>
+              {medicionCad && (
+                <button
+                  type="button"
+                  className="tool"
+                  id="clearMeasureCad"
+                  data-testid="btn-limpiar-medicion-cad"
+                  onClick={() => setMedicionCad(null)}
+                >
+                  ↺ Borrar cota
+                </button>
+              )}
             </div>
 
             <div className="small-section">Flujo de trabajo</div>
@@ -8343,16 +9723,39 @@ function ContenidoInventarioDeposito() {
                 className="btn warning"
                 id="resetBtn"
                 onClick={() => {
-                  if (confirm('¿Restablecer el plano de este almacén en blanco?')) {
+                  const hayStockEnPiso = gruposNivelActual.some((g) =>
+                    g.cells.some((c) => ((mapaMascaraOcupacionNivel.get(c) || 0) & obtenerMascaraGrupoEnCelda50(g, c)) !== 0),
+                  );
+                  if (hayStockEnPiso) {
+                    showToast('No puedes restablecer un piso que contiene mercancía activa (RN-08).', 'error');
+                    return;
+                  }
+                  if (confirm('¿Restablecer el plano de este piso en blanco?')) {
+                    const estadoPrevio = gruposPorPiso;
                     guardarHistorialCad();
-                    setGruposPorPiso((prev) => sincronizarGruposPorPiso(prev, nivelActivo, []));
+                    const nuevosGrupos = sincronizarGruposPorPiso(gruposPorPiso, nivelActivo, []);
+                    setGruposPorPiso(nuevosGrupos);
                     setCeldasSeleccionadasCad(new Set());
+                    setSubceldasSeleccionadasCad(new Map());
                     setGrupoActivoId(null);
                     setTimeout(() => {
                       renderLienzoCad();
                       renderLienzoOperativo();
                     }, 40);
-                    showToast('Plano restablecido.');
+                    if (almacenActivoId) {
+                      ClienteApi.put(`/almacenes/${almacenActivoId}/cuadrantes`, {
+                        datosMalla: { groups: nuevosGrupos },
+                      })
+                        .then(() => {
+                          setSnapshotGrupos(JSON.stringify(nuevosGrupos));
+                          recargarMetricasEspaciales(almacenActivoId);
+                          showToast('Plano restablecido y sincronizado.', 'success');
+                        })
+                        .catch((err) => {
+                          setGruposPorPiso(estadoPrevio);
+                          showToast(err?.message || 'Error restableciendo plano (revertido).', 'error');
+                        });
+                    }
                   }
                 }}
               >
@@ -8408,7 +9811,7 @@ function ContenidoInventarioDeposito() {
                     setGrupoActivoId(null);
                   }}
                 >
-                  {(almacenActivo?.floors || [{ id: '1', name: 'Planta baja' }]).map((f, idx) => (
+                  {(almacenActivo?.floors || []).map((f, idx) => (
                     <option key={`cad-fl-${f.id}-${idx}`} value={f.id}>
                       Piso {f.pisoNumero || idx + 1} · {f.name}
                     </option>
@@ -8937,7 +10340,25 @@ function ContenidoInventarioDeposito() {
                       {grupoEditandoGeometriaId === g.id ? (
                         <div style={{ marginTop: '12px' }}>
                           <div style={{ padding: '10px', marginBottom: '8px', borderRadius: '8px', background: 'rgba(234, 179, 8, 0.1)', border: '1px solid rgba(234, 179, 8, 0.3)', color: '#d97706', fontSize: '11px', fontWeight: 500 }}>
-                            ✏️ Editando cuadrantes sobre el plano ({celdasSeleccionadasCad.size} celdas seleccionadas).
+                            ✏️ Editando geometría ({celdasSeleccionadasCad.size} celdas macro · {resolucionCadCm} cm).
+                          </div>
+                          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px', marginBottom: '8px' }}>
+                            <button
+                              type="button"
+                              data-testid="btn-edit-geom-agregar"
+                              className={`btn ${modoEdicionGeometriaCad === 'agregar' ? 'primary' : ''}`}
+                              onClick={() => setModoEdicionGeometriaCad('agregar')}
+                            >
+                              ➕ Agregar
+                            </button>
+                            <button
+                              type="button"
+                              data-testid="btn-edit-geom-retirar"
+                              className={`btn ${modoEdicionGeometriaCad === 'retirar' ? 'warning' : ''}`}
+                              onClick={() => setModoEdicionGeometriaCad('retirar')}
+                            >
+                              ➖ Retirar
+                            </button>
                           </div>
                           <button
                             className="btn primary btn-wide"
@@ -8945,7 +10366,7 @@ function ContenidoInventarioDeposito() {
                             type="button"
                             onClick={guardarGeometriaGrupoCad}
                           >
-                            💾 Guardar cuadrantes ({celdasSeleccionadasCad.size})
+                            💾 Guardar geometría ({celdasSeleccionadasCad.size})
                           </button>
                           <button
                             className="btn btn-wide"
@@ -9177,19 +10598,32 @@ function ContenidoInventarioDeposito() {
 
                 <div className="v4-field">
                   <label htmlFor="warehouseCode">
-                    <span>Código identificador *</span>
+                    <span>Código identificador (opcional)</span>
                   </label>
                   <input
                     id="warehouseCode"
                     type="text"
                     maxLength={24}
-                    placeholder="Ej.: ALM-LURIN-B"
-                    required
+                    placeholder="Automático (ALM-XXX) o personalizado"
                     disabled={modoEdicionAlmacen}
                     value={almCodigo}
                     onChange={(e) => setAlmCodigo(e.target.value)}
                   />
                 </div>
+              </div>
+
+              <div className="v4-field" style={{ marginTop: '8px' }}>
+                <label htmlFor="warehouseAddress">
+                  <span>Dirección / ubicación física</span>
+                </label>
+                <input
+                  id="warehouseAddress"
+                  type="text"
+                  maxLength={180}
+                  placeholder="Ej.: Av. Industrial 450, Lurín"
+                  value={almDireccion}
+                  onChange={(e) => setAlmDireccion(e.target.value)}
+                />
               </div>
 
               <div className="warehouse-shape-title">Forma base del perímetro</div>
@@ -9229,36 +10663,103 @@ function ContenidoInventarioDeposito() {
               <div className="warehouse-form-grid">
                 <div className="v4-field">
                   <label htmlFor="warehouseWidth">
-                    <span>Ancho en metros (5 a 150 m) *</span>
+                    <span>Ancho en metros (1 a 150 m, paso 0,1) *</span>
                   </label>
                   <input
                     id="warehouseWidth"
                     type="number"
-                    min="5"
+                    min="1"
                     max="150"
-                    step="0.5"
+                    step="0.1"
                     required
-                    value={almAncho}
-                    onChange={(e) => setAlmAncho(parseFloat(e.target.value) || 20)}
+                    value={almAnchoStr}
+                    onChange={(e) => setAlmAnchoStr(e.target.value)}
                   />
                 </div>
 
                 <div className="v4-field">
                   <label htmlFor="warehouseLength">
-                    <span>Largo en metros (5 a 150 m) *</span>
+                    <span>Largo en metros (1 a 150 m, paso 0,1) *</span>
                   </label>
                   <input
                     id="warehouseLength"
                     type="number"
-                    min="5"
+                    min="1"
                     max="150"
-                    step="0.5"
+                    step="0.1"
                     required
-                    value={almLargo}
-                    onChange={(e) => setAlmLargo(parseFloat(e.target.value) || 13)}
+                    value={almLargoStr}
+                    onChange={(e) => setAlmLargoStr(e.target.value)}
+                  />
+                </div>
+
+                <div className="v4-field">
+                  <label htmlFor="warehouseHeight">
+                    <span>Altura libre (m) *</span>
+                  </label>
+                  <input
+                    id="warehouseHeight"
+                    type="number"
+                    min="1.5"
+                    max="30"
+                    step="0.1"
+                    required
+                    value={almAlturaStr}
+                    onChange={(e) => setAlmAlturaStr(e.target.value)}
+                  />
+                </div>
+
+                <div className="v4-field">
+                  <label htmlFor="warehouseFloorsInput">
+                    <span>Cantidad de pisos (1 a 10) *</span>
+                  </label>
+                  <input
+                    id="warehouseFloorsInput"
+                    type="number"
+                    min="1"
+                    max="10"
+                    step="1"
+                    required
+                    value={almPisosStr}
+                    onChange={(e) => setAlmPisosStr(e.target.value)}
                   />
                 </div>
               </div>
+
+              {almForma === 'forma_l' && (
+                <div className="warehouse-form-grid" style={{ marginTop: '8px' }}>
+                  <div className="v4-field">
+                    <label htmlFor="warehouseLBranchW">Ancho brazo L (m, opcional)</label>
+                    <input id="warehouseLBranchW" type="number" step="0.1" min="0.1" placeholder="Por defecto 60 %" value={almBrazoAnchoStr} onChange={(e) => setAlmBrazoAnchoStr(e.target.value)} />
+                  </div>
+                  <div className="v4-field">
+                    <label htmlFor="warehouseLBranchL">Largo recorte L (m, opcional)</label>
+                    <input id="warehouseLBranchL" type="number" step="0.1" min="0.1" placeholder="Por defecto 43 %" value={almBrazoLargoStr} onChange={(e) => setAlmBrazoLargoStr(e.target.value)} />
+                  </div>
+                </div>
+              )}
+
+              {almForma === 'forma_t' && (
+                <div className="warehouse-form-grid" style={{ marginTop: '8px' }}>
+                  <div className="v4-field">
+                    <label htmlFor="warehouseTHeadL">Largo cabeza T (m, opcional)</label>
+                    <input id="warehouseTHeadL" type="number" step="0.1" min="0.1" placeholder="Por defecto 43 %" value={almCabezaLargoStr} onChange={(e) => setAlmCabezaLargoStr(e.target.value)} />
+                  </div>
+                  <div className="v4-field">
+                    <label htmlFor="warehouseTStemW">Ancho tronco T (m, opcional)</label>
+                    <input id="warehouseTStemW" type="number" step="0.1" min="0.1" placeholder="Por defecto 56 %" value={almTroncoAnchoStr} onChange={(e) => setAlmTroncoAnchoStr(e.target.value)} />
+                  </div>
+                </div>
+              )}
+
+              {almForma === 'trapecio' && (
+                <div className="warehouse-form-grid" style={{ marginTop: '8px' }}>
+                  <div className="v4-field">
+                    <label htmlFor="warehouseTrapBase">Base inferior trapecio (m, opcional)</label>
+                    <input id="warehouseTrapBase" type="number" step="0.1" min="0.1" placeholder="Por defecto 74 %" value={almBaseInfStr} onChange={(e) => setAlmBaseInfStr(e.target.value)} />
+                  </div>
+                </div>
+              )}
 
               {almForma === 'poligono_libre' && (
                 <div className="warehouse-polygon" id="warehousePolygonWrap">
@@ -9281,13 +10782,37 @@ function ContenidoInventarioDeposito() {
                 <div>
                   <strong>Previsualización del perímetro</strong>
                   <small id="warehousePreviewHelp">
-                    Resolución de 0,50 m · perímetro real sin marco rectangular externo.
+                    Precisión real de 0,10 m (10 cm) · área calculada por polígono exacto (Shoelace).
                   </small>
                   <div
                     style={{ marginTop: '9px', fontSize: '11px', color: '#274b80', fontWeight: 'bold' }}
                     id="warehouseAreaEstimate"
                   >
-                    Área estimada: {formatArea(almAncho * almLargo * (almForma === 'forma_l' ? 0.74 : almForma === 'forma_t' ? 0.78 : almForma === 'trapecio' ? 0.8 : 1))}
+                    {(() => {
+                      const wNum = parseFloat(almAnchoStr);
+                      const lNum = parseFloat(almLargoStr);
+                      if (!Number.isFinite(wNum) || !Number.isFinite(lNum) || wNum <= 0 || lNum <= 0) {
+                        return 'Área geométrica: indica dimensiones válidas';
+                      }
+                      const pForm: ParametrosFormaM03 = {
+                        brazoAnchoM: parseFloat(almBrazoAnchoStr) > 0 ? parseFloat(almBrazoAnchoStr) : undefined,
+                        brazoLargoM: parseFloat(almBrazoLargoStr) > 0 ? parseFloat(almBrazoLargoStr) : undefined,
+                        cabezaLargoM: parseFloat(almCabezaLargoStr) > 0 ? parseFloat(almCabezaLargoStr) : undefined,
+                        troncoAnchoM: parseFloat(almTroncoAnchoStr) > 0 ? parseFloat(almTroncoAnchoStr) : undefined,
+                        baseInferiorM: parseFloat(almBaseInfStr) > 0 ? parseFloat(almBaseInfStr) : undefined,
+                      };
+                      const verts = almVerticesRaw
+                        ? almVerticesRaw
+                            .split(';')
+                            .map((s) => s.trim().split(',').map(Number))
+                            .filter(([x, y]) => Number.isFinite(x) && Number.isFinite(y))
+                            .map(([x, y]) => ({ x, y }))
+                        : [];
+                      const poly = construirPoligonoFormaFE(almForma, wNum, lNum, verts, pForm);
+                      const areaReal = areaPoligonoShoelace(poly);
+                      const perimReal = perimetroPoligono(poly);
+                      return `Área geométrica: ${formatArea(areaReal)} · Perímetro: ${perimReal.toFixed(2)} m · ${Math.round(areaReal * 100)} microceldas teóricas`;
+                    })()}
                   </div>
                 </div>
                 <canvas
@@ -9314,8 +10839,8 @@ function ContenidoInventarioDeposito() {
               >
                 Cancelar
               </button>
-              <button type="submit" className="btn primary" id="warehouseSave">
-                {modoEdicionAlmacen ? 'Guardar datos del almacén' : 'Crear almacén'}
+              <button type="submit" className="btn primary" id="warehouseSave" disabled={guardandoAlmacen}>
+                {guardandoAlmacen ? 'Guardando...' : modoEdicionAlmacen ? 'Guardar datos del almacén' : 'Crear almacén'}
               </button>
             </div>
           </form>
@@ -9334,7 +10859,9 @@ function ContenidoInventarioDeposito() {
           <div className="warehouse-dialog-head">
             <div>
               <h2 id="v5FloorTitle">
-                {modoEdicionPiso ? `Gestionar piso ${nivelActivo}` : 'Crear nuevo piso'}
+                {modoEdicionPiso
+                  ? `Gestionar Piso ${pisoActivoObj?.pisoNumero || 1} — ${pisoActivoObj?.name || 'Nivel'}`
+                  : 'Crear nuevo piso'}
               </h2>
               <p id="v5FloorContext">
                 Almacén {almacenActivo?.code}. El borde seguirá el perímetro «
@@ -9371,32 +10898,32 @@ function ContenidoInventarioDeposito() {
               <div className="warehouse-form-grid">
                 <div className="v4-field">
                   <label htmlFor="v5FloorInset">
-                    <span>Retiro perimétrico en metros (0 a 8 m)</span>
+                    <span>Retiro perimétrico en metros (0 a 20 m, paso 0,1)</span>
                   </label>
                   <input
                     id="v5FloorInset"
                     type="number"
                     min="0"
-                    max="8"
-                    step="0.5"
-                    disabled={modoEdicionPiso && Number(nivelActivo) === 1}
-                    value={pisoInset}
-                    onChange={(e) => setPisoInset(parseFloat(e.target.value) || 0)}
+                    max="20"
+                    step="0.1"
+                    disabled={modoEdicionPiso && Number(pisoActivoObj?.pisoNumero || 1) === 1}
+                    value={pisoInsetStr}
+                    onChange={(e) => setPisoInsetStr(e.target.value)}
                   />
                 </div>
 
                 <div className="v4-field">
                   <label htmlFor="v5FloorHeight">
-                    <span>Altura libre / elevación (m)</span>
+                    <span>Altura libre (m, 1,5 a 30)</span>
                   </label>
                   <input
                     id="v5FloorHeight"
                     type="number"
-                    min="0"
-                    max="100"
-                    step="0.5"
-                    value={pisoAltura}
-                    onChange={(e) => setPisoAltura(parseFloat(e.target.value) || 3)}
+                    min="1.5"
+                    max="30"
+                    step="0.1"
+                    value={pisoAlturaStr}
+                    onChange={(e) => setPisoAlturaStr(e.target.value)}
                   />
                 </div>
               </div>
@@ -9409,18 +10936,34 @@ function ContenidoInventarioDeposito() {
               {pisoError && <div id="v5FloorError">{pisoError}</div>}
             </div>
 
-            <div className="warehouse-dialog-footer">
-              <button
-                type="button"
-                className="btn"
-                id="v5FloorCancel"
-                onClick={() => setModalPisoAbierto(false)}
-              >
-                Cancelar
-              </button>
-              <button type="submit" className="btn primary" id="v5FloorSave">
-                {modoEdicionPiso ? 'Guardar cambios' : 'Crear piso'}
-              </button>
+            <div className="warehouse-dialog-footer" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div>
+                {modoEdicionPiso && almacenActivo && almacenActivo.floors.length > 1 && Number(pisoActivoObj?.pisoNumero || 1) > 1 && (
+                  <button
+                    type="button"
+                    className="btn warning"
+                    id="v5FloorDelete"
+                    data-testid="v5FloorDelete"
+                    disabled={guardandoPiso}
+                    onClick={eliminarPisoActivo}
+                  >
+                    Eliminar piso
+                  </button>
+                )}
+              </div>
+              <div style={{ display: 'flex', gap: '8px' }}>
+                <button
+                  type="button"
+                  className="btn"
+                  id="v5FloorCancel"
+                  onClick={() => setModalPisoAbierto(false)}
+                >
+                  Cancelar
+                </button>
+                <button type="submit" className="btn primary" id="v5FloorSave" disabled={guardandoPiso}>
+                  {guardandoPiso ? 'Guardando...' : modoEdicionPiso ? 'Guardar cambios' : 'Crear piso'}
+                </button>
+              </div>
             </div>
           </form>
         </div>
@@ -9489,7 +11032,11 @@ function ContenidoInventarioDeposito() {
 
                 <div className="field">
                   <label htmlFor="groupLevel">Nivel</label>
-                  <input id="groupLevel" readOnly value={`Piso ${nivelActivo}`} />
+                  <input
+                    id="groupLevel"
+                    readOnly
+                    value={`Piso ${pisoActivoObj?.pisoNumero || 1} — ${pisoActivoObj?.name || 'Planta baja'}`}
+                  />
                 </div>
               </div>
 
@@ -9558,27 +11105,67 @@ function ContenidoInventarioDeposito() {
 
               <div className="modal-row">
                 <div className="field">
-                  <label htmlFor="groupGeomWidth">Ancho geométrico real (m)</label>
+                  <label htmlFor="groupGeomX">X inicio (m)</label>
                   <input
-                    id="groupGeomWidth"
+                    id="groupGeomX"
                     type="number"
-                    step="0.01"
-                    min="0.5"
+                    step="0.1"
+                    min="0"
                     max={almacenActivo?.width || 150}
-                    value={grupoAnchoGeom}
-                    onChange={(e) => setGrupoAnchoGeom(e.target.value)}
+                    value={grupoXInicioGeom}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      setGrupoXInicioGeom(v);
+                      aplicarRectanguloMetricoModalCad(v, grupoYInicioGeom, grupoAnchoGeom, grupoLargoGeom);
+                    }}
                   />
                 </div>
                 <div className="field">
-                  <label htmlFor="groupGeomLength">Largo geométrico real (m)</label>
+                  <label htmlFor="groupGeomY">Y inicio (m)</label>
+                  <input
+                    id="groupGeomY"
+                    type="number"
+                    step="0.1"
+                    min="0"
+                    max={almacenActivo?.length || 150}
+                    value={grupoYInicioGeom}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      setGrupoYInicioGeom(v);
+                      aplicarRectanguloMetricoModalCad(grupoXInicioGeom, v, grupoAnchoGeom, grupoLargoGeom);
+                    }}
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="groupGeomWidth">Ancho exacto (m)</label>
+                  <input
+                    id="groupGeomWidth"
+                    type="number"
+                    step="0.1"
+                    min="0.1"
+                    max={almacenActivo?.width || 150}
+                    value={grupoAnchoGeom}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      setGrupoAnchoGeom(v);
+                      aplicarRectanguloMetricoModalCad(grupoXInicioGeom, grupoYInicioGeom, v, grupoLargoGeom);
+                    }}
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="groupGeomLength">Largo exacto (m)</label>
                   <input
                     id="groupGeomLength"
                     type="number"
-                    step="0.01"
-                    min="0.5"
+                    step="0.1"
+                    min="0.1"
                     max={almacenActivo?.length || 150}
                     value={grupoLargoGeom}
-                    onChange={(e) => setGrupoLargoGeom(e.target.value)}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      setGrupoLargoGeom(v);
+                      aplicarRectanguloMetricoModalCad(grupoXInicioGeom, grupoYInicioGeom, grupoAnchoGeom, v);
+                    }}
                   />
                 </div>
               </div>
@@ -9653,8 +11240,9 @@ function ContenidoInventarioDeposito() {
             : ingresoParaSalida.qty;
         const celdasDisponibles = ingresoParaSalida.cuadrantesDetalle || [];
 
-        // Si el usuario eligió seleccionar directamente en el mapa principal en pantalla completa:
+        // Si el usuario eligió seleccionar directamente en el mapa principal en pantalla completa (solo Pestaña 1):
         if (modoSalidaLienzoPrincipal) {
+          if (tabActiva !== 'visualizacion') return null;
           return (
             <div
               id="barraFlotanteDespachoLienzo"
@@ -10179,6 +11767,12 @@ function ContenidoInventarioDeposito() {
                                               }));
                                               if (nextMask === 0) {
                                                 setCeldasSeleccionadasSalida(prev => prev.filter(s => !(s.fila === c.fila && s.columna === c.columna)));
+                                              } else {
+                                                setCeldasSeleccionadasSalida(prev =>
+                                                  prev.some(s => s.fila === c.fila && s.columna === c.columna)
+                                                    ? prev
+                                                    : [...prev, c],
+                                                );
                                               }
                                             }}
                                             style={{
@@ -10626,6 +12220,46 @@ function ContenidoInventarioDeposito() {
           </div>
         );
       })()}
+
+      {/* ADMINISTRADOR CRUD INTEGRAL DE ALMACENES (HAL-085) */}
+      <ModalGestionarAlmacenes
+        abierto={modalGestionarAlmacenesAbierto}
+        onCerrar={() => setModalGestionarAlmacenesAbierto(false)}
+        almacenActivoId={almacenActivoId || null}
+        puedeConfigurar={puedeConfigurarM03}
+        onCrearNuevo={() => {
+          setModalGestionarAlmacenesAbierto(false);
+          abrirModalCrearAlmacen();
+        }}
+        onSeleccionarAlmacen={(almId) => {
+          cambiarAlmacenActivo(almId, true);
+          setModalGestionarAlmacenesAbierto(false);
+        }}
+        onEditarAlmacen={(almId) => {
+          setModalGestionarAlmacenesAbierto(false);
+          void abrirModalEditarAlmacen(almId);
+        }}
+        onCatalogoActualizado={async (almAfectadoId, fueDesactivado) => {
+          const pref = fueDesactivado && almAfectadoId === almacenActivoId ? undefined : almacenActivoId;
+          await cargarAlmacenes(pref);
+          if (almacenActivoIdRef.current) {
+            await cargarDatosAlmacenActivo(almacenActivoIdRef.current);
+            recargarMetricasEspaciales(almacenActivoIdRef.current);
+          }
+        }}
+      />
+
+      {/* MODAL EDITAR INFORMACIÓN GENERAL DEL INGRESO (HAL-085) */}
+      <ModalEditarIngresoM03
+        ingreso={ingresoEditandoModal}
+        onCerrar={() => setIngresoEditandoModal(null)}
+        onGuardado={async () => {
+          if (almacenActivoId) {
+            await cargarDatosAlmacenActivo(almacenActivoId);
+          }
+          showToast('Información general del ingreso actualizada.', 'success');
+        }}
+      />
 
       {/* VISOR DE PDF EMBEBIDO (M06) */}
       {pdfVisorActivo && (

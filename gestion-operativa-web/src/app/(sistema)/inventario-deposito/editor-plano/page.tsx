@@ -184,15 +184,12 @@ export default function PaginaEditorPlano() {
         const data = await ClienteApi.get<VersionPlano[]>(`/almacenes/${almacenSeleccionadoId}/planos`);
         setVersiones(data || []);
         if (data && data.length > 0) {
-          // Seleccionar el borrador más reciente o el publicado
           setVersionSeleccionadaId(data[0].id);
         } else {
-          // Crear automáticamente la primera versión borrador
-          const nueva = await ClienteApi.post<VersionPlano>(`/almacenes/${almacenSeleccionadoId}/planos`, {
-            observaciones: 'Versión inicial de plano',
-          });
-          setVersiones([nueva]);
-          setVersionSeleccionadaId(nueva.id);
+          // HAL-085: No crear revisiones automáticamente al abrir esta ruta legada (evita datos_malla nulos)
+          setMensajeError(
+            'Este almacén no tiene revisiones vectoriales legadas. Utilice el Diseñador CAD V11 oficial en /inventario-deposito.',
+          );
         }
       } catch (err: any) {
         setMensajeError(err.message);

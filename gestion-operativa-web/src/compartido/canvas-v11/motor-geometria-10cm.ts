@@ -55,22 +55,37 @@ export class MotorGeometria10cm {
   readonly rows50: number;
   readonly totalCeldas50: number;
 
-  // Rejilla Micro (0.10 m = 10 cm)
+  // Rejilla Micro (0.10 m = 10 cm): stride macro-alineado y límites físicos exactos
   readonly cols10: number;
   readonly rows10: number;
+  readonly cols10Fisicas: number;
+  readonly rows10Fisicas: number;
   readonly totalMicroceldas10: number;
+  readonly totalMicroceldasFisicas: number;
 
   constructor(anchoMetros: number, largoMetros: number) {
     this.anchoMetros = Math.max(1, anchoMetros);
     this.largoMetros = Math.max(1, largoMetros);
 
-    this.cols50 = Math.max(1, Math.round(this.anchoMetros / 0.5));
-    this.rows50 = Math.max(1, Math.round(this.largoMetros / 0.5));
+    const anchoCm = Math.round(this.anchoMetros * 100);
+    const largoCm = Math.round(this.largoMetros * 100);
+
+    // HAL-085: ceil evita amputar centímetros reales en almacenes no múltiplos de 0.50 m (ej. 13.3 × 20.7 m)
+    this.cols50 = Math.max(1, Math.ceil(anchoCm / 50));
+    this.rows50 = Math.max(1, Math.ceil(largoCm / 50));
     this.totalCeldas50 = this.cols50 * this.rows50;
 
     this.cols10 = this.cols50 * 5;
     this.rows10 = this.rows50 * 5;
+    this.cols10Fisicas = Math.max(1, Math.floor(anchoCm / 10));
+    this.rows10Fisicas = Math.max(1, Math.floor(largoCm / 10));
     this.totalMicroceldas10 = this.cols10 * this.rows10;
+    this.totalMicroceldasFisicas = this.cols10Fisicas * this.rows10Fisicas;
+  }
+
+  /** Indica si la microcelda (col10, row10) cae dentro de los límites físicos exactos del almacén. */
+  esMicroceldaFisicaValida(col10: number, row10: number): boolean {
+    return col10 >= 0 && col10 < this.cols10Fisicas && row10 >= 0 && row10 < this.rows10Fisicas;
   }
 
   // --- 1. TRANSFORMACIONES MUNDO <-> PANTALLA ---
@@ -159,8 +174,8 @@ export class MotorGeometria10cm {
     if (xMetros < 0 || xMetros > this.anchoMetros || yMetros < 0 || yMetros > this.largoMetros) {
       return null;
     }
-    const col10 = Math.min(this.cols10 - 1, Math.max(0, Math.floor(xMetros / 0.1)));
-    const row10 = Math.min(this.rows10 - 1, Math.max(0, Math.floor(yMetros / 0.1)));
+    const col10 = Math.min(this.cols10Fisicas - 1, Math.max(0, Math.floor(xMetros / 0.1 + 1e-9)));
+    const row10 = Math.min(this.rows10Fisicas - 1, Math.max(0, Math.floor(yMetros / 0.1 + 1e-9)));
     return this.obtenerMicrocelda(col10, row10);
   }
 

@@ -173,14 +173,15 @@ def ejecutar_validacion_m03_e2e():
     print("PASO 3: VALIDACIÓN E2E DE INTEGRACIÓN M03 Y HUD DIAGNÓSTICO EN SGO")
     print("================================================================================")
     admin_password = get_admin_password()
+    base_url = os.environ.get("SGO_BASE_URL", "http://localhost:3000").rstrip("/")
 
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
         context = browser.new_context(viewport={"width": 1440, "height": 900})
         page = context.new_page()
 
-        print("Iniciando sesión en http://localhost:3000/iniciar-sesion...")
-        page.goto("http://localhost:3000/iniciar-sesion", wait_until="networkidle")
+        print(f"Iniciando sesión en {base_url}/iniciar-sesion...")
+        page.goto(f"{base_url}/iniciar-sesion", wait_until="networkidle")
         page.fill("input[type='email']", "administrador@losandes.pe")
         page.fill("input[type='password']", admin_password)
         page.click("button[type='submit']")
@@ -190,7 +191,7 @@ def ejecutar_validacion_m03_e2e():
         page.wait_for_timeout(200)
 
         print("Navegando a M03 (/inventario-deposito)...")
-        page.goto("http://localhost:3000/inventario-deposito", wait_until="networkidle")
+        page.goto(f"{base_url}/inventario-deposito", wait_until="networkidle")
         page.locator("#warehousePicker").wait_for(state="visible", timeout=15000)
         page.wait_for_function(
             "() => [...(document.querySelector('#warehousePicker')?.options || [])].some(o => o.text.includes('ALM-LOA-COMPLEJO'))",

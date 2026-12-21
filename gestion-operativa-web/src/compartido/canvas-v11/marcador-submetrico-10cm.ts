@@ -145,30 +145,59 @@ export class MarcadorSubmetrico10cm {
   }
 
   /**
-   * Calcula las coordenadas lógicas del bloque ajustado a la cuadrícula exacta de 10 cm (0.10 m).
+   * Interpola todos los puntos enteros (col10, row10) entre dos posiciones usando Bresenham
+   * para garantizar trazos continuos de 10 cm sin huecos ante movimientos rápidos del ratón.
    */
-  calcularBloque(
+  static interpolarTrayectoria10cm(
+    c0: number,
+    r0: number,
+    c1: number,
+    r1: number,
+  ): Array<{ col10: number; row10: number }> {
+    const puntos: Array<{ col10: number; row10: number }> = [];
+    let x0 = c0;
+    let y0 = r0;
+    const dx = Math.abs(c1 - c0);
+    const dy = Math.abs(r1 - r0);
+    const sx = c0 < c1 ? 1 : -1;
+    const sy = r0 < r1 ? 1 : -1;
+    let err = dx - dy;
+    let guard = 0;
+    while (guard++ < 10000) {
+      puntos.push({ col10: x0, row10: y0 });
+      if (x0 === c1 && y0 === r1) break;
+      const e2 = 2 * err;
+      if (e2 > -dy) {
+        err -= dy;
+        x0 += sx;
+      }
+      if (e2 < dx) {
+        err += dx;
+        y0 += sy;
+      }
+    }
+    return puntos;
+  }
+
+  /** Calcula un bloque a partir de coordenadas enteras exactas (col10Inicio, row10Inicio). */
+  calcularBloqueEnCelda(
     geometria: MotorGeometria10cm,
-    xMetros: number,
-    yMetros: number,
+    col10Inicio: number,
+    row10Inicio: number,
     tamano: TamanoBloque10cm,
   ): BloqueCandidato10cm {
-    const col10Inicio = Math.floor(xMetros / 0.1);
-    const row10Inicio = Math.floor(yMetros / 0.1);
     const indices10: number[] = [];
-
     for (let r = 0; r < tamano.largoMicro; r++) {
       for (let c = 0; c < tamano.anchoMicro; c++) {
         const col10 = col10Inicio + c;
         const row10 = row10Inicio + r;
         const idx =
-          col10 >= 0 && col10 < geometria.cols10 && row10 >= 0 && row10 < geometria.rows10
+          geometria.esMicroceldaFisicaValida(col10, row10)
             ? row10 * geometria.cols10 + col10
-            : -(r * tamano.anchoMicro + c + 1); // índice negativo para dibujar conflicto fuera de bordes
+            : -(r * tamano.anchoMicro + c + 1);
         indices10.push(idx);
       }
     }
-
     return {
       col10Inicio,
       row10Inicio,
@@ -181,11 +210,25 @@ export class MarcadorSubmetrico10cm {
   }
 
   /**
+   * Calcula las coordenadas lógicas del bloque ajustado a la cuadrícula exacta de 10 cm (0.10 m).
+   */
+  calcularBloque(
+    geometria: MotorGeometria10cm,
+    xMetros: number,
+    yMetros: number,
+    tamano: TamanoBloque10cm,
+  ): BloqueCandidato10cm {
+    const col10Inicio = Math.floor(xMetros / 0.1 + 1e-9);
+    const row10Inicio = Math.floor(yMetros / 0.1 + 1e-9);
+    return this.calcularBloqueEnCelda(geometria, col10Inicio, row10Inicio, tamano);
+  }
+
+  /**
    * Validación atómica de todas las microceldas del bloque propuesto:
-   * - Límites de almacén
-   * - Paredes y área útil del piso
-   * - Reglas estructurales (no pasillos, no puertas/rampas, no áreas protegidas)
-   * - Ocupación activa en mapa operativo
+   * - Límites físicos exactos del almacén (10 cm, ej. 13.3×20.7 m = 133×207)
+   * - Máscara perimetral exacta (formas L, T, Trapecio, Polígono, retiros)
+   * - Reglas estructurales a nivel de microcelda (no pasillos, no puertas/rampas, no áreas protegidas)
+   * - Ocupación activa submétrica en mapa operativo
    * - Consistencia de zona única
    */
   validarBloqueAtomico(params: {
@@ -197,6 +240,8 @@ export class MarcadorSubmetrico10cm {
     mapeoGruposPorCelda: (GrupoZonaLigero | null | undefined)[];
     mapaOcupacionNivel: Map<number, { number?: string }>;
     mapaMascaraOcupacionNivel?: Map<number, number>;
+    mascaraPerimetro50?: Int32Array;
+    resolverGrupoMicrocelda?: (idx50: number, subIdx: number) => GrupoZonaLigero | null | undefined;
   }): ResultadoValidacionBloque10cm {
     const {
       geometria,
@@ -207,6 +252,8 @@ export class MarcadorSubmetrico10cm {
       mapeoGruposPorCelda,
       mapaOcupacionNivel,
       mapaMascaraOcupacionNivel,
+      mascaraPerimetro50,
+      resolverGrupoMicrocelda,
     } = params;
 
     const conflictos: ConflictoMicrocelda10cm[] = [];
@@ -221,7 +268,7 @@ export class MarcadorSubmetrico10cm {
         const col10 = bloque.col10Inicio + dc;
         const row10 = bloque.row10Inicio + dr;
 
-        if (col10 < 0 || col10 >= geometria.cols10 || row10 < 0 || row10 >= geometria.rows10) {
+        if (!geometria.esMicroceldaFisicaValida(col10, row10)) {
           const idxNeg = -(dr * bloque.anchoMicro + dc + 1);
           indicesConflicto.add(idxNeg);
           conflictos.push({
@@ -229,7 +276,7 @@ export class MarcadorSubmetrico10cm {
             row10,
             index10: idxNeg,
             motivo: 'fuera_limites',
-            detalle: `Excede límites del almacén en (${col10}, ${row10}).`,
+            detalle: `Excede límites físicos del almacén (${geometria.anchoMetros}×${geometria.largoMetros} m) en (${col10}, ${row10}).`,
           });
           continue;
         }
@@ -238,8 +285,25 @@ export class MarcadorSubmetrico10cm {
         const col50 = Math.floor(col10 / 5);
         const row50 = Math.floor(row10 / 5);
         const idx50 = row50 * cols50 + col50;
+        const subCol = col10 % 5;
+        const subRow = row10 % 5;
+        const subIdx = subRow * 5 + subCol;
+        const bit = 1 << subIdx;
 
-        if (celdasPermitidasNivel[idx50] !== 1) {
+        // Validar perímetro exacto 10×10 cm (priorizando mascaraPerimetro50 si existe)
+        if (mascaraPerimetro50 && idx50 < mascaraPerimetro50.length) {
+          if ((mascaraPerimetro50[idx50] & bit) === 0) {
+            indicesConflicto.add(index10);
+            conflictos.push({
+              col10,
+              row10,
+              index10,
+              motivo: 'pared_o_fuera_perimetro',
+              detalle: 'Pared exterior o espacio fuera del perímetro físico real del piso.',
+            });
+            continue;
+          }
+        } else if (celdasPermitidasNivel[idx50] !== 1) {
           indicesConflicto.add(index10);
           conflictos.push({
             col10,
@@ -253,10 +317,6 @@ export class MarcadorSubmetrico10cm {
 
         const mascaraCelda = mapaMascaraOcupacionNivel?.get(idx50);
         if (mascaraCelda !== undefined && mascaraCelda > 0) {
-          const subCol = col10 % 5;
-          const subRow = row10 % 5;
-          const subIdx = subRow * 5 + subCol;
-          const bit = 1 << subIdx;
           if ((mascaraCelda & bit) !== 0) {
             const ocupante = mapaOcupacionNivel.get(idx50);
             indicesConflicto.add(index10);
@@ -287,7 +347,9 @@ export class MarcadorSubmetrico10cm {
           }
         }
 
-        const grupo = mapeoGruposPorCelda[idx50];
+        const grupo = resolverGrupoMicrocelda
+          ? resolverGrupoMicrocelda(idx50, subIdx)
+          : mapeoGruposPorCelda[idx50];
         if (!grupo) {
           indicesConflicto.add(index10);
           conflictos.push({
@@ -358,6 +420,177 @@ export class MarcadorSubmetrico10cm {
       zonaDetectadaId,
       zonaDetectadaNombre,
       mensajeError,
+    };
+  }
+
+  /**
+   * Aplica o desmarca un bloque de forma IDEMPOTENTE durante un trazo continuo (sin parpadeo toggle).
+   * - En 'agregar': rechaza si el bloque contiene conflictos sin alterar las microceldas ya seleccionadas.
+   * - En 'desmarcar': elimina todas las microceldas válidas del rectángulo bajo el cursor.
+   */
+  aplicarBloqueEnTrazo(
+    pisoId: string,
+    bloque: BloqueCandidato10cm,
+    validacion: ResultadoValidacionBloque10cm | null,
+    accion: 'agregar' | 'desmarcar',
+  ): { aplicado: boolean; cambios: number; accion: 'agregado' | 'deseleccionado' | 'rechazado'; totalMicroceldas: number } {
+    const key = String(pisoId);
+    const actual = new Set(this.obtenerSeleccionPiso(key));
+
+    if (accion === 'desmarcar') {
+      let cambios = 0;
+      for (const idx of bloque.indices10) {
+        if (idx >= 0 && actual.delete(idx)) cambios++;
+      }
+      if (actual.size === 0) {
+        this.limpiarPiso(key);
+      } else if (cambios > 0) {
+        this.seleccionesPorPiso.set(key, actual);
+      }
+      return {
+        aplicado: cambios > 0,
+        cambios,
+        accion: 'deseleccionado',
+        totalMicroceldas: actual.size,
+      };
+    }
+
+    if (!validacion || !validacion.valido) {
+      return {
+        aplicado: false,
+        cambios: 0,
+        accion: 'rechazado',
+        totalMicroceldas: actual.size,
+      };
+    }
+
+    let cambios = 0;
+    for (const idx of validacion.bloque.indices10) {
+      if (idx >= 0 && !actual.has(idx)) {
+        actual.add(idx);
+        cambios++;
+      }
+    }
+    this.seleccionesPorPiso.set(key, actual);
+    if (validacion.zonaDetectadaId) {
+      this.zonaPorPiso.set(key, validacion.zonaDetectadaId);
+    }
+    return {
+      aplicado: cambios > 0,
+      cambios,
+      accion: 'agregado',
+      totalMicroceldas: actual.size,
+    };
+  }
+
+  /**
+   * Selección rectangular en las 4 direcciones a precisión exacta de 10 cm (P19).
+   */
+  aplicarRectangulo10cm(params: {
+    pisoId: string;
+    geometria: MotorGeometria10cm;
+    col10A: number;
+    row10A: number;
+    col10B: number;
+    row10B: number;
+    cols50: number;
+    celdasPermitidasNivel: Uint8Array;
+    mapeoGruposPorCelda: (GrupoZonaLigero | null | undefined)[];
+    mapaOcupacionNivel: Map<number, { number?: string }>;
+    mapaMascaraOcupacionNivel?: Map<number, number>;
+    mascaraPerimetro50?: Int32Array;
+    resolverGrupoMicrocelda?: (idx50: number, subIdx: number) => GrupoZonaLigero | null | undefined;
+    accion: 'agregar' | 'desmarcar';
+    mantenerPrevia?: boolean;
+  }): { aplicado: boolean; totalMicroceldas: number; rechazadas: number; mensajeError: string | null } {
+    const minC = Math.min(params.col10A, params.col10B);
+    const maxC = Math.max(params.col10A, params.col10B);
+    const minR = Math.min(params.row10A, params.row10B);
+    const maxR = Math.max(params.row10A, params.row10B);
+    const key = String(params.pisoId);
+
+    if (params.accion === 'desmarcar') {
+      const actual = new Set(this.obtenerSeleccionPiso(key));
+      for (let r = minR; r <= maxR; r++) {
+        for (let c = minC; c <= maxC; c++) {
+          if (params.geometria.esMicroceldaFisicaValida(c, r)) {
+            actual.delete(r * params.geometria.cols10 + c);
+          }
+        }
+      }
+      if (actual.size === 0) this.limpiarPiso(key);
+      else this.seleccionesPorPiso.set(key, actual);
+      return { aplicado: true, totalMicroceldas: actual.size, rechazadas: 0, mensajeError: null };
+    }
+
+    const base = params.mantenerPrevia ? new Set(this.obtenerSeleccionPiso(key)) : new Set<number>();
+    let zonaObjetivo = params.mantenerPrevia ? this.obtenerZonaPiso(key) : null;
+    let rechazadas = 0;
+    let primerError: string | null = null;
+    let agregadas = 0;
+
+    const unitSize = crearTamanoPersonalizado10cm(1, 1);
+    for (let r = minR; r <= maxR; r++) {
+      for (let c = minC; c <= maxC; c++) {
+        if (!params.geometria.esMicroceldaFisicaValida(c, r)) {
+          rechazadas++;
+          if (!primerError) primerError = 'Parte del rectángulo excede el perímetro físico.';
+          continue;
+        }
+        const idx10 = r * params.geometria.cols10 + c;
+        const col50 = Math.floor(c / 5);
+        const row50 = Math.floor(r / 5);
+        const idx50 = row50 * params.cols50 + col50;
+        const subIdx = (r % 5) * 5 + (c % 5);
+        const bit = 1 << subIdx;
+
+        const permitido =
+          params.mascaraPerimetro50 && idx50 < params.mascaraPerimetro50.length
+            ? (params.mascaraPerimetro50[idx50] & bit) !== 0
+            : params.celdasPermitidasNivel[idx50] === 1;
+        if (!permitido) {
+          rechazadas++;
+          if (!primerError) primerError = 'Hay microceldas fuera del perímetro habitable.';
+          continue;
+        }
+        const occMask = params.mapaMascaraOcupacionNivel?.get(idx50) || 0;
+        if ((occMask & bit) !== 0) {
+          rechazadas++;
+          if (!primerError) primerError = 'Hay microceldas ocupadas dentro del rectángulo.';
+          continue;
+        }
+        const g = params.resolverGrupoMicrocelda
+          ? params.resolverGrupoMicrocelda(idx50, subIdx)
+          : params.mapeoGruposPorCelda[idx50];
+        if (!g || g.type !== 'estiba') {
+          rechazadas++;
+          if (!primerError) primerError = 'El rectángulo cruza zonas no aptas para estiba.';
+          continue;
+        }
+        if (zonaObjetivo && g.id !== zonaObjetivo) {
+          rechazadas++;
+          if (!primerError) primerError = 'El rectángulo mezcla dos zonas de estiba distintas.';
+          continue;
+        }
+        zonaObjetivo = g.id;
+        if (!base.has(idx10)) {
+          base.add(idx10);
+          agregadas++;
+        }
+      }
+    }
+
+    // Evitar unused warning manteniendo helper accesible
+    void unitSize;
+    if (agregadas > 0 || base.size > 0) {
+      this.seleccionesPorPiso.set(key, base);
+      if (zonaObjetivo) this.zonaPorPiso.set(key, zonaObjetivo);
+    }
+    return {
+      aplicado: agregadas > 0,
+      totalMicroceldas: base.size,
+      rechazadas,
+      mensajeError: rechazadas > 0 ? `${primerError} (${rechazadas} microcelda(s) omitida(s)).` : null,
     };
   }
 
