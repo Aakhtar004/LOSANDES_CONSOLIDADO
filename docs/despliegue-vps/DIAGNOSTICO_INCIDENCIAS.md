@@ -2,7 +2,7 @@
 
 **Proyecto:** Sistema de Gestión Operativa — Los Andes de América (`LOSANDES_CONSOLIDADO`)  
 **Versión de referencia:** Tag `canvas-v11-hal078.2` (commit `6dfe823`)  
-**Propósito:** Proveer una guía operativa práctica para el mantenimiento preventivo del VPS, el diagnóstico cotidiano con comandos reales y la resolución paso a paso de `22` incidencias reales específicas de esta arquitectura.
+**Propósito:** Proveer una guía operativa práctica para el mantenimiento preventivo del VPS, el diagnóstico cotidiano con comandos reales y la resolución paso a paso de `28` incidencias reales específicas de esta arquitectura y de despliegues reales desde Windows hacia Ubuntu/Debian.
 
 ---
 
@@ -315,3 +315,111 @@ SELECT estado, COUNT(*) FROM operacion.eventos_pendientes_notificacion GROUP BY 
      sudo docker builder prune -f --keep-storage=2GB
      ```
 - **Prevención:** Exigir `CHK-010` (Swap `>= 4 GB` verificada) antes de desplegar y conservar la limpieza segura de BuildKit integrada al final de `actualizar.sh`.
+
+### INC-23 — `command not found` al ejecutar scripts `.sh` clonados desde Windows (`mode 100644`)
+- **Síntoma:** Al invocar `sudo /tmp/losandes-src/deploy/scripts/instalar.sh ...` o `/opt/losandes/scripts/verificar.sh`, el shell devuelve `command not found` o `Permission denied`.
+- **Causa raíz:** Los archivos `.sh` versionados desde Windows pueden conservar permiso Git `100644` (sin bit ejecutable `+x`).
+- **Diagnóstico:** `ls -l /opt/losandes/scripts/*.sh`.
+- **Solución:** Invocar explícitamente con `bash`:
+  ```bash
+  sudo bash /tmp/losandes-src/deploy/scripts/instalar.sh --origen /tmp/losandes-src --no-levantar --instalar-systemd
+  sudo bash /opt/losandes/scripts/verificar.sh
+  ```
+- **Prevención:** Asignar `chmod 0750 /opt/losandes/scripts/*.sh` o invocar con `bash <ruta_script>`.
+
+### INC-24 — Fallo de `get.docker.com` por repositorio APT `debian` en host Ubuntu (`focal` / `noble`)
+- **Síntoma:** `curl -fsSL https://get.docker.com | sh` aborta con `E: The repository 'https://download.docker.com/linux/debian focal Release' does not have a Release file`.
+- **Causa raíz:** Existencia previa de una lista APT de Docker corrupta apuntando a `linux/debian` en un servidor Ubuntu, o versión EOL en el instalador automático.
+- **Diagnóstico:** `grep -rn "download.docker.com" /etc/apt/sources.list /etc/apt/sources.list.d/`.
+- **Solución:** Limpiar entradas previas y registrar explícitamente el repositorio oficial de Docker para Ubuntu (`$(. /etc/os-release && echo "$VERSION_CODENAME")`):
+  ```bash
+  sudo rm -f /etc/apt/sources.list.d/docker*.list /etc/apt/sources.list.d/docker*.sources
+  sudo sed -i '/download\.docker\.com/d' /etc/apt/sources.list
+  sudo apt-get update && sudo apt-get install -y ca-certificates curl gnupg
+  sudo install -m 0755 -d /etc/apt/keyrings
+  sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+  sudo chmod a+r /etc/apt/keyrings/docker.asc
+  echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "$VERSION_CODENAME") stable" | sudo tee /etc/apt/sources.list.d/docker.list
+  sudo apt-get update && sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+  ```
+- **Prevención:** Verificar distribución real en `/etc/os-release` antes de ejecutar scripts de conveniencia.
+
+### INC-25 — Contenedor local apagado, ruta relativa incorrecta o corrupción UTF-16 al exportar dump desde PowerShell 5.1
+- **Síntoma:** Al preparar Escenario B desde `C:\Users\<usuario>` en PowerShell 5.1, `docker compose -f Base_Datos_Gestion_Operativa_v06/compose.yaml up -d` falla por ruta inexistente o `docker exec` falla con `container ... is not running`, y `>` en PowerShell corrompe volcados binarios `-Fc`.
+- **Causa raíz:** PowerShell abierto fuera de `d:\PY_LOSANDES_CONSOLIDADO` o redirección `>` con codificación UTF-16LE.
+- **Diagnóstico:** `docker ps -a --filter name=gestion-operativa-local-base-datos-1`.
+- **Solución:** Iniciar directamente el contenedor existente y exportar dentro del contenedor con `-f /tmp/...` seguido de `docker cp`:
+  ```powershell
+  docker start gestion-operativa-local-base-datos-1
+  docker exec gestion-operativa-local-base-datos-1 pg_dump -U administrador_bd -d gestion_operativa -Fc -f /tmp/gestion_operativa.dump
+  docker cp gestion-operativa-local-base-datos-1:/tmp/gestion_operativa.dump "$env:USERPROFILE\Desktop\migracion-losandes\gestion_operativa.dump"
+  ```
+- **Prevención:** Usar siempre `-f` dentro del contenedor + `docker cp` (nunca `>` en PowerShell para binarios `.dump`).
+
+### INC-26 — `ERROR: DROP DATABASE cannot run inside a transaction block` en `psql -c`
+- **Síntoma:** Al recrear `gestion_operativa` durante restauración con `psql ... -c "DROP DATABASE IF EXISTS gestion_operativa WITH (FORCE); CREATE DATABASE ..."`, PostgreSQL aborta.
+- **Causa raíz:** `psql` envuelve múltiples sentencias dentro de un único `-c "..."` en un bloque transaccional implícito, lo cual está prohibido para `DROP DATABASE` y `CREATE DATABASE`.
+- **Diagnóstico:** Revisar la invocación `-c` de `psql`.
+- **Solución:** Pasar `DROP DATABASE` y `CREATE DATABASE` como **dos flags `-c` separados**:
+  ```bash
+  SGO_ENV_FILE=/etc/losandes/production.env docker compose \
+    --project-directory /opt/losandes/current \
+    --env-file /etc/losandes/production.env \
+    -f /opt/losandes/current/compose.production.yml \
+    exec -T base-datos psql -X -v ON_ERROR_STOP=1 -U administrador_bd -d postgres \
+    -c "DROP DATABASE IF EXISTS gestion_operativa WITH (FORCE);" \
+    -c "CREATE DATABASE gestion_operativa OWNER administrador_bd ENCODING 'UTF8';"
+  ```
+- **Prevención:** Separar siempre sentencias DDL no transaccionales en parámetros `-c` individuales o bloques separados.
+
+### INC-27 — Conflicto de `apache2` en `:80`, emisión Certbot previa a Nginx y ruta real de `seguridad-losandes.conf`
+- **Síntoma:** Al habilitar HTTPS en un VPS Ubuntu preinstalado: 1) `:80` está ocupado por `apache2.service`; 2) `nginx -t` falla si referencia certificados aún no emitidos o copia `/opt/losandes/current/configuracion/nginx/seguridad-losandes.conf` (falta `snippets/`).
+- **Causa raíz:** Imagen base del proveedor VPS con Apache2 activo por defecto, orden invertido de Certbot vs Nginx, y ubicación real del snippet en `configuracion/nginx/snippets/seguridad-losandes.conf`.
+- **Diagnóstico:** `sudo ss -ltnp | grep -E ':80|:443'` y `ls -R /opt/losandes/current/configuracion/nginx`.
+- **Solución:**
+  1. Detener y deshabilitar Apache2: `sudo systemctl disable --now apache2 2>/dev/null || true`.
+  2. Detener Nginx si existe, emitir certificado con `sudo certbot certonly --standalone -d <tu_dominio> --agree-tos -m <tu_correo> --non-interactive`.
+  3. Copiar desde la ruta exacta `/opt/losandes/current/configuracion/nginx/snippets/seguridad-losandes.conf` hacia `/etc/nginx/snippets/seguridad-losandes.conf`, sustituir el dominio en `/etc/nginx/sites-available/losandes.conf`, validar con `sudo nginx -t` y activar `sudo systemctl enable --now nginx`.
+- **Prevención:** Usar siempre `--standalone` o el servidor HTTP temporal antes de habilitar bloques `:443`, y mantener la subcarpeta `snippets/` al copiar.
+
+### INC-28 — Recuperación/rotación segura de contraseña `Argon2id` en `seguridad.credenciales_locales` y error `syntax error at or near ":"` en `psql -c`
+- **Síntoma:** Al restablecer o rotar la contraseña de un usuario tras migración desde local con `psql -v hash="$HASH" -c "UPDATE ... SET hash_contrasena = :'hash'..."`, PostgreSQL devuelve `ERROR: syntax error at or near ":"`, o `read -rsp` toma texto/saltos de línea pegados en bloque.
+- **Causa raíz:** `psql` **no expande variables de sustitución (`:'hash'`) dentro de `-c`**, únicamente en consultas leídas por entrada estándar (`stdin` / archivo). Adicionalmente, pegar bloques multilínea que incluyen `read` consume las líneas siguientes como entrada.
+- **Diagnóstico:** Ejecutar `psql` leyendo SQL por heredoc `<<'SQL'`.
+- **Solución Segura (sin guardar contraseña ni hash en disco o historial):**
+  ```bash
+  cat <<'EOF' > /tmp/cambiar-clave.sh
+  #!/usr/bin/env bash
+  set -euo pipefail
+  printf "Escribe la nueva contraseña y presiona Enter: "
+  read -rs NUEVA_CLAVE < /dev/tty
+  echo ""
+  if [ ${#NUEVA_CLAVE} -lt 8 ]; then
+    echo "ERROR: La contraseña debe tener al menos 8 caracteres."
+    exit 1
+  fi
+  HASH=$(SGO_ENV_FILE=/etc/losandes/production.env docker compose \
+    --project-directory /opt/losandes/current \
+    --env-file /etc/losandes/production.env \
+    -f /opt/losandes/current/compose.production.yml \
+    exec -T -e NUEVA_CLAVE="$NUEVA_CLAVE" api node -e \
+    "const argon2=require('argon2'); argon2.hash(process.env.NUEVA_CLAVE,{type:argon2.argon2id}).then(h=>console.log(h));")
+  unset NUEVA_CLAVE
+  SGO_ENV_FILE=/etc/losandes/production.env docker compose \
+    --project-directory /opt/losandes/current \
+    --env-file /etc/losandes/production.env \
+    -f /opt/losandes/current/compose.production.yml \
+    exec -T base-datos psql -X -v ON_ERROR_STOP=1 -v hash="$HASH" -U administrador_bd -d gestion_operativa <<'SQL'
+  UPDATE seguridad.credenciales_locales cl
+  SET hash_contrasena = :'hash',
+      intentos_fallidos = 0,
+      fecha_bloqueo_hasta = NULL,
+      fecha_actualizacion = now()
+  FROM seguridad.usuarios u
+  WHERE cl.usuario_id = u.id
+    AND u.correo = 'administrador@losandes.pe';
+  SQL
+  EOF
+  bash /tmp/cambiar-clave.sh && rm -f /tmp/cambiar-clave.sh
+  ```
+- **Prevención:** Usar siempre `< /dev/tty` en prompts interactivos de scripts y heredoc `<<'SQL'` en lugar de `-c` cuando se utilicen variables `psql` `:'var'`.

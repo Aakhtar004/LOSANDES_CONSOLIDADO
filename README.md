@@ -1,8 +1,9 @@
 # Sistema de Gestión Operativa — Los Andes de América (`LOSANDES_CONSOLIDADO`)
 
 **Versión estable de referencia:** `canvas-v11-hal078.2` (tag anotado en rama `feature/m03-canvas-v11-migracion-integral-hal078`)  
+**Rama de despliegue VPS vigente (`HAL-082`–`HAL-084`):** `feature/despliegue-vps-empaquetado-seguridad-hal082` (`deploy/` y `docs/despliegue-vps/`, desplegado y validado en `https://losandesc.sytes.net` bajo Alternativa B)  
 **Repositorio:** `https://github.com/Aakhtar004/LOSANDES_CONSOLIDADO`  
-**Fecha de consolidación:** 1 de diciembre de 2026
+**Fecha de consolidación:** 1 de diciembre de 2026 *(nota de continuidad VPS y FASE 0 actualizada al 18 de diciembre de 2026)*
 
 ---
 
@@ -15,9 +16,10 @@ Monolito modular estructurado bajo Arquitectura Limpia (Dominio, Aplicación, In
 - **`gestion-operativa-api`** (`NestJS 10` + `TypeScript`, prefijo `/api/v1`, puerto `4000`):
   - Módulos `M00`–`M06` completos, `InteligenciaEspacialService` (DP 2D / BFS y métricas reales `10 cm`), `IntegracionesIaModule` / `OrquestadorProveedoresIaService` (cifrado `AES-256-GCM` exclusivo de Administración) y `AsistenteLogisticoModule` (solo lectura).
 - **`Base_Datos_Gestion_Operativa_v06`** (`PostgreSQL 17` en Docker Compose, puerto `5433`):
-  - Migraciones oficiales **`01` a `15`** aplicadas y registradas en `manifiesto.json`, Row-Level Security (RLS), roles `conexion_autenticacion` / `conexion_operativa`, auditoría JSONB con redacción `[REDACTADO]` (`seguridad.eventos_auditoria`) y bandeja Outbox transaccional.
+  - Migraciones oficiales **`01` a `15`** aplicadas y registradas en `manifiesto.json`, Row-Level Security (RLS), roles en cascada `conexion_autenticacion` / `conexion_operativa` (`LOGIN NOINHERIT`) → `ejecucion_autenticacion` / `ejecucion_operativa` (`NOLOGIN` vía `SET ROLE`), auditoría JSONB con redacción `[REDACTADO]` (`seguridad.eventos_auditoria`) y bandeja Outbox transaccional.
   - **Propuestas DDL en `Base_Datos_Gestion_Operativa_v06/propuestas_migracion/` (no ejecutadas en `gestion_operativa`):** `16` (Multi-IA/Espacial V09), `17` (Proveedores Universales `HAL-077`) y `18` + `18.rollback` (Microceldas `10×10 cm` `HAL-078` con `btree_gist`, `intarray` y `EXCLUDE USING gist`, validada en el clon aislado `gestion_operativa_hal078_pruebas`).
 - **`benchmarks/renderizadores-1m`** (`Vite`, puerto `5174`): Banco de estrés gráfico de `25,000` a `1,000,000` de microceldas (`10×10 cm`), con tiling `8×8` (`125×125`), `LOD 0..3` y `Uint8Array`.
+- **`deploy/` y `docs/despliegue-vps/`** *(rama `feature/despliegue-vps-empaquetado-seguridad-hal082`, `HAL-082`–`HAL-084`)*: Dockerfiles multi-etapa (`node:22-bookworm-slim`), `compose.production.yml` (**Alternativa B**: compilación secuencial en VPS), Nginx TLS + `snippets/seguridad-losandes.conf`, unidades `systemd`, scripts operativos y guía maestra [`GUIA_DESPLIEGUE_VPS_PRODUCCION.md`](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/despliegue-vps/GUIA_DESPLIEGUE_VPS_PRODUCCION.md) (`v2.1.0`).
 - **`gestion-operativa-movil`:** Fase futura aún no iniciada (Expo / React Native).
 
 ---

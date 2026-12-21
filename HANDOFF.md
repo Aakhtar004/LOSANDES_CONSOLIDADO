@@ -1,7 +1,38 @@
 # Resumen de Traspaso y Continuidad Operativa (HANDOFF)
 
 **Proyecto:** Sistema de Gestión Operativa — Los Andes de América
-**Versión:** 2.19 (**`HAL-083` — Migración Integral de Despliegue VPS a Alternativa B (`Docker Compose` compilando secuencialmente en el propio VPS) sobre Rama Aislada `feature/despliegue-vps-empaquetado-seguridad-hal082`**; base inmutable `canvas-v11-hal078.2` / `6dfe823`, código certificado, `Base_Datos_Gestion_Operativa_v06/` y `main` `100 %` intactos, sin `git push`)
+**Versión:** 2.20 (**`HAL-084` — Despliegue Real Validado en VPS `losandesc.sytes.net` bajo Alternativa B, Cierre Documental `INC-23`–`INC-28` y Entorno Local Operativo** sobre `feature/despliegue-vps-empaquetado-seguridad-hal082` `d922dee`; `main`, `canvas-v11-hal078.2`, código certificado `api`/`web` y `Base_Datos_Gestion_Operativa_v06/` `100 %` intactos)
+**Fecha de actualización:** 18 de diciembre de 2026 *(Auditoría FASE 0 sobre `v2.20` / `HAL-084`)*
+**Versión estable de referencia (Tag anotado inmutable):** `canvas-v11-hal078.2` (`6dfe8232b55e7fc39a5dd6225abea50442f9099b`)
+**Rama activa:** `feature/despliegue-vps-empaquetado-seguridad-hal082` (`origin` en `d922dee`; `main` local en `3c6c253`, `1` commit detrás de `origin/main`; rama `develop` no existe)
+**Estado actual del proyecto:** Despliegue productivo real en VPS Ubuntu 20.04 (`https://losandesc.sytes.net`, Alternativa B) **validado y operativo** con restauración Escenario B desde la base local `gestion_operativa`, `15/15` aprobadas en `verificar.sh` y certificado TLS Let's Encrypt. Todas las incidencias operativas detectadas durante la puesta en marcha (`INC-23`–`INC-28`) y los bloques verificados quedaron documentados en `docs/despliegue-vps/` y documentos de gobierno. **Estado real del entorno local Windows al `2026-12-18` (FASE 0):** Docker Desktop está **detenido** y los puertos `:5433`, `:4000`, `:3000` y `:5174` están **inactivos** (solo escucha PostgreSQL nativo del host en `:5432`); `tsc --noEmit` en `gestion-operativa-api` y `gestion-operativa-web` finaliza con **`Exit 0`**. *(Cambios locales sin commit: `7` archivos de `HAL-084` más actualizaciones documentales de FASE 0; no se ejecuta `git commit` ni `git push` sin autorización).*
+
+### Auditoría FASE 0 (`2026-12-18`) — Contraste Real, Estado Local y Hallazgos a Atender
+- **Verificación de tipos y secretos locales:** `tsc --noEmit` API (`Exit 0`) y Web (`Exit 0`); `Base_Datos_Gestion_Operativa_v06/secretos/llave-maestra-ia.txt` (`66 B`, ignorado por Git) presente; ningún `.env` local presente en rutas estándar; `0` claves IA o JWT reales quemados en código o pruebas.
+- **Hallazgos técnicos reales detectados (sin modificar código ni `deploy/` en FASE 0):**
+  1. **`deploy/` y scripts:** `deploy/scripts/respaldo.sh:235` usa `--no-acl=false --no-owner=false` (flags inválidos en `pg_dump` PG17); `instalar.sh`/`actualizar.sh` usan por defecto `GIT_REF="canvas-v11-hal078.2"` (ese tag no contiene `deploy/`); los `5` scripts `.sh` tienen modo Git `100644` (sin `+x`, `INC-23` solo mitigado en guía); `deploy/scripts/empaquetar.ps1` conserva remoción local de BOM UTF-8 y `LF` frente a `.gitattributes` `eol=crlf` (riesgo en PS 5.1); `GUIA_RESPALDO_RESTAURACION.md:175` mantiene `DROP/CREATE DATABASE` en un solo `-c`; `deploy/nginx/losandes.conf` conserva dominio plantilla `losandes-operaciones.ddns.net`; `.gitignore` omite `.env.*`, `losandes-*-source.tar.gz`, `*.gpg`, `*.pem`, `*.key`, `*.bak`.
+  2. **Base de datos y migraciones:** `15/15` migraciones en `manifiesto.json`, pero **Migración `15` tiene SHA-256 desalineado** (`e79de57e...` en disco vs `7d8b3633...` en `manifiesto.json`, bloquea `aplicar-migraciones.py` en BD vacía pero no restore de dump). Propuestas `16` y `17` son **incompatibles entre sí** (`17` termina en `ROLLBACK;`), y la API tiene `0` referencias a ellas (opera 100 % sobre Migración `14`). Sin Migración `18`, la API opera de forma segura a `50×50 cm` y rechaza `10×10 cm` con `HTTP 400` (`soportaMascaraSubceldas()` tiene caché sticky `true` tras detectarla).
+  3. **Seguridad y configuración:** `database.provider.ts:22,33` conserva contraseñas fallback locales para `BD_CONTRASENA_AUTH`/`BD_CONTRASENA_OPERATIVO`; `archivo-documental/page.tsx:2856,3137` y `visor-pdf-modal.tsx:267,277` tienen fallback `http://127.0.0.1:4000/api/v1`; token de sesión duplicado en `localStorage` además de cookie `HttpOnly`; `sanitizador.util.ts` no incluye `apiKey`/`credencial_cifrada`/`tokenSesion`; `express: ^5.3.0` junto a `@nestjs/platform-express: ^10.4.15`; RLS permisivo `USING(true)` en tablas de auditoría/notificaciones/catálogos de `seguridad` (Migración `10`).
+  4. **Calidad y documentación:** `HAL-076`–`HAL-078.2` cumplen `SGO_ADMIN_PASSWORD` env-only, `0` `window.__m03` mutadores y `0` KPIs en M06; existen `11` `test-e2e-*.py` legados sin Playwright, `4` suites antiguas con `window.__m03`/`requests`, deriva JS heap `+7.41 MB` en 60 ciclos (`verificacion_carga_fria_y_memoria_prod.json`), literal `gsk_` sintético sin prefijo `SIM-` en `tests_playwright_hal077_centro_multiai.py:430` y desactualizaciones en `guia-ejecucion-local.md`, `cobertura-auditoria.md` (filas #10/#67 y omisión de `16`/`17`), `Documento_Maestro_Gestion_Operativa.md` y `5` guías de `docs/despliegue-vps/` previas a `HAL-084`.
+- **Próxima acción concreta:** A la espera de indicaciones específicas del usuario tras completar **FASE 0** (definir si se priorizan correcciones `deploy/`/`respaldo.sh`, endurecimiento VPS, reconciliación de hash M15/env/fallbacks, limpieza documental o nueva funcionalidad).
+
+### Consolidación `HAL-084` — Despliegue Real en `losandesc.sytes.net` e Incidencias `INC-23`–`INC-28`
+1. **Evidencia Real Verificada en VPS (`Ubuntu 20.04 focal`, `RAM 1.9 GB + Swap 4 GB`, `losandesc.sytes.net`):**
+   - **Compilación Secuencial (Alternativa B):** Docker `28.1.1` / Compose `v2.35.1`; `bash /tmp/losandes-src/deploy/scripts/instalar.sh --origen /tmp/losandes-src --no-levantar --instalar-systemd` generó `losandes/gestion-operativa-api:release-20261214-105602` (`111.5 s`, `27/27`) y `losandes/gestion-operativa-web:release-20261214-105602` (`132.3 s`, `23/23`).
+   - **Base de Datos (Escenario B):** Exportación desde `gestion-operativa-local-base-datos-1` (`gestion_operativa.dump` + `roles_aplicacion.sql` filtrando los `4` roles de aplicación sin `administrador_bd`/`postgres`), recreación limpia de `gestion_operativa` (`DROP`/`CREATE DATABASE` en dos `-c` separados), `pg_restore --exit-on-error`, sincronización automática de contraseñas desde `/etc/losandes/production.env` (`ALTER ROLE`) y rotación segura de `administrador@losandes.pe` (`Argon2id` + `psql <<'SQL'`, sin secretos en historial ni archivos).
+   - **Salud y HTTPS:** `systemctl enable --now losandes-stack.service` + `bash /opt/losandes/scripts/verificar.sh` → **`15 aprobadas, 0 fallidas`** (`base-datos`/`api`/`web` `healthy`, `127.0.0.1:3000/4000`, `uid=10001`, `pymupdf`+`pypdf`, `/run/secrets/llave_maestra_ia`, `15` migraciones); `apache2` deshabilitado; certificado TLS Let's Encrypt `certbot --standalone` válido hasta `2027-03-14`; Nginx configurado con `snippets/seguridad-losandes.conf` y acceso operativo verificado por el responsable en **`https://losandesc.sytes.net`**.
+2. **Documentación Actualizada (`2026-12-15`):**
+   - [DIAGNOSTICO_INCIDENCIAS.md](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/despliegue-vps/DIAGNOSTICO_INCIDENCIAS.md) (`INC-23`–`INC-28`), [GUIA_DESPLIEGUE_VPS_PRODUCCION.md](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/despliegue-vps/GUIA_DESPLIEGUE_VPS_PRODUCCION.md) (`v2.1.0`), [registro-hallazgos.md](file:///d:/PY_LOSANDES_CONSOLIDADO/registro-hallazgos.md) (`HAL-084`), [estado-implementacion.md](file:///d:/PY_LOSANDES_CONSOLIDADO/estado-implementacion.md), [matriz-trazabilidad.md](file:///d:/PY_LOSANDES_CONSOLIDADO/matriz-trazabilidad.md) (`v2.19`) y `HANDOFF.md` (`v2.20`).
+3. **Seguimiento Operativo Opcional en VPS (no bloqueante para acceso actual):**
+   - Endurecer SSH con usuario dedicado no-root (`opsadmin` + llaves `Ed25519`), activar `UFW` + `DOCKER-USER` + `Fail2ban`, probar `certbot renew --dry-run` + `losandes-backup.timer` y validar externamente con `nmap`.
+4. **Próxima Acción Concreta:**
+   - Si se desea guardar esta actualización documental en GitHub (`INC-23`–`INC-28` + `HAL-084`), revisar `git status -sb` y autorizar `git commit` / `git push` sobre `feature/despliegue-vps-empaquetado-seguridad-hal082`.
+   - En entorno local Windows 11, el stack completo (`:5433`, `:4000`, `:3000`) queda operativo para pruebas directas.
+
+---
+
+### Histórico Previo (`HAL-083` — Alternativa B, 14 de diciembre de 2026)
+**Versión:** 2.19 (**`HAL-083` — Migración Integral de Despliegue VPS a Alternativa B (`Docker Compose` compilando secuencialmente en el propio VPS) sobre Rama Aislada `feature/despliegue-vps-empaquetado-seguridad-hal082`**; base inmutable `canvas-v11-hal078.2` / `6dfe823`, código certificado, `Base_Datos_Gestion_Operativa_v06/` y `main` `100 %` intactos, publicado en `d922dee`)
 **Fecha de actualización:** 14 de diciembre de 2026
 **Versión estable de referencia (Tag anotado inmutable):** `canvas-v11-hal078.2` (`6dfe8232b55e7fc39a5dd6225abea50442f9099b`)
 **Rama activa local (sin publicar):** `feature/despliegue-vps-empaquetado-seguridad-hal082`
@@ -146,7 +177,7 @@
 
 ---
 
-## 0. Resumen Ejecutivo de Continuidad Inmediata (Estado Vigente al 20/11/2026)
+## 0. [HISTÓRICO — `HAL-077`] Resumen Ejecutivo de Continuidad Inmediata (20/11/2026 — Superado por encabezado vigente `v2.20` / FASE 0 `2026-12-18`)
 
 ### 0.1 Ficha de Control de Sesión
 - **Última tarea ejecutada (`HAL-077` Bloque A + Bloque B + Certificación 7 Suites + Documentación):**
@@ -195,7 +226,7 @@
 
 ---
 
-## 0. Resumen Ejecutivo de Continuidad Inmediata (Estado Vigente al 19/11/2026)
+## 0. [HISTÓRICO — `HAL-073`] Resumen Ejecutivo de Continuidad Inmediata (19/11/2026 — Superado por encabezado vigente `v2.20` / FASE 0 `2026-12-18`)
 
 ### 0.1 Ficha de Control de Sesión
 - **Última tarea ejecutada (Continuación `HAL-073` — Reinicio de servicios, indicador de modelo IA en uso/activo y modificación de tamaño de ventana):**

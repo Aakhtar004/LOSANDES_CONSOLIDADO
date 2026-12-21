@@ -7,11 +7,11 @@
 | **Sistema** | Sistema de Gestión Operativa — **Los Andes de América** |
 | **Código de Repositorio** | `LOSANDES_CONSOLIDADO` (`https://github.com/Aakhtar004/LOSANDES_CONSOLIDADO`) |
 | **Documento** | Guía Maestra Autosuficiente de Empaquetado, Despliegue, Hardening y Operación en VPS Linux |
-| **Identificador de Trazabilidad** | `HAL-083` *(sobre línea base `HAL-082`)* |
+| **Identificador de Trazabilidad** | `HAL-084` *(sobre línea base `HAL-082` / `HAL-083`)* |
 | **Rama de Documentación e Infraestructura** | `feature/despliegue-vps-empaquetado-seguridad-hal082` |
 | **Versión Estable de Aplicación Base** | Tag anotado `canvas-v11-hal078.2` (commit `6dfe8232b55e7fc39a5dd6225abea50442f9099b`) |
 | **Plataforma Objetivo de Producción** | VPS Linux `x86_64` (`amd64`) o `arm64` — Debian 12 (*Bookworm*) o Ubuntu 24.04 LTS (*Noble*) — Compilación directa en VPS (`Alternativa B`) |
-| **Fecha de Vigencia** | `2026-12-14` |
+| **Fecha de Vigencia** | `2026-12-15` |
 | **Clasificación Operativa** | Documento Técnico Oficial de Ingeniería e Infraestructura (Sin secretos embebidos) |
 
 > [!IMPORTANT]
@@ -29,7 +29,7 @@
 | **Módulos Funcionales Cubiertos** | `M00` Finanzas, `M01` Gastos, `M02` Asistencia, `M03` Inventario/Depósito CAD V11 (`MotorCapasV11`), `M04` Acceso, `M05` Expedientes SUNAT (control interno), `M06` Archivo Documental (sin KPIs) + `VisorPdfModal` + Extractor PDF, `M07` Clave SOL y `M08` Simplificadas (pantallas informativas), Centro Multi-IA (`AES-256-GCM`) y Asistente Logístico (solo lectura) |
 | **Rama Activa de Trabajo** | `feature/despliegue-vps-empaquetado-seguridad-hal082` |
 | **Tag Estable de Código Fuente Empaquetado** | `canvas-v11-hal078.2` (`6dfe8232b55e7fc39a5dd6225abea50442f9099b`) |
-| **Identificador de Trazabilidad** | `HAL-083` *(continuidad `HAL-082`)* |
+| **Identificador de Trazabilidad** | `HAL-084` *(continuidad `HAL-082` / `HAL-083`)* |
 | **Documentos Modulares Complementarios** | [ARQUITECTURA_PRODUCCION.md](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/despliegue-vps/ARQUITECTURA_PRODUCCION.md), [CHECKLIST_PRE_DESPLIEGUE.md](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/despliegue-vps/CHECKLIST_PRE_DESPLIEGUE.md), [SEGURIDAD_Y_HARDENING.md](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/despliegue-vps/SEGURIDAD_Y_HARDENING.md), [GUIA_RESPALDO_RESTAURACION.md](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/despliegue-vps/GUIA_RESPALDO_RESTAURACION.md), [GUIA_ACTUALIZACION_VERSIONES.md](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/despliegue-vps/GUIA_ACTUALIZACION_VERSIONES.md), [DIAGNOSTICO_INCIDENCIAS.md](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/despliegue-vps/DIAGNOSTICO_INCIDENCIAS.md) |
 
 ---
@@ -40,6 +40,7 @@
 |---|---|---|---|---|
 | `1.0.0` | `2026-12-02` | `HAL-082` | Ingeniería de Infraestructura y DevSecOps (`LOSANDES_CONSOLIDADO`) | Emisión inicial de la guía integral de despliegue en VPS Linux bajo `Alternativa C` (paquete offline precompilado): empaquetado local Windows y GitHub Actions, hardening SO/SSH/Fail2ban/UFW/`DOCKER-USER`, PostgreSQL 17 (Escenarios A/B y Migración 18 opcional), Nginx + Certbot HTTP-01 en 2 pasos, verificación, respaldo 3-2-1, actualización/rollback, incidencias (`INC-01`–`INC-21`), matriz `P01`–`P24` y anexos completos verificados. |
 | `2.0.0` | `2026-12-14` | `HAL-083` | Ingeniería de Infraestructura y DevSecOps (`LOSANDES_CONSOLIDADO`) | Migración arquitectónica completa a **Alternativa B (`Docker Compose` compilando secuencialmente en el propio VPS)**: bloques `build:` con `SGO_SRC_ROOT` y `SGO_BUILD_MAX_OLD_SPACE_MB=2048` en `compose.production.yml` y `Dockerfile.{api,web}`; provisión directa `--git-repo`/`--ref` vía `git archive` (`/opt/losandes/repo`) o paquete fuente ligero `-source.tar.gz` (`0.65 MB`); actualización de `empaquetar.ps1`, `instalar.sh`, `actualizar.sh` y workflow CI/CD; Swap `4 GB`; incidencia `INC-22` y anexos `A`/`B`/`I`/`J` actualizados. |
+| `2.1.0` | `2026-12-15` | `HAL-084` | Ingeniería de Infraestructura y DevSecOps (`LOSANDES_CONSOLIDADO`) | Retroalimentación empírica del **despliegue real validado en VPS Ubuntu 20.04 (`losandesc.sytes.net`)**: corrección de `DROP`/`CREATE DATABASE` en dos `-c` distintos (`INC-26`), manejo de `instalar.sh`/`verificar.sh` sin bit `+x` vía `bash` (`INC-23`), limpieza de repositorio APT Docker en Ubuntu (`INC-24`), arranque rápido con `docker start` + exportación con `docker cp` (`INC-25`), detención de `apache2` + `certbot --standalone` + ruta `snippets/seguridad-losandes.conf` (`INC-27`) y recuperación segura de contraseña Argon2id vía `psql <<'SQL'` (`INC-28`). |
 
 ---
 
@@ -1206,14 +1207,17 @@ sudo SGO_ENV_FILE=/etc/losandes/production.env docker compose \
      -f /opt/losandes/current/compose.production.yml \
      exec -T base-datos psql -X -v ON_ERROR_STOP=1 -U administrador_bd -d postgres < /home/opsadmin/migracion-bd/roles_aplicacion.sql
    ```
-10. **Paso 10 (VPS) — Asegurar que la base `gestion_operativa` está limpia y lista para restauración en UTF-8:**
+10. **Paso 10 (VPS) — Asegurar que la base `gestion_operativa` está limpia y lista para restauración en UTF-8 (`INC-26`):**
+    > [!IMPORTANT]
+    > `DROP DATABASE` y `CREATE DATABASE` **deben pasarse en dos flags `-c` separados** (o líneas independientes por stdin), ya que en un único `-c "..."` `psql` los ejecuta dentro de una transacción y PostgreSQL los rechaza (`cannot run inside a transaction block`).
     ```bash
     sudo SGO_ENV_FILE=/etc/losandes/production.env docker compose \
       --project-directory /opt/losandes/current \
       --env-file /etc/losandes/production.env \
       -f /opt/losandes/current/compose.production.yml \
-      exec -T base-datos psql -X -v ON_ERROR_STOP=1 -U administrador_bd -d postgres -c \
-      "DROP DATABASE IF EXISTS gestion_operativa; CREATE DATABASE gestion_operativa OWNER administrador_bd ENCODING 'UTF8';"
+      exec -T base-datos psql -X -v ON_ERROR_STOP=1 -U administrador_bd -d postgres \
+      -c "DROP DATABASE IF EXISTS gestion_operativa WITH (FORCE);" \
+      -c "CREATE DATABASE gestion_operativa OWNER administrador_bd ENCODING 'UTF8';"
     ```
 11. **Paso 11 (VPS) — Restaurar íntegramente `gestion_operativa.dump` con `--exit-on-error`:**
     ```bash
@@ -2497,7 +2501,7 @@ sudo /opt/losandes/scripts/restaurar.sh --modo ensayo --manifiesto "${MANIFIESTO
 
 ## 14. Diagnóstico de Incidencias (Fase U)
 
-La siguiente tabla resume las **`22` incidencias reales** documentadas para la arquitectura de `LOSANDES_CONSOLIDADO`. Para procedimientos completos de diagnóstico y comandos extendidos, consulte [DIAGNOSTICO_INCIDENCIAS.md](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/despliegue-vps/DIAGNOSTICO_INCIDENCIAS.md).
+La siguiente tabla resume las **`28` incidencias reales** documentadas para la arquitectura de `LOSANDES_CONSOLIDADO` (incluyendo `INC-23`–`INC-28` validadas durante el despliegue real en VPS Ubuntu `losandesc.sytes.net`). Para procedimientos completos de diagnóstico y comandos extendidos, consulte [DIAGNOSTICO_INCIDENCIAS.md](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/despliegue-vps/DIAGNOSTICO_INCIDENCIAS.md).
 
 | ID | Síntoma Observable | Causa Raíz Exacta | Solución Operativa Inmediata |
 |---|---|---|---|
@@ -2523,6 +2527,12 @@ La siguiente tabla resume las **`22` incidencias reales** documentadas para la a
 | `INC-20` | Notificaciones acumuladas sin procesar en Outbox | `api` detenida o evento corrupto bloqueando `ProcesadorOutboxService` | Levantar `api` e inspeccionar `operacion.eventos_pendientes_notificacion WHERE estado <> 'procesado'`. |
 | `INC-21` | Fallos al inicializar BD nueva desde cero (**Escenario A**) | Huella Etapa `15` (`e79de57e...` vs `7d8b3633...` en `manifiesto.json` por `HAL-062`), orden de `configurar-conexiones.sql` antes de `10`/`14`, `NOINHERIT` en PG 17 y falta políticas `auth_*` | Usar **Escenario B** (`pg_dump -Fc` + `pg_dumpall --roles-only`); si se usa **Escenario A**, aplicar orden exacto de Procedimiento I.3 (`01` -> roles+`INHERIT` -> `02`–`14` -> Etapa `15` vía `psql` -> políticas `auth_*`). |
 | `INC-22` | Compilación en VPS falla por OOM (`exit code 137`) o disco lleno por caché BuildKit (**Alternativa B**) | Swap menor a `4 GB`, compilación simultánea de `api` + `web` o acumulación de capas antiguas en BuildKit | Verificar `4 GB` Swap activo (`swapon --show`), compilar secuencialmente (`instalar.sh`/`actualizar.sh`), bajar `SGO_BUILD_MAX_OLD_SPACE_MB=1536` temporalmente y ejecutar `docker builder prune -f --keep-storage=2GB`. |
+| `INC-23` | `command not found` al ejecutar `instalar.sh` o `verificar.sh` | Scripts `.sh` clonados desde Windows con modo `100644` (sin `+x`) | Invocar explícitamente con `bash <script>.sh` o asignar `chmod 0750`. |
+| `INC-24` | `get.docker.com` falla (`debian ... does not have a Release file`) en Ubuntu | Repositorio APT Docker preexistente roto o distro EOL | Limpiar `/etc/apt/sources.list.d/docker*` y configurar `https://download.docker.com/linux/ubuntu <codename> stable`. |
+| `INC-25` | Contenedor local apagado, ruta errónea o dump corrupto en PowerShell 5.1 | PowerShell fuera del directorio del repo, contenedor detenido o redirección UTF-16 | Iniciar `docker start gestion-operativa-local-base-datos-1`, usar `pg_dump -Fc -f /tmp/...` y extraer vía `docker cp`. |
+| `INC-26` | `DROP DATABASE cannot run inside a transaction block` en `psql -c` | `DROP DATABASE` y `CREATE DATABASE` juntos dentro de un solo `-c` | Separar en dos flags `-c` distintos (`-c "DROP DATABASE..." -c "CREATE DATABASE..."`). |
+| `INC-27` | `:80` ocupado por `apache2` o `nginx -t` falla en snippet/certificado | `apache2` activo por defecto, orden de Certbot o ruta `snippets/` omitida | `systemctl disable --now apache2`, `certbot certonly --standalone` antes de Nginx y copiar desde `configuracion/nginx/snippets/seguridad-losandes.conf`. |
+| `INC-28` | Error `syntax error at or near ":"` o `read` vacío al restablecer clave Argon2id | `psql` no expande `:'var'` en `-c` y `read` en bloque consume líneas siguientes | Usar `< /dev/tty` en script interactivo y pasar el `UPDATE` a `psql -v hash="$HASH"` mediante heredoc `<<'SQL'`. |
 
 ---
 
@@ -2593,7 +2603,7 @@ El paso a operación empresarial productiva en el VPS **solo puede aprobarse (`G
 - [SEGURIDAD_Y_HARDENING.md](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/despliegue-vps/SEGURIDAD_Y_HARDENING.md) — Hardening OS, SSH, Fail2ban, UFW/`DOCKER-USER`, auditoría OWASP y VPN.
 - [GUIA_RESPALDO_RESTAURACION.md](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/despliegue-vps/GUIA_RESPALDO_RESTAURACION.md) — Estrategia 3-2-1, RPO/RTO, rotación de llave IA y ensayos de restauración.
 - [GUIA_ACTUALIZACION_VERSIONES.md](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/despliegue-vps/GUIA_ACTUALIZACION_VERSIONES.md) — Ciclo Git, actualizaciones y rollback de aplicación vs BD.
-- [DIAGNOSTICO_INCIDENCIAS.md](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/despliegue-vps/DIAGNOSTICO_INCIDENCIAS.md) — Mantenimiento preventivo y guía detallada de las `22` incidencias.
+- [DIAGNOSTICO_INCIDENCIAS.md](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/despliegue-vps/DIAGNOSTICO_INCIDENCIAS.md) — Mantenimiento preventivo y guía detallada de las `28` incidencias.
 - [PROCEDIMIENTO_DESPLIEGUE_MIGRACION_18.md](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/hal078/hal078-2/PROCEDIMIENTO_DESPLIEGUE_MIGRACION_18.md) — Protocolo específico de Migración 18 (`10 × 10 cm`).
 
 ### 17.2 Las 18 Fuentes de Documentación Oficial Verificadas (Consultadas `2026-12-02`)
