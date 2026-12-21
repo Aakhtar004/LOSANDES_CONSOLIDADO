@@ -1,0 +1,61 @@
+{
+  "hito": "HAL-087",
+  "timestamp": "2026-12-21 12:25:20",
+  "baseUrl": "http://localhost:3000",
+  "pruebas": {
+    "C01_V8_OP_CONTORNOS": {
+      "estado": "PASS",
+      "telemetria": {
+        "fps": 0,
+        "frameTimeMs": 9.799999952316284,
+        "tiempoReconstruccionCapaMs": 4.400000095367432,
+        "drawCallsEfectivas": 2295,
+        "celdasLogicasVisibles": 21312,
+        "macroceldasVisibles": 930,
+        "totalMacroAlmacen": 17280,
+        "totalMicroAlmacen": 432000,
+        "scalePxPorMetro": 49.68,
+        "tilesVisibles": 4,
+        "tilesEnCache": 34,
+        "cacheHitRatio": 0,
+        "cacheHits": 0,
+        "cacheMisses": 37,
+        "cacheSinMuestras": false,
+        "memoriaAproxMb": 9.5367431640625,
+        "isIdle": true,
+        "nivelLod": 2,
+        "modoLodOcupacion": "micro_con_borde",
+        "batchingActivo": true,
+        "dirtyRenderingActivo": true,
+        "tilingActivo": true,
+        "errorAnclajePx": 0
+      }
+    },
+    "C02_WHEEL_ZOOM_Y_PAN": {
+      "estado": "PASS"
+    },
+    "C03_V8_CAD_CONTORNOS": {
+      "estado": "PASS"
+    },
+    "C04_LEGACY_OP_CONTORNOS": {
+      "estado": "PASS"
+    },
+    "C05_MARCADO_10CM_SC02": {
+      "estado": "PASS",
+      "micro": 44,
+      "areaM2": 0.44
+    },
+    "C06_F5_Y_M06_SIN_KPIS": {
+      "estado": "PASS",
+      "kpis": 0
+    },
+    "C07_SC_HISTORICO_INTACTO": {
+      "estado": "PASS",
+      "sc": {
+        "cad_m2": "53.9",
+        "celdas": 196
+      }
+    }
+  },
+  "consoleErrors": []
+}

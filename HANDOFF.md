@@ -1,6 +1,19 @@
 # Resumen de Traspaso y Continuidad Operativa (HANDOFF)
 
 **Proyecto:** Sistema de Gestión Operativa — Los Andes de América
+**Versión:** 2.23 (**`HAL-087` — Corrección Integral de Contornos Gráficos Duplicados/Desplazados en Mapas (`MotorCapasV11`, `10 cm` RLE + retiro `CAPA 4c`)** sobre `fix/hal087-contornos-graficos-mapas-10cm`; desciende de `1ad7dab` / `HAL-086`, `HAL-085` y tag anotado inmutable `canvas-v11-hal078.2` `6dfe823`; `main`, tag estable, `gestion_operativa` y `5` `ALM-LOA-*` preexistentes `100 %` intactos)
+**Fecha de actualización:** 21 de diciembre de 2026
+**Versión estable de referencia (Tag anotado inmutable):** `canvas-v11-hal078.2` (`6dfe8232b55e7fc39a5dd6225abea50442f9099b`)
+**Rama activa:** `fix/hal087-contornos-graficos-mapas-10cm` (sin `git push` ni merge; `main` local en `3c6c253`)
+**Estado actual del proyecto:** **`HAL-087` COMPLETADO Y VALIDADO VISUALMENTE.** Se corrigieron los contornos duplicados y desplazados observados en IMG1 (`ALM-LOA-V8-COMPLEJO`, Tab 1 y Tab 3 CAD) e IMG2 (`ALM-LOA-COMPLEJO`, Tab 1) actualizando `obtenerTopologiaPiso` en `motor-capas-v11.ts` (extracción exacta `10×10 cm` con fusión RLE cuando existen máscaras parciales `subceldasPorCelda`) y retirando el `strokeRect` discontinuo redundante (`CAPA 4c` y equivalente CAD), preservando el `100 %` de los datos en PostgreSQL y todas las líneas discontinuas legítimas. Validado con `tsc --noEmit` + `next build` (`Exit 0`), `tests_playwright_hal087_contornos_mapas.py` (**`7/7 PASS`**, `consoleErrors=0`, `4` capturas comparativas `antes_*`/`despues_*`) y regresión `HAL-086` (**`8/8 PASS`**). **Entorno local activo:** PostgreSQL `:5433`, API `:4000` (`gestion_operativa_hal085_pruebas`), Web producción **`http://localhost:3000/inventario-deposito`**.
+
+### Consolidación `HAL-087` (`2026-12-21`)
+- **Informe completo y evidencias:** [`docs/hal087/INFORME_HAL087_CONTORNOS_GRAFICOS.md`](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/hal087/INFORME_HAL087_CONTORNOS_GRAFICOS.md) (`antes_*` vs `despues_*` y `resultados_playwright_hal087.json`).
+- **Próxima acción concreta:** verificación visual manual en `http://localhost:3000/inventario-deposito` (`ALM-LOA-V8-COMPLEJO`, `ALM-LOA-COMPLEJO`, `ALM-LOA-V8-SC02`). Sin `git push`, merge ni migraciones productivas sin autorización expresa.
+
+---
+
+### Histórico Previo (`HAL-086` — v2.22, 21 de diciembre de 2026)
 **Versión:** 2.22 (**`HAL-086` — Creación Integral de los 7 Mapas de Almacenes Los Andes V8 (`60×72 m`, `112` zonas disjuntas a `10 cm`) desde `PLANO_LOS_ANDES_CAD_V8_10CM.html`** sobre `feature/hal086-mapas-almacenes-v8-10cm`; desciende de `beecb94` / `HAL-085` y tag anotado inmutable `canvas-v11-hal078.2` `6dfe823`; `main`, tag estable, `gestion_operativa` y los `5` almacenes `ALM-LOA-*` existentes `100 %` intactos)
 **Fecha de actualización:** 21 de diciembre de 2026
 **Versión estable de referencia (Tag anotado inmutable):** `canvas-v11-hal078.2` (`6dfe8232b55e7fc39a5dd6225abea50442f9099b`)

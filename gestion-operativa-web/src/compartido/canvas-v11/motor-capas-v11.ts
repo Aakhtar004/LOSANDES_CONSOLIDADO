@@ -406,6 +406,7 @@ export class MotorCapasV11 {
     sigPerm: string,
     sigOcultas: string,
     mapeoGruposPorCelda: (GrupoM03Render | null | undefined)[],
+    gruposNivelActual: GrupoM03Render[],
     palette: Record<string, PaletaZonaRender>,
     capasOcultas: Set<string> | null,
   ): TopologiaPiso {
@@ -419,30 +420,165 @@ export class MotorCapasV11 {
 
     const segmentosPorColor = new Map<string, number[]>();
     const defaultStroke = escena === 'op' ? '#607085' : '#2b68eb';
-
-    for (let i = 0; i < total; i++) {
-      const g = mapeoGruposPorCelda[i];
-      if (!g || (capasOcultas && capasOcultas.has(g.id))) continue;
-      const r = Math.floor(i / cols);
-      const c = i % cols;
-      const strokeHex = palette[g.type]?.color || defaultStroke;
-      let segs = segmentosPorColor.get(strokeHex);
+    const agregarSeg = (hex: string, x0: number, y0: number, x1: number, y1: number, ox0: number, oy0: number, ox1: number, oy1: number) => {
+      let segs = segmentosPorColor.get(hex);
       if (!segs) {
         segs = [];
-        segmentosPorColor.set(strokeHex, segs);
+        segmentosPorColor.set(hex, segs);
+      }
+      segs.push(x0, y0, x1, y1, ox0, oy0, ox1, oy1);
+    };
+
+    // HAL-087: Detectar si algún grupo visible posee máscaras parciales de 10×10 cm.
+    // Si existen, extraer contornos exteriores exactos a 10 cm con fusión RLE de tramos
+    // para que los bordes coincidan pixel a pixel con el relleno de las zonas.
+    let tieneSubceldasParciales = false;
+    for (let gi = 0; gi < gruposNivelActual.length; gi++) {
+      const g = gruposNivelActual[gi];
+      if (!g || (capasOcultas && capasOcultas.has(g.id)) || !g.subceldasPorCelda) continue;
+      for (const k in g.subceldasPorCelda) {
+        const mask = g.subceldasPorCelda[k] & MASCARA_COMPLETA_25;
+        if (mask > 0 && mask !== MASCARA_COMPLETA_25) {
+          tieneSubceldasParciales = true;
+          break;
+        }
+      }
+      if (tieneSubceldasParciales) break;
+    }
+
+    if (tieneSubceldasParciales) {
+      const cols10 = cols * 5;
+      const rows10 = rows * 5;
+      const owner10 = new Int16Array(cols10 * rows10);
+      owner10.fill(-1);
+      const coloresGrupo: string[] = new Array(gruposNivelActual.length);
+
+      for (let gi = 0; gi < gruposNivelActual.length; gi++) {
+        const g = gruposNivelActual[gi];
+        coloresGrupo[gi] = palette[g.type]?.color || defaultStroke;
+        if (!g || (capasOcultas && capasOcultas.has(g.id))) continue;
+        const subMap = g.subceldasPorCelda;
+        for (let k = 0; k < g.cells.length; k++) {
+          const ci = g.cells[k];
+          if (ci < 0 || ci >= total) continue;
+          const cr = Math.floor(ci / cols);
+          const cc = ci - cr * cols;
+          const r10Base = cr * 5;
+          const c10Base = cc * 5;
+          const rawMask = subMap ? subMap[String(ci)] : undefined;
+          const mask = rawMask === undefined ? MASCARA_COMPLETA_25 : (rawMask & MASCARA_COMPLETA_25);
+          if (mask === 0) continue;
+          if (mask === MASCARA_COMPLETA_25) {
+            for (let sr = 0; sr < 5; sr++) {
+              const rowOff = (r10Base + sr) * cols10 + c10Base;
+              for (let sc = 0; sc < 5; sc++) {
+                if (owner10[rowOff + sc] === -1) owner10[rowOff + sc] = gi;
+              }
+            }
+          } else {
+            for (let bit = 0; bit < 25; bit++) {
+              if ((mask & (1 << bit)) === 0) continue;
+              const sr = Math.floor(bit / 5);
+              const sc = bit - sr * 5;
+              const idx10 = (r10Base + sr) * cols10 + (c10Base + sc);
+              if (owner10[idx10] === -1) owner10[idx10] = gi;
+            }
+          }
+        }
       }
 
-      if (r === 0 || mapeoGruposPorCelda[i - cols]?.id !== g.id) {
-        segs.push(c, r, c + 1, r, 0, 1, 0, 1);
+      // Barrido horizontal con fusión RLE (bordes superior e inferior en unidades macro: 1 micro = 0.2)
+      for (let r10 = 0; r10 < rows10; r10++) {
+        const rowOff = r10 * cols10;
+        const yTop = r10 * 0.2;
+        const yBot = (r10 + 1) * 0.2;
+        let runTopOwner = -1;
+        let runTopStart = 0;
+        let runBotOwner = -1;
+        let runBotStart = 0;
+        for (let c10 = 0; c10 <= cols10; c10++) {
+          let curTop = -1;
+          let curBot = -1;
+          if (c10 < cols10) {
+            const o = owner10[rowOff + c10];
+            if (o !== -1) {
+              if (r10 === 0 || owner10[rowOff - cols10 + c10] !== o) curTop = o;
+              if (r10 === rows10 - 1 || owner10[rowOff + cols10 + c10] !== o) curBot = o;
+            }
+          }
+          if (curTop !== runTopOwner) {
+            if (runTopOwner !== -1) {
+              agregarSeg(coloresGrupo[runTopOwner], runTopStart * 0.2, yTop, c10 * 0.2, yTop, 0, 1, 0, 1);
+            }
+            runTopOwner = curTop;
+            runTopStart = c10;
+          }
+          if (curBot !== runBotOwner) {
+            if (runBotOwner !== -1) {
+              agregarSeg(coloresGrupo[runBotOwner], runBotStart * 0.2, yBot, c10 * 0.2, yBot, 0, -1, 0, -1);
+            }
+            runBotOwner = curBot;
+            runBotStart = c10;
+          }
+        }
       }
-      if (c === cols - 1 || mapeoGruposPorCelda[i + 1]?.id !== g.id) {
-        segs.push(c + 1, r, c + 1, r + 1, -1, 0, -1, 0);
+
+      // Barrido vertical con fusión RLE (bordes izquierdo y derecho en unidades macro)
+      for (let c10 = 0; c10 < cols10; c10++) {
+        const xLeft = c10 * 0.2;
+        const xRight = (c10 + 1) * 0.2;
+        let runLeftOwner = -1;
+        let runLeftStart = 0;
+        let runRightOwner = -1;
+        let runRightStart = 0;
+        for (let r10 = 0; r10 <= rows10; r10++) {
+          let curLeft = -1;
+          let curRight = -1;
+          if (r10 < rows10) {
+            const idx10 = r10 * cols10 + c10;
+            const o = owner10[idx10];
+            if (o !== -1) {
+              if (c10 === 0 || owner10[idx10 - 1] !== o) curLeft = o;
+              if (c10 === cols10 - 1 || owner10[idx10 + 1] !== o) curRight = o;
+            }
+          }
+          if (curLeft !== runLeftOwner) {
+            if (runLeftOwner !== -1) {
+              agregarSeg(coloresGrupo[runLeftOwner], xLeft, runLeftStart * 0.2, xLeft, r10 * 0.2, 1, 0, 1, 0);
+            }
+            runLeftOwner = curLeft;
+            runLeftStart = r10;
+          }
+          if (curRight !== runRightOwner) {
+            if (runRightOwner !== -1) {
+              agregarSeg(coloresGrupo[runRightOwner], xRight, runRightStart * 0.2, xRight, r10 * 0.2, -1, 0, -1, 0);
+            }
+            runRightOwner = curRight;
+            runRightStart = r10;
+          }
+        }
       }
-      if (r === rows - 1 || mapeoGruposPorCelda[i + cols]?.id !== g.id) {
-        segs.push(c, r + 1, c + 1, r + 1, 0, -1, 0, -1);
-      }
-      if (c === 0 || mapeoGruposPorCelda[i - 1]?.id !== g.id) {
-        segs.push(c, r, c, r + 1, 1, 0, 1, 0);
+    } else {
+      // Ruta rápida para pisos puros de 50×50 cm (ej. ALM-LOA-COMPLEJO, A/B/C/D históricos)
+      for (let i = 0; i < total; i++) {
+        const g = mapeoGruposPorCelda[i];
+        if (!g || (capasOcultas && capasOcultas.has(g.id))) continue;
+        const r = Math.floor(i / cols);
+        const c = i % cols;
+        const strokeHex = palette[g.type]?.color || defaultStroke;
+
+        if (r === 0 || mapeoGruposPorCelda[i - cols]?.id !== g.id) {
+          agregarSeg(strokeHex, c, r, c + 1, r, 0, 1, 0, 1);
+        }
+        if (c === cols - 1 || mapeoGruposPorCelda[i + 1]?.id !== g.id) {
+          agregarSeg(strokeHex, c + 1, r, c + 1, r + 1, -1, 0, -1, 0);
+        }
+        if (r === rows - 1 || mapeoGruposPorCelda[i + cols]?.id !== g.id) {
+          agregarSeg(strokeHex, c, r + 1, c + 1, r + 1, 0, -1, 0, -1);
+        }
+        if (c === 0 || mapeoGruposPorCelda[i - 1]?.id !== g.id) {
+          agregarSeg(strokeHex, c, r, c, r + 1, 1, 0, 1, 0);
+        }
       }
     }
 
@@ -815,30 +951,10 @@ export class MotorCapasV11 {
       }
     }
 
-    // CAPA 4c: Marcos geométricos completos (manteniendo fase continua de setLineDash)
-    for (const zone of p.gruposNivelActual) {
-      if (!zone.cells.length || !zone.anchoGeometricoM || !zone.largoGeometricoM) continue;
-      const lim = p.limitesPorGrupo.get(zone.id);
-      if (!lim) continue;
-      if (lim.maxc < hc0 || lim.minc > hc1 || lim.maxr < hr0 || lim.minr > hr1) continue;
-      const inset = 2;
-      bctx.save();
-      bctx.strokeStyle = palette[zone.type]?.color || '#1f5eff';
-      bctx.lineWidth = 1.4;
-      bctx.setLineDash([4, 3]);
-      bctx.strokeRect(
-        zone.xInicioM !== undefined ? zone.xInicioM * (size * 2) + inset : lim.minc * size + inset,
-        zone.yInicioM !== undefined ? zone.yInicioM * (size * 2) + inset : lim.minr * size + inset,
-        zone.xInicioM !== undefined
-          ? Math.max(1, zone.anchoGeometricoM * (size * 2) - inset * 2)
-          : Math.max(1, (lim.maxc - lim.minc + 1) * size - inset * 2),
-        zone.yInicioM !== undefined
-          ? Math.max(1, zone.largoGeometricoM * (size * 2) - inset * 2)
-          : Math.max(1, (lim.maxr - lim.minr + 1) * size - inset * 2),
-      );
-      bctx.restore();
-      calls++;
-    }
+    // HAL-087: Se retira CAPA 4c (strokeRect discontinuo por metadatos continuos) porque
+    // duplicaba y desplazaba los contornos respecto al borde real de la malla (CAPA 4b).
+    // Los datos geométricos continuos (xInicioM, anchoGeometricoM, superficieGeometricaM2)
+    // permanecen intactos en PostgreSQL e InteligenciaEspacialService.
 
     bctx.restore();
     bctx.restore();
@@ -877,6 +993,7 @@ export class MotorCapasV11 {
       sigPerm,
       '0',
       p.mapeoGruposPorCelda,
+      p.gruposNivelActual,
       p.palette,
       null,
     );
@@ -1607,29 +1724,7 @@ export class MotorCapasV11 {
       }
     }
 
-    for (const g of p.gruposNivelActual) {
-      if (p.capasOcultas.has(g.id) || !g.cells.length || !g.anchoGeometricoM || !g.largoGeometricoM) continue;
-      const lim = p.limitesPorGrupo.get(g.id);
-      if (!lim) continue;
-      if (lim.maxc < hc0 || lim.minc > hc1 || lim.maxr < hr0 || lim.minr > hr1) continue;
-      const inset = 2;
-      bctx.save();
-      bctx.strokeStyle = palette[g.type]?.color || '#2b68eb';
-      bctx.lineWidth = 1.5;
-      bctx.setLineDash([5, 3]);
-      bctx.strokeRect(
-        g.xInicioM !== undefined ? g.xInicioM * (sz * 2) + inset : lim.minc * sz + inset,
-        g.yInicioM !== undefined ? g.yInicioM * (sz * 2) + inset : lim.minr * sz + inset,
-        g.xInicioM !== undefined
-          ? Math.max(1, g.anchoGeometricoM * (sz * 2) - inset * 2)
-          : Math.max(1, (lim.maxc - lim.minc + 1) * sz - inset * 2),
-        g.yInicioM !== undefined
-          ? Math.max(1, g.largoGeometricoM * (sz * 2) - inset * 2)
-          : Math.max(1, (lim.maxr - lim.minr + 1) * sz - inset * 2),
-      );
-      bctx.restore();
-      calls++;
-    }
+    // HAL-087: Retirado strokeRect discontinuo redundante/desplazado en CAD (misma causa raíz que CAPA 4c).
 
     bctx.restore();
     bctx.restore();
@@ -1663,6 +1758,7 @@ export class MotorCapasV11 {
       sigPerm,
       sigOcultas,
       p.mapeoGruposPorCelda,
+      p.gruposNivelActual,
       p.palette,
       p.capasOcultas,
     );
