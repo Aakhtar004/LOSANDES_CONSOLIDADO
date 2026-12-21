@@ -3,6 +3,7 @@ import {
   Get,
   Post,
   Put,
+  Patch,
   Delete,
   Body,
   Param,
@@ -24,6 +25,7 @@ import { InteligenciaEspacialService } from '../aplicacion/inteligencia-espacial
 import {
   CrearAlmacenDto,
   ActualizarAlmacenDto,
+  CambiarEstadoAlmacenDto,
   CrearPisoDto,
   ActualizarPisoDto,
   GuardarCuadrantesCadDto,
@@ -45,7 +47,7 @@ export class AlmacenesController {
   ) {}
 
   // ==========================================
-  // ALMACENES E INTELIGENCIA ESPACIAL V09
+  // ALMACENES E INTELIGENCIA ESPACIAL V09 / HAL-085
   // ==========================================
   @PermisoRequerido('M03', 'consultar')
   @Get('metricas-resumen')
@@ -81,9 +83,17 @@ export class AlmacenesController {
 
   @PermisoRequerido('M03', 'consultar')
   @Get()
-  async listar(@Req() req: any) {
+  async listar(@Req() req: any, @Query('incluirInactivos') incluirInactivos?: string) {
     const usuario = req.usuario as ContextoUsuario;
-    return await this.listarAlmacenesCasoUso.ejecutar(usuario);
+    const todos = incluirInactivos === 'true' || incluirInactivos === '1';
+    return await this.listarAlmacenesCasoUso.ejecutar(usuario, todos);
+  }
+
+  @PermisoRequerido('M03', 'consultar')
+  @Get(':id/detalle')
+  async obtenerDetalle(@Req() req: any, @Param('id') id: UUID) {
+    const usuario = req.usuario as ContextoUsuario;
+    return await this.listarAlmacenesCasoUso.obtenerDetalle(usuario, id);
   }
 
   @PermisoRequerido('M03', 'configurar')
@@ -102,6 +112,17 @@ export class AlmacenesController {
   ) {
     const usuario = req.usuario as ContextoUsuario;
     return await this.actualizarAlmacenCasoUso.ejecutar(usuario, id, dto);
+  }
+
+  @PermisoRequerido('M03', 'configurar')
+  @Patch(':id/estado')
+  async cambiarEstado(
+    @Req() req: any,
+    @Param('id') id: UUID,
+    @Body() dto: CambiarEstadoAlmacenDto,
+  ) {
+    const usuario = req.usuario as ContextoUsuario;
+    return await this.actualizarAlmacenCasoUso.cambiarEstado(usuario, id, dto);
   }
 
   @PermisoRequerido('M03', 'configurar')

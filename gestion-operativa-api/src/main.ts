@@ -15,9 +15,14 @@ async function bootstrap() {
   app.use(express.urlencoded({ limit: '50mb', extended: true }));
   app.use(cookieParser());
 
-  // Habilitar CORS para frontend web Next.js local
+  // Habilitar CORS para frontend web Next.js local o múltiples orígenes configurados
+  const origenesRaw = process.env.WEB_ORIGEN || 'http://localhost:3000';
+  const origenesPermitidos = origenesRaw
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
   app.enableCors({
-    origin: process.env.WEB_ORIGEN || 'http://localhost:3000',
+    origin: origenesPermitidos.length <= 1 ? origenesPermitidos[0] || 'http://localhost:3000' : origenesPermitidos,
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization', 'x-organizacion-id', 'x-solicitud-id', 'Idempotency-Key', 'If-Match'],

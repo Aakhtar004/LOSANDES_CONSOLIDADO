@@ -9,6 +9,7 @@ import {
   Req,
 } from '@nestjs/common';
 import { AuthGuard } from '@modulos/autenticacion/infraestructura/auth.guard';
+import { RolesGuard, PermisoRequerido } from '@modulos/autenticacion/infraestructura/roles.guard';
 import {
   ObtenerPlanoCompletoCasoUso,
   ListarVersionesPlanoCasoUso,
@@ -29,7 +30,7 @@ import {
 import { ContextoUsuario, UUID } from '@compartido/tipos/comunes';
 
 @Controller()
-@UseGuards(AuthGuard)
+@UseGuards(AuthGuard, RolesGuard)
 export class PlanoController {
   constructor(
     private readonly obtenerPlanoCasoUso: ObtenerPlanoCompletoCasoUso,
@@ -42,12 +43,14 @@ export class PlanoController {
   ) {}
 
   // 1. Versiones de Plano
+  @PermisoRequerido('M03', 'consultar')
   @Get('almacenes/:almacenId/planos')
   async listarVersiones(@Req() req: any, @Param('almacenId') almacenId: UUID) {
     const contexto = req.usuario as ContextoUsuario;
     return await this.listarVersionesCasoUso.ejecutar(contexto, almacenId);
   }
 
+  @PermisoRequerido('M03', 'configurar')
   @Post('almacenes/:almacenId/planos')
   async crearNuevaRevision(
     @Req() req: any,
@@ -59,12 +62,14 @@ export class PlanoController {
   }
 
   // 2. Detalle, edición y publicación de plano
+  @PermisoRequerido('M03', 'consultar')
   @Get('planos/:versionPlanoId')
   async obtenerPlanoCompleto(@Req() req: any, @Param('versionPlanoId') versionPlanoId: UUID) {
     const contexto = req.usuario as ContextoUsuario;
     return await this.obtenerPlanoCasoUso.ejecutar(contexto, versionPlanoId);
   }
 
+  @PermisoRequerido('M03', 'configurar')
   @Put('planos/:versionPlanoId')
   async sincronizarPlano(
     @Req() req: any,
@@ -75,12 +80,14 @@ export class PlanoController {
     return await this.sincronizarPlanoCasoUso.ejecutar(contexto, versionPlanoId, dto);
   }
 
+  @PermisoRequerido('M03', 'consultar')
   @Post('planos/:versionPlanoId/validar')
   async validarPlano(@Req() req: any, @Param('versionPlanoId') versionPlanoId: UUID) {
     const contexto = req.usuario as ContextoUsuario;
     return await this.validarPlanoCasoUso.ejecutar(contexto, versionPlanoId);
   }
 
+  @PermisoRequerido('M03', 'publicar')
   @Post('planos/:versionPlanoId/publicar')
   async publicarPlano(@Req() req: any, @Param('versionPlanoId') versionPlanoId: UUID) {
     const contexto = req.usuario as ContextoUsuario;
@@ -88,12 +95,14 @@ export class PlanoController {
   }
 
   // 3. Niveles de Edificio
+  @PermisoRequerido('M03', 'consultar')
   @Get('almacenes/:almacenId/niveles')
   async listarNiveles(@Req() req: any, @Param('almacenId') almacenId: UUID) {
     const contexto = req.usuario as ContextoUsuario;
     return await this.entidadesCasoUso.listarNiveles(contexto, almacenId);
   }
 
+  @PermisoRequerido('M03', 'configurar')
   @Post('almacenes/:almacenId/niveles')
   async crearNivel(
     @Req() req: any,
@@ -105,12 +114,14 @@ export class PlanoController {
   }
 
   // 4. Zonas
+  @PermisoRequerido('M03', 'consultar')
   @Get('almacenes/:almacenId/zonas')
   async listarZonas(@Req() req: any, @Param('almacenId') almacenId: UUID) {
     const contexto = req.usuario as ContextoUsuario;
     return await this.entidadesCasoUso.listarZonas(contexto, almacenId);
   }
 
+  @PermisoRequerido('M03', 'configurar')
   @Post('almacenes/:almacenId/zonas')
   async crearZona(
     @Req() req: any,
@@ -122,12 +133,14 @@ export class PlanoController {
   }
 
   // 5. Estanterías
+  @PermisoRequerido('M03', 'consultar')
   @Get('almacenes/:almacenId/estanterias')
   async listarEstanterias(@Req() req: any, @Param('almacenId') almacenId: UUID) {
     const contexto = req.usuario as ContextoUsuario;
     return await this.entidadesCasoUso.listarEstanterias(contexto, almacenId);
   }
 
+  @PermisoRequerido('M03', 'configurar')
   @Post('almacenes/:almacenId/estanterias')
   async crearEstanteria(
     @Req() req: any,
@@ -139,12 +152,14 @@ export class PlanoController {
   }
 
   // 6. Ubicaciones
+  @PermisoRequerido('M03', 'consultar')
   @Get('almacenes/:almacenId/ubicaciones')
   async listarUbicaciones(@Req() req: any, @Param('almacenId') almacenId: UUID) {
     const contexto = req.usuario as ContextoUsuario;
     return await this.entidadesCasoUso.listarUbicaciones(contexto, almacenId);
   }
 
+  @PermisoRequerido('M03', 'configurar')
   @Post('almacenes/:almacenId/ubicaciones/generar-matriz')
   async generarMatrizUbicaciones(
     @Req() req: any,

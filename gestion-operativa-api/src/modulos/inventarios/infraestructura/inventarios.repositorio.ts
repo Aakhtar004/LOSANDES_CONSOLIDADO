@@ -38,6 +38,16 @@ import {
   formatearSubceldasLista,
   mascaraASubceldas,
 } from '../dominio/mascara-subceldas.util';
+import {
+  aplicarRetiroPoligono,
+  calcularMascarasPerimetroPorCelda50,
+  cols50DeAncho,
+  construirPoligonoAlmacen,
+  encontrarGrupoParaMicrocelda,
+  obtenerGruposDeduplicadosDePiso,
+  obtenerMascaraZonaEnCelda50,
+  rows50DeLargo,
+} from '@modulos/almacenes/dominio/geometria-almacen-10cm.util';
 
 const ES_UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -704,6 +714,18 @@ export class InventariosRepositorio {
             pisoNum = 1;
           }
         }
+      }
+
+      // Bloqueo compartido del almacén para impedir desactivación concurrente durante el ingreso (P34)
+      const almLockRes = await cliente.query(
+        `SELECT id, esta_activo FROM operacion.almacenes
+         WHERE organizacion_id = $1 AND id = $2 FOR SHARE`,
+        [contexto.organizacionId, dto.almacenId],
+      );
+      if (almLockRes.rows.length === 0 || !almLockRes.rows[0].esta_activo) {
+        throw new ConflictException(
+          'El almacén seleccionado no existe o se encuentra inactivo/archivado. No admite nuevos ingresos.',
+        );
       }
 
       const soportaMascara = await this.transaccional.soportaMascaraSubceldas(cliente);
@@ -1477,6 +1499,37 @@ export class InventariosRepositorio {
 
       const res = await cliente.query(query, params);
 
+      // Resolver zona CAD real por piso y coordenadas para evitar fallback 'Zona de estiba' tras F5
+      const almMetaRes = await cliente.query(
+        `SELECT ancho_m::float AS "anchoM", largo_m::float AS "largoM"
+         FROM operacion.almacenes WHERE organizacion_id = $1 AND id = $2`,
+        [contexto.organizacionId, almacenId],
+      );
+      const colsAlm = almMetaRes.rows.length > 0 ? cols50DeAncho(Number(almMetaRes.rows[0].anchoM || 20)) : 40;
+      const planoMetaRes = await cliente.query(
+        `SELECT datos_malla FROM operacion.versiones_planos
+         WHERE organizacion_id = $1 AND almacen_id = $2
+         ORDER BY (datos_malla IS NOT NULL AND datos_malla != '{}'::jsonb) DESC, numero_revision DESC
+         LIMIT 1`,
+        [contexto.organizacionId, almacenId],
+      );
+      const groupsMeta = planoMetaRes.rows[0]?.datos_malla?.groups || {};
+
+      const resolverZonaRow = (row: any, cuadrantesFinales: any[], cuadrantesLiberados: any[]) => {
+        const ref = cuadrantesFinales[0] || cuadrantesLiberados[0];
+        if (!ref) return { zonaId: undefined, zonaNombre: undefined };
+        const gs = obtenerGruposDeduplicadosDePiso(groupsMeta, row.pisoNumero || 1, row.nivelEdificioId);
+        const ci = Number(ref.fila) * colsAlm + Number(ref.columna);
+        const maskRef = Number(ref.mascaraSubceldas ?? MASCARA_COMPLETA_25) & MASCARA_COMPLETA_25;
+        for (const g of gs) {
+          const mz = obtenerMascaraZonaEnCelda50(g, ci);
+          if ((mz & maskRef) !== 0) {
+            return { zonaId: g.id, zonaNombre: g.name };
+          }
+        }
+        return { zonaId: undefined, zonaNombre: undefined };
+      };
+
       return res.rows.map((row: any) => {
         const partes = (row.motivo || '').split(' - ');
         const numIngreso = row.numIngresoDirecto || (partes[0] ? partes[0].replace('Ingreso N° ', '').trim() : row.movimientoId.slice(0, 8));
@@ -1507,6 +1560,7 @@ export class InventariosRepositorio {
             : cuadrantesActivos.length > 0
               ? cuadrantesActivos
               : cuadrantesLiberados;
+        const zonaInfo = resolverZonaRow(row, cuadrantesFinales, cuadrantesLiberados);
         const microceldasActivas =
           saldoReal > 0
             ? cuadrantesActivos.reduce(
@@ -1530,6 +1584,8 @@ export class InventariosRepositorio {
           almacenId,
           nivelEdificioId: row.nivelEdificioId,
           pisoNumero: row.pisoNumero || 1,
+          zonaId: zonaInfo.zonaId,
+          zonaNombre: zonaInfo.zonaNombre,
           numeroIngreso: numIngreso,
           numeroDeclaracion: row.numeroDeclaracion || numIngreso,
           numeroManifiesto: row.numManifiestoDirecto || row.lote || undefined,
@@ -1860,6 +1916,18 @@ export class InventariosRepositorio {
       // 3.1. Validar que vengan cuadrantes destino
       if (!dto.cuadrantesDestino || dto.cuadrantesDestino.length === 0) {
         throw new BadRequestException('Debe seleccionar al menos un cuadrante de destino.');
+      }
+
+      // Bloqueo compartido del almacén destino para impedir desactivación concurrente (P34)
+      const almDestLockRes = await cliente.query(
+        `SELECT id, esta_activo FROM operacion.almacenes
+         WHERE organizacion_id = $1 AND id = $2 FOR SHARE`,
+        [contexto.organizacionId, dto.almacenDestinoId],
+      );
+      if (almDestLockRes.rows.length === 0 || !almDestLockRes.rows[0].esta_activo) {
+        throw new ConflictException(
+          'El almacén de destino no existe o se encuentra inactivo/archivado.',
+        );
       }
 
       const soportaMascara = await this.transaccional.soportaMascaraSubceldas(cliente);
@@ -2348,7 +2416,8 @@ export class InventariosRepositorio {
   }
 
   /**
-   * Validación arquitectónica de pertenencia de cuadrantes a una zona de estiba CAD válida (RN-01 a RN-07).
+   * Validación arquitectónica de pertenencia de cuadrantes/microceldas (10×10 cm)
+   * al perímetro físico del piso y a una única zona de estiba CAD válida (RN-01 a RN-07).
    */
   private async validarCuadrantesEnZonaEstibaCad(
     cliente: any,
@@ -2356,22 +2425,43 @@ export class InventariosRepositorio {
     almacenId: string,
     pisoNumero: number,
     nivelEdificioId: string | undefined,
-    cuadrantes: Array<{ fila: number; columna: number; codigo?: string }>,
+    cuadrantes: Array<{ fila: number; columna: number; codigo?: string; mascaraSubceldas?: number }>,
   ): Promise<{ zonaId: string; zonaNombre: string }> {
-    // 1. Obtener almacén y dimensiones
     const almRes = await cliente.query(
-      `SELECT id, nombre, ancho_m, largo_m FROM operacion.almacenes WHERE organizacion_id = $1 AND id = $2 AND esta_activo = true`,
+      `SELECT id, nombre, COALESCE(forma, 'rectangular') AS forma,
+              ancho_m::float AS ancho_m, largo_m::float AS largo_m, vertices
+       FROM operacion.almacenes
+       WHERE organizacion_id = $1 AND id = $2 AND esta_activo = true`,
       [contexto.organizacionId, almacenId],
     );
     if (almRes.rows.length === 0) {
       throw new NotFoundException('Almacén no encontrado o inactivo.');
     }
-    const ancho = Number(almRes.rows[0].ancho_m || 20);
-    const largo = Number(almRes.rows[0].largo_m || 13);
-    const cols = Math.round(ancho / 0.5);
-    const rows = Math.round(largo / 0.5);
+    const alm = almRes.rows[0];
+    const ancho = Number(alm.ancho_m || 20);
+    const largo = Number(alm.largo_m || 13);
+    const cols = cols50DeAncho(ancho);
+    const rows = rows50DeLargo(largo);
+    const polyBase = construirPoligonoAlmacen(alm.forma, ancho, largo, alm.vertices);
 
-    // 2. Obtener versión de plano con datos_malla (publicado o borrador con malla)
+    let polyPiso = polyBase;
+    if (nivelEdificioId) {
+      const nRes = await cliente.query(
+        `SELECT poligono, COALESCE(retiro_m, 0.0)::float AS retiro_m FROM operacion.niveles_edificio
+         WHERE organizacion_id = $1 AND id = $2`,
+        [contexto.organizacionId, nivelEdificioId],
+      );
+      if (nRes.rows.length > 0) {
+        const nRow = nRes.rows[0];
+        if (Array.isArray(nRow.poligono) && nRow.poligono.length >= 3) {
+          polyPiso = nRow.poligono;
+        } else if (Number(nRow.retiro_m || 0) > 0 && pisoNumero > 1) {
+          polyPiso = aplicarRetiroPoligono(polyBase, Number(nRow.retiro_m));
+        }
+      }
+    }
+    const perimetro = calcularMascarasPerimetroPorCelda50(ancho, largo, polyPiso);
+
     const planoRes = await cliente.query(
       `SELECT id, datos_malla FROM operacion.versiones_planos
        WHERE organizacion_id = $1 AND almacen_id = $2
@@ -2383,25 +2473,20 @@ export class InventariosRepositorio {
     const datosMalla = planoRes.rows[0]?.datos_malla;
     if (!datosMalla || !datosMalla.groups || typeof datosMalla.groups !== 'object') {
       throw new BadRequestException(
-        `El almacén «${almRes.rows[0].nombre}» no dispone de zonas de estiba configuradas en el Diseñador CAD. Debe crear y guardar una zona de estiba antes de registrar o reubicar mercancía (RN-01, RN-02).`,
+        `El almacén «${alm.nombre}» no dispone de zonas de estiba configuradas en el Diseñador CAD. Debe crear y guardar una zona de estiba antes de registrar o reubicar mercancía (RN-01, RN-02).`,
       );
     }
 
-    // 3. Buscar grupos del piso destino
-    const pisoKey = String(pisoNumero);
-    const gruposPiso: any[] =
-      datosMalla.groups[pisoKey] || (nivelEdificioId ? datosMalla.groups[nivelEdificioId] : []) || [];
-    if (!Array.isArray(gruposPiso) || gruposPiso.length === 0) {
+    const gruposPiso = obtenerGruposDeduplicadosDePiso(datosMalla.groups, pisoNumero, nivelEdificioId);
+    if (gruposPiso.length === 0) {
       throw new BadRequestException(
-        `El Piso ${pisoNumero} del almacén «${almRes.rows[0].nombre}» no tiene zonas de estiba configuradas en el Diseñador CAD (RN-02).`,
+        `El Piso ${pisoNumero} del almacén «${alm.nombre}» no tiene zonas de estiba configuradas en el Diseñador CAD (RN-02).`,
       );
     }
 
-    // 4. Validar pertenencia de cada celda a una zona de estiba válida
     let grupoEstibaSeleccionado: any = null;
 
     for (const celda of cuadrantes) {
-      // Validar cuadrícula
       if (celda.fila < 0 || celda.fila >= rows || celda.columna < 0 || celda.columna >= cols) {
         throw new BadRequestException(
           `El cuadrante ${celda.codigo || `Fila ${celda.fila + 1}, Columna ${celda.columna + 1}`} está fuera de los límites de la cuadrícula del almacén (${cols} cols x ${rows} filas).`,
@@ -2409,31 +2494,44 @@ export class InventariosRepositorio {
       }
 
       const cellIndex = celda.fila * cols + celda.columna;
-      const grupoContenedor = gruposPiso.find(
-        (g: any) => Array.isArray(g.cells) && g.cells.includes(cellIndex),
-      );
+      const mascaraSol = Number(celda.mascaraSubceldas ?? MASCARA_COMPLETA_25) & MASCARA_COMPLETA_25;
+      const mascaraPerimetro = perimetro.mascaras[cellIndex] ?? 0;
 
-      if (!grupoContenedor) {
+      if ((mascaraSol & ~mascaraPerimetro) !== 0 && mascaraSol !== MASCARA_COMPLETA_25) {
         throw new BadRequestException(
-          `El cuadrante ${celda.codigo || `Fila ${celda.fila + 1}, Columna ${celda.columna + 1}`} no pertenece a ninguna zona configurada en el Diseñador CAD (RN-03).`,
+          `El cuadrante ${celda.codigo || `F${celda.fila + 1}-C${celda.columna + 1}`} incluye microceldas de 10 cm fuera del perímetro físico real del almacén (${ancho}×${largo} m).`,
         );
       }
 
-      if (grupoContenedor.type !== 'estiba') {
-        throw new BadRequestException(
-          `El cuadrante ${celda.codigo || `Fila ${celda.fila + 1}, Columna ${celda.columna + 1}`} pertenece a una zona de ${grupoContenedor.type} («${grupoContenedor.name}»). Solo se permite registrar o reubicar mercancía en zonas de estiba (RN-03).`,
-        );
-      }
+      for (let subIdx = 0; subIdx < 25; subIdx++) {
+        if ((mascaraSol & (1 << subIdx)) === 0) continue;
+        const grupoBit =
+          mascaraSol === MASCARA_COMPLETA_25
+            ? encontrarGrupoParaMicrocelda(gruposPiso, cellIndex, subIdx)
+            : encontrarGrupoParaMicrocelda(gruposPiso, cellIndex, subIdx, mascaraPerimetro);
 
-      if (!grupoEstibaSeleccionado) {
-        grupoEstibaSeleccionado = grupoContenedor;
-      } else if (
-        (grupoContenedor.id || grupoContenedor.name) !==
-        (grupoEstibaSeleccionado.id || grupoEstibaSeleccionado.name)
-      ) {
-        throw new BadRequestException(
-          `Todos los cuadrantes seleccionados deben pertenecer a una misma zona de estiba. Se detectaron celdas entre «${grupoEstibaSeleccionado.name}» y «${grupoContenedor.name}» (RN-04).`,
-        );
+        if (!grupoBit) {
+          throw new BadRequestException(
+            `El cuadrante ${celda.codigo || `Fila ${celda.fila + 1}, Columna ${celda.columna + 1}`} contiene microceldas que no pertenecen a ninguna zona válida configurada en el Diseñador CAD (RN-03).`,
+          );
+        }
+
+        if (grupoBit.type !== 'estiba') {
+          throw new BadRequestException(
+            `El cuadrante ${celda.codigo || `Fila ${celda.fila + 1}, Columna ${celda.columna + 1}`} invade una zona de ${grupoBit.type} («${grupoBit.name}»). Solo se permite registrar o reubicar mercancía en zonas de estiba (RN-03).`,
+          );
+        }
+
+        if (!grupoEstibaSeleccionado) {
+          grupoEstibaSeleccionado = grupoBit;
+        } else if (
+          (grupoBit.id || grupoBit.name) !==
+          (grupoEstibaSeleccionado.id || grupoEstibaSeleccionado.name)
+        ) {
+          throw new BadRequestException(
+            `Todos los cuadrantes y microceldas seleccionados deben pertenecer a una misma zona de estiba. Se detectó mezcla entre «${grupoEstibaSeleccionado.name}» y «${grupoBit.name}» (RN-04).`,
+          );
+        }
       }
     }
 

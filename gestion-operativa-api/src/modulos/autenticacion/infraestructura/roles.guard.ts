@@ -38,7 +38,7 @@ export class RolesGuard implements CanActivate {
       return true;
     }
 
-    const ACCIONES_SENSIBLES = ['aprobar', 'contabilizar', 'anular', 'publicar'];
+    const ACCIONES_SENSIBLES = ['aprobar', 'contabilizar', 'anular', 'publicar', 'configurar'];
 
     // Verificar permiso explícito
     const tiene = usuario.permisos.some((p) => {

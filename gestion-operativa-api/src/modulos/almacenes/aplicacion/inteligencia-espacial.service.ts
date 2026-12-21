@@ -7,6 +7,16 @@ import {
   MASCARA_COMPLETA_25,
   contarBits25,
 } from '@modulos/inventarios/dominio/mascara-subceldas.util';
+import {
+  aplicarRetiroPoligono,
+  areaPoligonoShoelace,
+  calcularMascarasPerimetroPorCelda50,
+  cols50DeAncho,
+  construirPoligonoAlmacen,
+  encontrarMayorRectanguloEnMatriz,
+  obtenerMascaraZonaEnCelda50,
+  rows50DeLargo,
+} from '../dominio/geometria-almacen-10cm.util';
 
 const CELDA_LADO_M = 0.5;
 const CELDA_AREA_M2 = 0.25;
@@ -297,7 +307,8 @@ export class InteligenciaEspacialService {
 
       // 1. Obtener almacén y firma de cambios reales para validez estricta de caché
       const almRes = await cliente.query(
-        `SELECT a.id, a.codigo, a.nombre, a.ancho_m::float AS "anchoM", a.largo_m::float AS "largoM",
+        `SELECT a.id, a.codigo, a.nombre, COALESCE(a.forma, 'rectangular') AS forma,
+                a.ancho_m::float AS "anchoM", a.largo_m::float AS "largoM",
                 a.cantidad_pisos::int AS "cantidadPisos", a.vertices, a.version_fila AS "almVer",
                 EXISTS (
                   SELECT 1 FROM operacion.almacenes ac
@@ -364,9 +375,10 @@ export class InteligenciaEspacialService {
         return cacheHit.resultado;
       }
 
-      // 2. Cargar niveles activos
+      // 2. Cargar niveles activos (incluyendo retiro_m para precisión perimetral)
       const nivelesRes = await cliente.query(
         `SELECT id, codigo, nombre, COALESCE(piso_numero, 1)::int AS "pisoNumero",
+                COALESCE(retiro_m, 0.0)::float AS "retiroMetros",
                 COALESCE(altura_metros, 3.0)::float AS "alturaMetros",
                 poligono
          FROM operacion.niveles_edificio
@@ -433,10 +445,11 @@ export class InteligenciaEspacialService {
 
       const anchoM = Number(alm.anchoM || 20);
       const largoM = Number(alm.largoM || 13);
-      const cols = Math.max(1, Math.round(anchoM / CELDA_LADO_M));
-      const rows = Math.max(1, Math.round(largoM / CELDA_LADO_M));
+      const cols = cols50DeAncho(anchoM);
+      const rows = rows50DeLargo(largoM);
       const totalCeldasGrid = cols * rows;
       const datosMallaGroups = plano?.datosMalla?.groups || {};
+      const poligonoBaseAlm = construirPoligonoAlmacen(alm.forma, anchoM, largoM, alm.vertices);
 
       // Indexar ocupaciones por nivel y celda lineal conservando TODOS los movimientos coexistentes en microceldas disjuntas
       const ocupacionesPorNivel = new Map<
@@ -480,17 +493,14 @@ export class InteligenciaEspacialService {
         );
         const ocupNivel = ocupacionesPorNivel.get(nivel.id) || new Map();
 
-        // Determinar bitmask de celdas válidas dentro del contorno del piso
-        const poligonoNivel: Array<{ x: number; y: number }> = Array.isArray(nivel.poligono) && nivel.poligono.length >= 3
-          ? nivel.poligono
-          : Array.isArray(alm.vertices) && alm.vertices.length >= 3 && nivel.pisoNumero === 1
-          ? alm.vertices
-          : [
-              { x: 0, y: 0 },
-              { x: anchoM, y: 0 },
-              { x: anchoM, y: largoM },
-              { x: 0, y: largoM },
-            ];
+        // Determinar polígono real del piso (forma, vértices y retiro_m) y máscara exacta 10×10 cm
+        const poligonoNivel: Array<{ x: number; y: number }> =
+          Array.isArray(nivel.poligono) && nivel.poligono.length >= 3
+            ? nivel.poligono
+            : Number(nivel.retiroMetros || 0) > 0 && nivel.pisoNumero > 1
+            ? aplicarRetiroPoligono(poligonoBaseAlm, Number(nivel.retiroMetros))
+            : poligonoBaseAlm;
+        const perimetroNivel = calcularMascarasPerimetroPorCelda50(anchoM, largoM, poligonoNivel);
 
         const zonasCalculadas: MetricasZonaEspacialDto[] = [];
         const celdasLibresEstibaPiso = new Uint8Array(totalCeldasGrid);
@@ -502,6 +512,7 @@ export class InteligenciaEspacialService {
         let superficieCirculacionManiobraM2 = 0;
         let superficieServiciosM2 = 0;
         let superficieHabilitadaEstibaGeometricaM2 = 0;
+        let microEstibaHabilitadaTotalPiso = 0;
         let mayorRectanguloPiso: RectanguloContinuoLibre | null = null;
 
         for (const g of gruposPiso) {
@@ -510,7 +521,21 @@ export class InteligenciaEspacialService {
             new Set(rawCells.filter((ci) => Number.isInteger(ci) && ci >= 0 && ci < totalCeldasGrid)),
           );
           const cuadrantesTotales = celdasUnicas.length;
-          const superficieOperativaM2 = this.redondear(cuadrantesTotales * CELDA_AREA_M2, 2);
+          let microTotalesZona = 0;
+          const tieneSubceldasExplicitas = Boolean(
+            g.subceldasPorCelda && typeof g.subceldasPorCelda === 'object' && Object.keys(g.subceldasPorCelda).length > 0,
+          );
+          for (const ci of celdasUnicas) {
+            const pMask = perimetroNivel.mascaras[ci] ?? MASCARA_COMPLETA_25;
+            microTotalesZona += contarBits25(obtenerMascaraZonaEnCelda50(g, ci, pMask));
+          }
+          // Preservar equivalencia exacta para zonas macro históricas completas
+          const superficieOperativaM2 = tieneSubceldasExplicitas
+            ? this.redondear(microTotalesZona * AREA_MICROCELDA_M2, 2)
+            : this.redondear(
+                microTotalesZona > 0 ? microTotalesZona * AREA_MICROCELDA_M2 : cuadrantesTotales * CELDA_AREA_M2,
+                2,
+              );
 
           // Calcular límites y dimensiones geométricas preservando decimales originales CAD
           let minR = Infinity;
@@ -554,22 +579,28 @@ export class InteligenciaEspacialService {
           let microOcupadasZona = 0;
           let microBloqueadasZona = 0;
           let cuadrantesParcialesZona = 0;
-          const microTotalesZona = cuadrantesTotales * 25;
+          const microTotalesZonaFinal = microTotalesZona;
           const celdasLibresZonaMask = new Uint8Array(totalCeldasGrid);
           const ingresosMap = new Map<string, any>();
 
           for (const ci of celdasUnicas) {
             const occ = ocupNivel.get(ci);
+            const pMask = perimetroNivel.mascaras[ci] ?? MASCARA_COMPLETA_25;
+            const zMask = obtenerMascaraZonaEnCelda50(g, ci, pMask);
+            const bitsZona = contarBits25(zMask);
+            if (bitsZona === 0) continue;
+
             if (esBloqueoZona) {
               bloqueadosZona++;
-              microBloqueadasZona += 25;
+              microBloqueadasZona += bitsZona;
               celdasBloqueadasPisoSet.add(ci);
-            } else if (occ && occ.mascaraTotal > 0) {
-              const bitsCelda = contarBits25(occ.mascaraTotal);
-              const esParcial = occ.mascaraTotal < MASCARA_COMPLETA_25;
+            } else if (occ && (occ.mascaraTotal & zMask) > 0) {
+              const occEnZona = occ.mascaraTotal & zMask;
+              const bitsCelda = contarBits25(occEnZona);
+              const esParcial = occEnZona < zMask;
               if (occ.bloqueadoInventario) {
                 bloqueadosZona++;
-                microBloqueadasZona += Math.max(0, 25 - bitsCelda);
+                microBloqueadasZona += Math.max(0, bitsZona - bitsCelda);
                 celdasBloqueadasPisoSet.add(ci);
               }
               ocupadosZona++;
@@ -579,17 +610,19 @@ export class InteligenciaEspacialService {
               }
               if (habilitadaEstiba) {
                 celdasEstibaPisoSet.add(ci);
+                microEstibaHabilitadaTotalPiso += bitsZona;
                 const prevMask = celdasOcupadasEstibaPisoSet.get(ci) || 0;
-                const combMask = (prevMask | occ.mascaraTotal) & MASCARA_COMPLETA_25;
+                const combMask = (prevMask | occEnZona) & MASCARA_COMPLETA_25;
                 celdasOcupadasEstibaPisoSet.set(ci, combMask);
-                if (combMask < MASCARA_COMPLETA_25) {
+                if (combMask < zMask) {
                   celdasParcialesEstibaPisoSet.add(ci);
                 } else {
                   celdasParcialesEstibaPisoSet.delete(ci);
                 }
               }
               for (const itemOcc of occ.ocupantes) {
-                const bitsItem = contarBits25(itemOcc.mascaraSubceldas ?? MASCARA_COMPLETA_25);
+                const bitsItem = contarBits25((itemOcc.mascaraSubceldas ?? MASCARA_COMPLETA_25) & zMask);
+                if (bitsItem === 0) continue;
                 const existente = ingresosMap.get(itemOcc.movimientoId);
                 if (existente) {
                   existente.cuadrantes += 1;
@@ -613,8 +646,11 @@ export class InteligenciaEspacialService {
               }
             } else if (habilitadaEstiba) {
               celdasEstibaPisoSet.add(ci);
-              celdasLibresEstibaPiso[ci] = 1;
-              celdasLibresZonaMask[ci] = 1;
+              microEstibaHabilitadaTotalPiso += bitsZona;
+              if (zMask === MASCARA_COMPLETA_25) {
+                celdasLibresEstibaPiso[ci] = 1;
+                celdasLibresZonaMask[ci] = 1;
+              }
             }
           }
 
@@ -636,7 +672,7 @@ export class InteligenciaEspacialService {
             ? Math.max(0, cuadrantesTotales - ocupadosZona - bloqueadosZona)
             : 0;
           const microDisponiblesZona = habilitadaEstiba
-            ? Math.max(0, microTotalesZona - microOcupadasZona - microBloqueadasZona)
+            ? Math.max(0, microTotalesZonaFinal - microOcupadasZona - microBloqueadasZona)
             : 0;
           const supOcupadaZona = this.redondear(microOcupadasZona * AREA_MICROCELDA_M2, 2);
           const supBloqueadaZona = this.redondear(microBloqueadasZona * AREA_MICROCELDA_M2, 2);
@@ -746,7 +782,7 @@ export class InteligenciaEspacialService {
         let supGeomPiso = 0;
         let supOpCuadriculadaPiso = 0;
 
-        if (nivel.pisoNumero > 1 && (!Array.isArray(nivel.poligono) || nivel.poligono.length < 3)) {
+          if (nivel.pisoNumero > 1 && (!Array.isArray(nivel.poligono) || nivel.poligono.length < 3) && Number(nivel.retiroMetros || 0) <= 0) {
           // Pisos superiores compuestos por plataformas parciales (ej. C-2A y C-2B)
           supGeomPiso = this.redondear(
             zonasCalculadas.reduce((acc, z) => acc + z.superficieGeometricaM2, 0),
@@ -757,25 +793,12 @@ export class InteligenciaEspacialService {
             2,
           );
         } else {
-          supGeomPiso = this.redondear(this.validador.calcularAreaPoligono(poligonoNivel), 3);
+          supGeomPiso = this.redondear(areaPoligonoShoelace(poligonoNivel), 3);
           if (supGeomPiso <= 0) {
             supGeomPiso = this.redondear(anchoM * largoM, 3);
           }
-          let celdasDentro = 0;
-          for (let r = 0; r < rows; r++) {
-            for (let c = 0; c < cols; c++) {
-              const cx = (c + 0.5) * CELDA_LADO_M;
-              const cy = (r + 0.5) * CELDA_LADO_M;
-              if (this.validador.puntoEnPoligono({ x: cx, y: cy }, poligonoNivel)) {
-                celdasDentro++;
-              }
-            }
-          }
-          // Asegurar que las esquinas o bordes en el rectángulo exacto no se pierdan
-          if (poligonoNivel.length === 4 && anchoM * largoM === supGeomPiso) {
-            celdasDentro = totalCeldasGrid;
-          }
-          supOpCuadriculadaPiso = this.redondear(celdasDentro * CELDA_AREA_M2, 2);
+          // Superficie operativa exacta según microceldas completas de 10×10 cm dentro del polígono (nunca excede el área geométrica)
+          supOpCuadriculadaPiso = this.redondear(perimetroNivel.totalMicroceldasValidas * AREA_MICROCELDA_M2, 2);
         }
 
         const cuadrantesHabPiso = celdasEstibaPisoSet.size;
@@ -786,12 +809,11 @@ export class InteligenciaEspacialService {
         const cuadrantesDispPiso = Math.max(0, cuadrantesHabPiso - cuadrantesOcupPiso - cuadrantesBloqEstiba);
         const cuadrantesBloqTotal = celdasBloqueadasPisoSet.size;
 
-        const cuadrantesMacroPiso =
-          supOpCuadriculadaPiso > 0
-            ? Math.round(supOpCuadriculadaPiso / CELDA_AREA_M2)
-            : totalCeldasGrid;
-        const microTotalesPiso = cuadrantesMacroPiso * 25;
-        const microHabPiso = cuadrantesHabPiso * 25;
+        const microTotalesPiso =
+          nivel.pisoNumero > 1 && (!Array.isArray(nivel.poligono) || nivel.poligono.length < 3) && Number(nivel.retiroMetros || 0) <= 0
+            ? Math.round(supOpCuadriculadaPiso / AREA_MICROCELDA_M2)
+            : perimetroNivel.totalMicroceldasValidas;
+        const microHabPiso = microEstibaHabilitadaTotalPiso;
         let microOcupPiso = 0;
         for (const mask of celdasOcupadasEstibaPisoSet.values()) {
           microOcupPiso += contarBits25(mask);
@@ -804,7 +826,7 @@ export class InteligenciaEspacialService {
         }
         const microDispPiso = Math.max(0, microHabPiso - microOcupPiso - microBloqEstiba);
 
-        const supHabPiso = this.redondear(cuadrantesHabPiso * CELDA_AREA_M2, 2);
+        const supHabPiso = this.redondear(microHabPiso * AREA_MICROCELDA_M2, 2);
         const supOcupPiso = this.redondear(microOcupPiso * AREA_MICROCELDA_M2, 2);
         const supLibrePiso = this.redondear(microDispPiso * AREA_MICROCELDA_M2, 2);
         const supBloqPiso = this.redondear(
@@ -853,7 +875,7 @@ export class InteligenciaEspacialService {
           cuadrantesOcupados: cuadrantesOcupPiso,
           cuadrantesDisponibles: cuadrantesDispPiso,
           cuadrantesBloqueados: cuadrantesBloqTotal,
-          cuadrantesMacroTotales: cuadrantesMacroPiso,
+          cuadrantesMacroTotales: Math.ceil(microTotalesPiso / 25),
           microceldasTotales: microTotalesPiso,
           microceldasHabilitadasEstiba: microHabPiso,
           microceldasOcupadas: microOcupPiso,
@@ -1017,9 +1039,14 @@ export class InteligenciaEspacialService {
     const reqCols = reqAnchoM ? Math.ceil(reqAnchoM / CELDA_LADO_M) : undefined;
     const reqRows = reqLargoM ? Math.ceil(reqLargoM / CELDA_LADO_M) : undefined;
     const reqCeldas = reqSupM2 ? Math.ceil(reqSupM2 / CELDA_AREA_M2) : undefined;
+    const busquedaSubmetrica =
+      (reqAnchoM !== undefined && (reqAnchoM < CELDA_LADO_M || Math.abs(reqAnchoM * 2 - Math.round(reqAnchoM * 2)) > 0.01)) ||
+      (reqLargoM !== undefined && (reqLargoM < CELDA_LADO_M || Math.abs(reqLargoM * 2 - Math.round(reqLargoM * 2)) > 0.01)) ||
+      (reqSupM2 !== undefined && reqSupM2 < CELDA_AREA_M2);
 
-    // Obtener datos_malla para reconstruir la matriz exacta por zona
+    // Obtener datos_malla, máscaras de ocupación 10 cm y bloqueos activos
     const datosMallaInfo = await this.transaccional.ejecutarConsultaSegura(contexto, async (cliente) => {
+      const soportaMascara = await this.transaccional.soportaMascaraSubceldas(cliente);
       const pRes = await cliente.query(
         `SELECT datos_malla AS "datosMalla"
          FROM operacion.versiones_planos
@@ -1034,11 +1061,19 @@ export class InteligenciaEspacialService {
            FROM operacion.asientos_inventario
            WHERE organizacion_id = $1
            GROUP BY organizacion_id, partida_mercancia_id
+         ),
+         bloqueos_activos AS (
+           SELECT DISTINCT organizacion_id, partida_mercancia_id
+           FROM operacion.bloqueos_inventario
+           WHERE organizacion_id = $1 AND fecha_liberacion IS NULL
          )
-         SELECT aci.nivel_edificio_id AS "nivelEdificioId", aci.fila::int AS fila, aci.columna::int AS columna
+         SELECT aci.nivel_edificio_id AS "nivelEdificioId", aci.fila::int AS fila, aci.columna::int AS columna,
+                ${soportaMascara ? 'aci.mascara_subceldas::int' : `${MASCARA_COMPLETA_25}::int`} AS "mascaraSubceldas",
+                (ba.partida_mercancia_id IS NOT NULL) AS "bloqueado"
          FROM operacion.asignaciones_cuadrantes_inventario aci
          JOIN operacion.asientos_inventario asi ON (asi.organizacion_id, asi.movimiento_id) = (aci.organizacion_id, aci.movimiento_id)
          LEFT JOIN saldos_partida sp ON (sp.organizacion_id, sp.partida_mercancia_id) = (asi.organizacion_id, asi.partida_mercancia_id)
+         LEFT JOIN bloqueos_activos ba ON (ba.organizacion_id, ba.partida_mercancia_id) = (asi.organizacion_id, asi.partida_mercancia_id)
          WHERE aci.organizacion_id = $1 AND aci.almacen_id = $2 AND aci.estado = 'activo'
            AND COALESCE(sp.saldo, asi.cantidad) > 0`,
         [contexto.organizacionId, params.almacenId],
@@ -1049,15 +1084,20 @@ export class InteligenciaEspacialService {
       };
     });
 
-    const ocupadosSetPorNivel = new Map<string, Set<number>>();
+    const ocupadosMaskPorNivel = new Map<string, Map<number, number>>();
     for (const piso of metricas.pisos) {
-      const s = new Set<number>();
+      const m = new Map<number, number>();
       for (const o of datosMallaInfo.ocupados) {
         if (o.nivelEdificioId === piso.nivelEdificioId) {
-          s.add(o.fila * piso.cols + o.columna);
+          const ci = o.fila * piso.cols + o.columna;
+          const prev = m.get(ci) || 0;
+          const maskAdd = o.bloqueado
+            ? MASCARA_COMPLETA_25
+            : Number(o.mascaraSubceldas ?? MASCARA_COMPLETA_25) & MASCARA_COMPLETA_25;
+          m.set(ci, (prev | maskAdd) & MASCARA_COMPLETA_25);
         }
       }
-      ocupadosSetPorNivel.set(piso.nivelEdificioId, s);
+      ocupadosMaskPorNivel.set(piso.nivelEdificioId, m);
     }
 
     const filtroPisoNorm = params.pisoIdONumero?.trim().toLowerCase();
@@ -1090,7 +1130,7 @@ export class InteligenciaEspacialService {
         piso.pisoNumero,
         piso.nivelEdificioId,
       );
-      const ocupadosNivel = ocupadosSetPorNivel.get(piso.nivelEdificioId) || new Set<number>();
+      const ocupadosNivelMask = ocupadosMaskPorNivel.get(piso.nivelEdificioId) || new Map<number, number>();
       const totalCeldas = piso.rows * piso.cols;
 
       for (const zMeta of piso.zonas) {
@@ -1125,10 +1165,89 @@ export class InteligenciaEspacialService {
 
         const maskLibres = new Uint8Array(totalCeldas);
         for (const ci of grupoObj.cells) {
-          if (ci >= 0 && ci < totalCeldas && !ocupadosNivel.has(ci)) {
-            maskLibres[ci] = 1;
+          if (ci >= 0 && ci < totalCeldas) {
+            const zMask = obtenerMascaraZonaEnCelda50(grupoObj, ci);
+            const occMask = ocupadosNivelMask.get(ci) || 0;
+            if (zMask === MASCARA_COMPLETA_25 && occMask === 0) {
+              maskLibres[ci] = 1;
+            }
           }
         }
+
+        // Búsqueda submétrica de precisión 10×10 cm (incluyendo cuadrantes parcialmente ocupados)
+        if (busquedaSubmetrica) {
+          const cols10Z = piso.cols * 5;
+          const rows10Z = piso.rows * 5;
+          let minC = piso.cols;
+          let minR = piso.rows;
+          let maxC = -1;
+          let maxR = -1;
+          for (const ci of grupoObj.cells) {
+            if (ci < 0 || ci >= totalCeldas) continue;
+            const r = Math.floor(ci / piso.cols);
+            const c = ci % piso.cols;
+            if (c < minC) minC = c;
+            if (c > maxC) maxC = c;
+            if (r < minR) minR = r;
+            if (r > maxR) maxR = r;
+          }
+          if (maxC >= minC && maxR >= minR) {
+            const w10 = (maxC - minC + 1) * 5;
+            const h10 = (maxR - minR + 1) * 5;
+            const subMat = new Uint8Array(w10 * h10);
+            for (const ci of grupoObj.cells) {
+              if (ci < 0 || ci >= totalCeldas) continue;
+              const zMask = obtenerMascaraZonaEnCelda50(grupoObj, ci);
+              const libreMask = zMask & ~(ocupadosNivelMask.get(ci) || 0);
+              if (libreMask === 0) continue;
+              const r0 = (Math.floor(ci / piso.cols) - minR) * 5;
+              const c0 = ((ci % piso.cols) - minC) * 5;
+              for (let sr = 0; sr < 5; sr++) {
+                for (let sc = 0; sc < 5; sc++) {
+                  if ((libreMask & (1 << (sr * 5 + sc))) !== 0) {
+                    subMat[(r0 + sr) * w10 + (c0 + sc)] = 1;
+                  }
+                }
+              }
+            }
+            const reqC10 = reqAnchoM ? Math.ceil(Math.round(reqAnchoM * 100) / 10) : 1;
+            const reqR10 = reqLargoM ? Math.ceil(Math.round(reqLargoM * 100) / 10) : 1;
+            const reqArea10 = reqSupM2 ? Math.ceil(Math.round(reqSupM2 * 100)) : reqC10 * reqR10;
+            const best10 = encontrarMayorRectanguloEnMatriz(subMat, w10, h10);
+            const encajaNormal = best10.ancho >= reqC10 && best10.largo >= reqR10 && best10.area >= reqArea10;
+            const encajaRot = permitirRotacion && best10.ancho >= reqR10 && best10.largo >= reqC10 && best10.area >= reqArea10;
+            if (encajaNormal || encajaRot) {
+              const filaIni50 = minR + Math.floor(best10.row / 5);
+              const colIni50 = minC + Math.floor(best10.col / 5);
+              const filaFin50 = minR + Math.floor((best10.row + best10.largo - 1) / 5);
+              const colFin50 = minC + Math.floor((best10.col + best10.ancho - 1) / 5);
+              alternativasEncontradas.push({
+                almacenId: metricas.contextoCalculo.almacenId,
+                almacenCodigo: metricas.contextoCalculo.almacenCodigo,
+                almacenNombre: metricas.contextoCalculo.almacenNombre,
+                nivelEdificioId: piso.nivelEdificioId,
+                pisoNumero: piso.pisoNumero,
+                pisoNombre: piso.nombre,
+                zonaId: zMeta.id,
+                zonaNombre: zMeta.nombre,
+                filaInicio: filaIni50,
+                colInicio: colIni50,
+                filas: filaFin50 - filaIni50 + 1,
+                columnas: colFin50 - colIni50 + 1,
+                anchoM: this.redondear((encajaNormal ? reqC10 : best10.ancho) * 0.1, 2),
+                largoM: this.redondear((encajaNormal ? reqR10 : best10.largo) * 0.1, 2),
+                cuadrantes: Math.ceil(reqArea10 / 25),
+                superficieM2: this.redondear(best10.area * AREA_MICROCELDA_M2, 2),
+                codigoInicio: this.formatearCodigoCelda(filaIni50, colIni50),
+                codigoFin: this.formatearCodigoCelda(filaFin50, colFin50),
+                rotado: !encajaNormal && encajaRot,
+                porcentajeOcupacionZona: zMeta.porcentajeOcupacion,
+              });
+            }
+          }
+          continue;
+        }
+        // Fin rama submétrica 10×10 cm (evita warning unused cols10Z)
 
         if (reqCols && reqRows) {
           const rectNormal = this.encontrarRectanguloDimensiones(
