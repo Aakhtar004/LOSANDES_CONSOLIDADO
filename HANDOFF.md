@@ -1,6 +1,19 @@
 # Resumen de Traspaso y Continuidad Operativa (HANDOFF)
 
 **Proyecto:** Sistema de Gestión Operativa — Los Andes de América
+**Versión:** 2.24 (**`HAL-088` — Despliegue Integral en Producción VPS (`https://losandesc.sytes.net`) de `HAL-085`–`HAL-087`, Migración 18 (`10×10 cm`) e Importación Selectiva de los `7` Mapas V8**)
+**Fecha de actualización:** 21 de diciembre de 2026
+**Versión estable de referencia (Tag anotado inmutable):** `canvas-v11-hal078.2` (`6dfe8232b55e7fc39a5dd6225abea50442f9099b`)
+**Rama publicada y desplegada en VPS:** `fix/hal087-contornos-graficos-mapas-10cm` (`64d6041cb680df380b5e3b3287729f4e0f2d5fc7`; `main` intacta en `3c6c253`)
+**Estado actual del proyecto:** **`HAL-088` DESPLEGADO Y OPERATIVO EN PRODUCCIÓN (`https://losandesc.sytes.net`).** Release activo: `/opt/losandes/releases/fix-hal087-contornos-graficos-mapas-10cm` (`verificar.sh`: **`15/15`** aprobadas, `0` errores en logs API). Migración 18 (`10×10 cm`, `btree_gist`, `intarray`) aplicada y los **`7` mapas V8 (`140` filas en `'borrador'`)** importados con paridad **`MD5` `7/7` exacta** (`100 %`). Datos operativos previos **100 % intactos** (`530` asignaciones / `191` activas, `243` movimientos, `136` expedientes). Respaldo previo verificado en `/home/agente_ia/respaldos_hal088/gestion_operativa_pre_hal088.dump` (`25 MB`, SHA-256 `409751f0...21b6a`) + rollback rápido `release-20261214-105602` y `rollback_v8_hal088.sql`.
+
+### Consolidación `HAL-088` (`2026-12-21`)
+- **Informe y evidencias:** [`docs/hal088/INFORME_DESPLIEGUE_HAL088.md`](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/hal088/INFORME_DESPLIEGUE_HAL088.md), [`resultados_hal088.json`](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/hal088/evidencias/resultados_hal088.json) y [`prod_login_https.png`](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/hal088/evidencias/prod_login_https.png).
+- **Próxima acción concreta:** verificación visual autenticada manual por el responsable en `https://losandesc.sytes.net/inventario-deposito` (revisar `[ALM-LOA-V8-*]` y `ALM-LOA-COMPLEJO` sin contornos duplicados) con su contraseña de producción rotada en `HAL-084`.
+
+---
+
+### Histórico Previo (`HAL-087` — v2.23, 21 de diciembre de 2026)
 **Versión:** 2.23 (**`HAL-087` — Corrección Integral de Contornos Gráficos Duplicados/Desplazados en Mapas (`MotorCapasV11`, `10 cm` RLE + retiro `CAPA 4c`)** sobre `fix/hal087-contornos-graficos-mapas-10cm`; desciende de `1ad7dab` / `HAL-086`, `HAL-085` y tag anotado inmutable `canvas-v11-hal078.2` `6dfe823`; `main`, tag estable, `gestion_operativa` y `5` `ALM-LOA-*` preexistentes `100 %` intactos)
 **Fecha de actualización:** 21 de diciembre de 2026
 **Versión estable de referencia (Tag anotado inmutable):** `canvas-v11-hal078.2` (`6dfe8232b55e7fc39a5dd6225abea50442f9099b`)

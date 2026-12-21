@@ -1,0 +1,48 @@
+{
+  "hito": "HAL-088",
+  "solicitadoComo": "HAL-080",
+  "fecha": "2026-12-21",
+  "ramaDesplegada": "fix/hal087-contornos-graficos-mapas-10cm",
+  "commitDesplegado": "64d6041cb680df380b5e3b3287729f4e0f2d5fc7",
+  "releaseAnteriorRollback": "release-20261214-105602",
+  "releaseActivoVps": "fix-hal087-contornos-graficos-mapas-10cm",
+  "urlProduccion": "https://losandesc.sytes.net",
+  "respaldoVps": {
+    "ruta": "/home/agente_ia/respaldos_hal088/gestion_operativa_pre_hal088.dump",
+    "tamano": "25M",
+    "entradasToc": 1363,
+    "sha256": "409751f09e0bb7725c4efc3d4491e790cde2ed7357e89511435593a356421b6a",
+    "rollbackSqlV8": "/home/agente_ia/respaldos_hal088/rollback_v8_hal088.sql"
+  },
+  "migracion18Aplicada": true,
+  "verificarSh": "15 aprobadas, 0 fallidas",
+  "conteosVps": {
+    "antes": {
+      "almacenes": 8,
+      "niveles": 10,
+      "versiones_planos": 22,
+      "zonas": 49,
+      "asig_tot": 530,
+      "asig_act": 191,
+      "movs": 243,
+      "exps": 136
+    },
+    "despues": {
+      "almacenes": 15,
+      "almacenes_v8": 7,
+      "niveles": 17,
+      "versiones_planos": 29,
+      "zonas": 161,
+      "asig_tot": 530,
+      "asig_act": 191,
+      "movs": 243,
+      "exps": 136
+    }
+  },
+  "paridadMd5V8": "7/7 exacta (100%)",
+  "playwrightVps": {
+    "loginHttps": "OK (HTTP 200)",
+    "captura": "docs/hal088/evidencias/prod_login_https.png",
+    "autenticacionAdmin": "VPS_AUTH_ROTATED (contraseña del VPS rotada en HAL-084; sin reintentos para no disparar bloqueo por fuerza bruta)"
+  }
+}
