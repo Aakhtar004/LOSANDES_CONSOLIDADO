@@ -1,6 +1,20 @@
 # Resumen de Traspaso y Continuidad Operativa (HANDOFF)
 
 **Proyecto:** Sistema de Gestión Operativa — Los Andes de América
+**Versión:** 2.22 (**`HAL-086` — Creación Integral de los 7 Mapas de Almacenes Los Andes V8 (`60×72 m`, `112` zonas disjuntas a `10 cm`) desde `PLANO_LOS_ANDES_CAD_V8_10CM.html`** sobre `feature/hal086-mapas-almacenes-v8-10cm`; desciende de `beecb94` / `HAL-085` y tag anotado inmutable `canvas-v11-hal078.2` `6dfe823`; `main`, tag estable, `gestion_operativa` y los `5` almacenes `ALM-LOA-*` existentes `100 %` intactos)
+**Fecha de actualización:** 21 de diciembre de 2026
+**Versión estable de referencia (Tag anotado inmutable):** `canvas-v11-hal078.2` (`6dfe8232b55e7fc39a5dd6225abea50442f9099b`)
+**Rama activa:** `feature/hal086-mapas-almacenes-v8-10cm` (sin `git push` ni merge; `main` local en `3c6c253`)
+**Estado actual del proyecto:** **`HAL-086` COMPLETADO Y VALIDADO EN ENTORNO AISLADO (`gestion_operativa_hal085_pruebas`).** Se crearon 100 % vía UI del Diseñador CAD (`10 cm`, `0` solapes) los **7 nuevos mapas V8** (`ALM-LOA-V8-COMPLEJO` `60×72 m` / `45` zonas / `3,108.30 m²` estiba neta, `ALM-LOA-V8-A` `13×24.1 m`, `ALM-LOA-V8-D` `13×36.4 m`, `ALM-LOA-V8-SC01` `20×4 m`, `ALM-LOA-V8-SC02` `21.7×22.6 m` con `ZT` `99.82` + estiba neta `390.60`, `ALM-LOA-V8-C` y `ALM-LOA-V8-B` `30×35.6 m` con `C-P`/`B-P` + `30` sectores alfanuméricos cada uno). Suite `tests_playwright_hal086_mapas_almacenes_v8_10cm.py`: **`8/8 PASS`**. **Entorno local activo en los puertos de siempre:** PostgreSQL `127.0.0.1:5433`, API `http://127.0.0.1:4000/api/v1` (sobre `gestion_operativa_hal085_pruebas`), Web producción **`http://localhost:3000/inventario-deposito`**.
+
+### Consolidación `HAL-086` (`2026-12-21`) — Resumen y Punto Exacto de Continuidad
+- **Documentación completa (`docs/hal086/`):** [`ANALISIS_GEOMETRICO_V8.md`](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/hal086/ANALISIS_GEOMETRICO_V8.md), [`CONSIDERACIONES_PENDIENTES_V8.md`](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/hal086/CONSIDERACIONES_PENDIENTES_V8.md), [`ANALISIS_LIMITACIONES_CAD_V8.md`](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/hal086/ANALISIS_LIMITACIONES_CAD_V8.md) y [`PRUEBAS_Y_EVIDENCIAS_HAL086.md`](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/hal086/PRUEBAS_Y_EVIDENCIAS_HAL086.md) (+ `10` PNGs y `resultados_playwright_hal086.json`).
+- **Pendientes de confirmación física (borrador V8, no fabricados):** desplazamiento `PC`/`C-P` `-0.7 m`, rampa `4×2.7 m`, `ZT` `4.6 m`, puertas pequeñas, diferencia patio `648.89` vs `784.88 m²`, `31` marcas rojas / `44` blancas, y segundo piso `C-2A`/`C-2B` (ausente en V8; conservado intacto en `ALM-LOA-C` y `ALM-LOA-COMPLEJO` preexistentes).
+- **Próxima acción concreta:** revisión manual de los 7 mapas `[ALM-LOA-V8-*]` en `http://localhost:3000/inventario-deposito`. No ejecutar `git push`, merge ni migraciones sobre `gestion_operativa` sin autorización expresa.
+
+---
+
+### Histórico Previo (`HAL-085` — v2.21, 21 de diciembre de 2026)
 **Versión:** 2.21 (**`HAL-085` — Gestión CRUD Integral de Almacenes/Pisos, Auditoría Funcional M03 (3 Subapartados) y Precisión Real CAD/Operativa de `10 cm`** sobre `feature/hal085-gestion-almacenes-cad-precision-10cm`; desciende de `HAL-084` / `d922dee` y del tag anotado inmutable `canvas-v11-hal078.2` `6dfe823`; `main`, tag estable, `deploy/`, `integraciones-ia/`, `asistente-logistico/` y `gestion_operativa` `100 %` intactos)
 **Fecha de actualización:** 21 de diciembre de 2026
 **Versión estable de referencia (Tag anotado inmutable):** `canvas-v11-hal078.2` (`6dfe8232b55e7fc39a5dd6225abea50442f9099b`)

@@ -1,0 +1,174 @@
+{
+  "hito": "HAL-086",
+  "timestamp": "2026-12-21 11:13:34",
+  "fuenteHtml": "d:\\PY_LOSANDES_CONSOLIDADO\\PLANO_LOS_ANDES_CAD_V8_10CM.html",
+  "baseUrl": "http://localhost:3000",
+  "testDb": "gestion_operativa_hal085_pruebas",
+  "mapas": {
+    "ALM-LOA-V8-COMPLEJO": {
+      "almacenId": "154c33d7-bf8b-412f-97ef-55d6f27e156d",
+      "creadoEnEstaEjecucion": false,
+      "anchoM": 60.0,
+      "largoM": 72.0,
+      "areaBrutaM2": 4320.0,
+      "zonasPersistidas": 45,
+      "areaEstibaApiM2": 3108.3,
+      "screenshot": "v8_01_complejo_60x72.png"
+    },
+    "ALM-LOA-V8-A": {
+      "almacenId": "52894134-ea1e-4434-97bd-2f6b2ff2208e",
+      "creadoEnEstaEjecucion": false,
+      "anchoM": 13.0,
+      "largoM": 24.1,
+      "areaBrutaM2": 313.3,
+      "zonasPersistidas": 1,
+      "areaEstibaApiM2": 313.3,
+      "screenshot": "v8_02_almacen_a.png"
+    },
+    "ALM-LOA-V8-D": {
+      "almacenId": "526bdeb7-55c5-414c-a813-9f7d2f4db514",
+      "creadoEnEstaEjecucion": false,
+      "anchoM": 13.0,
+      "largoM": 36.4,
+      "areaBrutaM2": 473.2,
+      "zonasPersistidas": 1,
+      "areaEstibaApiM2": 473.2,
+      "screenshot": "v8_05_almacen_d.png"
+    },
+    "ALM-LOA-V8-SC01": {
+      "almacenId": "2eb18d88-fbb4-4401-a1bd-a8a1efb84bae",
+      "creadoEnEstaEjecucion": false,
+      "anchoM": 20.0,
+      "largoM": 4.0,
+      "areaBrutaM2": 80.0,
+      "zonasPersistidas": 1,
+      "areaEstibaApiM2": 80.0,
+      "screenshot": "v8_06_sc01.png"
+    },
+    "ALM-LOA-V8-SC02": {
+      "almacenId": "7ff9e4d6-f187-4521-a686-4abb47bca2d6",
+      "creadoEnEstaEjecucion": false,
+      "anchoM": 21.7,
+      "largoM": 22.6,
+      "areaBrutaM2": 490.42,
+      "zonasPersistidas": 2,
+      "areaEstibaApiM2": 390.6,
+      "screenshot": "v8_07_sc02_zt.png"
+    },
+    "ALM-LOA-V8-C": {
+      "almacenId": "be9033c8-6794-4212-a0e6-fefcde577a8d",
+      "creadoEnEstaEjecucion": false,
+      "anchoM": 30.0,
+      "largoM": 35.6,
+      "areaBrutaM2": 1068.0,
+      "zonasPersistidas": 31,
+      "areaEstibaApiM2": 925.6,
+      "screenshot": "v8_04_almacen_c_30sectores.png"
+    },
+    "ALM-LOA-V8-B": {
+      "almacenId": "3fa2648e-2105-441d-9114-e44606470d63",
+      "creadoEnEstaEjecucion": false,
+      "anchoM": 30.0,
+      "largoM": 35.6,
+      "areaBrutaM2": 1068.0,
+      "zonasPersistidas": 31,
+      "areaEstibaApiM2": 925.6,
+      "screenshot": "v8_03_almacen_b_30sectores.png"
+    }
+  },
+  "escenarios": {
+    "E01_CREACION_7_MAPAS": {
+      "estado": "PASS",
+      "detalle": {
+        "totalMapas": 7,
+        "totalZonas": 112
+      }
+    },
+    "E02_F5_Y_NAVEGACION": {
+      "estado": "PASS",
+      "detalle": {
+        "almacenesVerificadosTrasF5": 7
+      }
+    },
+    "E03_CANVAS_V11_COMPLEJO": {
+      "estado": "PASS",
+      "detalle": {
+        "telemetria": {
+          "fps": 0,
+          "frameTimeMs": 14.599999904632568,
+          "tiempoReconstruccionCapaMs": 4.200000047683716,
+          "drawCallsEfectivas": 6560,
+          "celdasLogicasVisibles": 432000,
+          "macroceldasVisibles": 17280,
+          "totalMacroAlmacen": 17280,
+          "totalMicroAlmacen": 432000,
+          "scalePxPorMetro": 8.5008,
+          "tilesVisibles": 1,
+          "tilesEnCache": 18,
+          "cacheHitRatio": 0,
+          "cacheHits": 0,
+          "cacheMisses": 20,
+          "cacheSinMuestras": false,
+          "memoriaAproxMb": 10.10894775390625,
+          "isIdle": true,
+          "nivelLod": 1,
+          "modoLodOcupacion": "agregado_lod",
+          "batchingActivo": true,
+          "dirtyRenderingActivo": true,
+          "tilingActivo": true,
+          "errorAnclajePx": 0
+        }
+      }
+    },
+    "E04_MARCADO_Y_RECT_10CM": {
+      "estado": "PASS",
+      "detalle": {
+        "drag2x2Micro": 24,
+        "dragAreaM2": 0.24,
+        "rectMicro": 6,
+        "rectAreaM2": 0.06
+      }
+    },
+    "E05_BLOQUEO_NO_ESTIBA": {
+      "estado": "PASS",
+      "detalle": {
+        "ZT_en_SC02": 400,
+        "C-P_en_COMPLEJO": 400,
+        "PC_en_COMPLEJO": 400,
+        "SC-RC_en_COMPLEJO": 400,
+        "RAM_en_COMPLEJO": 400,
+        "OF_en_COMPLEJO": 400
+      }
+    },
+    "E06_CICLO_M03_M06": {
+      "estado": "PASS",
+      "detalle": {
+        "movimientoId": "addd9949-a80e-4395-ac70-d44c619af0be",
+        "bloqueoOcupadaHttp": 409,
+        "asignacionesTrasReubUI": 4,
+        "saldoTrasParcialUI": 6.0,
+        "asignacionesActivasFinales": 0,
+        "kpisM06": 0,
+        "cor08Preservado": true
+      }
+    },
+    "E07_CRUD_CONTROLADO": {
+      "estado": "PASS",
+      "detalle": {
+        "codigo": "ALM-PW-V8-DEL-111408",
+        "estadoFinal": {
+          "nombre": "Temporal V8 Editado 111408",
+          "esta_activo": false
+        }
+      }
+    },
+    "E08_PROTECCION_LEGACY": {
+      "estado": "PASS",
+      "detalle": {
+        "almacenesIntactos": 5
+      }
+    }
+  },
+  "errores": [],
+  "consoleErrors": []
+}
