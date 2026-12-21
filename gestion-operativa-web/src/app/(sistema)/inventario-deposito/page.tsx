@@ -12414,14 +12414,25 @@ function ContenidoInventarioDeposito() {
         .warehouse-bar {
           display: flex;
           align-items: center;
-          gap: 6px;
-          flex-wrap: wrap;
-          padding: 5px 10px;
+          gap: 5px;
+          flex-wrap: nowrap;
+          overflow-x: auto;
+          padding: 3px 8px;
           background: var(--surface);
           border: 1px solid #dfe7f3;
           border-radius: 10px;
-          margin: 4px 0 6px;
+          margin: 2px 0 4px;
           box-shadow: 0 1px 6px rgba(28, 58, 112, 0.06);
+        }
+        .warehouse-bar .btn {
+          padding: 3px 8px;
+          font-size: 11px;
+          line-height: 1.2;
+          white-space: nowrap;
+          flex-shrink: 0;
+        }
+        .warehouse-bar select {
+          max-width: 230px;
         }
         .dark .warehouse-bar {
           border-color: #334155;

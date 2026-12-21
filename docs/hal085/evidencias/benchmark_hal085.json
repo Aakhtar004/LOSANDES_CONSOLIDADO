@@ -1,0 +1,113 @@
+{
+  "hito": "HAL-085",
+  "timestamp": "2026-12-21 10:27:48",
+  "banco5174": {
+    "25k": {
+      "muestras": 64,
+      "fpsP50": 59.88,
+      "fpsP5": 59.52,
+      "ftP95Ms": 16.8,
+      "ftMediaMs": 16.93,
+      "drawCallsUltimo": 0,
+      "idleSkipped": true,
+      "jsHeapMb": 12.78
+    },
+    "100k": {
+      "muestras": 66,
+      "fpsP50": 59.88,
+      "fpsP5": 59.52,
+      "ftP95Ms": 16.8,
+      "ftMediaMs": 16.67,
+      "drawCallsUltimo": 0,
+      "idleSkipped": true,
+      "jsHeapMb": 12.78
+    },
+    "300k": {
+      "muestras": 65,
+      "fpsP50": 59.88,
+      "fpsP5": 59.88,
+      "ftP95Ms": 16.7,
+      "ftMediaMs": 16.66,
+      "drawCallsUltimo": 0,
+      "idleSkipped": true,
+      "jsHeapMb": 12.78
+    },
+    "1m": {
+      "muestras": 66,
+      "fpsP50": 59.88,
+      "fpsP5": 59.88,
+      "ftP95Ms": 16.7,
+      "ftMediaMs": 16.67,
+      "drawCallsUltimo": 0,
+      "idleSkipped": true,
+      "jsHeapMb": 12.78
+    }
+  },
+  "m03Real": {
+    "ALM-LOA-COMPLEJO": {
+      "cargaInicialMs": 1404.5,
+      "cambioPisoMs": 108.2,
+      "marcadoContinuo3x3Ms": 348.9,
+      "memoriaJsHeapMb": 9.54,
+      "telemetriaV11": {
+        "fps": 25.229357798165136,
+        "frameTimeMs": 0.19999992847442627,
+        "tiempoReconstruccionCapaMs": 0,
+        "drawCallsEfectivas": 24,
+        "celdasLogicasVisibles": 418900,
+        "macroceldasVisibles": 16756,
+        "totalMacroAlmacen": 16756,
+        "totalMicroAlmacen": 418900,
+        "scalePxPorMetro": 9.0022,
+        "tilesVisibles": 1,
+        "tilesEnCache": 8,
+        "cacheHitRatio": 66.66666666666666,
+        "cacheHits": 22,
+        "cacheMisses": 11,
+        "cacheSinMuestras": false,
+        "memoriaAproxMb": 9.5367431640625,
+        "isIdle": false,
+        "nivelLod": 1,
+        "modoLodOcupacion": "agregado_lod",
+        "batchingActivo": true,
+        "dirtyRenderingActivo": true,
+        "tilingActivo": true,
+        "errorAnclajePx": 0
+      }
+    },
+    "limiteSuperior_150x150m_2_25M": {
+      "codigo": "ALM-PW-B150-102802",
+      "posicionesLogicas10cm": 2250000,
+      "macroceldas50cm": 90000,
+      "creacionYRenderMs": 1559.1,
+      "fpsP50": 59.88,
+      "ftP95Ms": 25.88,
+      "memoriaJsHeapMb": 9.54,
+      "telemetriaV11": {
+        "fps": 0,
+        "frameTimeMs": 2.200000047683716,
+        "tiempoReconstruccionCapaMs": 1.1999999284744263,
+        "drawCallsEfectivas": 7,
+        "celdasLogicasVisibles": 2250000,
+        "macroceldasVisibles": 90000,
+        "totalMacroAlmacen": 90000,
+        "totalMicroAlmacen": 2250000,
+        "scalePxPorMetro": 4.002,
+        "tilesVisibles": 1,
+        "tilesEnCache": 30,
+        "cacheHitRatio": 48.38709677419355,
+        "cacheHits": 30,
+        "cacheMisses": 32,
+        "cacheSinMuestras": false,
+        "memoriaAproxMb": 9.5367431640625,
+        "isIdle": true,
+        "nivelLod": 0,
+        "modoLodOcupacion": "agregado_lod",
+        "batchingActivo": true,
+        "dirtyRenderingActivo": true,
+        "tilingActivo": true,
+        "errorAnclajePx": 0
+      }
+    }
+  }
+}

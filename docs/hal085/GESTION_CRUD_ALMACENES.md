@@ -2,7 +2,7 @@
 
 **Rama:** `feature/hal085-gestion-almacenes-cad-precision-10cm`
 **Fecha:** 21 de diciembre de 2026
-**Estado:** Implementado en frontend y backend (pendiente de certificación Playwright en Fase 5).
+**Estado:** Validado end-to-end mediante Playwright (`P01`–`P11`, `P33`, `P34`) e instalación limpia `gestion_operativa_hal085_limpia_efimera`.
 
 ## 1. Resumen de Implementación
 

@@ -34,3 +34,11 @@ Se auditó el esquema real de PostgreSQL 17 en `Base_Datos_Gestion_Operativa_v06
 4. **Inmutabilidad empresarial:**
    - `gestion_operativa` permanece sin Migración 18 (`baseline_gestion_operativa.json`: `15` migraciones, `8` almacenes, `465` asignaciones, `tieneColumnaMascaraSubceldas: false`).
    - Todo el desarrollo y pruebas de `HAL-085` corren sobre el clon aislado `gestion_operativa_hal085_pruebas` y sobre clones efímeros descartables.
+
+## 3. Hallazgo Operativo en Instalación Limpia (`gestion_operativa_hal085_limpia_efimera`)
+
+Al probar una base de datos completamente limpia aplicando únicamente las migraciones `01..15` + `20261127_18_microceldas_10cm_persistencia_hal078.sql`:
+- Se detectó que **`21` políticas RLS de lectura/autenticación para el rol `ejecucion_autenticacion`** presentes en `gestion_operativa` no están declaradas en los scripts `01..15` (sin ellas, el inicio de sesión retorna `HTTP 401 "El usuario no tiene organizaciones activas asignadas"`).
+- Además, una base efímera recién creada requiere `GRANT` explícito de uso/lectura en los esquemas hacia los roles del clúster (`conexion_operativa` / `conexion_autenticacion`).
+- Una vez replicados los `GRANT` y las `21` políticas RLS en el clon efímero, la instalación limpia validó correctamente el estado vacío honesto (`0` opciones, `○ Sin almacén activo`), la creación de `ALM-PW-CLEAN` (`13.3 × 20.7 m`), la zona CAD de `10 cm` y su persistencia tras `F5` ([validacion_instalacion_limpia.json](file:///d:/PY_LOSANDES_CONSOLIDADO/docs/hal085/evidencias/validacion_instalacion_limpia.json)).
+- **Recomendación de seguimiento:** consolidar esas `21` políticas RLS y `GRANT` en una migración futura versionada (`propuestas_migracion/`) antes de desplegar un entorno desde cero sin volcado de esquema.

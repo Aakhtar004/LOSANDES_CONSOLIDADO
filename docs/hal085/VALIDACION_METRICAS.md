@@ -2,7 +2,7 @@
 
 **Rama:** `feature/hal085-gestion-almacenes-cad-precision-10cm`
 **Fecha:** 21 de diciembre de 2026
-**Estado:** Implementado en frontend y backend (pendiente de contrastación empírica en Fase 5).
+**Estado:** Validado empíricamente en Playwright (`P01`, `P24`–`P25`, `P27`–`P32`) contra API y PostgreSQL (`gestion_operativa_hal085_pruebas`).
 
 ## 1. Separación entre Geometría Continua y Superficie Operativa
 
@@ -17,7 +17,7 @@
 
 ## 2. Preservación de Datos Históricos (`HAL-072` V09)
 - Los cuadrantes históricos completos sin `subceldasPorCelda` continúan interpretándose como máscara `MASCARA_25` (`33554431` = `25` microceldas = `0,25 m²`).
-- En `ALM-LOA-COMPLEJO`, la verificación empírica en Fase 5 (`P32`) comprobará que `Franja Superior de Estiba SC` preserva **`53,90 m²` CAD** vs **`49,00 m²` / `196` celdas**.
+- En `ALM-LOA-COMPLEJO`, la verificación empírica en Fase 5 (`P32`) comprobó que `Franja Superior de Estiba SC` preserva **`53,90 m²` CAD** vs **`49,00 m²` / `196` celdas**.
 
 ## 3. Cambios Aplicados en `page.tsx` y `inteligencia-espacial.service.ts`
 - `metricasPisoActivo` en `page.tsx` reemplaza `g.cells.length * 25` y `habCeldas * 25` por la suma exacta de bits de `obtenerMascaraGrupoEnCelda50(g, ci)`.

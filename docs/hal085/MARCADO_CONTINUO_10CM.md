@@ -2,7 +2,7 @@
 
 **Rama:** `feature/hal085-gestion-almacenes-cad-precision-10cm`
 **Fecha:** 21 de diciembre de 2026
-**Estado:** Implementado en Canvas V11 (pendiente de certificación Playwright `P12`–`P23`).
+**Estado:** Validado en Canvas V11 mediante Playwright (`P12`–`P23`, `P26`, `P35` y benchmark `25k`–`2.25M`).
 
 ## 1. Arquitectura de Trazos Submétricos
 

@@ -1,0 +1,298 @@
+{
+  "hito": "HAL-085",
+  "timestamp": "2026-12-21 10:11:14",
+  "baseUrl": "http://localhost:3005",
+  "apiUrl": "http://127.0.0.1:4000/api/v1",
+  "testDb": "gestion_operativa_hal085_pruebas",
+  "resultados": {
+    "P32": {
+      "estado": "PASS",
+      "detalle": {
+        "cadM2": 53.9,
+        "opM2": 49,
+        "celdas": 196,
+        "asignacionesActivasBD": 138
+      }
+    },
+    "P35": {
+      "estado": "PASS",
+      "detalle": {
+        "nivelLod": 1,
+        "tilingActivo": true,
+        "batchingActivo": true,
+        "drawCalls": 739
+      }
+    },
+    "P01": {
+      "estado": "PASS",
+      "detalle": {
+        "almacenId": "c21e7970-ca8d-47ff-b8f2-92836c8e94aa",
+        "anchoM": 13.3,
+        "largoM": 20.7,
+        "areaM2": 275.31,
+        "microceldasTeoricas": 27531,
+        "areaEstimadaUI": "Área geométrica: 275.31 m² · Perímetro: 68.00 m · 27531 microceldas teóricas"
+      }
+    },
+    "P02": {
+      "estado": "PASS",
+      "detalle": {
+        "codigo": "ALM-PW-L101114",
+        "areaUI": "Área geométrica: 96 m² · Perímetro: 44.00 m · 9600 microceldas teóricas"
+      }
+    },
+    "P03": {
+      "estado": "PASS",
+      "detalle": {
+        "codigo": "ALM-PW-T101114",
+        "areaUI": "Área geométrica: 64 m² · Perímetro: 40.00 m · 6400 microceldas teóricas"
+      }
+    },
+    "P04": {
+      "estado": "PASS",
+      "detalle": {
+        "codigo": "ALM-PW-TR101114",
+        "areaUI": "Área geométrica: 80 m² · Perímetro: 36.49 m · 8000 microceldas teóricas"
+      }
+    },
+    "P05": {
+      "estado": "PASS",
+      "detalle": {
+        "codigo": "ALM-PW-PG101114",
+        "areaUI": "Área geométrica: 88 m² · Perímetro: 36.94 m · 8800 microceldas teóricas",
+        "verticesBD": [
+          {
+            "x": 0,
+            "y": 0
+          },
+          {
+            "x": 10,
+            "y": 0
+          },
+          {
+            "x": 12,
+            "y": 4
+          },
+          {
+            "x": 10,
+            "y": 8
+          },
+          {
+            "x": 0,
+            "y": 8
+          }
+        ]
+      }
+    },
+    "P06": {
+      "estado": "PASS",
+      "detalle": {
+        "codigo": "ALM-PW-V101114",
+        "nombre": "TEST-PW Vacio Editado 101114",
+        "columnasTabla": 9
+      }
+    },
+    "P08": {
+      "estado": "PASS",
+      "detalle": {
+        "codigo": "ALM-PW-V101114",
+        "estaActivoTrasDeleteUI": false
+      }
+    },
+    "P07": {
+      "estado": "PASS",
+      "detalle": {
+        "piso2CreadoYEliminado": "935ec5bf-838b-4504-9145-773c0b0f9d0b",
+        "rechazoUltimoPisoHttp": 400
+      }
+    },
+    "P24": {
+      "estado": "PASS",
+      "detalle": {
+        "estibaSuperficieM2": 136.99,
+        "pasilloSuperficieM2": 2.66,
+        "editGeometryBtnOk": true
+      }
+    },
+    "P25": {
+      "estado": "PASS",
+      "detalle": {
+        "zonasPersistidasTrasF5": [
+          "Estiba Precisión 10cm",
+          "Pasillo Submétrico 10cm"
+        ]
+      }
+    },
+    "P12": {
+      "estado": "PASS",
+      "detalle": {
+        "microceldas": 11,
+        "areaM2": 0.11
+      }
+    },
+    "P13": {
+      "estado": "PASS",
+      "detalle": {
+        "microceldas": 24,
+        "areaM2": 0.24
+      }
+    },
+    "P14": {
+      "estado": "PASS",
+      "detalle": {
+        "microceldas": 39,
+        "areaM2": 0.39
+      }
+    },
+    "P15": {
+      "estado": "PASS",
+      "detalle": {
+        "microceldas": 56,
+        "areaM2": 0.56
+      }
+    },
+    "P16": {
+      "estado": "PASS",
+      "detalle": {
+        "microceldas": 75,
+        "areaM2": 0.75
+      }
+    },
+    "P17": {
+      "estado": "PASS",
+      "detalle": {
+        "antes": 75,
+        "despues": 0
+      }
+    },
+    "P18": {
+      "estado": "PASS",
+      "detalle": {
+        "microceldasSinHuecos": 16,
+        "areaM2": 0.16
+      }
+    },
+    "P22": {
+      "estado": "PASS",
+      "detalle": {
+        "microceldasValidasConservadas": 8,
+        "pasilloRechazado": 400,
+        "bordeRechazado": 400
+      }
+    },
+    "P19": {
+      "estado": "PASS",
+      "detalle": {
+        "microceldasRect": 36,
+        "areaM2": 0.36
+      }
+    },
+    "P20": {
+      "estado": "PASS",
+      "detalle": {
+        "seleccionAntes": 36,
+        "seleccionDespues": 36
+      }
+    },
+    "P21": {
+      "estado": "PASS",
+      "detalle": {
+        "medicionSoloLectura": true
+      }
+    },
+    "P27": {
+      "estado": "PASS",
+      "detalle": {
+        "numeroIngreso": "TEST-PW-ING-101114",
+        "movimientoId": "5fd30b3b-5c52-434b-962e-3fa52952d297",
+        "bultos": 5,
+        "microceldas": 26,
+        "buscador10cm": true
+      }
+    },
+    "P23": {
+      "estado": "PASS",
+      "detalle": {
+        "httpRechazoOcupada": 409
+      }
+    },
+    "P09": {
+      "estado": "PASS",
+      "detalle": {
+        "httpBloqueoConStock": 409,
+        "bloqueadoEnUI": true
+      }
+    },
+    "P11": {
+      "estado": "PASS",
+      "detalle": {
+        "rechazoUI": "No se puede modificar la geometría del almacén ALM-PW-R101114 porque presenta dependencias protegidas: 2 asignación(es) ",
+        "anchoPreservado": 13.3
+      }
+    },
+    "P26": {
+      "estado": "PASS",
+      "detalle": {
+        "sinMezclaAlCambiarAlmacen": true
+      }
+    },
+    "P28": {
+      "estado": "PASS",
+      "detalle": {
+        "asignacionesActivasDestino": 4
+      }
+    },
+    "P29": {
+      "estado": "PASS",
+      "detalle": {
+        "salidaParcialUI": true,
+        "saldoVerificado": 3.0
+      }
+    },
+    "P30": {
+      "estado": "PASS",
+      "detalle": {
+        "asignacionesActivasFinales": 0
+      }
+    },
+    "P31": {
+      "estado": "PASS",
+      "detalle": {
+        "kpisEnM06": 0,
+        "cor08Preservado": true
+      }
+    },
+    "P10": {
+      "estado": "PASS",
+      "detalle": {
+        "archivadoUI": true,
+        "historialPreservado": 1,
+        "reactivadoUI": true
+      }
+    },
+    "P33": {
+      "estado": "PASS",
+      "detalle": {
+        "sinSesionHttp": 401,
+        "operadorPost": 403,
+        "operadorPatch": 403,
+        "operadorCad": 403,
+        "uiSoloLectura": true
+      }
+    },
+    "P34": {
+      "estado": "PASS",
+      "detalle": {
+        "ingresoHttp": 201,
+        "desactivarHttp": 409,
+        "estaActivoFinal": true,
+        "stockActivoFinal": 1
+      }
+    }
+  },
+  "errores": [],
+  "consoleErrors": [
+    "Failed to load resource: the server responded with a status of 409 (Conflict)",
+    "Failed to load resource: the server responded with a status of 409 (Conflict)"
+  ]
+}

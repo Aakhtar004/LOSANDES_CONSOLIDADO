@@ -41,7 +41,7 @@ export function ModalEditarIngresoM03({ ingreso, onCerrar, onGuardado }: PropsMo
       await ClienteApi.patch(`/inventario/ingresos-deposito/${ingreso.id}/informacion-general`, {
         numeroIngreso: numeroIngreso.trim() || undefined,
         numeroManifiesto: numeroManifiesto.trim() || undefined,
-        clienteNombre: clienteNombre.trim() || undefined,
+        cliente: clienteNombre.trim() || undefined,
         clienteRuc: clienteRuc.trim() || undefined,
         observacionesGenerales: observaciones.trim() || undefined,
       });

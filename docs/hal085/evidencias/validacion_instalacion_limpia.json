@@ -1,0 +1,16 @@
+{
+  "escenario": "instalacion_limpia_efimera",
+  "baseDatos": "gestion_operativa_hal085_limpia_efimera",
+  "timestamp": "2026-12-21 10:18:34",
+  "pasos": {
+    "estadoVacioHonesto": {
+      "opciones": 0,
+      "status": "○ Sin almacén activo"
+    },
+    "crearAlmacenYZonaF5": {
+      "codigo": "ALM-PW-CLEAN",
+      "ancho_m": 13.3,
+      "largo_m": 20.7
+    }
+  }
+}

@@ -2,7 +2,7 @@
 
 **Rama:** `feature/hal085-gestion-almacenes-cad-precision-10cm`
 **Fecha:** 21 de diciembre de 2026
-**Estado:** Implementado en frontend, Canvas V11 y backend (pendiente de certificación Playwright `P24`–`P25` y caso `13.3 × 20.7 m`).
+**Estado:** Validado en frontend, Canvas V11 y backend mediante Playwright (`P01`–`P05`, `P24`–`P25`, `P32` y suites de regresión Canvas V11 `4/4`).
 
 ## 1. Modelo Dual Sin Desplazar Índices Históricos
 
@@ -18,7 +18,7 @@ En cumplimiento estricto de la arquitectura `canvas-v11-hal078.2`:
 - Backend: [`geometria-almacen-10cm.util.ts`](file:///d:/PY_LOSANDES_CONSOLIDADO/gestion-operativa-api/src/modulos/almacenes/dominio/geometria-almacen-10cm.util.ts)
 - Frontend: [`geometria-m03-10cm.ts`](file:///d:/PY_LOSANDES_CONSOLIDADO/gestion-operativa-web/src/app/(sistema)/inventario-deposito/geometria-m03-10cm.ts)
 - Ambas capas calculan el área real mediante **Shoelace** (`areaPoligonoShoelace`), validan ausencia de autointersecciones/segmentos degenerados (`validarPoligonoSimpleFE`) y aplican retiros (`aplicarRetiroPoligonoFE`) y máscaras conservadoras de 4 esquinas + centro.
-- Se eliminaron definitivamente los factores aproximados `0.74`, `0.78` y `0.80` en `#warehouseAreaEstimate`.
+- Se eliminaron definitivamente los factores aproximados `0.74`, `0.78` y `0.80` en `#warehouseAreaEstimate` *(nota: `geometria-m03-10cm.ts:205` conserva `W * 0.74` únicamente como `baseInferiorM` predeterminada para la forma `trapecio` si el usuario no especifica ese parámetro geométrico; el cálculo de área se realiza siempre por Shoelace)*.
 
 ## 3. Coexistencia de Zonas en un Mismo Cuadrante Macro (`subceldasPorCelda`)
 - `normalizarGruposPorPisoCanonico` ahora reclama espacio **a nivel de bit (25 bits)** en lugar de `Set<number>` por celda macro, permitiendo que una zona de `estiba` y un `pasillo` compartan un mismo cuadrante `50 × 50 cm` sin solapamiento.

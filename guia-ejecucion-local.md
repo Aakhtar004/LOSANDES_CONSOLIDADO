@@ -1,8 +1,8 @@
 # Guía de Ejecución y Validación Local
 
 **Proyecto:** Sistema de Gestión Operativa — Los Andes de América
-**Versión:** 1.2 (`canvas-v11-hal078.2` — Versión Estable de Referencia Canvas CAD V11: Persistencia `10×10 cm` en `gestion_operativa_hal078_pruebas`, Next.js `next start :3000` Producción Local, Multi-IA/PDF, Playwright Exclusivo y Reglas Incrementales)
-**Última actualización:** 1 de diciembre de 2026
+**Versión:** 1.3 (`HAL-085` — Entorno Aislado `gestion_operativa_hal085_pruebas`, Puerto Web Alternativo `:3005`, Suite `tests_playwright_hal085_almacenes_cad_10cm.py` sobre `canvas-v11-hal078.2`)
+**Última actualización:** 21 de diciembre de 2026
 
 ## 1. Requisitos del Entorno
 
@@ -80,6 +80,8 @@ pnpm run start
 
 La aplicación web estará disponible en `http://localhost:3000`.
 
+> **Nota sobre puerto `:3000` ocupado (`HAL-085`):** Si el puerto `:3000` está ocupado por un contenedor ajeno (ej. `ia-frontend`), **no** ejecute `pnpm run start` ni `pnpm run dev` (activan `kill-port 3000`). Compile y arranque Next.js en un puerto alternativo como `:3005` (`pnpm --dir gestion-operativa-web exec next start -p 3005`) y añada `http://localhost:3005` en `WEB_ORIGEN` de la API (soporte multi-origen separado por comas).
+
 ---
 
 ## 5. Ejecución de las Suites de Pruebas (Metodología Oficial Playwright)
@@ -111,6 +113,25 @@ python tests_playwright_hal075_precision_10cm.py     # Auditoría métrica 10 cm
 python tests_playwright_hal076_canvas_v11.py         # Integración Canvas CAD V11 único y HUD
 python tests_playwright_hal077_canvas_zoom_marcado.py # Zoom anclado subpíxel, marcado 10 cm, pisos y benchmark :5174
 python tests_playwright_hal078_migracion_v11_integral.py # Suite integral HAL-078 (14 flujos M03/M06 y persistencia 10 cm)
+python tests_playwright_hal085_almacenes_cad_10cm.py   # Suite HAL-085 (35/35: CRUD almacenes/pisos, marcado continuo 10 cm, CAD 10 cm, concurrencia y RBAC)
+```
+
+### 5.0.1 Entorno Aislado `HAL-085` (`gestion_operativa_hal085_pruebas`, web `:3005`)
+
+```powershell
+# 1. API apuntando al clon aislado con CORS multi-origen:
+$env:BD_NOMBRE = "gestion_operativa_hal085_pruebas"
+$env:WEB_ORIGEN = "http://localhost:3000,http://localhost:3005"
+$env:SGO_IA_MASTER_KEY_FILE = "d:\PY_LOSANDES_CONSOLIDADO\Base_Datos_Gestion_Operativa_v06\secretos\llave-maestra-ia.txt"
+Set-Location d:\PY_LOSANDES_CONSOLIDADO\gestion-operativa-api; node dist/main
+
+# 2. Web compilada en :3005 (sin ejecutar kill-port 3000):
+pnpm --dir gestion-operativa-web exec next start -p 3005
+
+# 3. Suite Playwright HAL-085 (35/35):
+$env:SGO_BASE_URL = "http://localhost:3005"
+$env:SGO_TEST_DB = "gestion_operativa_hal085_pruebas"
+python -u tests_playwright_hal085_almacenes_cad_10cm.py
 ```
 
 ### 5.0 Entorno Aislado `HAL-078` (`gestion_operativa_hal078_pruebas`) y Migración 18 (`10×10 cm`)
